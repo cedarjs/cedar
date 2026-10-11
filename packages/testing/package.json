@@ -149,7 +149,7 @@
     "@cedarjs/framework-tools": "7.1.0",
     "@cedarjs/router": "7.1.0",
     "@cedarjs/web": "7.1.0",
-    "concurrently": "9.2.4",
+    "concurrently": "9.2.5",
     "jsdom": "27.4.0",
     "publint": "0.3.24",
     "typescript": "5.9.3",

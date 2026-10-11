@@ -106,7 +106,7 @@
     "@types/react": "^18.2.55",
     "@types/ws": "^8",
     "@types/yargs-parser": "21.0.3",
-    "concurrently": "9.2.4",
+    "concurrently": "9.2.5",
     "memfs": "4.78.1",
     "publint": "0.3.24",
     "react": "18.3.1",
