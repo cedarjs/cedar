@@ -3449,7 +3449,7 @@ __metadata:
     "@arethetypeswrong/cli": "npm:0.18.5"
     "@cedarjs/framework-tools": "npm:7.1.0"
     "@cedarjs/project-config": "npm:7.1.0"
-    "@prisma/adapter-better-sqlite3": "npm:7.8.0"
+    "@prisma/adapter-better-sqlite3": "npm:7.10.1"
     "@prisma/client": "npm:7.8.0"
     "@types/better-sqlite3": "npm:7.6.13"
     "@types/mime-types": "npm:2.1.4"
@@ -9304,13 +9304,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@prisma/adapter-better-sqlite3@npm:7.8.0":
-  version: 7.8.0
-  resolution: "@prisma/adapter-better-sqlite3@npm:7.8.0"
+"@prisma/adapter-better-sqlite3@npm:7.10.1":
+  version: 7.10.1
+  resolution: "@prisma/adapter-better-sqlite3@npm:7.10.1"
   dependencies:
-    "@prisma/driver-adapter-utils": "npm:7.8.0"
+    "@prisma/driver-adapter-utils": "npm:7.10.1"
     better-sqlite3: "npm:^12.6.0"
-  checksum: 10c0/0dc18de1c924a96ee5bb2a9bd6339d27775d1cb22c19edce5db2afd798e901c0eddb9625e0b8427badc884cd07d929b406e331e87a0c4170fd2aa7ea1961c04c
+  checksum: 10c0/92487b0d7b02781bf26aea194362d49b7bbdc36b256ab60d7bdd0d129982f6498da95048bc07971f9c20c304c190296dce04794817ad1f546382650fef3919e1
   languageName: node
   linkType: hard
 
@@ -9366,6 +9366,13 @@ __metadata:
   version: 7.10.0
   resolution: "@prisma/debug@npm:7.10.0"
   checksum: 10c0/612f310dcde0642fec6c2781251b3b4c049c130a361a26a350677d268340fc8857f368cfbec3923e3898439e65e0ee87462e6390aeeaddccedd4654c075ef628
+  languageName: node
+  linkType: hard
+
+"@prisma/debug@npm:7.10.1":
+  version: 7.10.1
+  resolution: "@prisma/debug@npm:7.10.1"
+  checksum: 10c0/a220e5706241257375dc6d59df0863d7855caa09ef548af596436fcd620d37ac155b8443f9cf317947de950f4c34b1f748fa0567404977be84f4e575c1085b20
   languageName: node
   linkType: hard
 
@@ -9438,6 +9445,15 @@ __metadata:
   version: 7.8.0
   resolution: "@prisma/dmmf@npm:7.8.0"
   checksum: 10c0/b2565c9405891cde59544af591337a9e0995e3e891d4b7dade840b19be15e1122cf6e8f4c28e776caec3fd9ef2e02f7be65b77b990513c47a869fcb5e41293b4
+  languageName: node
+  linkType: hard
+
+"@prisma/driver-adapter-utils@npm:7.10.1":
+  version: 7.10.1
+  resolution: "@prisma/driver-adapter-utils@npm:7.10.1"
+  dependencies:
+    "@prisma/debug": "npm:7.10.1"
+  checksum: 10c0/faba8c0d820a4a8702f52e3bd985a12463a8aebead5d4fb0480cf0f0d22e6dcd148712c7f4fc28969a56d2c27dba5129ac29225b09c88e3b61b5e3c8d5ce51c4
   languageName: node
   linkType: hard
 
