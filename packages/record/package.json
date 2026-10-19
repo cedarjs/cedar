@@ -27,7 +27,7 @@
   "dependencies": {
     "@cedarjs/api": "7.1.0",
     "@cedarjs/project-config": "7.1.0",
-    "@prisma/client": "7.8.0",
+    "@prisma/client": "7.10.1",
     "camelcase": "6.3.0"
   },
   "devDependencies": {
