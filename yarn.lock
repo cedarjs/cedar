@@ -2754,7 +2754,7 @@ __metadata:
     "@opentelemetry/resources": "npm:2.11.0"
     "@opentelemetry/sdk-trace-node": "npm:2.11.0"
     "@opentelemetry/semantic-conventions": "npm:1.43.0"
-    "@prisma/dmmf": "npm:7.8.0"
+    "@prisma/dmmf": "npm:7.10.1"
     "@prisma/internals": "npm:7.8.0"
     "@types/archiver": "npm:^7.0.0"
     ansis: "npm:4.4.0"
@@ -3126,7 +3126,7 @@ __metadata:
     "@graphql-tools/merge": "npm:9.2.4"
     "@jridgewell/trace-mapping": "npm:0.3.31"
     "@oxc-project/types": "npm:^0.151.0"
-    "@prisma/dmmf": "npm:7.8.0"
+    "@prisma/dmmf": "npm:7.10.1"
     "@prisma/internals": "npm:7.8.0"
     "@sdl-codegen/node": "npm:2.0.1"
     ansis: "npm:4.4.0"
@@ -9438,6 +9438,13 @@ __metadata:
     vite:
       optional: true
   checksum: 10c0/2daca163ab2d56c54f75422d1b54e27d626216a07f61610d75921ec83289c70b07e6210b53c9091a7ac97a3e0eefa0e68ffd0639d269d22946d6091975175071
+  languageName: node
+  linkType: hard
+
+"@prisma/dmmf@npm:7.10.1":
+  version: 7.10.1
+  resolution: "@prisma/dmmf@npm:7.10.1"
+  checksum: 10c0/f1422ae819bc44b2b15f1906c4f96034be48413a7dae86ef1b8bed0b362637a487eb1ac00169a5d92f1a2bdc318d8e7b71b395e982d70f3b71de364402c81ab8
   languageName: node
   linkType: hard
 

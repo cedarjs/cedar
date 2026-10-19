@@ -95,7 +95,7 @@
   },
   "devDependencies": {
     "@cedarjs/framework-tools": "7.1.0",
-    "@prisma/dmmf": "7.8.0",
+    "@prisma/dmmf": "7.10.1",
     "@types/archiver": "^7.0.0",
     "memfs": "4.78.1",
     "node-ssh": "13.2.1",
