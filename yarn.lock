@@ -2352,7 +2352,7 @@ __metadata:
     "@cedarjs/cli-helpers": "npm:7.1.0"
     "@cedarjs/framework-tools": "npm:7.1.0"
     "@cedarjs/project-config": "npm:7.1.0"
-    "@prisma/internals": "npm:7.8.0"
+    "@prisma/internals": "npm:7.10.1"
     "@types/yargs": "npm:17.0.35"
     memfs: "npm:4.78.1"
     nodemon: "npm:3.1.14"
@@ -2755,7 +2755,7 @@ __metadata:
     "@opentelemetry/sdk-trace-node": "npm:2.11.0"
     "@opentelemetry/semantic-conventions": "npm:1.43.0"
     "@prisma/dmmf": "npm:7.10.1"
-    "@prisma/internals": "npm:7.8.0"
+    "@prisma/internals": "npm:7.10.1"
     "@types/archiver": "npm:^7.0.0"
     ansis: "npm:4.4.0"
     archiver: "npm:7.0.1"
@@ -3127,7 +3127,7 @@ __metadata:
     "@jridgewell/trace-mapping": "npm:0.3.31"
     "@oxc-project/types": "npm:^0.151.0"
     "@prisma/dmmf": "npm:7.10.1"
-    "@prisma/internals": "npm:7.8.0"
+    "@prisma/internals": "npm:7.10.1"
     "@sdl-codegen/node": "npm:2.0.1"
     ansis: "npm:4.4.0"
     chokidar: "npm:3.6.0"
@@ -3339,7 +3339,7 @@ __metadata:
   dependencies:
     "@arethetypeswrong/cli": "npm:0.18.5"
     "@cedarjs/framework-tools": "npm:7.1.0"
-    "@prisma/internals": "npm:7.8.0"
+    "@prisma/internals": "npm:7.10.1"
     concurrently: "npm:9.2.5"
     deepmerge: "npm:4.3.1"
     fast-glob: "npm:3.3.3"
@@ -3392,7 +3392,7 @@ __metadata:
     "@cedarjs/framework-tools": "npm:7.1.0"
     "@cedarjs/project-config": "npm:7.1.0"
     "@prisma/client": "npm:7.10.1"
-    "@prisma/internals": "npm:7.8.0"
+    "@prisma/internals": "npm:7.10.1"
     camelcase: "npm:6.3.0"
     esbuild: "npm:0.28.2"
     publint: "npm:0.3.24"
@@ -3471,7 +3471,7 @@ __metadata:
   resolution: "@cedarjs/structure@workspace:packages/structure"
   dependencies:
     "@cedarjs/project-config": "npm:7.1.0"
-    "@prisma/internals": "npm:7.8.0"
+    "@prisma/internals": "npm:7.10.1"
     "@types/line-column": "npm:1.0.2"
     "@types/lodash": "npm:4.17.25"
     "@types/node": "npm:24.10.4"
@@ -9350,15 +9350,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@prisma/config@npm:7.8.0":
-  version: 7.8.0
-  resolution: "@prisma/config@npm:7.8.0"
+"@prisma/config@npm:7.10.1":
+  version: 7.10.1
+  resolution: "@prisma/config@npm:7.10.1"
   dependencies:
     c12: "npm:3.3.4"
-    deepmerge-ts: "npm:7.1.5"
+    deepmerge-ts: "npm:8.0.2"
     effect: "npm:3.20.0"
     empathic: "npm:2.0.0"
-  checksum: 10c0/ab625928113cfcde147ebdc6d42d82d541cf1ce9353460ae1c4173dce744032f02919e5a190ca5b91078f76e2267f9672b404df026798fe4fc1f784e67816233
+  checksum: 10c0/199db38fd9ac8d5a057b0fc9ec0bac2eeceecf27c7bdd327ac39f11cff06b956f4b6f3792f575960c3f517e165ecf5f7dd1ec93d52bba0d2993f9e99102cfebe
   languageName: node
   linkType: hard
 
@@ -9380,13 +9380,6 @@ __metadata:
   version: 7.2.0
   resolution: "@prisma/debug@npm:7.2.0"
   checksum: 10c0/eabdb738c2486abedb4abae510507166ee15dbe1d444bfc0b1406ed4c7145753ae17366cb2fef5ae70b0fa1a97de860ad69ddc3c43e3936722a9bce0aa375290
-  languageName: node
-  linkType: hard
-
-"@prisma/debug@npm:7.8.0":
-  version: 7.8.0
-  resolution: "@prisma/debug@npm:7.8.0"
-  checksum: 10c0/ca4e9d42e65567944927fb8fe3ffc448e777654130afa5cd8f2cc507f2d97dece685714d5a82951592c1a08edd6ba3cfb3d52c5c8c344c46f1469913d0c37f4b
   languageName: node
   linkType: hard
 
@@ -9448,28 +9441,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@prisma/dmmf@npm:7.8.0":
-  version: 7.8.0
-  resolution: "@prisma/dmmf@npm:7.8.0"
-  checksum: 10c0/b2565c9405891cde59544af591337a9e0995e3e891d4b7dade840b19be15e1122cf6e8f4c28e776caec3fd9ef2e02f7be65b77b990513c47a869fcb5e41293b4
-  languageName: node
-  linkType: hard
-
 "@prisma/driver-adapter-utils@npm:7.10.1":
   version: 7.10.1
   resolution: "@prisma/driver-adapter-utils@npm:7.10.1"
   dependencies:
     "@prisma/debug": "npm:7.10.1"
   checksum: 10c0/faba8c0d820a4a8702f52e3bd985a12463a8aebead5d4fb0480cf0f0d22e6dcd148712c7f4fc28969a56d2c27dba5129ac29225b09c88e3b61b5e3c8d5ce51c4
-  languageName: node
-  linkType: hard
-
-"@prisma/driver-adapter-utils@npm:7.8.0":
-  version: 7.8.0
-  resolution: "@prisma/driver-adapter-utils@npm:7.8.0"
-  dependencies:
-    "@prisma/debug": "npm:7.8.0"
-  checksum: 10c0/d8db769e63df3072942b1369641e9eba4a00607dfce66ddce822992d0bbd77507acd6a08b6d7ee32cdab7f27767f8e86afa1016e347f2732362e71337330d1ec
   languageName: node
   linkType: hard
 
@@ -9480,10 +9457,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@prisma/engines-version@npm:7.8.0-6.3c6e192761c0362d496ed980de936e2f3cebcd3a":
-  version: 7.8.0-6.3c6e192761c0362d496ed980de936e2f3cebcd3a
-  resolution: "@prisma/engines-version@npm:7.8.0-6.3c6e192761c0362d496ed980de936e2f3cebcd3a"
-  checksum: 10c0/86f5e480c24015683f9cef47385e1b500f7e5960f41003245b429455e61312a584960f71462d49a53f0ecf2dafcefedb36598f717915dc13837d21221461b2e9
+"@prisma/engines-version@npm:8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8":
+  version: 8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8
+  resolution: "@prisma/engines-version@npm:8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8"
+  checksum: 10c0/423ce3eeff92658a45e057d8ef6e5ca9e088e5023fa292daa50b12728a25892bb4dfbe862fab80ec0517378bd27216dcc31e5338e134238bb80a785427a8fc93
   languageName: node
   linkType: hard
 
@@ -9499,15 +9476,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@prisma/engines@npm:7.8.0":
-  version: 7.8.0
-  resolution: "@prisma/engines@npm:7.8.0"
+"@prisma/engines@npm:7.10.1":
+  version: 7.10.1
+  resolution: "@prisma/engines@npm:7.10.1"
   dependencies:
-    "@prisma/debug": "npm:7.8.0"
-    "@prisma/engines-version": "npm:7.8.0-6.3c6e192761c0362d496ed980de936e2f3cebcd3a"
-    "@prisma/fetch-engine": "npm:7.8.0"
-    "@prisma/get-platform": "npm:7.8.0"
-  checksum: 10c0/c058ee09bb2ffe386d5aed55a8389e79c133dbee7723d82853caa7a5d56e0c713f4724c39beafd2c5c0c1df6cfb61ff9f47eaadd512707e5a7c32cd8e20e15dd
+    "@prisma/debug": "npm:7.10.1"
+    "@prisma/engines-version": "npm:8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8"
+    "@prisma/fetch-engine": "npm:7.10.1"
+    "@prisma/get-platform": "npm:7.10.1"
+  checksum: 10c0/5394340f9a2fa8f231388d589a1db3370c6564438c41a3855a88f1e53a67654f18502752c5304a3e5f672458f136cd2013fd0cba0891ea9b1b848648e4d6e790
   languageName: node
   linkType: hard
 
@@ -9522,45 +9499,45 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@prisma/fetch-engine@npm:7.8.0":
-  version: 7.8.0
-  resolution: "@prisma/fetch-engine@npm:7.8.0"
+"@prisma/fetch-engine@npm:7.10.1":
+  version: 7.10.1
+  resolution: "@prisma/fetch-engine@npm:7.10.1"
   dependencies:
-    "@prisma/debug": "npm:7.8.0"
-    "@prisma/engines-version": "npm:7.8.0-6.3c6e192761c0362d496ed980de936e2f3cebcd3a"
-    "@prisma/get-platform": "npm:7.8.0"
-  checksum: 10c0/c1d11f8d6060305c7d0ffedbdffca22e8f7ac709f33ed6f3b020259f314f001caebcb8f08e4baf1a3339314c88d69918c3d389f1891affa5697e728aa15f3fbb
+    "@prisma/debug": "npm:7.10.1"
+    "@prisma/engines-version": "npm:8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8"
+    "@prisma/get-platform": "npm:7.10.1"
+  checksum: 10c0/7af52d9105043ff2fb56ac38aaa57606ea56731bb3f3f6c5e1dc2adefa3f8b67cffc381460dedf55d6d118ef2d99c4dbe46a7989f70a2204f70d9c6819227876
   languageName: node
   linkType: hard
 
-"@prisma/generator-helper@npm:7.8.0":
-  version: 7.8.0
-  resolution: "@prisma/generator-helper@npm:7.8.0"
+"@prisma/generator-helper@npm:7.10.1":
+  version: 7.10.1
+  resolution: "@prisma/generator-helper@npm:7.10.1"
   dependencies:
-    "@prisma/debug": "npm:7.8.0"
-    "@prisma/dmmf": "npm:7.8.0"
-    "@prisma/generator": "npm:7.8.0"
-  checksum: 10c0/72163ab694715e1bc65de04ff734459942ebca07a7094d5a5615a25a31d8f060eb639e11be29142826accef0d296188cf785fd0c7eb40e1e18213c64fa0130fe
+    "@prisma/debug": "npm:7.10.1"
+    "@prisma/dmmf": "npm:7.10.1"
+    "@prisma/generator": "npm:7.10.1"
+  checksum: 10c0/63249efc299f316bd5cc963c4b2c863961cf86efca186b1ac25005bbe359f1119f3f2ed5ce6c3f5e305948c6ef857b9c6dc1b40c35015610a5241b8443dbff94
   languageName: node
   linkType: hard
 
-"@prisma/generator@npm:7.8.0":
-  version: 7.8.0
-  resolution: "@prisma/generator@npm:7.8.0"
-  checksum: 10c0/4e85e1555175097b7205667c778d4c669b79b31b08eefacfad687da576e2497cbf9e1a7ac94ed2f8a5a3e1c6a9ca7c39f7e87ef6ee3b8404875f16864fddc94a
+"@prisma/generator@npm:7.10.1":
+  version: 7.10.1
+  resolution: "@prisma/generator@npm:7.10.1"
+  checksum: 10c0/9c59ee7376a5ede6c75968aa9a290f343b746f993cffc62c6de3e5d0b221809aa21e13810c3ec99f3912d27eca9a5512f75e9dfd66538628e49cf7c3ea3721d8
   languageName: node
   linkType: hard
 
-"@prisma/get-dmmf@npm:7.8.0":
-  version: 7.8.0
-  resolution: "@prisma/get-dmmf@npm:7.8.0"
+"@prisma/get-dmmf@npm:7.10.1":
+  version: 7.10.1
+  resolution: "@prisma/get-dmmf@npm:7.10.1"
   dependencies:
-    "@prisma/debug": "npm:7.8.0"
-    "@prisma/dmmf": "npm:7.8.0"
-    "@prisma/prisma-schema-wasm": "npm:7.8.0-6.3c6e192761c0362d496ed980de936e2f3cebcd3a"
+    "@prisma/debug": "npm:7.10.1"
+    "@prisma/dmmf": "npm:7.10.1"
+    "@prisma/prisma-schema-wasm": "npm:8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8"
     "@streamparser/json": "npm:0.0.22"
     pluralize: "npm:8.0.0"
-  checksum: 10c0/77940797ef3306bed0dce0037b03945ab7b05fbf65c9fc9ab6634e693ea8abfdcdfc16bd680c8cdfb6c016c8d8b3691716565d9add24b05c6b1208c6c7589fa0
+  checksum: 10c0/e98c0ee9f7af975b07d908e4d54d37af05ec25793f137eff7bbe585a8898769ba4adcfe49fc805679d34d1b19c96d28e430fe7f1ba0ef8cca3600b5684964c8c
   languageName: node
   linkType: hard
 
@@ -9573,6 +9550,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@prisma/get-platform@npm:7.10.1":
+  version: 7.10.1
+  resolution: "@prisma/get-platform@npm:7.10.1"
+  dependencies:
+    "@prisma/debug": "npm:7.10.1"
+  checksum: 10c0/3c04854ac695ba9f01eda1bfdb334dbd74ba8df69292f040fa5cfd95eb8c189b9b2bbeec2332b96013e08174aec4a166c5b568f6ffa7be713f9a2cad6445679e
+  languageName: node
+  linkType: hard
+
 "@prisma/get-platform@npm:7.2.0":
   version: 7.2.0
   resolution: "@prisma/get-platform@npm:7.2.0"
@@ -9582,32 +9568,23 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@prisma/get-platform@npm:7.8.0":
-  version: 7.8.0
-  resolution: "@prisma/get-platform@npm:7.8.0"
+"@prisma/internals@npm:7.10.1":
+  version: 7.10.1
+  resolution: "@prisma/internals@npm:7.10.1"
   dependencies:
-    "@prisma/debug": "npm:7.8.0"
-  checksum: 10c0/d97ab6b0bcc726e461d783d14ba0e9e0e4fd9f653aecc8edb5a30d1acd584aace986d20c2d77168d2a07022fb2f753acacbfca2e81e78be925b2651c0b57c782
-  languageName: node
-  linkType: hard
-
-"@prisma/internals@npm:7.8.0":
-  version: 7.8.0
-  resolution: "@prisma/internals@npm:7.8.0"
-  dependencies:
-    "@prisma/config": "npm:7.8.0"
-    "@prisma/debug": "npm:7.8.0"
-    "@prisma/dmmf": "npm:7.8.0"
-    "@prisma/driver-adapter-utils": "npm:7.8.0"
-    "@prisma/engines": "npm:7.8.0"
-    "@prisma/fetch-engine": "npm:7.8.0"
-    "@prisma/generator": "npm:7.8.0"
-    "@prisma/generator-helper": "npm:7.8.0"
-    "@prisma/get-dmmf": "npm:7.8.0"
-    "@prisma/get-platform": "npm:7.8.0"
-    "@prisma/prisma-schema-wasm": "npm:7.8.0-6.3c6e192761c0362d496ed980de936e2f3cebcd3a"
-    "@prisma/schema-engine-wasm": "npm:7.8.0-6.3c6e192761c0362d496ed980de936e2f3cebcd3a"
-    "@prisma/schema-files-loader": "npm:7.8.0"
+    "@prisma/config": "npm:7.10.1"
+    "@prisma/debug": "npm:7.10.1"
+    "@prisma/dmmf": "npm:7.10.1"
+    "@prisma/driver-adapter-utils": "npm:7.10.1"
+    "@prisma/engines": "npm:7.10.1"
+    "@prisma/fetch-engine": "npm:7.10.1"
+    "@prisma/generator": "npm:7.10.1"
+    "@prisma/generator-helper": "npm:7.10.1"
+    "@prisma/get-dmmf": "npm:7.10.1"
+    "@prisma/get-platform": "npm:7.10.1"
+    "@prisma/prisma-schema-wasm": "npm:8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8"
+    "@prisma/schema-engine-wasm": "npm:8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8"
+    "@prisma/schema-files-loader": "npm:7.10.1"
     "@streamparser/json": "npm:0.0.22"
     arg: "npm:5.0.2"
     prompts: "npm:2.4.2"
@@ -9616,14 +9593,14 @@ __metadata:
   peerDependenciesMeta:
     typescript:
       optional: true
-  checksum: 10c0/fac44cbe1e9b1798016918a8b71d4ae7cc3a50209b3d310de21d730d66d5d08643d19962badbb4a16e462efd9881111cdc4ff32367a63b7ea4369e407e95bcdb
+  checksum: 10c0/7f738350c63565893514283f5f44a80ae5ddbebf3ab7f08b217828eb9f1959026dd999ddebd74edd99dcc29d1a947bb5ac100403d2b8fdcc87ac1c60575aae8c
   languageName: node
   linkType: hard
 
-"@prisma/prisma-schema-wasm@npm:7.8.0-6.3c6e192761c0362d496ed980de936e2f3cebcd3a":
-  version: 7.8.0-6.3c6e192761c0362d496ed980de936e2f3cebcd3a
-  resolution: "@prisma/prisma-schema-wasm@npm:7.8.0-6.3c6e192761c0362d496ed980de936e2f3cebcd3a"
-  checksum: 10c0/20b99be40e0b646f38299c3975803ac4a731fc57c47e9444e930583d18a8e45adb8bf3dfba9b97121ff66e14033566580ad85dcf91a9ba03bd64b30219f0271a
+"@prisma/prisma-schema-wasm@npm:8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8":
+  version: 8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8
+  resolution: "@prisma/prisma-schema-wasm@npm:8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8"
+  checksum: 10c0/fba1cd69ddd6461b3167109e259cd2b6fbc2b4c48c22fada808528c9b4f20565861c8a8b533bdfb79c54073b9c082c5abcb693c222fc68207885a1abbe282741
   languageName: node
   linkType: hard
 
@@ -9634,20 +9611,20 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@prisma/schema-engine-wasm@npm:7.8.0-6.3c6e192761c0362d496ed980de936e2f3cebcd3a":
-  version: 7.8.0-6.3c6e192761c0362d496ed980de936e2f3cebcd3a
-  resolution: "@prisma/schema-engine-wasm@npm:7.8.0-6.3c6e192761c0362d496ed980de936e2f3cebcd3a"
-  checksum: 10c0/a674e6e37f772cadb136ad4da4c47d0d4b2c71ab08fa2bbe8f3332c05a00cba10c78568df208677c4028510b37f654d77ad0e194856480db0fcd49aee4ae9d4d
+"@prisma/schema-engine-wasm@npm:8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8":
+  version: 8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8
+  resolution: "@prisma/schema-engine-wasm@npm:8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8"
+  checksum: 10c0/632ac0b3a97d591cc31f788b5679764442796d101a43b4076f8461968c13cbd2e3350c7327cb816d081eff17069810ce9ce92c1f812890cf32cffab56a7772e6
   languageName: node
   linkType: hard
 
-"@prisma/schema-files-loader@npm:7.8.0":
-  version: 7.8.0
-  resolution: "@prisma/schema-files-loader@npm:7.8.0"
+"@prisma/schema-files-loader@npm:7.10.1":
+  version: 7.10.1
+  resolution: "@prisma/schema-files-loader@npm:7.10.1"
   dependencies:
-    "@prisma/prisma-schema-wasm": "npm:7.8.0-6.3c6e192761c0362d496ed980de936e2f3cebcd3a"
+    "@prisma/prisma-schema-wasm": "npm:8.1.0-1.d1b3f377ca835d73fd50954a5e22128b9ebdd6b8"
     fs-extra: "npm:11.3.0"
-  checksum: 10c0/df19c937c2d5b5740537bd79e74c905e9ef88c3e163cafc0ec28911063df0ffd592c0dd11c09489e4ddb2df4bf438299bc184a613d30c0264c757f45554c1908
+  checksum: 10c0/bfd38352c07c2c5250ea036134ba579bac2e5ce84ddac42a99034e528f79bc31f8b9c0cf2942d0f7aa0346a6d3c874f0772258bc846cfae285fad952346d970c
   languageName: node
   linkType: hard
 
@@ -15961,6 +15938,13 @@ __metadata:
   version: 7.1.5
   resolution: "deepmerge-ts@npm:7.1.5"
   checksum: 10c0/3a265a2086f334e3ecf43a7d4138c950cb99e0b39e816fa7fd7f5326161364e51b13010906908212667619066f5b48de738ed42543212323fbbb5d4ed7ebdc84
+  languageName: node
+  linkType: hard
+
+"deepmerge-ts@npm:8.0.2":
+  version: 8.0.2
+  resolution: "deepmerge-ts@npm:8.0.2"
+  checksum: 10c0/2be1628a305b8621e4e1abec9ec397aba9745d3c50da714a12e1ac60dc3eb32ee4ea8e1be4c240baf18bbc26f6c6c3e75a4492cfa74cebef70321e5a4ad4f1c2
   languageName: node
   linkType: hard
 
