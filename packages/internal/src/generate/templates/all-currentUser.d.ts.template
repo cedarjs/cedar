@@ -25,6 +25,13 @@ declare module '@cedarjs/context' {
   }
 }
 
+// When getCurrentUser() only throws, like it does in apps without auth,
+// InferredCurrentUser is never. An interface can't extend never, so
+// CurrentUser gets no fields in that case
+type CurrentUserFields = [InferredCurrentUser] extends [never]
+  ? {}
+  : InferredCurrentUser
+
 declare module '@cedarjs/auth' {
-  interface CurrentUser extends InferredCurrentUser {}
+  interface CurrentUser extends CurrentUserFields {}
 }
