@@ -26,7 +26,7 @@
     "@cedarjs/project-config": "7.3.0",
     "@fastify/compress": "9.4.2",
     "@fastify/http-proxy": "11.6.2",
-    "@fastify/static": "10.1.4",
+    "@fastify/static": "10.1.12",
     "@fastify/url-data": "6.0.4",
     "fast-glob": "3.3.3"
   },
