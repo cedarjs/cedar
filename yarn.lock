@@ -3593,7 +3593,7 @@ __metadata:
     "@types/better-sqlite3": "catalog:"
     better-sqlite3: "catalog:"
     concurrently: "catalog:"
-    cron-parser: "npm:5.10.6"
+    cron-parser: "npm:5.10.7"
     prisma: "catalog:prisma"
     publint: "catalog:"
     typescript: "catalog:"
@@ -15740,12 +15740,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"cron-parser@npm:5.10.6":
-  version: 5.10.6
-  resolution: "cron-parser@npm:5.10.6"
+"cron-parser@npm:5.10.7":
+  version: 5.10.7
+  resolution: "cron-parser@npm:5.10.7"
   dependencies:
     luxon: "npm:^3.7.2"
-  checksum: 10c0/0f56904065b2aa678d1cea66f3667ee646b006b5c68c386ec61e5241f4d5ebbdb8d1afcd614e60abe261dbf47b811315de411111ac93ea6e9261634e078f8218
+  checksum: 10c0/a83f4993c1cba0c64b67bf467da6c28314f4517f63b547254b7af2c009436b9cb667531104ed041f1ddb0467509b43c52d404e3eb42a07e2b1ef9f5eec9af14d
   languageName: node
   linkType: hard
 
