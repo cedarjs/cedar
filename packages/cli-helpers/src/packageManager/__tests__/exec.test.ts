@@ -1,7 +1,10 @@
 import execa from 'execa'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 
-import { getPackageManager } from '@cedarjs/project-config/packageManager'
+import {
+  findLocalBin,
+  getPackageManager,
+} from '@cedarjs/project-config/packageManager'
 
 import {
   runScript,
@@ -9,11 +12,14 @@ import {
   runWorkspaceScript,
   runBin,
   runBinSync,
+  runTransitiveBin,
+  runTransitiveBinSync,
   runWorkspaceBin,
   dlx,
 } from '../exec.js'
 
 vi.mock('@cedarjs/project-config/packageManager', () => ({
+  findLocalBin: vi.fn(),
   getPackageManager: vi.fn(() => 'yarn'),
 }))
 
@@ -234,6 +240,83 @@ describe('runBinSync', () => {
     expect(execa.sync).toHaveBeenCalledWith(
       'pnpm',
       ['exec', 'cedar-gen'],
+      undefined,
+    )
+  })
+})
+
+describe('runTransitiveBin', () => {
+  it('yarn: runs the local bin directly when there is one', async () => {
+    vi.mocked(findLocalBin).mockReturnValue('/app/node_modules/.bin/prisma')
+    await runTransitiveBin('prisma', ['generate'], { cwd: '/app/api' })
+    expect(findLocalBin).toHaveBeenCalledWith('prisma', '/app/api')
+    expect(execa).toHaveBeenCalledWith(
+      '/app/node_modules/.bin/prisma',
+      ['generate'],
+      { cwd: '/app/api' },
+    )
+  })
+
+  it('npm: runs the local bin directly when there is one', async () => {
+    vi.mocked(getPackageManager).mockReturnValue('npm')
+    vi.mocked(findLocalBin).mockReturnValue('/app/node_modules/.bin/prisma')
+    await runTransitiveBin('prisma', ['generate'])
+    expect(execa).toHaveBeenCalledWith(
+      '/app/node_modules/.bin/prisma',
+      ['generate'],
+      undefined,
+    )
+  })
+
+  it('yarn: falls back to npx without a local bin', async () => {
+    vi.mocked(findLocalBin).mockReturnValue(undefined)
+    await runTransitiveBin('prisma', ['generate'])
+    expect(execa).toHaveBeenCalledWith(
+      'npx',
+      ['prisma', 'generate'],
+      undefined,
+    )
+  })
+
+  it('pnpm: runs pnpm exec <bin>', async () => {
+    vi.mocked(getPackageManager).mockReturnValue('pnpm')
+    await runTransitiveBin('prisma', ['generate'])
+    expect(findLocalBin).not.toHaveBeenCalled()
+    expect(execa).toHaveBeenCalledWith(
+      'pnpm',
+      ['exec', 'prisma', 'generate'],
+      undefined,
+    )
+  })
+})
+
+describe('runTransitiveBinSync', () => {
+  it('yarn: runs the local bin directly when there is one', () => {
+    vi.mocked(findLocalBin).mockReturnValue('/app/node_modules/.bin/prisma')
+    runTransitiveBinSync('prisma', ['migrate', 'dev'])
+    expect(execa.sync).toHaveBeenCalledWith(
+      '/app/node_modules/.bin/prisma',
+      ['migrate', 'dev'],
+      undefined,
+    )
+  })
+
+  it('yarn: falls back to npx without a local bin', () => {
+    vi.mocked(findLocalBin).mockReturnValue(undefined)
+    runTransitiveBinSync('prisma', ['migrate', 'dev'])
+    expect(execa.sync).toHaveBeenCalledWith(
+      'npx',
+      ['prisma', 'migrate', 'dev'],
+      undefined,
+    )
+  })
+
+  it('pnpm: runs pnpm exec <bin>', () => {
+    vi.mocked(getPackageManager).mockReturnValue('pnpm')
+    runTransitiveBinSync('prisma', ['migrate', 'dev'])
+    expect(execa.sync).toHaveBeenCalledWith(
+      'pnpm',
+      ['exec', 'prisma', 'migrate', 'dev'],
       undefined,
     )
   })

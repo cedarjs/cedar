@@ -1,8 +1,10 @@
 import fs from 'node:fs'
+import path from 'node:path'
 
 import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
 
 import {
+  findLocalBin,
   getPackageManager,
   prettyPrintCedarCommand,
   resetPackageManagerCache,
@@ -88,5 +90,30 @@ describe('prettyPrintCedarCommand', () => {
     expect(prettyPrintCedarCommand(['generate', 'page', 'home'])).toBe(
       'npx cedar generate page home',
     )
+  })
+})
+
+describe('findLocalBin', () => {
+  const appRoot = path.resolve('/cedar-app')
+  const apiDir = path.join(appRoot, 'api')
+
+  it('finds the bin in the closest node_modules/.bin', () => {
+    const apiBin = path.join(apiDir, 'node_modules', '.bin', 'prisma')
+    vi.mocked(fs.existsSync).mockImplementation((p) => p === apiBin)
+
+    expect(findLocalBin('prisma', apiDir)).toBe(apiBin)
+  })
+
+  it('looks in parent directories', () => {
+    const rootBin = path.join(appRoot, 'node_modules', '.bin', 'prisma')
+    vi.mocked(fs.existsSync).mockImplementation((p) => p === rootBin)
+
+    expect(findLocalBin('prisma', apiDir)).toBe(rootBin)
+  })
+
+  it('returns undefined when no node_modules/.bin has the bin', () => {
+    vi.mocked(fs.existsSync).mockReturnValue(false)
+
+    expect(findLocalBin('prisma', apiDir)).toBeUndefined()
   })
 })

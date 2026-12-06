@@ -48,14 +48,14 @@ jobs:
 
       - name: 🎭 Install Playwright OS dependencies
         if: runner.os == 'Linux'
-        run: npx playwright install-deps chromium
+        run: playwright install-deps chromium
 
       - name: 🎭 Install Playwright dependencies
-        run: npx playwright install chromium
+        run: playwright install chromium
 
       - name: 🧪 Run Node self-host e2e tests
         working-directory: ./tasks/smoke-tests/serve
-        run: npx playwright test
+        run: playwright test
         env:
           CEDAR_TEST_PROJECT_PATH: ${{ github.workspace }}/../cedar-test-app
           CEDAR_SERVE_UD: '1'
