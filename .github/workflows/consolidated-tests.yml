@@ -79,8 +79,11 @@ jobs:
             sleep 2
           done
           echo "Dev server is up"
+          # Electron is the browser bundled with Cypress, so it doesn't change
+          # when the runner images update Chrome. Cypress 13 doesn't work with
+          # Chrome 158 and later (cypress-io/cypress#35195)
           npx cypress run \
-            --browser chrome \
+            --browser electron \
             --spec 'cypress/e2e/01-tutorial/*.cy.js'
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
