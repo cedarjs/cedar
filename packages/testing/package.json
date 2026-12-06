@@ -1,6 +1,6 @@
 {
   "name": "@cedarjs/testing",
-  "version": "7.1.0",
+  "version": "7.2.0",
   "description": "Tools, wrappers and configuration for testing a Cedar project.",
   "repository": {
     "type": "git",
