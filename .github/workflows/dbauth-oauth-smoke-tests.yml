@@ -39,14 +39,14 @@ jobs:
 
       - name: 🎭 Install Playwright OS dependencies
         if: runner.os == 'Linux'
-        run: npx playwright install-deps chromium
+        run: playwright install-deps chromium
 
       - name: 🎭 Install playwright dependencies
-        run: npx playwright install chromium
+        run: playwright install chromium
 
       - name: 🔑 Run dbAuth OAuth smoke tests
         working-directory: ./tasks/smoke-tests/dbauth-oauth
-        run: npx playwright test
+        run: playwright test
         env:
           CEDAR_TEST_PROJECT_PATH: '${{ steps.set-up-test-project.outputs.test-project-path }}'
           CEDAR_DISABLE_TELEMETRY: 1

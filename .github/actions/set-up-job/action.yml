@@ -114,6 +114,16 @@ runs:
         GITHUB_TOKEN: ${{ github.token }}
       run: yarn install --inline-builds
 
+    # Lets later steps run the framework's dev tools by name, like
+    # `playwright test`. `playwright` doesn't work on Windows with npm
+    # 11.21.2 and later: npx runs the bin by its quoted bare name, and cmd.exe
+    # then expands `%~dp0` in Yarn's `.cmd` shims to the current directory
+    # instead of the shim's own directory, so the shim can't find the bin's
+    # script. See https://github.com/npm/cli/issues/10344
+    - name: 🔗 Add node_modules/.bin to PATH
+      shell: bash
+      run: echo "$GITHUB_WORKSPACE/node_modules/.bin" >> "$GITHUB_PATH"
+
     # Run create-cedar-rsc-app install separately so we can skip it on cache hit
     # and retry on failure. The install has been flaky on Windows (exit code 127).
     - name: 🐈 Yarn install (create-cedar-rsc-app)
