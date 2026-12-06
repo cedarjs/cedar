@@ -9,7 +9,7 @@ import type { PendingTelemetryEvent } from '../cli.js'
 vi.mock('../telemetry.js', () => ({ spawnSender: vi.fn() }))
 
 vi.mock('../environment.js', () => ({
-  getTelemetryEnvironment: async () => ({ osType: 'macOS', cpuCount: 8 }),
+  getTelemetryEnvironment: () => ({ osType: 'macOS', cpuCount: 8 }),
 }))
 
 vi.mock('@cedarjs/structure/dist/model/RWProject', () => ({
