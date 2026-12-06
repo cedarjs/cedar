@@ -271,11 +271,7 @@ describe('runTransitiveBin', () => {
   it('yarn: falls back to npx without a local bin', async () => {
     vi.mocked(findLocalBin).mockReturnValue(undefined)
     await runTransitiveBin('prisma', ['generate'])
-    expect(execa).toHaveBeenCalledWith(
-      'npx',
-      ['prisma', 'generate'],
-      undefined,
-    )
+    expect(execa).toHaveBeenCalledWith('npx', ['prisma', 'generate'], undefined)
   })
 
   it('pnpm: runs pnpm exec <bin>', async () => {

@@ -32,7 +32,7 @@
     "build:types": "tsc --build --verbose ./tsconfig.build.json",
     "check:attw": "yarn cedar-fwtools-attw",
     "check:package": "concurrently npm:check:attw yarn publint",
-    "setup:test": "npx prisma db push --accept-data-loss --config ./src/__tests__/prisma.config.ts && npx prisma generate --config ./src/__tests__/prisma.config.ts",
+    "setup:test": "prisma db push --accept-data-loss --config ./src/__tests__/prisma.config.ts && prisma generate --config ./src/__tests__/prisma.config.ts",
     "test": "vitest run",
     "test:types": "yarn setup:test && tstyche",
     "test:watch": "vitest watch"
