@@ -31,14 +31,14 @@ jobs:
 
       - name: 🎭 Install Playwright OS dependencies
         if: runner.os == 'Linux'
-        run: npx playwright install-deps chromium
+        run: playwright install-deps chromium
 
       - name: 🎭 Install playwright dependencies
-        run: npx playwright install chromium
+        run: playwright install chromium
 
       - name: 🧑‍💻 Run dev smoke tests
         working-directory: ./tasks/smoke-tests/dev
-        run: npx playwright test
+        run: playwright test
         env:
           CEDAR_TEST_PROJECT_PATH: '${{ steps.set-up-test-project-esm.outputs.test-project-path }}'
           REDWOOD_DISABLE_TELEMETRY: 1
@@ -92,7 +92,7 @@ jobs:
         shell: bash
         working-directory: tasks/smoke-tests/serve
         run: |
-          npx playwright test && code=0 || code=$?
+          playwright test && code=0 || code=$?
           echo "playwright exited $code"
           exit "$code"
         env:
@@ -102,14 +102,14 @@ jobs:
 
       - name: 📄 Run prerender smoke tests
         working-directory: tasks/smoke-tests/prerender
-        run: npx playwright test
+        run: playwright test
         env:
           CEDAR_TEST_PROJECT_PATH: ${{ steps.set-up-test-project-esm.outputs.test-project-path }}
           REDWOOD_DISABLE_TELEMETRY: 1
 
       - name: 📕 Run Storybook smoke tests
         working-directory: tasks/smoke-tests/storybook
-        run: npx playwright test
+        run: playwright test
         env:
           CEDAR_TEST_PROJECT_PATH: ${{ steps.set-up-test-project-esm.outputs.test-project-path }}
           REDWOOD_DISABLE_TELEMETRY: 1

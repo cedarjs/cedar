@@ -4,7 +4,10 @@ import 'dotenv-defaults/config'
 import execa from 'execa'
 
 import { getPaths } from '@cedarjs/project-config'
-import { getPackageManager } from '@cedarjs/project-config/packageManager'
+import {
+  findLocalBin,
+  getPackageManager,
+} from '@cedarjs/project-config/packageManager'
 
 import {
   checkTestDatabaseUrlMatchesProvider,
@@ -42,8 +45,12 @@ export default async function () {
   // also doesn't make sense to have the testing package depend on cli-helpers
   // I don't think. So I duplicate the logic here.
   // see `runTransitiveBinSync` in packages/cli-helpers/src/packageManager/exec.ts
-  const pmExec = pm === 'pnpm' ? pm : 'npx'
-  execa.sync(pmExec, ['cedar', ...command], {
+  const localCedarBin =
+    pm === 'pnpm' ? undefined : findLocalBin('cedar', cedarPaths.api.base)
+  const [file, args] = localCedarBin
+    ? [localCedarBin, command]
+    : [pm === 'pnpm' ? pm : 'npx', ['cedar', ...command]]
+  execa.sync(file, args, {
     cwd: cedarPaths.api.base,
     stdio: 'inherit',
     env: process.env,
