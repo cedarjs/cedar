@@ -11,16 +11,16 @@
     ]
   },
   "dependencies": {
-    "@cedarjs/auth-dbauth-web": "0.0.5",
-    "@cedarjs/forms": "0.0.5",
-    "@cedarjs/router": "0.0.5",
-    "@cedarjs/web": "0.0.5",
+    "@cedarjs/auth-dbauth-web": "7.2.0",
+    "@cedarjs/forms": "7.2.0",
+    "@cedarjs/router": "7.2.0",
+    "@cedarjs/web": "7.2.0",
     "humanize-string": "2.1.0",
     "react": "18.3.1",
     "react-dom": "18.3.1"
   },
   "devDependencies": {
-    "@cedarjs/vite": "0.0.5",
+    "@cedarjs/vite": "7.2.0",
     "@types/react": "^18.2.55",
     "@types/react-dom": "^18.2.19",
     "autoprefixer": "^10.4.21",

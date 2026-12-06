@@ -1,6 +1,6 @@
 {
   "name": "@cedarjs/api",
-  "version": "7.1.0",
+  "version": "7.2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cedarjs/cedar.git",
@@ -85,7 +85,7 @@
     "title-case": "3.0.3"
   },
   "devDependencies": {
-    "@cedarjs/framework-tools": "7.1.0",
+    "@cedarjs/framework-tools": "7.2.0",
     "@types/aws-lambda": "8.10.163",
     "@types/memjs": "1",
     "@types/pascalcase": "1.0.3",
