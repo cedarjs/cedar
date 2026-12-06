@@ -5,7 +5,7 @@ import ci from 'ci-info'
 import type { TelemetryEnvironment } from './payload.js'
 import { getOsName, getPackageManager, getShellPath } from './systemInfo.js'
 
-export async function getTelemetryEnvironment(): Promise<TelemetryEnvironment> {
+export function getTelemetryEnvironment(): TelemetryEnvironment {
   const [osType, osVersion] = getOsName().split(' ')
   const packageManager = getPackageManager()
 

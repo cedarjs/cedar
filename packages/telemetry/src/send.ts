@@ -91,7 +91,7 @@ export async function sendPendingTelemetry() {
     .filter((file) => file.endsWith('.json') && !file.startsWith('_'))
 
   if (pendingFiles.length > 0) {
-    const environment = await getTelemetryEnvironment()
+    const environment = getTelemetryEnvironment()
     const project = getTelemetryProject()
 
     for (const file of pendingFiles) {
