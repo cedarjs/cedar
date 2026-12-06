@@ -3416,7 +3416,7 @@ __metadata:
     publint: "npm:0.3.24"
     react: "npm:18.3.1"
     react-dom: "npm:18.3.1"
-    react-server-dom-webpack: "npm:19.2.8"
+    react-server-dom-webpack: "npm:19.2.9"
     ts-toolbelt: "npm:9.6.0"
     tstyche: "npm:5.0.2"
     typescript: "npm:5.9.3"
@@ -3645,7 +3645,7 @@ __metadata:
     publint: "npm:0.3.24"
     react: "npm:18.3.1"
     react-dom: "npm:18.3.1"
-    react-server-dom-webpack: "npm:19.2.8"
+    react-server-dom-webpack: "npm:19.2.9"
     rollup: "npm:4.63.4"
     ts-dedent: "npm:2.3.0"
     typescript: "npm:5.9.3"
@@ -26034,18 +26034,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"react-server-dom-webpack@npm:19.2.8":
-  version: 19.2.8
-  resolution: "react-server-dom-webpack@npm:19.2.8"
+"react-server-dom-webpack@npm:19.2.9":
+  version: 19.2.9
+  resolution: "react-server-dom-webpack@npm:19.2.9"
   dependencies:
     acorn-loose: "npm:^8.3.0"
     neo-async: "npm:^2.6.1"
     webpack-sources: "npm:^3.2.0"
   peerDependencies:
-    react: ^19.2.8
-    react-dom: ^19.2.8
+    react: ^19.2.9
+    react-dom: ^19.2.9
     webpack: ^5.59.0
-  checksum: 10c0/c98ed146ca08c274566392a860ab24cf73c939ba9e91ab98ab92c7f5c038735e6a3e18d5e48069525ef29378c2612e1df33f15940884dc3c4cb2342dac3f0586
+  checksum: 10c0/4ecd50eb6e4ca23fe53063470055d8aa537907ad6d7be819f1fb01ea5752f5e81c0b249a22725a1629d5ebad7f9920a0711e70b14581dc3ff079e5969481b9e4
   languageName: node
   linkType: hard
 

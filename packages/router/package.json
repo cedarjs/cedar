@@ -54,7 +54,7 @@
   "dependencies": {
     "@cedarjs/project-config": "7.1.0",
     "@cedarjs/server-store": "7.1.0",
-    "react-server-dom-webpack": "19.2.8",
+    "react-server-dom-webpack": "19.2.9",
     "ts-toolbelt": "9.6.0"
   },
   "devDependencies": {
