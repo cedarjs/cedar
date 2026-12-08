@@ -36,7 +36,11 @@ import os from 'node:os'
 import path from 'node:path'
 import util from 'node:util'
 
-import { createNpmAuth, isOidcAvailable } from './lib/npm-auth.mts'
+import {
+  assertNpmTokenValid,
+  createNpmAuth,
+  isOidcAvailable,
+} from './lib/npm-auth.mts'
 import type { NpmAuth } from './lib/npm-auth.mts'
 import { buildPackages, packPackages } from './lib/pack.mts'
 import type { PackedPackage } from './lib/pack.mts'
@@ -547,9 +551,12 @@ async function rollBackFlips(
 }
 
 async function main() {
-  // Fails early if there is no token, before any of the version bumping
-  // below. The dist-tag flip needs a token; trusted publishing can't do it.
+  // Fails early if there is no token, or the registry rejects it, before any
+  // of the version bumping and building below. The dist-tag flip needs a
+  // token; trusted publishing can't do it.
   const auth = createNpmAuth({ requireMode: 'token' })
+  const npmUser = await assertNpmTokenValid()
+  log(`NPM_AUTH_TOKEN is valid (npm user: ${npmUser ?? 'unknown'})`)
 
   const githubRefName = process.env.GITHUB_REF_NAME || ''
   const tag = githubRefName === 'next' ? 'next' : 'canary'

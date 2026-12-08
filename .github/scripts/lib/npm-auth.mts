@@ -175,6 +175,52 @@ export async function assertTrustedPublisherConfigured(packageName: string) {
   }
 }
 
+/**
+ * Checks that the registry accepts `NPM_AUTH_TOKEN`, with the same request
+ * `npm whoami` makes. npm caps granular publish tokens at 90 days, and it
+ * answers a publish with an expired or revoked token with
+ * `404 Not Found - PUT …`, which reads like a problem with the package.
+ * Checking up front turns that into a clear error before anything is built.
+ */
+export async function assertNpmTokenValid() {
+  const token = process.env.NPM_AUTH_TOKEN
+
+  if (!token) {
+    throw new Error('NPM_AUTH_TOKEN is not set')
+  }
+
+  const response = await fetch(`${REGISTRY}/-/whoami`, {
+    headers: { authorization: `Bearer ${token}` },
+    signal: AbortSignal.timeout(30_000),
+  })
+
+  if (response.status === 401 || response.status === 403) {
+    throw new Error(
+      `The npm registry rejected NPM_AUTH_TOKEN (HTTP ${response.status}). ` +
+        'It has most likely expired: npm caps granular publish tokens at 90 ' +
+        'days. Generate a new granular token with read and write access to ' +
+        'the @cedarjs scope and "Bypass two-factor authentication" ticked, ' +
+        'then update the NPM_AUTH_TOKEN repository secret.',
+    )
+  }
+
+  if (!response.ok) {
+    throw new Error(
+      `Checking NPM_AUTH_TOKEN failed with HTTP ${response.status} from ` +
+        `${REGISTRY}/-/whoami`,
+    )
+  }
+
+  const body: unknown = await response.json()
+
+  return typeof body === 'object' &&
+    body !== null &&
+    'username' in body &&
+    typeof body.username === 'string'
+    ? body.username
+    : undefined
+}
+
 export interface CreateNpmAuthOptions {
   /**
    * Refuse to run in any other mode. For scripts that write dist-tags, which
