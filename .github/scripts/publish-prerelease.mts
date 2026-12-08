@@ -3,20 +3,18 @@
  *
  * Packages are first published in parallel under a staging dist-tag fixed
  * per branch (`staging-canary` on main, `staging-next` on next). Only once
- * every package has been published under that staging tag do we flip each
- * package's dist-tag over to the real "canary" or "next" tag (also in
- * parallel). This avoids a race where a consumer (e.g. `yarn cedar upgrade
- * -t canary`) resolves the "canary" tag to a version that isn't fully
- * published across all packages yet.
+ * every package has been published under that staging tag is the real
+ * "canary" or "next" tag moved to the new version (see lib/dist-tags.mts).
+ * This avoids a race where a consumer (e.g. `yarn cedar upgrade -t canary`)
+ * resolves the "canary" tag to a version that isn't fully published across
+ * all packages yet.
  *
- * The staging tag is fixed rather than unique to the version because
- * `NPM_AUTH_TOKEN` is a 2FA-bypass granular token, and npm doesn't let those
- * delete dist-tags — every `npm dist-tag rm` from CI fails with a 403. A
- * fixed tag is simply overwritten by the next run on that branch instead of
- * needing to be deleted. If a run is cancelled or fails after publishing but
- * before the flip, the staging tag is left pointing at a partially
- * published version until the next run on that branch moves it — harmless,
- * since consumers resolve `canary`/`next`, never the staging tag.
+ * The staging tag is fixed rather than unique to the version, so each run
+ * overwrites the previous run's instead of leaving one more tag behind. If a
+ * run is cancelled or fails after publishing but before the tags move, the
+ * staging tag is left pointing at a partially published version until the
+ * next run on that branch moves it. That's harmless, since consumers
+ * resolve `canary`/`next`, never the staging tag.
  *
  * Packages are built once the versions are bumped, packed with `yarn pack`
  * and checked before anything is published, and uploaded with
@@ -25,9 +23,9 @@
  * Used in the `prerelease` job of `.github/workflows/canary.yml`.
  *
  * Usage: node .github/scripts/publish-prerelease.mts
- * Environment variables required: GITHUB_REF_NAME and NPM_AUTH_TOKEN. The
- * dist-tag flip is what makes a token necessary: npm's trusted publishing
- * only covers `npm publish`, not `npm dist-tag` (see lib/npm-auth.mts).
+ * Environment variables: GITHUB_REF_NAME. Authentication is npm trusted
+ * publishing (OIDC) in CI, for both `npm publish` and `npm dist-tag`, or
+ * NPM_AUTH_TOKEN when run by hand (see lib/npm-auth.mts).
  */
 
 import { exec as execCb, execSync } from 'node:child_process'
@@ -36,6 +34,7 @@ import os from 'node:os'
 import path from 'node:path'
 import util from 'node:util'
 
+import { moveDistTag } from './lib/dist-tags.mts'
 import { createNpmAuth, isOidcAvailable } from './lib/npm-auth.mts'
 import type { NpmAuth } from './lib/npm-auth.mts'
 import { buildPackages, packPackages } from './lib/pack.mts'
@@ -68,11 +67,10 @@ const REPO_ROOT = process.cwd()
 
 const exec = util.promisify(execCb)
 
-// How many `npm publish` / `npm dist-tag` calls to run concurrently. Publishes
-// upload a tarball so they're heavier; dist-tag flips are cheap metadata
-// calls. Kept modest to avoid tripping npm's registry rate limits.
+// How many `npm publish` calls to run concurrently. Each one uploads a
+// tarball, so this is kept modest to avoid tripping npm's registry rate
+// limits.
 const PUBLISH_CONCURRENCY = 4
-const DIST_TAG_CONCURRENCY = 8
 
 function log(message: string) {
   console.log(`• ${message}`)
@@ -446,110 +444,10 @@ async function publishPackagesToStagingTag(
   })
 }
 
-// Best-effort lookup of what a tag currently points to for a package, used to
-// roll back a partially-completed flip. Returns null if the package/tag has
-// no prior version (e.g. a brand new package), or if the lookup itself fails.
-async function getCurrentTagVersion(
-  packageName: string,
-  tagName: string,
-): Promise<string | null> {
-  try {
-    const { stdout } = await exec(
-      `npm view ${packageName} dist-tags.${tagName}`,
-    )
-    return stdout.trim() || null
-  } catch {
-    return null
-  }
-}
-
-// Flips every package's dist-tag from the staging tag over to the real tag,
-// in parallel (bounded by DIST_TAG_CONCURRENCY). This is the point at which
-// the new version becomes visible to anything resolving the "canary"/"next"
-// tag, and it only happens once every package above has published
-// successfully.
-//
-// npm has no cross-package transaction, so this can't be made fully atomic:
-// if one package's flip fails after retries (or the job is cancelled
-// mid-flight), some packages will already point at the new version. To avoid
-// leaving that new/old mix in place, a failure here rolls the
-// already-flipped packages back to whatever version the tag pointed to
-// before this run — converging back to a single consistent (if outdated)
-// state rather than a partial one.
-async function flipToFinalTag(
-  packages: PublishablePackage[],
-  finalTag: string,
-  auth: NpmAuth,
-): Promise<void> {
-  log(`Flipping ${packages.length} packages to tag ${finalTag}`)
-
-  const previousVersions = new Map<string, string | null>()
-  const flipped: PublishablePackage[] = []
-
-  try {
-    await runWithConcurrency(packages, DIST_TAG_CONCURRENCY, async (pkg) => {
-      const { name, version } = pkg
-
-      previousVersions.set(name, await getCurrentTagVersion(name, finalTag))
-
-      await withRetry(async () =>
-        execCommandAsync(`npm dist-tag add ${name}@${version} ${finalTag}`, {
-          env: await auth.forDistTag(name),
-        }),
-      )
-      flipped.push(pkg)
-      log(`  🏷 ${name}@${version} -> ${finalTag}`)
-    })
-  } catch (error) {
-    console.error(
-      `❌ Flipping to ${finalTag} failed after ${flipped.length}/` +
-        `${packages.length} packages succeeded. Rolling back the ones that ` +
-        `already flipped so the registry doesn't end up in a mixed-version ` +
-        `state.`,
-    )
-    await rollBackFlips(flipped, finalTag, previousVersions, auth)
-    throw error
-  }
-}
-
-async function rollBackFlips(
-  flipped: PublishablePackage[],
-  finalTag: string,
-  previousVersions: Map<string, string | null>,
-  auth: NpmAuth,
-): Promise<void> {
-  await runWithConcurrency(flipped, DIST_TAG_CONCURRENCY, async (pkg) => {
-    const previousVersion = previousVersions.get(pkg.name)
-
-    if (!previousVersion) {
-      console.error(
-        `  ⚠️ No previous version recorded for ${pkg.name} — leaving it on ` +
-          `${finalTag} = ${pkg.version}. Manual check required.`,
-      )
-      return
-    }
-
-    try {
-      await withRetry(async () =>
-        execCommandAsync(
-          `npm dist-tag add ${pkg.name}@${previousVersion} ${finalTag}`,
-          { env: await auth.forDistTag(pkg.name) },
-        ),
-      )
-      log(`  ↩️ Rolled back ${pkg.name} to ${previousVersion}`)
-    } catch {
-      console.error(
-        `  ⚠️ Failed to roll back ${pkg.name} — it is still pointing at ` +
-          `${finalTag} = ${pkg.version}. Manual intervention required.`,
-      )
-    }
-  })
-}
-
 async function main() {
-  // Fails early if there is no token, before any of the version bumping
-  // below. The dist-tag flip needs a token; trusted publishing can't do it.
-  const auth = createNpmAuth({ requireMode: 'token' })
+  // Fails early if there are no npm credentials, before any of the version
+  // bumping below
+  const auth = createNpmAuth()
 
   const githubRefName = process.env.GITHUB_REF_NAME || ''
   const tag = githubRefName === 'next' ? 'next' : 'canary'
@@ -613,7 +511,13 @@ async function main() {
     })
 
     await publishPackagesToStagingTag([...packed.values()], stagingTag, auth)
-    await flipToFinalTag(packages, tag, auth)
+    await moveDistTag({
+      packages,
+      distTag: tag,
+      auth,
+      log,
+      lastPackageNames: ['@cedarjs/core', 'create-cedar-app'],
+    })
   } finally {
     auth.dispose()
     fs.rmSync(tarballDir, { recursive: true, force: true })
