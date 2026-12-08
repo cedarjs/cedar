@@ -18,25 +18,23 @@
  * 2. The tag push: every package from run 1 is already on npm and is
  *    skipped, and create-cedar-app is published from the tagged commit,
  *    lockfiles included. The run refuses to publish create-cedar-app if the
- *    lockfiles are missing from the tree.
+ *    lockfiles are missing from the tree. Then it points the release
+ *    dist-tag at the new version for every package.
  *
- * Packages are published straight under the release dist-tag (`latest`, or
- * `patch` for a patch to an older major), in dependency order, one level at
- * a time. npm's trusted publishing only covers `npm publish`, not
- * `npm dist-tag` (https://github.com/npm/cli/issues/8547), so there is no
- * staging tag and no flip. The publish order is what keeps a partially
- * published release from being installable in a mixed state:
+ * Packages are published under a staging dist-tag (`staging-latest`, or
+ * `staging-patch` for a patch to an older major), never under the release
+ * dist-tag itself. Publishing takes a while (the registry can take minutes
+ * to serve each new version), and while it runs, `latest` stays on the
+ * previous release for every package. Only the tag run, once everything is
+ * published, moves `latest` (or `patch`), which takes seconds. See
+ * lib/dist-tags.mts for how that move is ordered. A release that stops
+ * after run 1 leaves `latest` untouched.
  *
- * - A package is only published after every in-monorepo package it depends
- *   on is being served by the registry, so anything that resolves the new
- *   version at any point during the run can be installed.
- * - `@cedarjs/core` goes after every other `@cedarjs` package.
- *   `yarn cedar upgrade` resolves the target version from `@cedarjs/core`
- *   alone and pins every package to it, so an upgrade only sees the release
- *   once the packages it will pin are all there.
- * - `create-cedar-app` goes last, so `yarn create cedar-app` keeps
- *   scaffolding the previous, self-consistent release until everything else
- *   is on npm.
+ * Packages are still published in dependency order, one level at a time: a
+ * package is only published after the registry serves every in-monorepo
+ * package it depends on. The exact versions are installable at every point
+ * of a run, which is what the lockfile generation between the two runs
+ * relies on. `@cedarjs/core` and `create-cedar-app` go last.
  *
  * Every package is built, packed with `yarn pack` and checked before
  * anything is published, and uploaded with `npm publish <tarball>` (see
@@ -49,7 +47,8 @@
  * With `--packages-only` or `--dry-run` it may instead be a branch or any
  * other ref: the version is then read from packages/core/package.json and
  * the "HEAD is the tagged commit" check is skipped. Authentication is npm
- * trusted publishing (OIDC) in CI, or NPM_AUTH_TOKEN as a fallback.
+ * trusted publishing (OIDC) in CI, for both `npm publish` and `npm dist-tag`,
+ * or NPM_AUTH_TOKEN as a fallback.
  * `--dry-run` builds, packs and checks every package, and runs
  * `npm publish --dry-run` on every tarball. With trusted publishing it also
  * checks, for every package, that the registry accepts this workflow as a
@@ -63,6 +62,7 @@ import path from 'node:path'
 import { setTimeout } from 'node:timers/promises'
 import util from 'node:util'
 
+import { moveDistTag } from './lib/dist-tags.mts'
 import {
   assertTrustedPublisherConfigured,
   createNpmAuth,
@@ -464,9 +464,10 @@ function getPublishablePackages(
 /**
  * Groups the packages into levels so that every in-monorepo package a
  * package depends on sits in an earlier level. `@cedarjs/core` and
- * `create-cedar-app` are appended as levels of their own, in that order,
- * for the reasons given at the top of this file. Nothing may depend on
- * either of them, since that would put a dependent before its dependency.
+ * `create-cedar-app` are appended as levels of their own, in that order.
+ * create-cedar-app has to come last because the packages-only run stops
+ * before it. Nothing may depend on either of them, since that would put a
+ * dependent before its dependency.
  */
 function getPublishLevels(
   packages: PublishablePackage[],
@@ -828,7 +829,8 @@ async function main() {
   await assertAllPackagesExistOnNpm(packages)
 
   const distTag = await getDistTagForRelease(version)
-  log(`Release dist-tag: ${distTag}`)
+  const stagingTag = `staging-${distTag}`
+  log(`Release dist-tag: ${distTag} (published under ${stagingTag} first)`)
 
   // A dry run can be done without any credentials (e.g. locally): `npm
   // publish --dry-run` doesn't need them.
@@ -853,11 +855,11 @@ async function main() {
     })
 
     log(
-      `Publishing ${packages.length} packages under '${distTag}' in ` +
+      `Publishing ${packages.length} packages under '${stagingTag}' in ` +
         `${levels.length} dependency levels`,
     )
 
-    await publishLevels(cedarLevels, packed, distTag, auth, {
+    await publishLevels(cedarLevels, packed, stagingTag, auth, {
       firstLevelNumber: 1,
       totalLevels: levels.length,
     })
@@ -869,9 +871,18 @@ async function main() {
       )
     } else {
       assertCreateCedarAppLockfilesPresent()
-      await publishLevels(createCedarAppLevel, packed, distTag, auth, {
+      await publishLevels(createCedarAppLevel, packed, stagingTag, auth, {
         firstLevelNumber: levels.length,
         totalLevels: levels.length,
+      })
+
+      await moveDistTag({
+        packages,
+        distTag,
+        auth,
+        log,
+        lastPackageNames: [CORE_NAME, CREATE_CEDAR_APP_NAME],
+        dryRun: isDryRun,
       })
     }
   } finally {
@@ -887,7 +898,7 @@ async function main() {
   if (isPackagesOnly) {
     log(
       `✅ Every package except ${CREATE_CEDAR_APP_NAME} is published under ` +
-        `'${distTag}'`,
+        `'${stagingTag}'. The tag run points '${distTag}' at them.`,
     )
     return
   }

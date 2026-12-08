@@ -2,18 +2,16 @@
  * npm authentication for the publish scripts, with two modes:
  *
  * - `oidc` (the default in CI): npm trusted publishing. The workflow has
- *   `id-token: write`, no npm token exists anywhere, and `npm publish` does
- *   the OIDC token exchange itself (and attaches provenance).
+ *   `id-token: write`, no npm token exists anywhere, and `npm publish` and
+ *   `npm dist-tag` do the OIDC token exchange themselves (`npm publish` also
+ *   attaches provenance).
  *
- *   Trusted publishing only covers `npm publish`. It cannot write dist-tags
- *   (https://github.com/npm/cli/issues/8547), so `forDistTag()` refuses to
- *   run in this mode rather than letting `npm dist-tag` fail with a bare 401.
- *   The script that moves dist-tags (the prerelease publish) has to run
- *   with a token.
+ *   `npm dist-tag` only works this way with npm 11.21.0 or newer, and only
+ *   for packages whose trusted publisher configuration has the
+ *   `manageDistTags` permission. `configure-trusted-publishers.mts` sets
+ *   that up.
  *
- * - `token`: a classic `NPM_AUTH_TOKEN`. Used by the jobs that need
- *   dist-tag writes, and available as a fallback for the others so the
- *   scripts still work when run by hand.
+ * - `token`: `NPM_AUTH_TOKEN`, for running the scripts by hand.
  *
  * Tokens never touch the repo's `.npmrc`. Each one is written to its own
  * file in a temp dir that's removed by `dispose()`.
@@ -29,6 +27,9 @@ const REGISTRY_HOST = 'registry.npmjs.org'
 /** Trusted publishing needs this or newer, see https://docs.npmjs.com/trusted-publishers */
 const MIN_NPM_VERSION_FOR_OIDC = [11, 5, 1] as const
 
+/** `npm dist-tag` authenticates with OIDC from this version on (npm/cli#10038) */
+const MIN_NPM_VERSION_FOR_OIDC_DIST_TAG = [11, 21, 0] as const
+
 export type NpmAuthMode = 'oidc' | 'token'
 
 export interface NpmAuth {
@@ -40,8 +41,8 @@ export interface NpmAuth {
    */
   forPublish(packageName: string): Promise<NodeJS.ProcessEnv>
   /**
-   * Environment to run `npm dist-tag add/rm` with for `packageName`. Throws
-   * in `oidc` mode, since trusted publishing can't write dist-tags.
+   * Environment to run `npm dist-tag add/rm` with for `packageName`. In
+   * `oidc` mode npm does the token exchange itself, like for a publish.
    */
   forDistTag(packageName: string): Promise<NodeJS.ProcessEnv>
   /** Removes every token file this instance wrote */
@@ -74,21 +75,24 @@ export function getNpmAuthMode(): NpmAuthMode {
   )
 }
 
-function assertNpmSupportsOidc() {
+function assertNpmVersionAtLeast(
+  minVersion: readonly number[],
+  purpose: string,
+) {
   const version = execFileSync('npm', ['--version'], { encoding: 'utf-8' })
     .trim()
     .split('.')
     .map(Number)
 
-  for (let i = 0; i < MIN_NPM_VERSION_FOR_OIDC.length; i++) {
-    if (version[i] > MIN_NPM_VERSION_FOR_OIDC[i]) {
+  for (let i = 0; i < minVersion.length; i++) {
+    if (version[i] > minVersion[i]) {
       return
     }
 
-    if (version[i] < MIN_NPM_VERSION_FOR_OIDC[i]) {
+    if (version[i] < minVersion[i]) {
       throw new Error(
-        `npm ${version.join('.')} is too old for trusted publishing. Need ` +
-          `${MIN_NPM_VERSION_FOR_OIDC.join('.')} or newer.`,
+        `npm ${version.join('.')} is too old for ${purpose}. Need ` +
+          `${minVersion.join('.')} or newer.`,
       )
     }
   }
@@ -175,32 +179,11 @@ export async function assertTrustedPublisherConfigured(packageName: string) {
   }
 }
 
-export interface CreateNpmAuthOptions {
-  /**
-   * Refuse to run in any other mode. For scripts that write dist-tags, which
-   * only work with a token.
-   */
-  requireMode?: NpmAuthMode
-}
-
-export function createNpmAuth({
-  requireMode,
-}: CreateNpmAuthOptions = {}): NpmAuth {
+export function createNpmAuth(): NpmAuth {
   const mode = getNpmAuthMode()
 
-  if (requireMode && mode !== requireMode) {
-    throw new Error(
-      `This script needs npm auth mode '${requireMode}' but got '${mode}'. ` +
-        (requireMode === 'token'
-          ? 'It writes dist-tags, which npm trusted publishing cannot do ' +
-            '(https://github.com/npm/cli/issues/8547), so it has to run ' +
-            'with NPM_AUTH_TOKEN set.'
-          : 'Unset NPM_AUTH_TOKEN so that trusted publishing is used.'),
-    )
-  }
-
   if (mode === 'oidc') {
-    assertNpmSupportsOidc()
+    assertNpmVersionAtLeast(MIN_NPM_VERSION_FOR_OIDC, 'trusted publishing')
   }
 
   // Into a temp dir rather than the repo root. `.npmrc` is neither tracked
@@ -237,17 +220,17 @@ export function createNpmAuth({
       return { ...process.env }
     },
 
-    async forDistTag(packageName) {
+    async forDistTag() {
       if (mode === 'token') {
         return getTokenEnv()
       }
 
-      throw new Error(
-        `Cannot write dist-tags for ${packageName}: npm trusted publishing ` +
-          'only covers `npm publish`, not `npm dist-tag` ' +
-          '(https://github.com/npm/cli/issues/8547). Run this with ' +
-          'NPM_AUTH_TOKEN set.',
+      assertNpmVersionAtLeast(
+        MIN_NPM_VERSION_FOR_OIDC_DIST_TAG,
+        'moving dist-tags with trusted publishing',
       )
+
+      return { ...process.env }
     },
 
     dispose() {

@@ -5,10 +5,11 @@ name: 🦜 Publish Prerelease
 # Jobs:
 #   - prerelease:  canary/next versions, on every push to main/next
 #
-# The prerelease job moves dist-tags (publish under a staging tag, then flip
-# every package to `canary`/`next`), which npm's trusted publishing does not
-# cover (https://github.com/npm/cli/issues/8547), so it runs with
-# NPM_AUTH_TOKEN rather than OIDC.
+# The prerelease job publishes with npm trusted publishing (OIDC), and moves
+# the `canary`/`next` dist-tags the same way. Every package needs a trusted
+# publisher for this workflow file with the `createPackage` and
+# `manageDistTags` permissions (see
+# .github/scripts/configure-trusted-publishers.mts).
 
 on:
   push:
@@ -61,8 +62,6 @@ jobs:
 
       - name: 🚢 Publish
         run: node .github/scripts/publish-prerelease.mts
-        env:
-          NPM_AUTH_TOKEN: ${{ secrets.NPM_AUTH_TOKEN }}
 
       - name: 🏷 Get version
         id: get-version
