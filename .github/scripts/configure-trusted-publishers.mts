@@ -185,10 +185,10 @@ function getNpmToken(): string {
 const token = getNpmToken()
 
 /**
- * The one-time password from the last 2FA confirmation. It's sent with every
- * request until the registry asks for a new one.
+ * An error that makes going on with the next package pointless, such as
+ * npm's rate limit. The run stops instead of failing every package.
  */
-let otp: string | null = null
+class FatalRegistryError extends Error {}
 
 interface WebAuthChallenge {
   authUrl: string
@@ -263,7 +263,9 @@ async function confirmTwoFactor(challenge: WebAuthChallenge): Promise<string> {
 
 /**
  * A request to the trust API. Answers a 2FA challenge, then retries the
- * request with the one-time password.
+ * request with the one-time password. The password only works once, so it
+ * is only sent with that retry. While npm's "skip 2FA" window is open,
+ * requests go through without one.
  */
 async function trustRequest(
   method: 'GET' | 'POST' | 'DELETE',
@@ -273,6 +275,8 @@ async function trustRequest(
   const url =
     `${REGISTRY}/-/package/${packageName.replace('/', '%2F')}/trust` +
     (configId ? `/${encodeURIComponent(configId)}` : '')
+
+  let otp: string | null = null
 
   for (let attempt = 1; attempt <= 3; attempt++) {
     const response = await fetch(url, {
@@ -288,6 +292,14 @@ async function trustRequest(
       signal: AbortSignal.timeout(30_000),
     })
 
+    if (response.status === 429) {
+      throw new FatalRegistryError(
+        `npm is rate limiting requests (${method} ${url}: ` +
+          `${(await response.text()).slice(0, 200)}). Wait a while, then ` +
+          'run the script again.',
+      )
+    }
+
     if (response.status !== 401 && response.status !== 403) {
       return response
     }
@@ -296,7 +308,8 @@ async function trustRequest(
     const challenge = getWebAuthChallenge(text)
 
     if (!challenge) {
-      throw new Error(
+      // Without a new 2FA challenge, another request won't do any better
+      throw new FatalRegistryError(
         `${method} ${url} failed with HTTP ${response.status}: ` +
           text.slice(0, 300),
       )
@@ -486,6 +499,14 @@ async function main() {
       const message = error instanceof Error ? error.message : String(error)
       console.error(`❌ [${index + 1}/${packages.length}] ${name}: ${message}`)
       failures.push(name)
+
+      if (error instanceof FatalRegistryError) {
+        console.error(
+          `Stopping. ${packages.length - index - 1} package(s) were not ` +
+            'attempted.',
+        )
+        break
+      }
     }
 
     if (index < packages.length - 1) {
