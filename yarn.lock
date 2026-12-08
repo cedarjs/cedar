@@ -3390,7 +3390,7 @@ __metadata:
     "@cedarjs/framework-tools": "workspace:*"
     "@cedarjs/project-config": "workspace:*"
     "@fastify/compress": "catalog:"
-    "@fastify/http-proxy": "npm:11.7.1"
+    "@fastify/http-proxy": "npm:11.7.2"
     "@fastify/static": "npm:10.1.12"
     "@fastify/url-data": "catalog:"
     fast-glob: "catalog:"
@@ -5640,15 +5640,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fastify/http-proxy@npm:11.7.1":
-  version: 11.7.1
-  resolution: "@fastify/http-proxy@npm:11.7.1"
+"@fastify/http-proxy@npm:11.7.2":
+  version: 11.7.2
+  resolution: "@fastify/http-proxy@npm:11.7.2"
   dependencies:
     "@fastify/reply-from": "npm:^12.8.1"
     fast-querystring: "npm:^1.1.2"
     fastify-plugin: "npm:^6.0.0"
     ws: "npm:^8.18.3"
-  checksum: 10c0/266c3130b4cb6a51e4c477a1ee3b57578e7f9de17241234708c9726114d21ffc42190c0cbd8fdbf0d810fba5e6a9a518bbd6c2447819495f9951f8b25b2ea7d0
+  checksum: 10c0/524738553b88b376c0a4639ae0ae3d4bb9b94230d04e3bff05019c5050aa4e4c3490dfaca3284e31d2d6908cbf137851015a274022eb58936576b06b6ef91fad
   languageName: node
   linkType: hard
 

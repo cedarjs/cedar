@@ -23,7 +23,7 @@
   "dependencies": {
     "@cedarjs/project-config": "workspace:*",
     "@fastify/compress": "catalog:",
-    "@fastify/http-proxy": "11.7.1",
+    "@fastify/http-proxy": "11.7.2",
     "@fastify/static": "10.1.12",
     "@fastify/url-data": "catalog:",
     "fast-glob": "catalog:"
