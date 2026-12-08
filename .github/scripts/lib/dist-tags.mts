@@ -255,7 +255,12 @@ export async function moveDistTag({
       }
 
       try {
-        await addDistTag({ name: pkg.name, version: previous }, distTag, auth, log)
+        await addDistTag(
+          { name: pkg.name, version: previous },
+          distTag,
+          auth,
+          log,
+        )
         log(`  ↩️ ${pkg.name}: '${distTag}' is back at ${previous}`)
       } catch {
         console.error(

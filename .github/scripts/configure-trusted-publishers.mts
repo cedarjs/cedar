@@ -173,7 +173,9 @@ function getNpmToken(): string {
     const fromEnv = process.env[envMatch[1]]
 
     if (!fromEnv) {
-      throw new Error(`${configPath} reads the npm token from $${envMatch[1]}, which isn't set`)
+      throw new Error(
+        `${configPath} reads the npm token from $${envMatch[1]}, which isn't set`,
+      )
     }
 
     return fromEnv
