@@ -232,10 +232,19 @@ async function confirmTwoFactor(challenge: WebAuthChallenge): Promise<string> {
   )
 
   for (;;) {
-    const response = await fetch(challenge.doneUrl, {
-      headers: { authorization: `Bearer ${token}` },
-      signal: AbortSignal.timeout(30_000),
-    })
+    let response: Response
+
+    try {
+      response = await fetch(challenge.doneUrl, {
+        headers: { authorization: `Bearer ${token}` },
+        signal: AbortSignal.timeout(30_000),
+      })
+    } catch (error) {
+      const message = error instanceof Error ? error.message : String(error)
+      throw new FatalRegistryError(
+        `Checking the 2FA confirmation failed: ${message}`,
+      )
+    }
 
     if (response.status === 202) {
       const retryAfter = Number(response.headers.get('retry-after')) || 1
@@ -486,12 +495,18 @@ async function main() {
 
   const failures: string[] = []
   let changedCount = 0
+  let unchangedCount = 0
+
+  let attemptedCount = 0
 
   for (const [index, name] of packages.entries()) {
+    attemptedCount++
+
     try {
       const changes = await configurePackage(name)
 
       if (changes.length === 0) {
+        unchangedCount++
         log(`[${index + 1}/${packages.length}] ${name}: already set up`)
       } else {
         changedCount++
@@ -521,7 +536,10 @@ async function main() {
 
   log(
     `${changedCount} package(s) ${isDryRun ? 'would change' : 'changed'}, ` +
-      `${packages.length - changedCount - failures.length} already set up`,
+      `${unchangedCount} already set up` +
+      (attemptedCount < packages.length
+        ? `, ${packages.length - attemptedCount} not attempted`
+        : ''),
   )
 
   if (failures.length > 0) {

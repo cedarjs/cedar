@@ -32,9 +32,10 @@ const REGISTRY = 'https://registry.npmjs.org'
 
 // Rate limiting, 409 conflicts and network errors, as opposed to a
 // definitive rejection that a retry won't fix. Matched on npm's own error
-// lines, never on a bare number that could be part of a version.
+// lines and on getDistTagVersion()'s HTTP status, never on a bare number that
+// could be part of a version.
 const TRANSIENT_NPM_ERROR_PATTERN =
-  /npm (?:error|ERR!) code E(?:429|409|5\d\d)\b|npm (?:error|ERR!) (?:429|409|5\d\d) |too many requests|ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN|socket hang up/i
+  /npm (?:error|ERR!) code E(?:429|409|5\d\d)\b|npm (?:error|ERR!) (?:429|409|5\d\d) |with HTTP (?:429|5\d\d)\b|too many requests|ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN|socket hang up|fetch failed|due to timeout/i
 
 export interface TaggedPackage {
   name: string
@@ -92,25 +93,45 @@ async function withRetry<T>(
   }
 }
 
+/**
+ * Runs `worker` for every item, at most `concurrency` at a time. After a
+ * failure no new items are started, and it waits for the ones already running
+ * to finish before rejecting with the first error, so the caller sees every
+ * write that happened.
+ */
 async function runWithConcurrency<T>(
   items: T[],
   concurrency: number,
   worker: (item: T) => Promise<void>,
 ) {
   let nextIndex = 0
+  let failed = false
 
   async function runNext() {
-    while (nextIndex < items.length) {
+    while (!failed && nextIndex < items.length) {
       const index = nextIndex++
-      await worker(items[index])
+
+      try {
+        await worker(items[index])
+      } catch (error) {
+        failed = true
+        throw error
+      }
     }
   }
 
-  await Promise.all(
+  const results = await Promise.allSettled(
     Array.from({ length: Math.min(concurrency, items.length) }, () =>
       runNext(),
     ),
   )
+  const rejected = results.find(
+    (result): result is PromiseRejectedResult => result.status === 'rejected',
+  )
+
+  if (rejected) {
+    throw rejected.reason
+  }
 }
 
 /**
@@ -215,6 +236,8 @@ export async function moveDistTag({
   }
 
   const previousVersions = new Map<string, string | null>()
+  // Every package a move was attempted for, including failed attempts, since
+  // npm can apply a tag change and still report an error
   const moved: TaggedPackage[] = []
 
   try {
@@ -231,16 +254,15 @@ export async function moveDistTag({
         }
 
         previousVersions.set(pkg.name, current)
-        await addDistTag(pkg, distTag, auth, log)
         moved.push(pkg)
+        await addDistTag(pkg, distTag, auth, log)
         log(`  🏷 ${pkg.name}@${pkg.version} -> ${distTag}`)
       })
     }
   } catch (error) {
     console.error(
-      `❌ Moving '${distTag}' failed after ${moved.length} of ` +
-        `${packages.length} packages. Pointing those back at their previous ` +
-        'versions.',
+      `❌ Moving '${distTag}' failed. Pointing the ${moved.length} ` +
+        'packages it was moved for back at their previous versions.',
     )
 
     await runWithConcurrency(moved, concurrency, async (pkg) => {

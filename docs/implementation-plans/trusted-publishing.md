@@ -12,10 +12,11 @@ The jobs have `id-token: write`. GitHub issues a short-lived ID token, and
 npm trades it for a credential scoped to the one package it was minted for.
 Provenance attestations come for free. No npm token is involved.
 
-Both workflows publish under a staging dist-tag first and then move the real
-dist-tag (`latest`, `patch`, `canary`, `next`) to the new version, so
-installs that resolve the real tag never see a half-published version while
-publishing runs. `npm dist-tag` authenticates with OIDC from npm 11.21.0 on
+Stable releases and canary/next prereleases publish under a staging dist-tag
+first and then move the real dist-tag (`latest`, `patch`, `canary`, `next`)
+to the new version, so installs that resolve the real tag never see a
+half-published version while publishing runs. Release candidates publish
+straight under `rc`. `npm dist-tag` authenticates with OIDC from npm 11.21.0 on
 ([npm/cli#10038](https://github.com/npm/cli/pull/10038)), when the package's
 trusted publisher configuration has the `manageDistTags` permission.
 
