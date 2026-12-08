@@ -24,7 +24,7 @@
   "dependencies": {
     "@cedarjs/project-config": "7.3.1",
     "@fastify/compress": "9.2.1",
-    "@fastify/http-proxy": "11.6.4",
+    "@fastify/http-proxy": "11.7.2",
     "@fastify/static": "10.1.12",
     "@fastify/url-data": "6.0.4",
     "fast-glob": "3.3.3"
