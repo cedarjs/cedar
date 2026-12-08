@@ -255,8 +255,11 @@ async function confirmTwoFactor(challenge: WebAuthChallenge): Promise<string> {
       return body.token
     }
 
-    throw new Error(
-      `Waiting for the 2FA confirmation failed with HTTP ${response.status}`,
+    // Usually an expired confirmation link. Every following package would
+    // print a link of its own, so the run stops instead.
+    throw new FatalRegistryError(
+      `Waiting for the 2FA confirmation failed with HTTP ${response.status}. ` +
+        'The link may have expired. Run the script again.',
     )
   }
 }
