@@ -3652,7 +3652,7 @@ __metadata:
     "@cedarjs/framework-tools": "workspace:*"
     "@cedarjs/mailer-core": "workspace:*"
     "@types/nodemailer": "catalog:"
-    nodemailer: "npm:10.6.1"
+    nodemailer: "npm:10.6.4"
     typescript: "catalog:"
   languageName: unknown
   linkType: soft
@@ -23210,10 +23210,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"nodemailer@npm:10.6.1":
-  version: 10.6.1
-  resolution: "nodemailer@npm:10.6.1"
-  checksum: 10c0/a050116bf03e84cfd1d391ae010f8f5067c8caaab9e908bbf7e3b2de49e7d6471fa739c8a126c3ea57fa927c962c7533848d22df0641f3b7c64ec2c5f888ae92
+"nodemailer@npm:10.6.4":
+  version: 10.6.4
+  resolution: "nodemailer@npm:10.6.4"
+  checksum: 10c0/fc96c445fac1f48e0e3c009ad343a291ebc2263b08aa1d4e0a2daadc8bb5e5d9c5d9ddd1da26c4dab00d9c0d2e6af7c0c6b1d8df5268f5b161662ab3b8bfb4f4
   languageName: node
   linkType: hard
 
