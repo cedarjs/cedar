@@ -3945,7 +3945,7 @@ __metadata:
     graphql: "catalog:"
     line-column: "npm:1.0.2"
     lodash: "catalog:"
-    lru-cache: "npm:11.5.3"
+    lru-cache: "npm:11.5.4"
     smol-toml: "catalog:"
     ts-morph: "npm:23.0.0"
     typescript: "catalog:"
@@ -21840,10 +21840,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lru-cache@npm:11.5.3, lru-cache@npm:^11.0.0, lru-cache@npm:^11.0.1, lru-cache@npm:^11.1.0, lru-cache@npm:^11.2.1, lru-cache@npm:^11.2.4":
-  version: 11.5.3
-  resolution: "lru-cache@npm:11.5.3"
-  checksum: 10c0/2ad9bce6343a3544a1fd15364d8b35609aa52b2593d21fdc4877cabfe003b0f3deca4f9d6e9d13262f06e9e3d159de45c0a2f3edfc3adb46192333b5f146d8ed
+"lru-cache@npm:11.5.4, lru-cache@npm:^11.0.0, lru-cache@npm:^11.0.1, lru-cache@npm:^11.1.0, lru-cache@npm:^11.2.1, lru-cache@npm:^11.2.4":
+  version: 11.5.4
+  resolution: "lru-cache@npm:11.5.4"
+  checksum: 10c0/695efc15b42b4e2bf7871dc4b326bad1d85b87c05a32175ccfa2813685db417a2b65fe4677c410d0cd86954c0673cab658c0228b4509890b8157dfa2de02e95f
   languageName: node
   linkType: hard
 

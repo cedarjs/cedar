@@ -62,7 +62,7 @@
     "graphql": "catalog:",
     "line-column": "1.0.2",
     "lodash": "catalog:",
-    "lru-cache": "11.5.3",
+    "lru-cache": "11.5.4",
     "smol-toml": "catalog:",
     "ts-morph": "23.0.0",
     "yargs-parser": "catalog:"
