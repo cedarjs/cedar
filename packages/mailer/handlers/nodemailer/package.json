@@ -22,7 +22,7 @@
   },
   "dependencies": {
     "@cedarjs/mailer-core": "7.3.0",
-    "nodemailer": "10.1.0"
+    "nodemailer": "10.6.4"
   },
   "devDependencies": {
     "@cedarjs/framework-tools": "7.3.0",
