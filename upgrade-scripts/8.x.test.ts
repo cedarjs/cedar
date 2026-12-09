@@ -202,7 +202,7 @@ describe('8.x: Prisma packages the project declares', () => {
     const { scriptDir, scriptPath: packagedScriptPath } =
       createPackagedScript(supportedVersion)
     const projectPath = createProject(
-      { devDependencies: { '@cedarjs/core': '7.1.0' } },
+      { devDependencies: { '@cedarjs/core': '7.2.0' } },
       { dependencies: { '@cedarjs/api': '7.1.0' } },
     )
 
@@ -261,7 +261,7 @@ describe('8.x: Prisma packages the project declares', () => {
 
   test('skips projects without an api side', () => {
     const projectPath = createProject({
-      devDependencies: { '@cedarjs/core': '7.1.0' },
+      devDependencies: { '@cedarjs/core': '7.2.0' },
     })
 
     try {
@@ -452,5 +452,96 @@ describe('8.x: Cedar packages hoisted by pnpm', () => {
     const { stdout } = run({})
 
     assert.doesNotMatch(stdout, /not hoisted by pnpm/)
+  })
+})
+
+describe('8.x: upgrading from before CedarJS 7.2', () => {
+  function run(files: Record<string, string>) {
+    const projectPath = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'cedar-8x-from-version-'),
+    )
+
+    try {
+      fs.writeFileSync(path.join(projectPath, 'cedar.toml'), '')
+
+      for (const [file, content] of Object.entries(files)) {
+        fs.mkdirSync(path.join(projectPath, path.dirname(file)), {
+          recursive: true,
+        })
+        fs.writeFileSync(path.join(projectPath, file), content)
+      }
+
+      return runScriptIn(projectPath)
+    } finally {
+      fs.rmSync(projectPath, { recursive: true, force: true })
+    }
+  }
+
+  function installed(version: string) {
+    return {
+      'node_modules/@cedarjs/core/package.json': JSON.stringify({
+        name: '@cedarjs/core',
+        version,
+      }),
+    }
+  }
+
+  function declared(version: string) {
+    return {
+      'package.json': JSON.stringify({
+        devDependencies: { '@cedarjs/core': version },
+      }),
+    }
+  }
+
+  test('aborts when the installed CedarJS is older than 7.2', () => {
+    const { status, stdout, stderr } = run(installed('7.1.0'))
+
+    assert.equal(stderr, '')
+    assert.equal(status, 1)
+    assert.match(stdout, /Upgrade to CedarJS 7\.2 first/)
+    assert.match(stdout, /Your project is on CedarJS 7\.1\./)
+    assert.match(stdout, /yarn cedar upgrade -t 7\.2\.0/)
+  })
+
+  test('aborts for older majors', () => {
+    const { status, stdout } = run(installed('6.0.2'))
+
+    assert.equal(status, 1)
+    assert.match(stdout, /Your project is on CedarJS 6\.0\./)
+  })
+
+  test('accepts 7.2 and later, including prereleases', () => {
+    for (const version of [
+      '7.2.0',
+      '7.2.0-rc.33',
+      '7.3.1',
+      '8.0.0-canary.3711',
+    ]) {
+      const { status, stdout } = run(installed(version))
+
+      assert.equal(status, 0, version)
+      assert.doesNotMatch(stdout, /Upgrade to CedarJS 7\.2 first/, version)
+    }
+  })
+
+  test('prefers the installed version over the declared one', () => {
+    const { status } = run({ ...declared('7.1.0'), ...installed('7.2.0') })
+
+    assert.equal(status, 0)
+  })
+
+  test('uses the declared version when CedarJS is not installed', () => {
+    const { status, stdout } = run(declared('^7.1.0'))
+
+    assert.equal(status, 1)
+    assert.match(stdout, /Upgrade to CedarJS 7\.2 first/)
+  })
+
+  test('skips the check when the version is unknown', () => {
+    const { status, stdout } = run(declared('latest'))
+
+    assert.equal(status, 0)
+    assert.doesNotMatch(stdout, /Upgrade to CedarJS 7\.2 first/)
   })
 })
