@@ -4610,6 +4610,15 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@electric-sql/pglite-pgvector@npm:0.1.1":
+  version: 0.1.1
+  resolution: "@electric-sql/pglite-pgvector@npm:0.1.1"
+  peerDependencies:
+    "@electric-sql/pglite": 0.6.1
+  checksum: 10c0/cec057df4eb86202eed3327550dcb257f9f1f51e716f58eb985a232216e8d927faaed616bb4800ecb44cd838a09137777bc084fd7bb52cc08d66ca579e3edb1d
+  languageName: node
+  linkType: hard
+
 "@electric-sql/pglite-socket@npm:0.1.3":
   version: 0.1.3
   resolution: "@electric-sql/pglite-socket@npm:0.1.3"
@@ -4630,10 +4639,26 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@electric-sql/pglite-tools@npm:0.5.1":
+  version: 0.5.1
+  resolution: "@electric-sql/pglite-tools@npm:0.5.1"
+  peerDependencies:
+    "@electric-sql/pglite": 0.6.1
+  checksum: 10c0/1dff7c5a8852ff6cd034c0bde8a2e304482a463e1d56558232a83741a6276254d042f385692ae1877db4b0bd21554447f0973c2bdec15be1857e352b08d2f88a
+  languageName: node
+  linkType: hard
+
 "@electric-sql/pglite@npm:0.4.3":
   version: 0.4.3
   resolution: "@electric-sql/pglite@npm:0.4.3"
   checksum: 10c0/480c49655a0557ae855498f5d62f80949e4a191e7183e77e33a6e2654f8fe2424d220a68f2c46fe2c4fc430695938669dc37534fa2c64fa837d6bc3f540e46c4
+  languageName: node
+  linkType: hard
+
+"@electric-sql/pglite@npm:0.6.1":
+  version: 0.6.1
+  resolution: "@electric-sql/pglite@npm:0.6.1"
+  checksum: 10c0/4898b81c35fef671c78ea0867097c399f281f99cb2d2c8a4fed246f12a4e079744613d1901393e95efbc97cc89db354ec1cefb0ae3fcf5e303e5f875c38c9c5d
   languageName: node
   linkType: hard
 
@@ -10038,17 +10063,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@prisma/dev@npm:0.25.2":
-  version: 0.25.2
-  resolution: "@prisma/dev@npm:0.25.2"
+"@prisma/dev@npm:0.27.0":
+  version: 0.27.0
+  resolution: "@prisma/dev@npm:0.27.0"
   dependencies:
-    "@electric-sql/pglite": "npm:0.4.3"
-    "@electric-sql/pglite-socket": "npm:0.1.3"
-    "@electric-sql/pglite-tools": "npm:0.3.3"
-    "@prisma/get-platform": "npm:7.2.0"
-    "@prisma/query-plan-executor": "npm:7.2.0"
+    "@electric-sql/pglite": "npm:0.6.1"
+    "@electric-sql/pglite-pgvector": "npm:0.1.1"
+    "@electric-sql/pglite-tools": "npm:0.5.1"
     "@prisma/streams-local": "npm:0.1.11"
-    find-my-way: "npm:9.7.0"
     foreground-child: "npm:3.3.1"
     get-port-please: "npm:3.2.0"
     pathe: "npm:2.0.3"
@@ -10062,7 +10084,7 @@ __metadata:
   peerDependenciesMeta:
     vite:
       optional: true
-  checksum: 10c0/2daca163ab2d56c54f75422d1b54e27d626216a07f61610d75921ec83289c70b07e6210b53c9091a7ac97a3e0eefa0e68ffd0639d269d22946d6091975175071
+  checksum: 10c0/4224014d85cae09ac705cbd7d23d7c5be88fb59a0cc00ef4bee992996b7eecd06303761498dd7320566472f8d407e1a196e9fcdcb800842e1e205b55f237a5ae
   languageName: node
   linkType: hard
 
@@ -26613,7 +26635,7 @@ __metadata:
     "@babel/types": "catalog:"
     "@npmcli/arborist": "npm:9.9.4"
     "@playwright/test": "catalog:"
-    "@prisma/dev": "npm:0.25.2"
+    "@prisma/dev": "npm:0.27.0"
     "@testing-library/dom": "catalog:"
     "@testing-library/jest-dom": "catalog:"
     "@testing-library/react": "catalog:"

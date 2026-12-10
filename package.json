@@ -82,7 +82,7 @@
     "@babel/types": "catalog:",
     "@npmcli/arborist": "9.9.4",
     "@playwright/test": "catalog:",
-    "@prisma/dev": "0.25.2",
+    "@prisma/dev": "0.27.0",
     "@testing-library/dom": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
