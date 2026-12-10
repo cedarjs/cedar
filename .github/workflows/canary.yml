@@ -4,6 +4,9 @@ name: 🦜 Publish Prerelease
 #
 # Jobs:
 #   - prerelease:  canary/next versions, on every push to main/next
+#   - cleanup-dist-tags:  removes stale per-version staging dist-tags, only
+#     when started by hand (Actions -> Run workflow). It lives here because
+#     npm only trusts this workflow file and release.yml to change dist-tags
 #
 # The prerelease job publishes with npm trusted publishing (OIDC), and moves
 # the `canary`/`next` dist-tags the same way. Every package needs a trusted
@@ -16,12 +19,26 @@ on:
     branches: [main, next]
     # No need to run on docs-only changes.
     paths-ignore: ['docs/**']
+  workflow_dispatch:
+    inputs:
+      dry-run:
+        description: Only list the tags that would be removed
+        type: boolean
+        default: true
+      packages:
+        description: Space-separated package names (all packages if empty)
+        type: string
+        default: ''
+      limit:
+        description: Stop after removing this many tags (no limit if empty)
+        type: string
+        default: ''
 
-# One group per branch; a new push cancels an in-progress run for the same
-# branch.
+# One group per branch and trigger; a new push cancels an in-progress run for
+# the same branch, but never a cleanup run, and the other way around.
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 permissions: {}
 
@@ -86,3 +103,30 @@ jobs:
           else
             echo "No PR found for commit ${{ github.sha }}"
           fi
+
+  cleanup-dist-tags:
+    name: 🧹 Remove stale staging dist-tags
+    if: >-
+      github.repository == 'cedarjs/cedar' &&
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: Set up job
+        uses: ./.github/actions/set-up-job
+        with:
+          build: 'false'
+
+      - name: 🧹 Remove stale staging dist-tags
+        env:
+          DRY_RUN: ${{ inputs.dry-run }}
+          PACKAGES: ${{ inputs.packages }}
+          LIMIT: ${{ inputs.limit }}
+        run: node .github/scripts/cleanup-stale-dist-tags.mts

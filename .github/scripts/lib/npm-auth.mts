@@ -143,15 +143,12 @@ function getGitHubIdToken(): Promise<string> {
 }
 
 /**
- * Checks that the registry accepts this job's OIDC identity as a trusted
- * publisher for `packageName`, by doing the same token exchange `npm publish`
- * does internally. `npm publish --dry-run` performs that exchange too, but a
- * refusal only makes it carry on without a token, and a dry run never
- * reaches the request that would need one. So without this check a dry run
- * can't tell a configured trusted publisher from a missing one. The
- * short-lived token the registry returns is discarded.
+ * Exchanges this job's GitHub ID token for a short-lived npm token for
+ * `packageName`, the same exchange `npm publish` and `npm dist-tag` do
+ * internally. The registry only hands one out if the package has a trusted
+ * publisher configuration for this repo and workflow file.
  */
-export async function assertTrustedPublisherConfigured(packageName: string) {
+export async function exchangeOidcToken(packageName: string): Promise<string> {
   const idToken = await getGitHubIdToken()
   const url =
     `${REGISTRY}/-/npm/v1/oidc/token/exchange/package/` +
@@ -177,6 +174,27 @@ export async function assertTrustedPublisherConfigured(packageName: string) {
         'for this repo and workflow file configured on npmjs.com?',
     )
   }
+
+  const { token } = (await response.json()) as { token?: unknown }
+
+  if (typeof token !== 'string' || !token) {
+    throw new Error(`The registry returned no token for ${packageName}`)
+  }
+
+  return token
+}
+
+/**
+ * Checks that the registry accepts this job's OIDC identity as a trusted
+ * publisher for `packageName`, by doing the same token exchange `npm publish`
+ * does internally. `npm publish --dry-run` performs that exchange too, but a
+ * refusal only makes it carry on without a token, and a dry run never
+ * reaches the request that would need one. So without this check a dry run
+ * can't tell a configured trusted publisher from a missing one. The
+ * short-lived token the registry returns is discarded.
+ */
+export async function assertTrustedPublisherConfigured(packageName: string) {
+  await exchangeOidcToken(packageName)
 }
 
 export function createNpmAuth(): NpmAuth {
