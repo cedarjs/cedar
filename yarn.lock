@@ -331,9 +331,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@aws-sdk/client-s3@npm:3.1185.0":
-  version: 3.1185.0
-  resolution: "@aws-sdk/client-s3@npm:3.1185.0"
+"@aws-sdk/client-s3@npm:3.1186.0":
+  version: 3.1186.0
+  resolution: "@aws-sdk/client-s3@npm:3.1186.0"
   dependencies:
     "@aws-sdk/checksums": "npm:^3.1002.8"
     "@aws-sdk/core": "npm:^3.981.3"
@@ -346,7 +346,7 @@ __metadata:
     "@smithy/node-http-handler": "npm:^4.14.2"
     "@smithy/types": "npm:^4.21.0"
     tslib: "npm:^2.6.2"
-  checksum: 10c0/501c7dd44b4aa62c1c5c9a615eb28bb734a5b83fc8b1c35faf39ab5ba6b432cb930f81a2657ac188ef6644e6d9139b3210ad43697e55463224f9d5dfe7301ea9
+  checksum: 10c0/0a8976d81e8257eec00ec129cbf26d6b739dc778156b18454e20453d7be17a3ecaf7666a2c5436a666137496db738f3b39959f0219ab3d438287e28e99fd1f4d
   languageName: node
   linkType: hard
 
@@ -520,9 +520,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@aws-sdk/s3-request-presigner@npm:3.1185.0":
-  version: 3.1185.0
-  resolution: "@aws-sdk/s3-request-presigner@npm:3.1185.0"
+"@aws-sdk/s3-request-presigner@npm:3.1186.0":
+  version: 3.1186.0
+  resolution: "@aws-sdk/s3-request-presigner@npm:3.1186.0"
   dependencies:
     "@aws-sdk/core": "npm:^3.981.3"
     "@aws-sdk/signature-v4-multi-region": "npm:^3.996.53"
@@ -530,7 +530,7 @@ __metadata:
     "@smithy/core": "npm:^3.42.0"
     "@smithy/types": "npm:^4.21.0"
     tslib: "npm:^2.6.2"
-  checksum: 10c0/6da804d651eea897f5f416a87692bfd2e4f438991eb4621d5ee759c1c5e04a66959a365434f2c22255a00a428f3db4761e6899c9f2f0b90171777050a0270dfc
+  checksum: 10c0/d29bd7463a21751a5ef687ede1dfd0be8fecbf9231e9bf00612ee07ecc7dff3c01375153493a84ae64ec71f400d0698bbad09b6b569e0b69d7b756ea792d11e9
   languageName: node
   linkType: hard
 
@@ -4098,8 +4098,8 @@ __metadata:
   dependencies:
     "@apollo/client": "catalog:"
     "@arethetypeswrong/cli": "catalog:"
-    "@aws-sdk/client-s3": "npm:3.1185.0"
-    "@aws-sdk/s3-request-presigner": "npm:3.1185.0"
+    "@aws-sdk/client-s3": "npm:3.1186.0"
+    "@aws-sdk/s3-request-presigner": "npm:3.1186.0"
     "@cedarjs/api": "workspace:*"
     "@cedarjs/context": "workspace:*"
     "@cedarjs/framework-tools": "workspace:*"
