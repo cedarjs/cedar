@@ -9619,6 +9619,13 @@ __metadata:
   languageName: node
   linkType: hard
 
+"@oxc-project/types@npm:^0.162.0":
+  version: 0.162.0
+  resolution: "@oxc-project/types@npm:0.162.0"
+  checksum: 10c0/c56abc0bb0c12f45d29451e95da4b3fe0e14a361d5b6ff4cdc7e3ad4aebf5a4c9e2a3f9ca1e412059b15c7e4ac7fa6f6c1d3bfafa49e9604c202eb34a90bbad3
+  languageName: node
+  linkType: hard
+
 "@oxc-resolver/binding-android-arm-eabi@npm:11.24.2":
   version: 11.24.2
   resolution: "@oxc-resolver/binding-android-arm-eabi@npm:11.24.2"
