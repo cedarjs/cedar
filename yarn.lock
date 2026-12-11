@@ -21147,9 +21147,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"jscodeshift@npm:17.4.0":
-  version: 17.4.0
-  resolution: "jscodeshift@npm:17.4.0"
+"jscodeshift@npm:17.4.1":
+  version: 17.4.1
+  resolution: "jscodeshift@npm:17.4.1"
   dependencies:
     "@babel/core": "npm:^7.24.7"
     "@babel/parser": "npm:^7.24.7"
@@ -21176,7 +21176,7 @@ __metadata:
       optional: true
   bin:
     jscodeshift: bin/jscodeshift.js
-  checksum: 10c0/ef7b71c22f211cbba8ae96ffd2d3e8af28450d8f703d32050ff9f6cb29042bc163ce7d8239798b672b543bb12203adea20fb4d2c0034acc5440d26cb17c7a42f
+  checksum: 10c0/d63d5feebe886427687305411b61e0e759df15e8c4a971dc806c16416cb2523d2e1bd022b5414c85f12fe62a34e0c05bb5c93b5caf9410a50b87cc0a4639b2e2
   languageName: node
   linkType: hard
 
