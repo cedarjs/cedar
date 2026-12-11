@@ -129,7 +129,12 @@ async function removeDistTag(packageName: string, tag: string, token: string) {
       return false
     }
 
-    if (response.status === 429 || response.status >= 500) {
+    // 409: another write to the same package is in progress
+    if (
+      response.status === 409 ||
+      response.status === 429 ||
+      response.status >= 500
+    ) {
       const retryAfter = Number(response.headers.get('retry-after'))
       const delay = (retryAfter || 5 * 2 ** (attempt - 1)) * 1000
       console.log(
@@ -220,20 +225,20 @@ async function main() {
       continue
     }
 
-    if (isDryRun) {
-      console.log(
-        `${packageName}: would remove ${tags.length} ` +
-          `(${tags[0]} ... ${tags.at(-1)})`,
-      )
-      continue
-    }
-
     if (budget <= 0) {
       break
     }
 
     const batch = tags.slice(0, budget)
     budget -= batch.length
+
+    if (isDryRun) {
+      console.log(
+        `${packageName}: would remove ${batch.length} of ${tags.length} ` +
+          `(${batch[0]} ... ${batch.at(-1)})`,
+      )
+      continue
+    }
 
     const token = await exchangeOidcToken(packageName)
     const startedAt = Date.now()
@@ -255,7 +260,7 @@ async function main() {
 
   console.log(
     isDryRun
-      ? `[DRY-RUN] ${found} stale tag(s) found, nothing removed`
+      ? `[DRY-RUN] ${found} stale tag(s) found in the packages read, nothing removed`
       : `✅ Removed ${removed} tag(s), ${alreadyGone} were already gone`,
   )
 }

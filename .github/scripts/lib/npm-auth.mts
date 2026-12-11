@@ -99,13 +99,62 @@ function assertNpmVersionAtLeast(
 }
 
 /**
- * The GitHub Actions ID token for the npm registry audience. One token is
- * enough for a whole run, so it's fetched once.
+ * The GitHub Actions ID token for the npm registry audience, reused until a
+ * minute before it expires, so a long run fetches a new one in time.
  */
-let gitHubIdToken: Promise<string> | null = null
+let gitHubIdToken: { value: Promise<string>; expiresAt: number } | null = null
+
+/** When a JWT expires, in milliseconds, or 0 if it can't be read */
+function getJwtExpiry(jwt: string): number {
+  try {
+    const payload: unknown = JSON.parse(
+      Buffer.from(jwt.split('.')[1] ?? '', 'base64url').toString('utf-8'),
+    )
+
+    if (
+      typeof payload === 'object' &&
+      payload !== null &&
+      'exp' in payload &&
+      typeof payload.exp === 'number'
+    ) {
+      return payload.exp * 1000
+    }
+  } catch {
+    // Not a readable JWT
+  }
+
+  return 0
+}
 
 function getGitHubIdToken(): Promise<string> {
-  gitHubIdToken ??= (async () => {
+  if (gitHubIdToken && Date.now() < gitHubIdToken.expiresAt - 60_000) {
+    return gitHubIdToken.value
+  }
+
+  const value = fetchGitHubIdToken()
+  // Until the token arrives and its expiry is known, concurrent callers share
+  // this request
+  gitHubIdToken = { value, expiresAt: Infinity }
+
+  value.then(
+    (token) => {
+      if (gitHubIdToken?.value === value) {
+        // Tokens without a readable expiry are fetched again after 4 minutes
+        gitHubIdToken.expiresAt = getJwtExpiry(token) || Date.now() + 300_000
+      }
+    },
+    () => {
+      if (gitHubIdToken?.value === value) {
+        gitHubIdToken = null
+      }
+    },
+  )
+
+  return value
+}
+
+function fetchGitHubIdToken(): Promise<string> {
+  return (async () => {
     const requestUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL
     const requestToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN
 
@@ -138,8 +187,6 @@ function getGitHubIdToken(): Promise<string> {
 
     return value
   })()
-
-  return gitHubIdToken
 }
 
 /**
