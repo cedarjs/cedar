@@ -5,6 +5,7 @@ import path from 'node:path'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 import type { PendingTelemetryEvent } from '../cli.js'
+import type { TelemetryEnvironment } from '../payload.js'
 
 vi.mock('../telemetry.js', () => ({ spawnSender: vi.fn() }))
 
@@ -148,11 +149,19 @@ describe('sendPendingTelemetry', () => {
     const fetchMock = vi.fn(async () => new Response(null, { status: 200 }))
     vi.stubGlobal('fetch', fetchMock)
 
-    const environment = {
+    const environment: TelemetryEnvironment = {
       osType: 'Linux',
-      cpuCount: 4,
+      osVersion: '6.8',
+      shell: 'bash',
+      nodeVersion: '24.11.0',
       packageManager: 'npm',
       packageManagerVersion: '11.6.1',
+      cpuCount: 4,
+      memoryGb: 16,
+      nodeEnv: undefined,
+      ci: false,
+      cedarCi: false,
+      devEnvironment: undefined,
     }
     writeEvent('1000.json', { ...pendingEvent, environment })
 
