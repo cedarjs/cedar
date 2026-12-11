@@ -66,7 +66,7 @@ export async function handler({
 
     db = (await import(distLibDbPath)).db
   } else {
-    registerApiSideBabelHook()
+    registerApiSideBabelHook({ stripJsExtensions: true })
     requireHookRegistered = true
 
     db = require(path.join(getPaths().api.lib, 'db')).db
@@ -97,7 +97,7 @@ export async function handler({
       },
       async task() {
         if (!requireHookRegistered) {
-          registerApiSideBabelHook()
+          registerApiSideBabelHook({ stripJsExtensions: true })
         }
 
         try {

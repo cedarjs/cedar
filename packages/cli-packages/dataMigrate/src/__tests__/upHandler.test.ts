@@ -17,9 +17,13 @@ import { handler, NO_PENDING_MIGRATIONS_MESSAGE } from '../commands/upHandler'
 
 vi.mock('node:fs', async () => ({ ...memfs, default: memfs }))
 
+const { registerApiSideBabelHook } = vi.hoisted(() => ({
+  registerApiSideBabelHook: vi.fn(),
+}))
+
 vi.mock('@cedarjs/babel-config', async () => {
   return {
-    registerApiSideBabelHook: () => {},
+    registerApiSideBabelHook,
   }
 })
 
@@ -337,5 +341,42 @@ describe('upHandler', () => {
     expect(vi.mocked(console).warn.mock.calls[0][0]).toMatch(
       '1 data migration(s) skipped due to previous error',
     )
+  })
+
+  it('registers the Babel hook with `.js` stripping for TypeScript migrations', async () => {
+    registerApiSideBabelHook.mockClear()
+    mockDataMigrations.current = []
+
+    vol.fromNestedJSON(
+      {
+        'redwood.toml': '',
+        api: {
+          dist: {
+            lib: {
+              'db.js': '',
+            },
+          },
+          db: {
+            dataMigrations: {
+              '20230822075442-wip.ts': 'export default () => {}',
+            },
+          },
+        },
+      },
+      redwoodProjectPath,
+    )
+
+    mockRequire('20230822075442-wip.ts', {
+      default: () => {},
+    })
+
+    await handler({
+      importDbClientFromDist: true,
+      distPath: getPaths().api.dist,
+    })
+
+    expect(registerApiSideBabelHook).toHaveBeenCalledWith({
+      stripJsExtensions: true,
+    })
   })
 })

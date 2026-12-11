@@ -53,10 +53,23 @@ type PluginShape =
   | [PluginTarget, PluginOptions, undefined | string]
   | [PluginTarget, PluginOptions]
 
+export interface ApiSideBabelPluginOptions {
+  forVite?: boolean
+  projectIsEsm?: boolean
+  /**
+   * Rewrite relative `.js` import specifiers to extensionless ones
+   * (`./logger.js` → `./logger`), so that TypeScript files `require()`d
+   * through `registerApiSideBabelHook()` in a CommonJS project can import
+   * `logger.ts` with the `.js` extension TypeScript expects
+   */
+  stripJsExtensions?: boolean
+}
+
 export const getApiSideBabelPlugins = ({
   forVite = false,
   projectIsEsm = false,
-} = {}) => {
+  stripJsExtensions = false,
+}: ApiSideBabelPluginOptions = {}) => {
   if (forVite) {
     return getApiSideBabelPluginsForVite()
   }
@@ -72,8 +85,8 @@ export const getApiSideBabelPlugins = ({
     // data-migrate CJS and prerender CJS):
     //   • alias config: rewrites `src/` and tsconfig paths to relative paths
     //   • resolvePath: appends `.js`/`.jsx` to extensionless imports in ESM
-    //     projects so Node's module resolver can find them, and strips `.js`
-    //     suffixes in data-migrate / prerender contexts where the TypeScript
+    //     projects so Node's module resolver can find them, and, with
+    //     `stripJsExtensions`, strips `.js` suffixes where the TypeScript
     //     source is `.ts` but callers write `.js` import specifiers.
     [
       'babel-plugin-module-resolver',
@@ -91,13 +104,10 @@ export const getApiSideBabelPlugins = ({
           currentFile: string,
           opts: unknown,
         ) {
-          // To support imports like `import { logger } from './logger.js'` in
-          // data-migrate and prerender in TypeScript projects (where the actual
-          // source file is logger.ts) we have to rewrite the extension
-          const isDataMigrate = process.argv[2] === 'data-migrate'
-          const isPrerender = process.argv[2] === 'prerender'
+          // Supports imports like `import { logger } from './logger.js'` in
+          // TypeScript projects, where the actual source file is logger.ts
           const importPath =
-            /.*\/.*\.js$/.test(sourcePath) && (isDataMigrate || isPrerender)
+            stripJsExtensions && /.*\/.*\.js$/.test(sourcePath)
               ? sourcePath.replace(/\.js$/, '')
               : sourcePath
 
@@ -258,8 +268,10 @@ export const getApiSideDefaultBabelConfig = () => {
 // Used in cli commands that need to use es6, lib and services
 export const registerApiSideBabelHook = ({
   plugins = [],
+  stripJsExtensions = false,
   ...rest
-}: RegisterHookOptions = {}) => {
+}: RegisterHookOptions &
+  Pick<ApiSideBabelPluginOptions, 'stripJsExtensions'> = {}) => {
   const projectIsEsm = projectSideIsEsm('api')
 
   registerBabel({
@@ -271,7 +283,10 @@ export const registerApiSideBabelHook = ({
     babelrc: false,
     ignore: ['node_modules'],
     extensions: ['.js', '.ts', '.jsx', '.tsx'],
-    plugins: [...getApiSideBabelPlugins({ projectIsEsm }), ...plugins],
+    plugins: [
+      ...getApiSideBabelPlugins({ projectIsEsm, stripJsExtensions }),
+      ...plugins,
+    ],
     cache: false,
     ...rest,
   })

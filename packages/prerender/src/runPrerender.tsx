@@ -266,6 +266,7 @@ export const runPrerender = async ({
   // registerApiSideBabelHook already includes the default api side babel
   // config. So what we define here is additions to the default config
   registerApiSideBabelHook({
+    stripJsExtensions: true,
     plugins: [
       [
         'babel-plugin-module-resolver',
