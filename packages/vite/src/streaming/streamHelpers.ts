@@ -26,26 +26,26 @@ import { createServerInjectionTransform } from './transforms/serverInjectionTran
 
 // A caught value can be anything. An Error is kept as it is, a value with a
 // string `message` keeps that message, and anything else is converted to text.
-// `String()` throws for objects without a prototype, so those fall back to
-// `Object.prototype.toString`.
+// Inspecting or converting the value can itself throw (a throwing `message`
+// getter, an object without a prototype), so any failure here gives a fixed
+// message instead of replacing the original error.
 const toError = (e: unknown): Error => {
-  if (e instanceof Error) {
-    return e
-  }
-
-  if (
-    typeof e === 'object' &&
-    e !== null &&
-    'message' in e &&
-    typeof e.message === 'string'
-  ) {
-    return new Error(e.message)
-  }
-
   try {
+    if (e instanceof Error) {
+      return e
+    }
+
+    if (typeof e === 'object' && e !== null) {
+      const message: unknown = Reflect.get(e, 'message')
+
+      if (typeof message === 'string') {
+        return new Error(message)
+      }
+    }
+
     return new Error(String(e))
   } catch {
-    return new Error(Object.prototype.toString.call(e))
+    return new Error('The thrown value could not be converted to a string')
   }
 }
 

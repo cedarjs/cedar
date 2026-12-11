@@ -30,36 +30,51 @@ import type {
   CedarScalarConfig,
 } from './types.js'
 
-// The object shapes `recordException` accepts: a string `message` or `name`,
-// or a string or number `code`.
-const isExceptionObject = (
-  ex: object,
-): ex is Exclude<opentelemetry.Exception, string> => {
-  return (
-    ('message' in ex && typeof ex.message === 'string') ||
-    ('name' in ex && typeof ex.name === 'string') ||
-    ('code' in ex &&
-      (typeof ex.code === 'string' || typeof ex.code === 'number'))
-  )
-}
-
-// `recordException` takes Errors, strings and objects with a string `message`
-// or `name`, or a string or number `code`, and keeps their details. Any other
-// thrown value is wrapped in an Error. `String()` throws for objects without a
-// prototype, so those fall back to `Object.prototype.toString`.
+// `recordException` takes a string or an object with a string `message` or
+// `name`, or a string or number `code`. A thrown string is passed as it is. For
+// an object (an Error included) those fields and `stack` are read once and
+// copied into a plain object, so `recordException` keeps their details and
+// never runs a getter of the thrown value. Anything else is converted to text.
+// Inspecting or converting the value can itself throw (a throwing getter, an
+// object without a prototype), so any failure here gives a fixed message
+// instead of replacing the service's error or skipping `span.end()`.
 const toRecordableException = (ex: unknown): opentelemetry.Exception => {
-  if (ex instanceof Error || typeof ex === 'string') {
-    return ex
-  }
-
-  if (typeof ex === 'object' && ex !== null && isExceptionObject(ex)) {
-    return ex
-  }
-
   try {
-    return new Error(String(ex))
+    if (typeof ex === 'string') {
+      return ex
+    }
+
+    if (typeof ex === 'object' && ex !== null) {
+      const message: unknown = Reflect.get(ex, 'message')
+      const name: unknown = Reflect.get(ex, 'name')
+      const code: unknown = Reflect.get(ex, 'code')
+      const stack: unknown = Reflect.get(ex, 'stack')
+      const details = {
+        message: typeof message === 'string' ? message : undefined,
+        name: typeof name === 'string' ? name : undefined,
+        code:
+          typeof code === 'string' || typeof code === 'number'
+            ? code
+            : undefined,
+        stack: typeof stack === 'string' ? stack : undefined,
+      }
+
+      if (details.message !== undefined) {
+        return { ...details, message: details.message }
+      }
+
+      if (details.name !== undefined) {
+        return { ...details, name: details.name }
+      }
+
+      if (details.code !== undefined) {
+        return { ...details, code: details.code }
+      }
+    }
+
+    return String(ex)
   } catch {
-    return new Error(Object.prototype.toString.call(ex))
+    return 'The thrown value could not be converted to a string'
   }
 }
 

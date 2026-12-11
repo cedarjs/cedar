@@ -1,7 +1,8 @@
+import * as opentelemetry from '@opentelemetry/api'
 import type { GraphQLResolveInfo } from 'graphql'
 import { parse, graphql, GraphQLError } from 'graphql'
 import { gql } from 'graphql-tag'
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 
 import {
   makeDirectivesForPlugin,
@@ -274,4 +275,105 @@ describe('makeMergedSchema', () => {
       expect(schema.getDirective('misdirective')).toBeFalsy()
     })
   })
+})
+
+describe('makeMergedSchema with resolver tracing', () => {
+  afterEach(() => {
+    vi.restoreAllMocks()
+  })
+
+  const runFailingService = async (thrown: unknown) => {
+    const span = {
+      setAttribute: vi.fn(),
+      recordException: vi.fn(),
+      setStatus: vi.fn(),
+      end: vi.fn(),
+    }
+    // Only `startActiveSpan` is used by the resolver wrapper, so the fake tracer
+    // implements just that and is cast to the full interface.
+    vi.spyOn(opentelemetry.trace, 'getTracer').mockReturnValue({
+      startActiveSpan: (
+        _name: string,
+        _options: unknown,
+        _context: unknown,
+        fn: (s: typeof span) => unknown,
+      ) => fn(span),
+    } as unknown as opentelemetry.Tracer)
+
+    const schema = makeMergedSchema({
+      sdls: {
+        failing: {
+          schema: parse('type Query { failing: String }'),
+          resolvers: {},
+        },
+      },
+      services: {
+        failing: {
+          failing: () => {
+            throw thrown
+          },
+        },
+      },
+      subscriptions: [],
+      directives: [],
+    })
+    const queryType = schema.getType('Query') as GraphQLTypeWithFields
+    const resolve = queryType.getFields().failing.resolve
+
+    let rejection: unknown
+    try {
+      await resolve?.(
+        null,
+        {},
+        { OPEN_TELEMETRY_GRAPHQL: {} },
+        {} as GraphQLResolveInfo,
+      )
+    } catch (e) {
+      rejection = e
+    }
+
+    return { span, rejection }
+  }
+
+  it('records the details of a thrown object and rethrows it', async () => {
+    const thrown = { name: 'DatabaseError', message: 'db down' }
+    const { span, rejection } = await runFailingService(thrown)
+
+    expect(rejection).toBe(thrown)
+    expect(span.recordException).toHaveBeenCalledWith(
+      expect.objectContaining({ name: 'DatabaseError', message: 'db down' }),
+    )
+    expect(span.end).toHaveBeenCalledTimes(1)
+  })
+
+  it('records a thrown string as it is', async () => {
+    const { span, rejection } = await runFailingService('Bad input')
+
+    expect(rejection).toBe('Bad input')
+    expect(span.recordException).toHaveBeenCalledWith('Bad input')
+    expect(span.end).toHaveBeenCalledTimes(1)
+  })
+
+  it.each([
+    ['an object without a prototype', Object.create(null)],
+    [
+      'an object with a throwing message getter',
+      {
+        get message() {
+          throw new Error('getter failed')
+        },
+      },
+    ],
+  ])(
+    'ends the span and rethrows the original value for %s',
+    async (_label, thrown) => {
+      const { span, rejection } = await runFailingService(thrown)
+
+      expect(rejection).toBe(thrown)
+      expect(span.recordException).toHaveBeenCalledWith(
+        'The thrown value could not be converted to a string',
+      )
+      expect(span.end).toHaveBeenCalledTimes(1)
+    },
+  )
 })

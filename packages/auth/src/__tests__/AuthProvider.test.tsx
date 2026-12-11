@@ -248,7 +248,28 @@ describe('Custom auth provider', () => {
       </AuthProvider>,
     )
 
-    await waitFor(() => screen.getByText('[object Object]'))
+    await waitFor(() =>
+      screen.getByText('The thrown value could not be converted to a string'),
+    )
+  })
+
+  test('sets the error state when the auth client rejects with a throwing message getter', async () => {
+    pretendWeLoggedIn()
+    mockedTestAuthClient.getUserMetadata.mockRejectedValue({
+      get message() {
+        throw new Error('getter failed')
+      },
+    })
+
+    render(
+      <AuthProvider>
+        <AuthConsumer />
+      </AuthProvider>,
+    )
+
+    await waitFor(() =>
+      screen.getByText('The thrown value could not be converted to a string'),
+    )
   })
 
   /**
