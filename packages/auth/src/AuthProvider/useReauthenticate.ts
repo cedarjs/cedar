@@ -14,6 +14,31 @@ const notAuthenticatedState = {
   hasError: false,
 } as const
 
+// A caught value can be anything. An Error is kept as it is, a value with a
+// string `message` keeps that message, and anything else is converted to text.
+// `String()` throws for objects without a prototype, so those fall back to
+// `Object.prototype.toString`.
+const toError = (e: unknown): Error => {
+  if (e instanceof Error) {
+    return e
+  }
+
+  if (
+    typeof e === 'object' &&
+    e !== null &&
+    'message' in e &&
+    typeof e.message === 'string'
+  ) {
+    return new Error(e.message)
+  }
+
+  try {
+    return new Error(String(e))
+  } catch {
+    return new Error(Object.prototype.toString.call(e))
+  }
+}
+
 export const useReauthenticate = <TUser>(
   authImplementation: AuthImplementation<TUser>,
   setAuthProviderState: React.Dispatch<
@@ -73,7 +98,7 @@ export const useReauthenticate = <TUser>(
       setAuthProviderState({
         ...notAuthenticatedState,
         hasError: true,
-        error: e instanceof Error ? e : new Error(String(e)),
+        error: toError(e),
       })
     }
   }, [authImplementation, setAuthProviderState, getToken, getCurrentUser])

@@ -647,7 +647,9 @@ export function validate(
 
 // A custom validation function can throw anything. Its `message` is used when it
 // has one, so a thrown Error and a thrown `{ message: 'Too short' }` both show
-// that message; any other value is converted with `String()`.
+// that message; any other value is converted with `String()`. `String()` throws
+// for objects without a prototype, so those fall back to
+// `Object.prototype.toString`.
 const thrownMessage = (e: unknown): string => {
   if (
     typeof e === 'object' &&
@@ -658,7 +660,11 @@ const thrownMessage = (e: unknown): string => {
     return e.message
   }
 
-  return String(e)
+  try {
+    return String(e)
+  } catch {
+    return Object.prototype.toString.call(e)
+  }
 }
 
 // Run a custom validation function which should either throw or return nothing.

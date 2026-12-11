@@ -24,6 +24,31 @@ import { createBufferedTransformStream } from './transforms/bufferedTransform.js
 import { createTimeoutTransform } from './transforms/cancelTimeoutTransform.js'
 import { createServerInjectionTransform } from './transforms/serverInjectionTransform.js'
 
+// A caught value can be anything. An Error is kept as it is, a value with a
+// string `message` keeps that message, and anything else is converted to text.
+// `String()` throws for objects without a prototype, so those fall back to
+// `Object.prototype.toString`.
+const toError = (e: unknown): Error => {
+  if (e instanceof Error) {
+    return e
+  }
+
+  if (
+    typeof e === 'object' &&
+    e !== null &&
+    'message' in e &&
+    typeof e.message === 'string'
+  ) {
+    return new Error(e.message)
+  }
+
+  try {
+    return new Error(String(e))
+  } catch {
+    return new Error(Object.prototype.toString.call(e))
+  }
+}
+
 type RDServerType = typeof RDServerModule
 type ServerInjectType = typeof ServerInjectModule
 type LocationType = typeof LocationModule
@@ -250,7 +275,7 @@ export async function reactRenderToStreamResponse(
     return mwRes.toResponse()
   } catch (e) {
     console.error('🔻 Failed to render shell')
-    streamOptions.onError?.(e instanceof Error ? e : new Error(String(e)))
+    streamOptions.onError?.(toError(e))
 
     // @TODO Asking for clarification from React team. Their documentation on this is incomplete I think.
     // Having the Document (and bootstrap scripts) here allows client to recover from errors in the shell

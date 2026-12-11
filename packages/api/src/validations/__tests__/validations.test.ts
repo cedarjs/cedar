@@ -1215,6 +1215,26 @@ describe('validateWithSync', () => {
   })
 })
 
+describe('validateWithSync with thrown values that are not Errors', () => {
+  it.each([
+    ['null', null, 'null'],
+    ['undefined', undefined, 'undefined'],
+    ['a number', 42, '42'],
+    ['an object with a non-string message', { message: 5 }, '[object Object]'],
+    ['an object without a prototype', Object.create(null), '[object Object]'],
+  ])('converts %s to text', (_label, thrown, expected) => {
+    expect.assertions(2)
+    try {
+      validateWithSync(() => {
+        throw thrown
+      })
+    } catch (e: any) {
+      expect(e instanceof ValidationErrors.ServiceValidationError).toEqual(true)
+      expect(e.message).toEqual(expected)
+    }
+  })
+})
+
 describe('validateWith', () => {
   it('runs a custom function as a validation', () => {
     const validateFunction = vi.fn()

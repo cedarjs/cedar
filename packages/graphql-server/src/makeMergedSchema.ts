@@ -30,6 +30,39 @@ import type {
   CedarScalarConfig,
 } from './types.js'
 
+// The object shapes `recordException` accepts: a string `message` or `name`,
+// or a string or number `code`.
+const isExceptionObject = (
+  ex: object,
+): ex is Exclude<opentelemetry.Exception, string> => {
+  return (
+    ('message' in ex && typeof ex.message === 'string') ||
+    ('name' in ex && typeof ex.name === 'string') ||
+    ('code' in ex &&
+      (typeof ex.code === 'string' || typeof ex.code === 'number'))
+  )
+}
+
+// `recordException` takes Errors, strings and objects with a string `message`
+// or `name`, or a string or number `code`, and keeps their details. Any other
+// thrown value is wrapped in an Error. `String()` throws for objects without a
+// prototype, so those fall back to `Object.prototype.toString`.
+const toRecordableException = (ex: unknown): opentelemetry.Exception => {
+  if (ex instanceof Error || typeof ex === 'string') {
+    return ex
+  }
+
+  if (typeof ex === 'object' && ex !== null && isExceptionObject(ex)) {
+    return ex
+  }
+
+  try {
+    return new Error(String(ex))
+  } catch {
+    return new Error(Object.prototype.toString.call(ex))
+  }
+}
+
 const wrapWithOpenTelemetry = async (
   func: any,
   args: any,
@@ -64,11 +97,7 @@ const wrapWithOpenTelemetry = async (
         span.end()
         return result
       } catch (ex) {
-        span.recordException(
-          ex instanceof Error || typeof ex === 'string'
-            ? ex
-            : new Error(String(ex)),
-        )
+        span.recordException(toRecordableException(ex))
         span.setStatus({ code: opentelemetry.SpanStatusCode.ERROR })
         span.end()
         throw ex
