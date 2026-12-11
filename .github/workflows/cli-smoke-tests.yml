@@ -92,6 +92,11 @@ jobs:
         run: yarn cedar data-migrate up
         working-directory: ${{ steps.set-up-test-project.outputs.test-project-path }}
 
+      # The baremetal and Flightcontrol deploys run `dataMigrate up`
+      - name: Run `cedar dataMigrate` and `cedar dm`
+        run: yarn cedar dataMigrate up && yarn cedar dm up
+        working-directory: ${{ steps.set-up-test-project.outputs.test-project-path }}
+
       - name: Run `cedar data-migrate install`
         run: yarn cedar data-migrate install
         working-directory: ${{ steps.set-up-test-project.outputs.test-project-path }}

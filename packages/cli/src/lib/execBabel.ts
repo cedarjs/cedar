@@ -13,6 +13,7 @@ export function configureBabel() {
 
   // Import babel config for running script
   registerApiSideBabelHook({
+    stripJsExtensions: true,
     plugins: [
       [
         'babel-plugin-module-resolver',

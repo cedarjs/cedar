@@ -1,3 +1,5 @@
+import path from 'node:path'
+
 import { vol, fs as memfs } from 'memfs'
 import { vi } from 'vitest'
 
@@ -184,6 +186,59 @@ describe('api', () => {
       expect(babelPluginModuleResolverConfig.root[0]).toMatch(
         getPaths().api.base,
       )
+    })
+
+    describe('stripJsExtensions', () => {
+      function getResolvePath(stripJsExtensions?: boolean) {
+        const moduleResolver = getApiSideBabelPlugins({
+          stripJsExtensions,
+        }).find((plugin) => plugin[0] === 'babel-plugin-module-resolver')
+        // Plugin options are typed as `object | undefined`, but Cedar's module
+        // resolver config always has a `resolvePath` function
+        const { resolvePath } = moduleResolver?.[1] as {
+          resolvePath: (source: string, file: string, opts: object) => string
+        }
+
+        return resolvePath
+      }
+
+      const dbPath = path.join(cedarProjectPath, 'api', 'src', 'lib', 'db.ts')
+      const originalArgv = process.argv
+
+      beforeEach(() => {
+        vol.fromNestedJSON(
+          {
+            'cedar.toml': '',
+            api: { src: { lib: { 'db.ts': '', 'logger.ts': '' } } },
+          },
+          cedarProjectPath,
+        )
+      })
+
+      afterEach(() => {
+        process.argv = originalArgv
+      })
+
+      it('keeps `.js` import specifiers by default', () => {
+        process.argv = ['node', 'cedar', 'data-migrate', 'up']
+
+        expect(getResolvePath()('./logger.js', dbPath, {})).toEqual(
+          './logger.js',
+        )
+      })
+
+      it.each([
+        ['data-migrate', 'up'],
+        ['dataMigrate', 'up'],
+        ['dm', 'up'],
+        ['--cwd', 'app', 'data-migrate', 'up'],
+      ])('strips `.js` when enabled (cedar %s)', (...args) => {
+        process.argv = ['node', 'cedar', ...args]
+
+        expect(getResolvePath(true)('./logger.js', dbPath, {})).toEqual(
+          './logger',
+        )
+      })
     })
   })
 })
