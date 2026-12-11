@@ -7,6 +7,7 @@ export async function handler(options: ParsedOptions) {
     await serveWeb(options)
   } catch (error) {
     process.exitCode ||= 1
-    console.error(`Error: ${(error as Error).message}`)
+    const message = error instanceof Error ? error.message : String(error)
+    console.error(`Error: ${message}`)
   }
 }

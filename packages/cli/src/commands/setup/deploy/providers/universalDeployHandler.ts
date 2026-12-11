@@ -39,8 +39,9 @@ export async function handler() {
   try {
     await tasks.run()
   } catch (e) {
-    errorTelemetry(process.argv, (e as Error).message)
-    console.error(c.error((e as Error).message))
+    const message = e instanceof Error ? e.message : String(e)
+    errorTelemetry(process.argv, message)
+    console.error(c.error(message))
     process.exit((e as { exitCode?: number }).exitCode || 1)
   }
 }

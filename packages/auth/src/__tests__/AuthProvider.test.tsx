@@ -223,6 +223,34 @@ describe('Custom auth provider', () => {
     await waitFor(() => screen.getByText('Log In'))
   })
 
+  test('shows the message of a non-Error value the auth client rejects with', async () => {
+    pretendWeLoggedIn()
+    mockedTestAuthClient.getUserMetadata.mockRejectedValue({
+      message: 'Session expired',
+    })
+
+    render(
+      <AuthProvider>
+        <AuthConsumer />
+      </AuthProvider>,
+    )
+
+    await waitFor(() => screen.getByText('Session expired'))
+  })
+
+  test('sets the error state when the auth client rejects with an object without a prototype', async () => {
+    pretendWeLoggedIn()
+    mockedTestAuthClient.getUserMetadata.mockRejectedValue(Object.create(null))
+
+    render(
+      <AuthProvider>
+        <AuthConsumer />
+      </AuthProvider>,
+    )
+
+    await waitFor(() => screen.getByText('[object Object]'))
+  })
+
   /**
    * This is especially helpful if you want to update the currentUser state.
    */
