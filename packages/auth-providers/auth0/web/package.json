@@ -41,7 +41,7 @@
     "@cedarjs/auth": "workspace:*"
   },
   "devDependencies": {
-    "@auth0/auth0-spa-js": "2.30.0",
+    "@auth0/auth0-spa-js": "2.31.0",
     "@cedarjs/framework-tools": "workspace:*",
     "@types/react": "catalog:",
     "concurrently": "catalog:",
@@ -52,7 +52,7 @@
     "vitest": "catalog:"
   },
   "peerDependencies": {
-    "@auth0/auth0-spa-js": "2.30.0"
+    "@auth0/auth0-spa-js": "2.31.0"
   },
   "engines": {
     "node": ">=24"

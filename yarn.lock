@@ -306,15 +306,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@auth0/auth0-spa-js@npm:2.30.0":
-  version: 2.30.0
-  resolution: "@auth0/auth0-spa-js@npm:2.30.0"
+"@auth0/auth0-spa-js@npm:2.31.0":
+  version: 2.31.0
+  resolution: "@auth0/auth0-spa-js@npm:2.31.0"
   dependencies:
     "@auth0/auth0-auth-js": "npm:^1.17.0"
     browser-tabs-lock: "npm:^1.3.0"
     dpop: "npm:^2.1.1"
     es-cookie: "npm:~1.3.2"
-  checksum: 10c0/04d8599a859e960950ee6b160e20cd885f5594354d95d807ef2ccbd187e75bc934ec964675ae7629a5c36e74931091ea565c26700271ed8585e2fcd405113419
+  checksum: 10c0/c6011256497ee2b4f6302dbe03045cc433778bd0b8cb485e9bf1b2535e028f59f5c6f1fda758d59805f5ebcdb5b90ca35839491d3bdc3ffa324ee89569dd5794
   languageName: node
   linkType: hard
 
@@ -2547,7 +2547,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@cedarjs/auth-auth0-web@workspace:packages/auth-providers/auth0/web"
   dependencies:
-    "@auth0/auth0-spa-js": "npm:2.30.0"
+    "@auth0/auth0-spa-js": "npm:2.31.0"
     "@cedarjs/auth": "workspace:*"
     "@cedarjs/framework-tools": "workspace:*"
     "@types/react": "catalog:"
@@ -2558,7 +2558,7 @@ __metadata:
     vite: "catalog:"
     vitest: "catalog:"
   peerDependencies:
-    "@auth0/auth0-spa-js": 2.30.0
+    "@auth0/auth0-spa-js": 2.31.0
   languageName: unknown
   linkType: soft
 
