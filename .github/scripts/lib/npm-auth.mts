@@ -99,13 +99,62 @@ function assertNpmVersionAtLeast(
 }
 
 /**
- * The GitHub Actions ID token for the npm registry audience. One token is
- * enough for a whole run, so it's fetched once.
+ * The GitHub Actions ID token for the npm registry audience, reused until a
+ * minute before it expires, so a long run fetches a new one in time.
  */
-let gitHubIdToken: Promise<string> | null = null
+let gitHubIdToken: { value: Promise<string>; expiresAt: number } | null = null
+
+/** When a JWT expires, in milliseconds, or 0 if it can't be read */
+function getJwtExpiry(jwt: string): number {
+  try {
+    const payload: unknown = JSON.parse(
+      Buffer.from(jwt.split('.')[1] ?? '', 'base64url').toString('utf-8'),
+    )
+
+    if (
+      typeof payload === 'object' &&
+      payload !== null &&
+      'exp' in payload &&
+      typeof payload.exp === 'number'
+    ) {
+      return payload.exp * 1000
+    }
+  } catch {
+    // Not a readable JWT
+  }
+
+  return 0
+}
 
 function getGitHubIdToken(): Promise<string> {
-  gitHubIdToken ??= (async () => {
+  if (gitHubIdToken && Date.now() < gitHubIdToken.expiresAt - 60_000) {
+    return gitHubIdToken.value
+  }
+
+  const value = fetchGitHubIdToken()
+  // Until the token arrives and its expiry is known, concurrent callers share
+  // this request
+  gitHubIdToken = { value, expiresAt: Infinity }
+
+  value.then(
+    (token) => {
+      if (gitHubIdToken?.value === value) {
+        // Tokens without a readable expiry are fetched again after 4 minutes
+        gitHubIdToken.expiresAt = getJwtExpiry(token) || Date.now() + 300_000
+      }
+    },
+    () => {
+      if (gitHubIdToken?.value === value) {
+        gitHubIdToken = null
+      }
+    },
+  )
+
+  return value
+}
+
+function fetchGitHubIdToken(): Promise<string> {
+  return (async () => {
     const requestUrl = process.env.ACTIONS_ID_TOKEN_REQUEST_URL
     const requestToken = process.env.ACTIONS_ID_TOKEN_REQUEST_TOKEN
 
@@ -138,20 +187,15 @@ function getGitHubIdToken(): Promise<string> {
 
     return value
   })()
-
-  return gitHubIdToken
 }
 
 /**
- * Checks that the registry accepts this job's OIDC identity as a trusted
- * publisher for `packageName`, by doing the same token exchange `npm publish`
- * does internally. `npm publish --dry-run` performs that exchange too, but a
- * refusal only makes it carry on without a token, and a dry run never
- * reaches the request that would need one. So without this check a dry run
- * can't tell a configured trusted publisher from a missing one. The
- * short-lived token the registry returns is discarded.
+ * Exchanges this job's GitHub ID token for a short-lived npm token for
+ * `packageName`, the same exchange `npm publish` and `npm dist-tag` do
+ * internally. The registry only hands one out if the package has a trusted
+ * publisher configuration for this repo and workflow file.
  */
-export async function assertTrustedPublisherConfigured(packageName: string) {
+export async function exchangeOidcToken(packageName: string): Promise<string> {
   const idToken = await getGitHubIdToken()
   const url =
     `${REGISTRY}/-/npm/v1/oidc/token/exchange/package/` +
@@ -177,6 +221,27 @@ export async function assertTrustedPublisherConfigured(packageName: string) {
         'for this repo and workflow file configured on npmjs.com?',
     )
   }
+
+  const { token } = (await response.json()) as { token?: unknown }
+
+  if (typeof token !== 'string' || !token) {
+    throw new Error(`The registry returned no token for ${packageName}`)
+  }
+
+  return token
+}
+
+/**
+ * Checks that the registry accepts this job's OIDC identity as a trusted
+ * publisher for `packageName`, by doing the same token exchange `npm publish`
+ * does internally. `npm publish --dry-run` performs that exchange too, but a
+ * refusal only makes it carry on without a token, and a dry run never
+ * reaches the request that would need one. So without this check a dry run
+ * can't tell a configured trusted publisher from a missing one. The
+ * short-lived token the registry returns is discarded.
+ */
+export async function assertTrustedPublisherConfigured(packageName: string) {
+  await exchangeOidcToken(packageName)
 }
 
 export function createNpmAuth(): NpmAuth {
