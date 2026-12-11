@@ -647,22 +647,23 @@ export function validate(
 
 // A custom validation function can throw anything. Its `message` is used when it
 // has one, so a thrown Error and a thrown `{ message: 'Too short' }` both show
-// that message; any other value is converted with `String()`. Inspecting or
-// converting the value can itself throw (a throwing `message` getter, an object
-// without a prototype), so any failure here gives a fixed message.
+// that message; any other value is converted with `String()`. `String()` throws
+// for objects without a prototype, so those fall back to
+// `Object.prototype.toString`.
 const thrownMessage = (e: unknown): string => {
+  if (
+    typeof e === 'object' &&
+    e !== null &&
+    'message' in e &&
+    typeof e.message === 'string'
+  ) {
+    return e.message
+  }
+
   try {
-    if (typeof e === 'object' && e !== null) {
-      const message: unknown = Reflect.get(e, 'message')
-
-      if (typeof message === 'string') {
-        return message
-      }
-    }
-
     return String(e)
   } catch {
-    return 'The thrown value could not be converted to a string'
+    return Object.prototype.toString.call(e)
   }
 }
 

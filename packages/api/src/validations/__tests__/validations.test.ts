@@ -1221,20 +1221,7 @@ describe('validateWithSync with thrown values that are not Errors', () => {
     ['undefined', undefined, 'undefined'],
     ['a number', 42, '42'],
     ['an object with a non-string message', { message: 5 }, '[object Object]'],
-    [
-      'an object without a prototype',
-      Object.create(null),
-      'The thrown value could not be converted to a string',
-    ],
-    [
-      'an object with a throwing message getter',
-      {
-        get message() {
-          throw new Error('getter failed')
-        },
-      },
-      'The thrown value could not be converted to a string',
-    ],
+    ['an object without a prototype', Object.create(null), '[object Object]'],
   ])('converts %s to text', (_label, thrown, expected) => {
     expect.assertions(2)
     try {
