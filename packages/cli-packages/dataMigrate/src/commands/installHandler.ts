@@ -60,7 +60,7 @@ export async function handler() {
     console.log(notes)
   } catch (e) {
     process.exitCode = 1
-    console.error(c.error((e as Error).message))
+    console.error(c.error(e instanceof Error ? e.message : String(e)))
   }
 }
 

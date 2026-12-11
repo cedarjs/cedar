@@ -64,7 +64,11 @@ const wrapWithOpenTelemetry = async (
         span.end()
         return result
       } catch (ex) {
-        span.recordException(ex as Error)
+        span.recordException(
+          ex instanceof Error || typeof ex === 'string'
+            ? ex
+            : new Error(String(ex)),
+        )
         span.setStatus({ code: opentelemetry.SpanStatusCode.ERROR })
         span.end()
         throw ex

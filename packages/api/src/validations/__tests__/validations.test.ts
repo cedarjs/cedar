@@ -1039,6 +1039,22 @@ describe('validate custom', () => {
     }
   })
 
+  it('throws with a custom message via the message of a thrown object', () => {
+    expect.assertions(1)
+    try {
+      validate(undefined, {
+        custom: {
+          with: () => {
+            // eslint-disable-next-line @typescript-eslint/only-throw-error
+            throw { message: 'Too short' }
+          },
+        },
+      })
+    } catch (e: any) {
+      expect(e.message).toEqual('Too short')
+    }
+  })
+
   it('throws with a custom message via the thrown message', () => {
     try {
       validate(undefined, {
@@ -1184,7 +1200,18 @@ describe('validateWithSync', () => {
       expect(e.message).toEqual('Bad input')
     }
 
-    expect.assertions(4)
+    // Plain object with a message
+    try {
+      validateWithSync(() => {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error
+        throw { message: 'Too short' }
+      })
+    } catch (e: any) {
+      expect(e instanceof ValidationErrors.ServiceValidationError).toEqual(true)
+      expect(e.message).toEqual('Too short')
+    }
+
+    expect.assertions(6)
   })
 })
 
@@ -1216,7 +1243,18 @@ describe('validateWith', () => {
       expect(e instanceof ValidationErrors.ServiceValidationError).toEqual(true)
       expect(e.message).toEqual('Bad input')
     }
-    expect.assertions(4)
+
+    // Plain object with a message
+    try {
+      await validateWith(() => {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error
+        throw { message: 'Too short' }
+      })
+    } catch (e: any) {
+      expect(e instanceof ValidationErrors.ServiceValidationError).toEqual(true)
+      expect(e.message).toEqual('Too short')
+    }
+    expect.assertions(6)
   })
 })
 

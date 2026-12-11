@@ -250,7 +250,7 @@ export async function reactRenderToStreamResponse(
     return mwRes.toResponse()
   } catch (e) {
     console.error('🔻 Failed to render shell')
-    streamOptions.onError?.(e as Error)
+    streamOptions.onError?.(e instanceof Error ? e : new Error(String(e)))
 
     // @TODO Asking for clarification from React team. Their documentation on this is incomplete I think.
     // Having the Document (and bootstrap scripts) here allows client to recover from errors in the shell

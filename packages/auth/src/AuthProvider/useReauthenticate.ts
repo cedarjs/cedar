@@ -69,11 +69,11 @@ export const useReauthenticate = <TUser>(
           client: authImplementation.client,
         }))
       }
-    } catch (e: any) {
+    } catch (e) {
       setAuthProviderState({
         ...notAuthenticatedState,
         hasError: true,
-        error: e as Error,
+        error: e instanceof Error ? e : new Error(String(e)),
       })
     }
   }, [authImplementation, setAuthProviderState, getToken, getCurrentUser])

@@ -548,7 +548,7 @@ const VALIDATORS = {
     try {
       options.with()
     } catch (e) {
-      const message = options.message || (e as Error).message || (e as string)
+      const message = options.message || thrownMessage(e)
 
       validationError('custom', name, { message })
     }
@@ -645,6 +645,22 @@ export function validate(
   }
 }
 
+// A custom validation function can throw anything. Its `message` is used when it
+// has one, so a thrown Error and a thrown `{ message: 'Too short' }` both show
+// that message; any other value is converted with `String()`.
+const thrownMessage = (e: unknown): string => {
+  if (
+    typeof e === 'object' &&
+    e !== null &&
+    'message' in e &&
+    typeof e.message === 'string'
+  ) {
+    return e.message
+  }
+
+  return String(e)
+}
+
 // Run a custom validation function which should either throw or return nothing.
 // Why not just write your own function? Because GraphQL will swallow it and
 // just send "Something went wrong" back to the client. This captures any custom
@@ -654,8 +670,7 @@ export const validateWithSync = (func: () => void) => {
   try {
     func()
   } catch (e) {
-    const message = (e as Error).message || (e as string)
-    throw new ValidationErrors.ServiceValidationError(message)
+    throw new ValidationErrors.ServiceValidationError(thrownMessage(e))
   }
 }
 
@@ -664,8 +679,7 @@ export const validateWith = async (func: () => Promise<any>) => {
   try {
     await func()
   } catch (e) {
-    const message = (e as Error).message || (e as string)
-    throw new ValidationErrors.ServiceValidationError(message)
+    throw new ValidationErrors.ServiceValidationError(thrownMessage(e))
   }
 }
 

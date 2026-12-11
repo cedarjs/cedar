@@ -127,7 +127,7 @@ export const createGraphQLServer = async ({
       includeScalars,
     })
   } catch (e) {
-    logger.fatal(e as Error, '\n ⚠️ GraphQL server crashed \n')
+    logger.fatal(e, '\n ⚠️ GraphQL server crashed \n')
 
     if (onException) {
       onException()
