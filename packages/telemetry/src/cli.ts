@@ -6,21 +6,24 @@ import { hideBin } from 'yargs/helpers'
 import { getPaths } from '@cedarjs/project-config'
 
 import { commandForTelemetry } from './commandForTelemetry.js'
+import { getTelemetryEnvironment } from './environment.js'
 import { isVerboseTelemetry } from './payload.js'
-import type { TelemetryPayload } from './payload.js'
+import type { TelemetryEnvironment, TelemetryPayload } from './payload.js'
 import { collectTelemetry } from './record.js'
 import type { TelemetryCollector } from './record.js'
 import { spawnSender } from './telemetry.js'
 import { getTelemetryUid } from './uid.js'
 
 /**
- * A telemetry event as the CLI writes it to `.cedar/telemetry/`. The
- * background sender adds the fields that are slow to compute before sending
+ * A telemetry event as the CLI writes it to `.cedar/telemetry/`, with the
+ * environment the command ran in. The background sender adds the project,
+ * which is slow to compute, before sending. An event without an environment
+ * is sent with the sender's
  */
 export type PendingTelemetryEvent = Omit<
   TelemetryPayload,
   'environment' | 'project'
->
+> & { environment?: TelemetryEnvironment }
 
 let collector: TelemetryCollector | undefined
 let startTime = 0
@@ -113,6 +116,9 @@ export function shutdownTelemetry() {
       attributes,
       error: collector.error,
       cedarVersion,
+      // Collected here, not by the sender, because the sender can be a later
+      // command's, retrying an event that failed to send
+      environment: getTelemetryEnvironment(),
     }
 
     const telemetryDir = getTelemetryDir()
