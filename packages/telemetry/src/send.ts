@@ -91,6 +91,7 @@ export async function sendPendingTelemetry() {
     .filter((file) => file.endsWith('.json') && !file.startsWith('_'))
 
   if (pendingFiles.length > 0) {
+    // For events that don't have the environment they ran in
     const environment = getTelemetryEnvironment()
     const project = getTelemetryProject()
 
@@ -120,7 +121,11 @@ export async function sendPendingTelemetry() {
         continue
       }
 
-      const payload = { ...event, environment, project }
+      const payload = {
+        ...event,
+        environment: event.environment ?? environment,
+        project,
+      }
       const sent = await postTelemetryPayload(payload)
 
       if (sent) {
