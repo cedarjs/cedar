@@ -96,7 +96,7 @@ describe('setupFiles', () => {
     expect(processNames).toEqual(['serve'])
     expect(paths(files)).toEqual([
       '/app/deploy.toml',
-      '/app/ecosystem.config.js',
+      '/app/ecosystem.config.cjs',
       '/app/web/src/maintenance.html',
     ])
     expect(files[0].content).toContain('monitor = "pm2"')
@@ -215,7 +215,7 @@ describe('baremetal setup handler', () => {
     expect(mockPrompts).not.toHaveBeenCalled()
     expect(Object.keys(writtenFiles())).toEqual([
       'deploy.toml',
-      'ecosystem.config.js',
+      'ecosystem.config.cjs',
       'web/src/maintenance.html',
     ])
     expect(mockWriteFilesTask).toHaveBeenCalledWith(expect.anything(), {

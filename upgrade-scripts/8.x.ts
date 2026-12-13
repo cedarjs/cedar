@@ -402,6 +402,21 @@ function isMissingCedarPublicHoist() {
   return !patterns.some((pattern) => ['@cedarjs/*', '*'].includes(pattern))
 }
 
+/**
+ * Whether the project has a root `ecosystem.config.js` that exports its pm2
+ * config with `module.exports`. Cedar projects are ES modules, so Node loads
+ * that file as an ES module, where `module.exports` exports nothing.
+ */
+function hasCommonJsEcosystemConfig() {
+  const configPath = path.join(projectPaths.base, 'ecosystem.config.js')
+
+  if (!fs.existsSync(configPath)) {
+    return false
+  }
+
+  return /\bmodule\.exports\b/.test(fs.readFileSync(configPath, 'utf8'))
+}
+
 async function main() {
   // Set by any check that has found something the user must fix before
   // upgrading. Checked once at the end so every problem gets reported in one
@@ -551,6 +566,21 @@ async function main() {
       'Add this to pnpm-workspace.yaml and run `pnpm install`:\n\n' +
         '    publicHoistPattern:\n' +
         "      - '@cedarjs/*'",
+    ])
+  }
+
+  if (hasCommonJsEcosystemConfig()) {
+    warn('Rename ecosystem.config.js to ecosystem.config.cjs', [
+      'Your ecosystem.config.js uses `module.exports`. Cedar projects are ES\n' +
+        'modules, so Node loads that file as an ES module, where\n' +
+        '`module.exports` exports nothing, and pm2 finds no apps in it.\n' +
+        '`yarn cedar setup deploy baremetal` generates ecosystem.config.cjs,\n' +
+        'and `yarn cedar deploy baremetal --first-run` starts pm2 from it.',
+      'Rename the file and commit the change, so your server gets it on the\n' +
+        'next deploy:\n\n' +
+        '    git mv ecosystem.config.js ecosystem.config.cjs',
+      'Processes pm2 is already running keep running. Deploys without\n' +
+        '`--first-run` restart them by name and do not read the file.',
     ])
   }
 

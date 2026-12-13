@@ -34,7 +34,7 @@ const MONITOR_CHOICES: {
 }[] = [
   {
     title: 'pm2',
-    description: 'Node process manager, configured in ecosystem.config.js',
+    description: 'Node process manager, configured in ecosystem.config.cjs',
     value: 'pm2',
   },
   {
@@ -93,7 +93,7 @@ export const setupFiles = ({
   if (monitor === 'pm2') {
     processNames = jobs ? ['serve', 'jobs'] : ['serve']
     files.push({
-      path: path.join(basePath, 'ecosystem.config.js'),
+      path: path.join(basePath, 'ecosystem.config.cjs'),
       content: ecosystemConfig({ jobs }),
     })
   } else {
