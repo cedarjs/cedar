@@ -175,8 +175,9 @@ export async function handler({
     await execa.command(command, { ...execaOptions, env })
   } catch (e) {
     if ((e as ExecaError).signal !== 'SIGINT') {
-      console.log(c.error((e as Error).message))
-      errorTelemetry(process.argv, (e as Error).message)
+      const message = e instanceof Error ? e.message : String(e)
+      console.log(c.error(message))
+      errorTelemetry(process.argv, message)
     }
     process.exit((e as ExecaError).exitCode ?? 1)
   }

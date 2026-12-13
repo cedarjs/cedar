@@ -37,7 +37,8 @@ export class StudioMailHandler extends AbstractMailHandler {
       console.error(
         '\nSent an email to the void! You can view this email during development with Redwood Studio: `yarn cedar studio`',
       )
-      console.error('  ' + (e as Error).message + '\n')
+      const message = e instanceof Error ? e.message : String(e)
+      console.error('  ' + message + '\n')
     }
 
     return {}
