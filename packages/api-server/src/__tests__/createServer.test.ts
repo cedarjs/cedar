@@ -13,6 +13,7 @@ import {
 } from 'vitest'
 import type { MockInstance } from 'vitest'
 
+import { serializeRequest } from '@cedarjs/fastify-web/dist/serializeRequest.js'
 import { getConfig } from '@cedarjs/project-config'
 
 import type { createServer as tCreateServer } from '../createServer.js'
@@ -317,6 +318,14 @@ describe('resolveOptions', () => {
     expect(resolvedOptions.configureGraphQLServer.toString()).toEqual(
       defaults.configureGraphQLServer.toString(),
     )
+  })
+
+  it('redacts query-string values in request logs by default', () => {
+    const { fastifyServerOptions } = resolveOptions()
+
+    expect(fastifyServerOptions.logger).toMatchObject({
+      serializers: { req: serializeRequest },
+    })
   })
 
   it('ensures `apiRootPath` has slashes', () => {

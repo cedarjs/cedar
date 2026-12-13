@@ -13,13 +13,17 @@ await build({
   },
 })
 
-// Build the helpers entry point
+// Build the entry points that other Cedar packages import directly from dist/
 await build({
   buildOptions: {
     ...defaultBuildOptions,
     tsconfig: 'tsconfig.build.json',
     format: 'esm',
-    entryPoints: ['./src/helpers.ts'],
+    entryPoints: [
+      './src/helpers.ts',
+      './src/redactQueryString.ts',
+      './src/serializeRequest.ts',
+    ],
   },
 })
 
