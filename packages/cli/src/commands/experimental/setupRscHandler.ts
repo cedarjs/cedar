@@ -1,4 +1,5 @@
 import fs from 'node:fs'
+import { createRequire } from 'node:module'
 import path from 'node:path'
 
 import execa from 'execa'
@@ -15,6 +16,51 @@ import { isTypeScriptProject } from '../../lib/project.js'
 
 import { command, description, EXPERIMENTAL_TOPIC_ID } from './setupRsc.js'
 import { printTaskEpilogue } from './util.js'
+
+/**
+ * Returns the react-server-dom-webpack version that the project's installed
+ * `@cedarjs/vite` package expects, read from its peer dependencies (or its
+ * dependencies, for `@cedarjs/vite` versions that list it there).
+ */
+function getRsdwVersion(webBase: string): string {
+  const require = createRequire(path.join(webBase, 'package.json'))
+  const vitePackageJsonPath = require.resolve('@cedarjs/vite/package.json')
+  const vitePackageJson: unknown = JSON.parse(
+    fs.readFileSync(vitePackageJsonPath, 'utf-8'),
+  )
+
+  const version =
+    getRsdwVersionFromField(vitePackageJson, 'peerDependencies') ??
+    getRsdwVersionFromField(vitePackageJson, 'dependencies')
+
+  if (!version) {
+    throw new Error(
+      'Could not determine which version of react-server-dom-webpack to ' +
+        `install from ${vitePackageJsonPath}`,
+    )
+  }
+
+  return version
+}
+
+function getRsdwVersionFromField(
+  packageJson: unknown,
+  field: string,
+): string | undefined {
+  if (typeof packageJson !== 'object' || packageJson === null) {
+    return undefined
+  }
+
+  const deps: unknown = Reflect.get(packageJson, field)
+
+  if (typeof deps !== 'object' || deps === null) {
+    return undefined
+  }
+
+  const version: unknown = Reflect.get(deps, 'react-server-dom-webpack')
+
+  return typeof version === 'string' ? version : undefined
+}
 
 export const handler = async ({
   force,
@@ -389,7 +435,7 @@ export const handler = async ({
         },
       },
       {
-        title: 'Updating React version...',
+        title: 'Updating React version and adding react-server-dom-webpack...',
         task: async () => {
           // Fetch the web package.json from the main branch
           const canaryWebPackageJsonUrl =
@@ -422,6 +468,13 @@ export const handler = async ({
             currentWebPackageJson.dependencies[packageName] =
               canaryPackageJson.dependencies[packageName]
           }
+
+          // react-server-dom-webpack is an optional peer dependency of
+          // @cedarjs/router and @cedarjs/vite, so RSC apps install it
+          // themselves
+          currentWebPackageJson.dependencies['react-server-dom-webpack'] =
+            getRsdwVersion(rwPaths.web.base)
+
           writeFile(
             currentWebPackageJsonPath,
             JSON.stringify(currentWebPackageJson, null, 2),

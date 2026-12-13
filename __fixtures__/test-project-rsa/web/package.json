@@ -16,7 +16,8 @@
     "@cedarjs/router": "7.2.0",
     "@cedarjs/web": "7.2.0",
     "react": "19.2.3",
-    "react-dom": "19.2.3"
+    "react-dom": "19.2.3",
+    "react-server-dom-webpack": "19.2.9"
   },
   "devDependencies": {
     "@cedarjs/vite": "7.2.0",

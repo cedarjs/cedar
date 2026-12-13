@@ -21,7 +21,8 @@
     "@tobbe.dev/rsc-test": "0.0.5",
     "client-only": "0.0.1",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "react-server-dom-webpack": "19.2.9"
   },
   "devDependencies": {
     "@cedarjs/vite": "7.2.0",
