@@ -2,7 +2,8 @@ import path from 'node:path'
 
 import type { AssignmentExpression, Program } from 'acorn'
 import * as acorn from 'acorn-loose'
-import { normalizePath, type Plugin } from 'vite'
+import { normalizePath } from 'vite'
+import type { Plugin } from 'vite'
 
 import { getPaths } from '@cedarjs/project-config'
 

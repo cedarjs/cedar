@@ -6,9 +6,8 @@ import {
   checkPluginListAndWarn,
   saveCommandCache,
   loadPluginPackage,
-  type CacheEntry,
-  type PluginCommandCache,
 } from './lib/plugin.js'
+import type { CacheEntry, PluginCommandCache } from './lib/plugin.js'
 
 /**
  * Attempts to load all CLI plugins as defined in the cedar.toml file

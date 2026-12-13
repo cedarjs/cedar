@@ -16,7 +16,7 @@ import type {
   WhereAST,
   WhereCondition,
 } from '../types/ast.js'
-import { type ModelSchema } from '../types/schema.js'
+import type { ModelSchema } from '../types/schema.js'
 import {
   isFieldCondition,
   isLogicalCondition,

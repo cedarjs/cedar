@@ -3,7 +3,7 @@
  * Defines interfaces and types for real-time GraphQL queries with @live directive
  */
 
-import { type ModelSchema } from '../types/schema.js'
+import type { ModelSchema } from '../types/schema.js'
 
 // Live query configuration options
 export interface LiveQueryOptions {

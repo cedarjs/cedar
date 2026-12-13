@@ -10,12 +10,8 @@ import {
 } from './route-validators.js'
 import { isPrivateNode, isPrivateSetNode, isSetNode } from './Set.js'
 import type { WrapperType } from './Set.js'
-import {
-  matchPath,
-  replaceParams,
-  validatePath,
-  type ParamType,
-} from './util.js'
+import { matchPath, replaceParams, validatePath } from './util.js'
+import type { ParamType } from './util.js'
 
 type WhileLoadingPage = () => ReactElement | null
 

@@ -229,6 +229,27 @@ export default [
 
       // We want consistent `import type {} from '...'`
       '@typescript-eslint/consistent-type-imports': 'error',
+      // Type imports go on their own `import type` line, never inline as
+      // `import { foo, type Bar } from '...'`
+      'import-x/consistent-type-specifier-style': ['error', 'prefer-top-level'],
+
+      // A caught value is `unknown` and may not be an Error, so it is narrowed
+      // (`e instanceof Error ? e.message : String(e)`), never cast
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            "CatchClause TSAsExpression[typeAnnotation.type='TSTypeReference'][typeAnnotation.typeName.name='Error']",
+          message:
+            'Do not cast a caught value to Error. Narrow it instead, e.g. `e instanceof Error ? e.message : String(e)`.',
+        },
+        {
+          selector:
+            "CatchClause TSAsExpression > TSIntersectionType > TSTypeReference[typeName.name='Error']",
+          message:
+            'Do not cast a caught value to Error. Narrow it instead, e.g. `e instanceof Error ? e.message : String(e)`.',
+        },
+      ],
 
       // We want consistent curly brackets
       curly: 'error',

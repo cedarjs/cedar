@@ -16,7 +16,8 @@ import { GraphQLFileLoader } from '@graphql-tools/graphql-file-loader'
 import { loadDocuments, loadSchemaSync } from '@graphql-tools/load'
 import type { LoadTypedefsOptions } from '@graphql-tools/load'
 import execa from 'execa'
-import { Kind, type DocumentNode } from 'graphql'
+import { Kind } from 'graphql'
+import type { DocumentNode } from 'graphql'
 
 import {
   getPaths,
