@@ -3549,7 +3549,7 @@ __metadata:
     "@cedarjs/auth": 7.2.0
     "@cedarjs/router": 7.2.0
     "@cedarjs/web": 7.2.0
-    vitest: 4.1.11
+    vitest: 4.1.12
   peerDependenciesMeta:
     vitest:
       optional: true
