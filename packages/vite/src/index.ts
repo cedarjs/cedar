@@ -123,3 +123,4 @@ export function cedar({ mode, babel }: PluginOptions = {}): PluginOption[] {
 
 /** @deprecated Please use the named `cedar` export instead */
 export default cedar
+
