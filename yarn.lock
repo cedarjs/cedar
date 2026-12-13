@@ -3426,6 +3426,10 @@ __metadata:
     "@cedarjs/auth": 7.2.0
     react: 18.3.1
     react-dom: 18.3.1
+    react-server-dom-webpack: 19.2.9
+  peerDependenciesMeta:
+    react-server-dom-webpack:
+      optional: true
   languageName: unknown
   linkType: soft
 
@@ -3664,6 +3668,10 @@ __metadata:
     "@cedarjs/web": 7.2.0
     react: 18.3.1
     react-dom: 18.3.1
+    react-server-dom-webpack: 19.2.9
+  peerDependenciesMeta:
+    react-server-dom-webpack:
+      optional: true
   bin:
     cedar-dev-fe: ./dist/devFeServer.js
     cedar-serve-fe: ./dist/runFeServer.js

@@ -55,7 +55,6 @@
   "dependencies": {
     "@cedarjs/project-config": "7.2.0",
     "@cedarjs/server-store": "7.2.0",
-    "react-server-dom-webpack": "19.2.9",
     "ts-toolbelt": "9.6.0"
   },
   "devDependencies": {
@@ -69,6 +68,7 @@
     "publint": "0.3.24",
     "react": "18.3.1",
     "react-dom": "18.3.1",
+    "react-server-dom-webpack": "19.2.9",
     "tstyche": "5.0.2",
     "typescript": "5.9.3",
     "vite": "7.3.8",
@@ -77,7 +77,13 @@
   "peerDependencies": {
     "@cedarjs/auth": "7.2.0",
     "react": "18.3.1",
-    "react-dom": "18.3.1"
+    "react-dom": "18.3.1",
+    "react-server-dom-webpack": "19.2.9"
+  },
+  "peerDependenciesMeta": {
+    "react-server-dom-webpack": {
+      "optional": true
+    }
   },
   "engines": {
     "node": ">=24"
