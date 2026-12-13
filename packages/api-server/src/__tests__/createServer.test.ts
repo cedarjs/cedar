@@ -21,6 +21,7 @@ import {
   resolveOptions,
   getDefaultCreateServerOptions,
 } from '../createServerHelpers.js'
+import { serializeRequest } from '../serializeRequest.js'
 
 // Set up CEDAR_CWD.
 let original_CEDAR_CWD: string | undefined
@@ -347,6 +348,14 @@ describe('resolveOptions', () => {
     expect(resolvedOptions.configureGraphQLServer.toString()).toEqual(
       defaults.configureGraphQLServer.toString(),
     )
+  })
+
+  it('redacts query-string values in request logs by default', () => {
+    const { fastifyServerOptions } = resolveOptions()
+
+    expect(fastifyServerOptions.logger).toMatchObject({
+      serializers: { req: serializeRequest },
+    })
   })
 
   it('ensures `apiRootPath` has slashes', () => {

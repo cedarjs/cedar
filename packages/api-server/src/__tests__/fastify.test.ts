@@ -14,6 +14,7 @@ import {
 } from 'vitest'
 
 import { createFastifyInstance, DEFAULT_OPTIONS } from '../fastify.js'
+import { serializeRequest } from '../serializeRequest.js'
 
 // We'll be testing how fastify is instantiated, so we'll mock it here.
 vi.mock('fastify', () => {
@@ -97,11 +98,9 @@ describe('createFastifyInstance', () => {
 })
 
 test('DEFAULT_OPTIONS configures the log level based on NODE_ENV', () => {
-  expect(DEFAULT_OPTIONS).toMatchInlineSnapshot(`
-    {
-      "logger": {
-        "level": "info",
-      },
-    }
-  `)
+  expect(DEFAULT_OPTIONS.logger.level).toEqual('info')
+})
+
+test('DEFAULT_OPTIONS redacts query-string values in request logs', () => {
+  expect(DEFAULT_OPTIONS.logger.serializers).toEqual({ req: serializeRequest })
 })

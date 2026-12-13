@@ -9,12 +9,14 @@ import type { GlobalContext } from '@cedarjs/context'
 import { getAsyncStoreInstance } from '@cedarjs/context/dist/store'
 import { getPaths, getConfig } from '@cedarjs/project-config'
 
+import { serializeRequest } from './serializeRequest.js'
 import type { FastifySideConfigFn } from './types.js'
 
 // Exported for testing.
 export const DEFAULT_OPTIONS = {
   logger: {
     level: process.env.NODE_ENV === 'development' ? 'debug' : 'info',
+    serializers: { req: serializeRequest },
   },
 }
 
