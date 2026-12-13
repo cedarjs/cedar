@@ -1,6 +1,6 @@
 import type { FastifyRequest } from 'fastify'
 
-import { redactQueryString } from './redactQueryString.js'
+import { redactQueryString } from '@cedarjs/api/logger'
 
 /**
  * Logs the same fields as Fastify's built-in `req` serializer, with the

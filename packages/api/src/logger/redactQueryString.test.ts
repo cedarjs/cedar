@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { redactQueryString } from '../redactQueryString.js'
+import { redactQueryString } from './redactQueryString.js'
 
 describe('redactQueryString', () => {
   it('returns URLs without a query string unchanged', () => {

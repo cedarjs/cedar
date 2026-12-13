@@ -21,6 +21,7 @@
     "test:watch": "vitest watch"
   },
   "dependencies": {
+    "@cedarjs/api": "workspace:*",
     "@cedarjs/project-config": "workspace:*",
     "@fastify/compress": "catalog:",
     "@fastify/http-proxy": "11.7.2",

@@ -8,6 +8,8 @@ import * as cookie from 'cookie'
 import { parse } from 'picoquery'
 
 import type { AuthContextPayload } from './auth/index.js'
+import type { Logger } from './logger/index.js'
+import { redactQueryString } from './logger/redactQueryString.js'
 import { requestToBaseEvent } from './transforms.js'
 
 export interface CedarRequestContext {
@@ -137,6 +139,59 @@ export function createRouteManifest(
       methods: [...route.methods],
     }
   })
+}
+
+/**
+ * Headers that hosting platforms set to identify a request in their own logs.
+ * Logging the same id lets a Cedar log line be matched with the platform's.
+ */
+const PLATFORM_REQUEST_ID_HEADERS = ['x-nf-request-id', 'x-vercel-id']
+
+function getRequestId(request: Request): string {
+  for (const header of PLATFORM_REQUEST_ID_HEADERS) {
+    const value = request.headers.get(header)
+
+    if (value) {
+      return value
+    }
+  }
+
+  return crypto.randomUUID()
+}
+
+/**
+ * Calls `run` and returns its response. If `run` throws, logs the error with
+ * the request's method, URL path and request id, and returns an empty `500`
+ * response, so no details about the error reach the client.
+ *
+ * Query-string values in the logged URL are redacted. The request id is the
+ * hosting platform's (Netlify's `x-nf-request-id` or Vercel's `x-vercel-id`)
+ * when there is one, and a random UUID otherwise.
+ */
+export async function catchHandlerErrors(
+  logger: Pick<Logger, 'error'>,
+  request: Request,
+  run: () => Promise<Response> | Response,
+): Promise<Response> {
+  try {
+    return await run()
+  } catch (e) {
+    const url = new URL(request.url)
+
+    logger.error(
+      {
+        err: e instanceof Error ? e : new Error(String(e)),
+        req: {
+          method: request.method,
+          url: redactQueryString(url.pathname + url.search),
+        },
+        reqId: getRequestId(request),
+      },
+      'Unhandled error while handling a request',
+    )
+
+    return new Response(null, { status: 500 })
+  }
 }
 
 export function routeManifestToJSON(routes: CedarRouteRecord[]): string {

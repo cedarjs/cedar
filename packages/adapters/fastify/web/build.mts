@@ -19,11 +19,7 @@ await build({
     ...defaultBuildOptions,
     tsconfig: 'tsconfig.build.json',
     format: 'esm',
-    entryPoints: [
-      './src/helpers.ts',
-      './src/redactQueryString.ts',
-      './src/serializeRequest.ts',
-    ],
+    entryPoints: ['./src/helpers.ts', './src/serializeRequest.ts'],
   },
 })
 
