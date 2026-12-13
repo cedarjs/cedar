@@ -189,6 +189,7 @@ export const handler = async (upgradeOptions: UpgradeOptions) => {
       },
       {
         title: 'One more thing..',
+        enabled: (ctx) => notBlockedByPreUpgradeChecks(ctx),
         task: (ctx, task) => {
           const version = ctx.versionToUpgradeTo
           const upgradeMessage = dryRun
