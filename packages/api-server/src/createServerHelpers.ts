@@ -7,6 +7,7 @@ import type {
 } from 'fastify'
 
 import { coerceRootPath } from '@cedarjs/fastify-web/dist/helpers.js'
+import { serializeRequest } from '@cedarjs/fastify-web/dist/serializeRequest.js'
 
 import { getAPIHost, getAPIPort, getAPIRootPath } from './cliHelpers.js'
 
@@ -80,6 +81,7 @@ export const getDefaultCreateServerOptions: () => DefaultCreateServerOptions =
       level:
         process.env.LOG_LEVEL ??
         (process.env.NODE_ENV === 'development' ? 'debug' : 'warn'),
+      serializers: { req: serializeRequest },
     },
     fastifyServerOptions: {
       requestTimeout: 15_000,

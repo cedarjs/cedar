@@ -4,7 +4,7 @@ import path from 'node:path'
 import ansis from 'ansis'
 import Fastify from 'fastify'
 
-import { redwoodFastifyWeb } from '@cedarjs/fastify-web'
+import { redwoodFastifyWeb, serializeRequest } from '@cedarjs/fastify-web'
 import {
   getConfig,
   getPaths,
@@ -63,6 +63,7 @@ export async function serveWeb(options: ParsedOptions = {}) {
       level:
         process.env.LOG_LEVEL ??
         (process.env.NODE_ENV === 'development' ? 'debug' : 'warn'),
+      serializers: { req: serializeRequest },
     },
   })
 
