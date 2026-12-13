@@ -12,7 +12,10 @@ export const handler = () => {
     try {
       await moveGeneratorTemplates()
     } catch (e) {
-      setError('Failed to codemod your project \n' + e?.message)
+      setError(
+        'Failed to codemod your project \n' +
+          (e instanceof Error ? e.message : String(e)),
+      )
     }
   })
 }

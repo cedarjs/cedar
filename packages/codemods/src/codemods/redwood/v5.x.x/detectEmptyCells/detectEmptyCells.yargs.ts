@@ -16,7 +16,7 @@ export const handler = () => {
       } catch (e) {
         taskContext.setError(
           'Failed to detect cells susceptible to the new Empty behavior in your project \n' +
-            e?.message,
+            (e instanceof Error ? e.message : String(e)),
         )
       }
     },

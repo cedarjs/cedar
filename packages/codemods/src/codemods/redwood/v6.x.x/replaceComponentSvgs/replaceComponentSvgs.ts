@@ -175,7 +175,7 @@ export default async function transform(file: FileInfo, api: API) {
           )
         } catch (error) {
           console.error(
-            `Error converting ${svg.filePath} to React component: ${error.message}`,
+            `Error converting ${svg.filePath} to React component: ${error instanceof Error ? error.message : String(error)}`,
           )
 
           // Don't proceed if SVGr fails
