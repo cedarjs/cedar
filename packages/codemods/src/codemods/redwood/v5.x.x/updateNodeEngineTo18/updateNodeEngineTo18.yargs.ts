@@ -13,7 +13,7 @@ export const handler = () => {
     async ({ setError }) => {
       try {
         await updateNodeEngineTo18()
-      } catch (e: any) {
+      } catch (e) {
         setError('Failed to codemod your project \n' + e?.message)
       }
     },

@@ -11,7 +11,7 @@ export const handler = () => {
   task('Move Generator Templates', async ({ setError }: TaskInnerAPI) => {
     try {
       await moveGeneratorTemplates()
-    } catch (e: any) {
+    } catch (e) {
       setError('Failed to codemod your project \n' + e?.message)
     }
   })

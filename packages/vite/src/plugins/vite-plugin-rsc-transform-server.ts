@@ -41,8 +41,12 @@ export function rscTransformUseServerPlugin(
           tsx: id.endsWith('.tsx'),
           jsx: id.endsWith('.jsx'),
         })
-      } catch (e: any) {
-        console.error('Error parsing', id, e.message)
+      } catch (e) {
+        console.error(
+          'Error parsing',
+          id,
+          e instanceof Error ? e.message : String(e),
+        )
         return code
       }
 

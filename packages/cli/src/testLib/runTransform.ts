@@ -59,8 +59,8 @@ export const runTransform = async ({
       babel: process.env.NODE_ENV === 'test',
       ...options, // Putting options here lets them override all the defaults.
     })
-  } catch (e: any) {
-    console.error('Transform Error', e.message)
+  } catch (e) {
+    console.error('Transform Error', e instanceof Error ? e.message : String(e))
 
     throw new Error('Failed to invoke transform')
   }

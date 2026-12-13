@@ -173,7 +173,7 @@ export default async function transform(file: FileInfo, api: API) {
             componentName,
             isTS,
           )
-        } catch (error: any) {
+        } catch (error) {
           console.error(
             `Error converting ${svg.filePath} to React component: ${error.message}`,
           )

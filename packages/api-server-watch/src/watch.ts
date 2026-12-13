@@ -54,12 +54,12 @@ async function validateSdls() {
   try {
     await loadAndValidateSdls()
     return true
-  } catch (e: any) {
+  } catch (e) {
     serverManager.killApiServer()
     console.error(
       ansis.redBright(`[GQL Server Error] - Schema validation failed`),
     )
-    console.error(ansis.red(e?.message))
+    console.error(ansis.red(e instanceof Error ? e.message : String(e)))
     console.error(ansis.redBright('-'.repeat(40)))
 
     buildManager.cancelScheduledBuild()

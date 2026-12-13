@@ -71,7 +71,7 @@ const fastifyResponseForLambdaResult = (
 const fastifyResponseForLambdaError = (
   req: FastifyRequest,
   reply: FastifyReply,
-  error: Error,
+  error: unknown,
 ) => {
   req.log.error(error)
   reply.status(500).send()
@@ -111,7 +111,7 @@ export const requestHandler = async (
       const lambdaResponse = await handlerPromise
 
       return fastifyResponseForLambdaResult(reply, lambdaResponse)
-    } catch (error: any) {
+    } catch (error) {
       return fastifyResponseForLambdaError(req, reply, error)
     }
   }

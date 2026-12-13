@@ -28,11 +28,15 @@ export class RWTOML extends FileNode {
     try {
       // eslint-disable-next-line @typescript-eslint/no-unused-expressions
       this.parsedTOML
-    } catch (e: any) {
-      const pos = { line: e.line - 1, character: e.column - 1 }
+    } catch (e) {
+      const pos =
+        e instanceof toml.TomlError
+          ? { line: e.line - 1, character: e.column - 1 }
+          : { line: 0, character: 0 }
       const range = Range_create(pos, pos)
+      const message = e instanceof Error ? e.message : String(e)
       // Forward the TOML parse error with correct location information
-      yield err({ uri: this.uri, range }, 'TOML Parser Error: ' + e.message)
+      yield err({ uri: this.uri, range }, 'TOML Parser Error: ' + message)
       return
     }
     // at this point we know that the TOML was parsed successfully

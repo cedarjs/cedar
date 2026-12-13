@@ -361,10 +361,10 @@ function getCellAst(filePath: string): t.File {
       sourceType: 'module',
       plugins,
     })
-  } catch (e: any) {
+  } catch (e) {
     console.error(`Error parsing: ${filePath}`)
     console.error(e)
-    throw new Error(e?.message)
+    throw new Error(e instanceof Error ? e.message : String(e))
   }
 }
 
@@ -375,7 +375,7 @@ function parse(filePath: string, code: string): t.File | null {
       sourceType: 'module',
       plugins,
     })
-  } catch (e: any) {
+  } catch (e) {
     console.error(`Error parsing: ${filePath}`)
     console.error(e)
     return null
