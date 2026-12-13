@@ -304,15 +304,6 @@ export default [
     },
   },
 
-  // TypeScript test files may type a caught value as `any`, to read its
-  // properties in assertions
-  {
-    files: ['**/*.test.{ts,mts,tsx}', '**/__mocks__/**/*.{ts,mts,tsx}'],
-    rules: {
-      'no-restricted-syntax': ['error', ...noCatchCastToError],
-    },
-  },
-
   // CommonJS files use the .cjs extension
   {
     files: ['**/*.cjs'],
