@@ -1,11 +1,8 @@
 import { createServerClient } from '@supabase/ssr'
 import jwt from 'jsonwebtoken'
 
-import {
-  parseAuthorizationCookie,
-  type Decoded,
-  type Decoder,
-} from '@cedarjs/api'
+import { parseAuthorizationCookie } from '@cedarjs/api'
+import type { Decoded, Decoder } from '@cedarjs/api'
 import type { AuthorizationCookies } from '@cedarjs/api'
 
 const ERROR_MESSAGE = `Your project's URL, Key and Secret are required to create a Supabase client!\n\nCheck your Supabase project's API settings to find these values\n\nhttps://supabase.com/dashboard/project/_/settings/api`
