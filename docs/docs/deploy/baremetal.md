@@ -52,7 +52,7 @@ The Baremetal deploy runs several commands in sequence. These can be customized,
 
 If the `--first-run` flag is specified then step 11 above starts the processes for the first time instead of restarting them. What that means depends on the [`monitor`](#config-options) in `deploy.toml`:
 
-- **pm2**: `pm2 start current/ecosystem.config.js --only [service]` starts each serving process, then `pm2 save` saves the running services to the deploy user's config file for future startup. See [Starting Processes on Server Restart](#starting-processes-on-server-restart) for further information
+- **pm2**: `pm2 start current/ecosystem.config.cjs --only [service]` starts each serving process, then `pm2 save` saves the running services to the deploy user's config file for future startup. See [Starting Processes on Server Restart](#starting-processes-on-server-restart) for further information
 - **systemd**: `systemctl --user daemon-reload` (or `sudo systemctl daemon-reload` for system units) picks up the unit files you copied to the server, then `systemctl --user enable --now [unit]` starts each unit and makes it start on boot
 
 ## Directory Structure
@@ -89,7 +89,7 @@ yarn cedar setup deploy baremetal
 It asks which process monitor will run your app on the server (pass `--monitor pm2`, `--monitor systemd-user` or `--monitor systemd-system` to skip the question), adds dependencies to your `package.json` and creates:
 
 1. `deploy.toml` contains server config for knowing which machines to connect to and which commands to run
-2. The monitor's process config: `ecosystem.config.js` for [PM2](https://pm2.keymetrics.io/) to know what service(s) to monitor, or unit files in `systemd/` for [systemd](#systemd-units)
+2. The monitor's process config: `ecosystem.config.cjs` for [PM2](https://pm2.keymetrics.io/) to know what service(s) to monitor, or unit files in `systemd/` for [systemd](#systemd-units)
 3. `web/src/maintenance.html`, the [maintenance page](#maintenance-page)
 
 If your project has [background jobs](/docs/background-jobs) set up (`api/src/lib/jobs.ts` exists), the generated config also includes a jobs worker process, so your workers are restarted on every deploy along with the app. Stopping or restarting a worker sends it `SIGINT`, which makes it finish the job it is running before it exits, and the generated config waits up to ten minutes for that before killing the worker. Raise that limit if your jobs run longer.
@@ -100,11 +100,11 @@ If you see an error from `gyp` you may need to add some additional dependencies 
 
 Before your first deploy you'll need to add some configuration.
 
-#### ecosystem.config.js
+#### ecosystem.config.cjs
 
-With `--monitor pm2`, baremetal assumes you want to run the `yarn cedar serve` command, which provides both the web and api sides. The web side will be available on port 8910 unless you update your `cedar.toml` file to make it available on another port. The default generated `ecosystem.config.js` will contain this config only, within a service called "serve":
+With `--monitor pm2`, baremetal assumes you want to run the `yarn cedar serve` command, which provides both the web and api sides. The web side will be available on port 8910 unless you update your `cedar.toml` file to make it available on another port. The default generated `ecosystem.config.cjs` will contain this config only, within a service called "serve". The file uses the `.cjs` extension so Node loads it as CommonJS. Cedar projects are ES modules (`"type": "module"`), so under a `.js` name `module.exports` would export nothing and pm2 would find no apps:
 
-```jsx title="ecosystem.config.js"
+```jsx title="ecosystem.config.cjs"
 module.exports = {
   apps: [
     {
@@ -123,7 +123,7 @@ module.exports = {
 
 If you follow our recommended config [below](#redwood-serves-api-nginx-serves-web-side), you could update this to only serve the api side, because the web side will be handled by [nginx](https://www.nginx.com/). That could look like:
 
-```jsx title="ecosystem.config.js"
+```jsx title="ecosystem.config.cjs"
 module.exports = {
   apps: [
     {
@@ -142,7 +142,7 @@ module.exports = {
 
 #### systemd units
 
-With `--monitor systemd-user` or `--monitor systemd-system`, setup generates unit files in `systemd/` instead of `ecosystem.config.js`. `<app>.service` runs `cedar serve`. When background jobs are set up, `<app>-jobs@.service` is a template unit that runs one jobs worker per instance: `<app>-jobs@0` for the first entry in the `workers` array of `api/src/lib/jobs.ts`, `<app>-jobs@1` for the second, and so on. `<app>` is your project's directory name.
+With `--monitor systemd-user` or `--monitor systemd-system`, setup generates unit files in `systemd/` instead of `ecosystem.config.cjs`. `<app>.service` runs `cedar serve`. When background jobs are set up, `<app>-jobs@.service` is a template unit that runs one jobs worker per instance: `<app>-jobs@0` for the first entry in the `workers` array of `api/src/lib/jobs.ts`, `<app>-jobs@1` for the second, and so on. `<app>` is your project's directory name.
 
 The units run the app from `/var/www/app/current`, so change `WorkingDirectory` if you use another `path` in `deploy.toml`. They start the app through a login shell so that `node` installed with a version manager such as nvm is on the `PATH`. Each unit runs a single process; systemd has no equivalent of pm2's cluster mode.
 
@@ -187,7 +187,7 @@ This lists a single server, in the `production` environment, providing the hostn
 - `monitorCommand` - [optional] The command the monitor is invoked with. Defaults to `pm2`, `systemctl --user` or `sudo systemctl` depending on `monitor`, but could be prefixed with another command first, for example: `doppler run -- pm2`
 - `path` - The absolute path to the root of the application on the server
 - `migrate` - [optional] Whether or not to run migration processes on this server, defaults to `true`
-- `processNames` - An array of pm2 app names from `ecosystem.config.js`, or systemd unit names, which will be (re)started on a successful deploy
+- `processNames` - An array of pm2 app names from `ecosystem.config.cjs`, or systemd unit names, which will be (re)started on a successful deploy
 - `repo` - The path to the git repo to clone
 - `branch` - [optional] The branch to deploy (defaults to `main`)
 - `keepReleases` - [optional] The number of previous releases to keep on the server, including the one currently being served (defaults to 5)
@@ -224,7 +224,7 @@ migrate = false
 processNames = ["web"]
 ```
 
-```jsx title="ecosystem.config.js"
+```jsx title="ecosystem.config.cjs"
 module.exports = {
   apps: [
     {
@@ -283,7 +283,7 @@ At deploy time, include the environment in the command:
 yarn cedar deploy baremetal staging
 ```
 
-Note that the codebase shares a single `ecosystem.config.js` file. If you need a different set of services running in different environments you'll need to simply give them a unique name and reference them in the `processNames` option of `deploy.toml` (see the additional `stage-logging` process in the above example).
+Note that the codebase shares a single `ecosystem.config.cjs` file. If you need a different set of services running in different environments you'll need to simply give them a unique name and reference them in the `processNames` option of `deploy.toml` (see the additional `stage-logging` process in the above example).
 
 ## Server Setup
 
@@ -785,7 +785,7 @@ Now when you start Cedar, you're only going to start the api server:
 yarn cedar serve api
 ```
 
-When using `pm2` to start/monitor your processes, you can simplify your `deploy.toml` and `ecosystem.config.js` files to only worry about the api side:
+When using `pm2` to start/monitor your processes, you can simplify your `deploy.toml` and `ecosystem.config.cjs` files to only worry about the api side:
 
 ```toml title="deploy.toml"
 [[production.servers]]
@@ -803,7 +803,7 @@ packageManagerCommand = "yarn"
 monitorCommand = "pm2"
 ```
 
-```js title="ecosystem.config.js"
+```js title="ecosystem.config.cjs"
 module.exports = {
   apps: [
     {

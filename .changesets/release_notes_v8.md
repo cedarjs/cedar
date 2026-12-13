@@ -460,3 +460,21 @@ after Cedar's config in `eslint.config.mjs`:
   },
 },
 ```
+
+## Baremetal pm2 config is `ecosystem.config.cjs`
+
+`yarn cedar setup deploy baremetal` writes the pm2 config to
+`ecosystem.config.cjs`, and `yarn cedar deploy baremetal --first-run` starts
+pm2 from `current/ecosystem.config.cjs`. Cedar projects are ES modules, so
+Node loads an `ecosystem.config.js` as an ES module, where the generated
+`module.exports` exports nothing and pm2 finds no apps.
+
+If your project has an `ecosystem.config.js`, rename it and commit the change:
+
+```bash
+git mv ecosystem.config.js ecosystem.config.cjs
+```
+
+Processes pm2 is already running keep running. Deploys without `--first-run`
+restart them by name and don't read the file. The upgrade script reports an
+`ecosystem.config.js` that uses `module.exports`.

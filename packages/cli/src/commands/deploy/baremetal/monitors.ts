@@ -41,12 +41,12 @@ export interface MonitorAdapter {
 
 const pm2: MonitorAdapter = {
   defaultCommand: 'pm2',
-  firstRunConfigFile: 'ecosystem.config.js',
+  firstRunConfigFile: 'ecosystem.config.cjs',
   firstRunSetup: [],
   firstRun: (processName) => [
     {
       title: `Starting ${processName} process for the first time...`,
-      args: ['start', 'current/ecosystem.config.js', '--only', processName],
+      args: ['start', 'current/ecosystem.config.cjs', '--only', processName],
     },
     {
       title: `Saving ${processName} state for future startup...`,
