@@ -82,8 +82,15 @@ export async function handler({ force }: { force: boolean }) {
 
   try {
     await tasks.run()
-  } catch (e: any) {
-    console.error(e.message)
-    process.exit(e?.exitCode || 1)
+  } catch (e) {
+    console.error(e instanceof Error ? e.message : String(e))
+    const exitCode =
+      typeof e === 'object' &&
+      e !== null &&
+      'exitCode' in e &&
+      typeof e.exitCode === 'number'
+        ? e.exitCode
+        : 0
+    process.exit(exitCode || 1)
   }
 }

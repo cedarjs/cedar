@@ -33,10 +33,10 @@ export const fileToAst = (filePath: string): types.Node => {
       sourceType: 'module',
       plugins,
     })
-  } catch (e: any) {
+  } catch (e) {
     console.error(ansis.red(`Error parsing: ${filePath}`))
     console.error(e)
-    throw new Error(e?.message) // we throw, so typescript doesn't complain about returning
+    throw new Error(e instanceof Error ? e.message : String(e)) // we throw, so typescript doesn't complain about returning
   }
 }
 

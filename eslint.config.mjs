@@ -9,6 +9,28 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 import cedarjsPlugin from '@cedarjs/eslint-plugin'
+
+const noCatchCastToErrorMessage =
+  'Do not cast a caught value to Error. Narrow it instead, e.g. `e instanceof Error ? e.message : String(e)`.'
+
+const noCatchCastToError = [
+  {
+    selector:
+      "CatchClause TSAsExpression[typeAnnotation.type='TSTypeReference'][typeAnnotation.typeName.name='Error']",
+    message: noCatchCastToErrorMessage,
+  },
+  {
+    selector:
+      "CatchClause TSAsExpression > TSIntersectionType > TSTypeReference[typeName.name='Error']",
+    message: noCatchCastToErrorMessage,
+  },
+]
+
+const noCatchAny = {
+  selector: 'CatchClause > Identifier.param > TSTypeAnnotation > TSAnyKeyword',
+  message:
+    'Do not type a caught value as `any`. Leave it `unknown` and narrow it, e.g. `e instanceof Error ? e.message : String(e)`.',
+}
 export default [
   // Global ignores
   {
@@ -234,22 +256,9 @@ export default [
       'import-x/consistent-type-specifier-style': ['error', 'prefer-top-level'],
 
       // A caught value is `unknown` and may not be an Error, so it is narrowed
-      // (`e instanceof Error ? e.message : String(e)`), never cast
-      'no-restricted-syntax': [
-        'error',
-        {
-          selector:
-            "CatchClause TSAsExpression[typeAnnotation.type='TSTypeReference'][typeAnnotation.typeName.name='Error']",
-          message:
-            'Do not cast a caught value to Error. Narrow it instead, e.g. `e instanceof Error ? e.message : String(e)`.',
-        },
-        {
-          selector:
-            "CatchClause TSAsExpression > TSIntersectionType > TSTypeReference[typeName.name='Error']",
-          message:
-            'Do not cast a caught value to Error. Narrow it instead, e.g. `e instanceof Error ? e.message : String(e)`.',
-        },
-      ],
+      // (`e instanceof Error ? e.message : String(e)`), never typed as `any`
+      // or cast to Error
+      'no-restricted-syntax': ['error', ...noCatchCastToError, noCatchAny],
 
       // We want consistent curly brackets
       curly: 'error',
@@ -292,6 +301,15 @@ export default [
         ...globals.commonjs,
         ...globals.jest,
       },
+    },
+  },
+
+  // TypeScript test files may type a caught value as `any`, to read its
+  // properties in assertions
+  {
+    files: ['**/*.test.{ts,mts,tsx}', '**/__mocks__/**/*.{ts,mts,tsx}'],
+    rules: {
+      'no-restricted-syntax': ['error', ...noCatchCastToError],
     },
   },
 

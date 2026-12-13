@@ -86,10 +86,11 @@ export default class WebAuthnClient {
           )
         }
       }
-    } catch (e: any) {
-      console.error(e.message)
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e)
+      console.error(message)
       throw new WebAuthnAuthenticationError(
-        `Could not start authentication: ${e.message}`,
+        `Could not start authentication: ${message}`,
       )
     }
 
@@ -123,16 +124,17 @@ export default class WebAuthnClient {
           `Could not complete authentication: ${options.error}`,
         )
       }
-    } catch (e: any) {
+    } catch (e) {
+      const message = e instanceof Error ? e.message : String(e)
       if (
-        e.message.match(
+        message.match(
           /No available authenticator recognized any of the allowed credentials/,
         )
       ) {
         throw new WebAuthnNoAuthenticatorError()
       } else {
         throw new WebAuthnAuthenticationError(
-          `Error while authenticating: ${e.message}`,
+          `Error while authenticating: ${message}`,
         )
       }
     }
@@ -161,10 +163,10 @@ export default class WebAuthnClient {
           `Could not start registration: ${options.error}`,
         )
       }
-    } catch (e: any) {
+    } catch (e) {
       console.error(e)
       throw new WebAuthnRegistrationError(
-        `Could not start registration: ${e.message}`,
+        `Could not start registration: ${e instanceof Error ? e.message : String(e)}`,
       )
     }
 
@@ -179,12 +181,12 @@ export default class WebAuthnClient {
 
     try {
       regResponse = await startRegistration({ optionsJSON: options })
-    } catch (e: any) {
-      if (e.name === 'InvalidStateError') {
+    } catch (e) {
+      if (e instanceof Error && e.name === 'InvalidStateError') {
         throw new WebAuthnAlreadyRegisteredError()
       } else {
         throw new WebAuthnRegistrationError(
-          `Error while registering: ${e.message}`,
+          `Error while registering: ${e instanceof Error ? e.message : String(e)}`,
         )
       }
     }
@@ -203,9 +205,9 @@ export default class WebAuthnClient {
           `Could not complete registration: ${options.error}`,
         )
       }
-    } catch (e: any) {
+    } catch (e) {
       throw new WebAuthnRegistrationError(
-        `Error while registering: ${e.message}`,
+        `Error while registering: ${e instanceof Error ? e.message : String(e)}`,
       )
     }
 

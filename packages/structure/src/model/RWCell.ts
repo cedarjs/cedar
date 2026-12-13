@@ -87,14 +87,14 @@ export class RWCell extends RWComponent {
           },
         }
       }
-    } catch (e: any) {
+    } catch (e) {
       // Maybe the AST has a syntax error...
       yield {
         uri: this.uri,
         diagnostic: {
           // TODO: Try to figure out if we can point directly to the syntax error.
           range: Range_fromNode(this.sf.getVariableDeclaration('QUERY')!),
-          message: e.message,
+          message: e instanceof Error ? e.message : String(e),
           severity: DiagnosticSeverity.Error,
         },
       }

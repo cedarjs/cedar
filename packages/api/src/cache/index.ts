@@ -109,8 +109,10 @@ export const createCache = (
         logger?.debug(`[Cache] HIT key '${cacheKey}'`)
         return result
       }
-    } catch (e: any) {
-      logger?.error(`[Cache] Error GET '${cacheKey}': ${e.message}`)
+    } catch (e) {
+      logger?.error(
+        `[Cache] Error GET '${cacheKey}': ${e instanceof Error ? e.message : String(e)}`,
+      )
 
       // If client implements a reconnect() function, try it now
       if (e instanceof CacheTimeoutError && client.disconnect) {
@@ -139,8 +141,10 @@ export const createCache = (
         `[Cache] MISS '${cacheKey}', SET ${JSON.stringify(data).length} bytes`,
       )
       return serialize(data)
-    } catch (e: any) {
-      logger?.error(`[Cache] Error SET '${cacheKey}': ${e.message}`)
+    } catch (e) {
+      logger?.error(
+        `[Cache] Error SET '${cacheKey}': ${e instanceof Error ? e.message : String(e)}`,
+      )
       return serialize(data || (await input()))
     }
   }
@@ -209,8 +213,10 @@ export const createCache = (
 
       logger?.debug(`[Cache] DEL '${cacheKey}'`)
       return result
-    } catch (e: any) {
-      logger?.error(`[Cache] Error DEL '${cacheKey}': ${e.message}`)
+    } catch (e) {
+      logger?.error(
+        `[Cache] Error DEL '${cacheKey}': ${e instanceof Error ? e.message : String(e)}`,
+      )
       return false
     }
   }

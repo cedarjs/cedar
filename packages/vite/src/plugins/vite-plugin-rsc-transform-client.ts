@@ -35,8 +35,12 @@ export function rscTransformUseClientPlugin(
           ecmaVersion: 2024,
           sourceType: 'module',
         }).body
-      } catch (x: any) {
-        console.error('Error parsing %s %s', id, x.message)
+      } catch (x) {
+        console.error(
+          'Error parsing %s %s',
+          id,
+          x instanceof Error ? x.message : String(x),
+        )
         return code
       }
 
@@ -141,8 +145,12 @@ async function parseExportNamesIntoNames(
               ecmaVersion: 2024,
               sourceType: 'module',
             }).body
-          } catch (x: any) {
-            console.error('Error parsing %s %s', '', x.message)
+          } catch (x) {
+            console.error(
+              'Error parsing %s %s',
+              '',
+              x instanceof Error ? x.message : String(x),
+            )
             continue
           }
 
