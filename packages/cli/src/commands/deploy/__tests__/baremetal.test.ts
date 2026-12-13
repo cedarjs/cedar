@@ -1,3 +1,5 @@
+import fs from 'node:fs'
+
 import { Listr } from 'listr2'
 import { vi, afterEach, beforeEach, describe, it, expect } from 'vitest'
 
@@ -961,6 +963,64 @@ describe('deployTasks', () => {
     expect(tasks[8].title).toMatch('Saving serve')
   })
 
+  it('starts pm2 from ecosystem.config.js when the project has one', async () => {
+    const execSpy = vi.spyOn(sshExecutor, 'exec').mockResolvedValue({
+      stdout: '',
+      stderr: '',
+      code: 0,
+      signal: null,
+    })
+
+    const tasks = baremetal.deployTasks(
+      { ...defaultYargs, firstRun: true },
+      sshExecutor,
+      defaultServerConfig,
+      { before: {}, after: {} },
+    )
+
+    await tasks[7].task({}, {})
+
+    expect(execSpy).toHaveBeenCalledWith('/var/www/app', 'pm2', [
+      'start',
+      'current/ecosystem.config.js',
+      '--only',
+      'serve',
+    ])
+    execSpy.mockRestore()
+  })
+
+  it('starts pm2 from ecosystem.config.cjs when the project has one', async () => {
+    const existsSpy = vi
+      .spyOn(fs, 'existsSync')
+      .mockImplementation((file) =>
+        String(file).endsWith('ecosystem.config.cjs'),
+      )
+    const execSpy = vi.spyOn(sshExecutor, 'exec').mockResolvedValue({
+      stdout: '',
+      stderr: '',
+      code: 0,
+      signal: null,
+    })
+
+    const tasks = baremetal.deployTasks(
+      { ...defaultYargs, firstRun: true },
+      sshExecutor,
+      defaultServerConfig,
+      { before: {}, after: {} },
+    )
+
+    await tasks[7].task({}, {})
+
+    expect(execSpy).toHaveBeenCalledWith('/var/www/app', 'pm2', [
+      'start',
+      'current/ecosystem.config.cjs',
+      '--only',
+      'serve',
+    ])
+    existsSpy.mockRestore()
+    execSpy.mockRestore()
+  })
+
   it('skips clone and symlinks if --no-update flag passed', () => {
     const tasks = baremetal.deployTasks(
       { ...defaultYargs, update: false },
@@ -1240,6 +1300,26 @@ describe('commands', () => {
 
     expect(tasks[2].title).toEqual('Before update: `touch update`')
     expect(tasks[6].title).toEqual('After install: `touch install`')
+  })
+})
+
+describe('findEcosystemConfigFile', () => {
+  it('finds ecosystem.config.js', () => {
+    expect(baremetal.findEcosystemConfigFile()).toEqual('ecosystem.config.js')
+  })
+
+  it('prefers ecosystem.config.cjs', () => {
+    const existsSpy = vi.spyOn(fs, 'existsSync').mockReturnValue(true)
+
+    expect(baremetal.findEcosystemConfigFile()).toEqual('ecosystem.config.cjs')
+    existsSpy.mockRestore()
+  })
+
+  it('returns undefined when there is no ecosystem config', () => {
+    const existsSpy = vi.spyOn(fs, 'existsSync').mockReturnValue(false)
+
+    expect(baremetal.findEcosystemConfigFile()).toBeUndefined()
+    existsSpy.mockRestore()
   })
 })
 

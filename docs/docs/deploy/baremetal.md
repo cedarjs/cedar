@@ -99,6 +99,12 @@ Before your first deploy you'll need to add some configuration.
 
 By default, baremetal assumes you want to run the `yarn cedar serve` command, which provides both the web and api sides. The web side will be available on port 8910 unless you update your `cedar.toml` file to make it available on another port. The default generated `ecosystem.config.js` will contain this config only, within a service called "serve":
 
+:::info ESM projects use ecosystem.config.cjs
+
+In an ESM project (`"type": "module"` in the root `package.json`), setup writes this file as `ecosystem.config.cjs` instead, so Node loads its `module.exports` as CommonJS. A `--first-run` deploy starts pm2 from `ecosystem.config.cjs` when the project has one, and from `ecosystem.config.js` otherwise. If your ESM project has an `ecosystem.config.js` with `module.exports`, rename it to `ecosystem.config.cjs`; under a `.js` name it exports nothing and pm2 finds no apps.
+
+:::
+
 ```jsx title="ecosystem.config.js"
 module.exports = {
   apps: [

@@ -5,6 +5,7 @@ import { Listr } from 'listr2'
 import prompts from 'prompts'
 
 import { recordTelemetryAttributes, colors as c } from '@cedarjs/cli-helpers'
+import { projectRootIsEsm } from '@cedarjs/project-config'
 import { errorTelemetry } from '@cedarjs/telemetry'
 
 import {
@@ -18,13 +19,21 @@ import { DEPLOY, ECOSYSTEM, MAINTENANCE } from '../templates/baremetal.js'
 
 export const configFilename = 'deploy.toml'
 
-const files = [
+/**
+ * The pm2 ecosystem config uses `module.exports`. An ESM project's root
+ * package.json has `"type": "module"`, which makes Node load a `.js` file as
+ * an ES module, so ESM projects get a `.cjs` file instead.
+ */
+export const ecosystemConfigFilename = () =>
+  projectRootIsEsm() ? 'ecosystem.config.cjs' : 'ecosystem.config.js'
+
+const setupFiles = () => [
   {
     path: path.join(getPaths().base, configFilename),
     content: DEPLOY,
   },
   {
-    path: path.join(getPaths().base, 'ecosystem.config.js'),
+    path: path.join(getPaths().base, ecosystemConfigFilename()),
     content: ECOSYSTEM,
   },
   {
@@ -53,7 +62,7 @@ export const handler = async ({ force }: { force: boolean }) => {
       c.warning(
         "Your project uses Yarn PnP (Plug'n'Play), which is not officially " +
           'supported for Baremetal deployments. The generated ' +
-          'ecosystem.config.js file uses node_modules/.bin/cedar as the PM2 ' +
+          `${ecosystemConfigFilename()} file uses node_modules/.bin/cedar as the PM2 ` +
           'script path, which will most likely not work under PnP.\n\n' +
           'You will need to manually configure the server. See also the ' +
           'packageManagerCommand field in deploy.toml.',
@@ -82,7 +91,7 @@ export const handler = async ({ force }: { force: boolean }) => {
         devDependency: true,
       }),
       addFilesTask({
-        files,
+        files: setupFiles(),
         force,
       }),
       printSetupNotes(notes),

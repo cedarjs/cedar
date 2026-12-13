@@ -19,6 +19,17 @@ import type { SshExecutor } from './SshExecutor.js'
 const CONFIG_FILENAME = 'deploy.toml'
 const SYMLINK_FLAGS = '-nsf'
 const CURRENT_RELEASE_SYMLINK_NAME = 'current'
+
+/**
+ * Returns the pm2 ecosystem config file in the project root, or `undefined`
+ * when there is none. `setup deploy baremetal` writes ecosystem.config.cjs in
+ * ESM projects and ecosystem.config.js in CommonJS projects. When both exist,
+ * ecosystem.config.cjs is used.
+ */
+export const findEcosystemConfigFile = () =>
+  ['ecosystem.config.cjs', 'ecosystem.config.js'].find((file) =>
+    fs.existsSync(path.join(getPaths().base, file)),
+  )
 const LIFECYCLE_HOOKS = ['before', 'after'] as const
 
 /**
@@ -568,6 +579,9 @@ export const deployTasks = (
   )
 
   if (serverConfig.processNames) {
+    const ecosystemConfigFile =
+      findEcosystemConfigFile() ?? 'ecosystem.config.js'
+
     for (const processName of serverConfig.processNames) {
       if (yargs.firstRun) {
         tasks.push(
@@ -580,7 +594,7 @@ export const deployTasks = (
               task: async () => {
                 await ssh.exec(serverConfig.path, serverConfig.monitorCommand, [
                   'start',
-                  pathJoin(CURRENT_RELEASE_SYMLINK_NAME, 'ecosystem.config.js'),
+                  pathJoin(CURRENT_RELEASE_SYMLINK_NAME, ecosystemConfigFile),
                   '--only',
                   processName,
                 ])
@@ -829,9 +843,8 @@ export const handler = async (yargs: BaremetalYargs) => {
 
   // Check if baremetal has been setup
   const tomlPath = path.join(getPaths().base, 'deploy.toml')
-  const ecosystemPath = path.join(getPaths().base, 'ecosystem.config.js')
 
-  if (!fs.existsSync(tomlPath) || !fs.existsSync(ecosystemPath)) {
+  if (!fs.existsSync(tomlPath) || !findEcosystemConfigFile()) {
     console.error(
       c.error('\nError: Baremetal deploy has not been properly setup.\n') +
         `Please run \`${formatCedarCommand(['setup', 'deploy', 'baremetal'])}\` before deploying`,
