@@ -14,6 +14,7 @@ import {
 } from 'vitest'
 import type { MockInstance } from 'vitest'
 
+import { serializeRequest } from '@cedarjs/fastify-web/dist/serializeRequest.js'
 import { getConfig } from '@cedarjs/project-config'
 
 import type { createServer as tCreateServer } from '../createServer.js'
@@ -21,7 +22,6 @@ import {
   resolveOptions,
   getDefaultCreateServerOptions,
 } from '../createServerHelpers.js'
-import { serializeRequest } from '../serializeRequest.js'
 
 // Set up CEDAR_CWD.
 let original_CEDAR_CWD: string | undefined

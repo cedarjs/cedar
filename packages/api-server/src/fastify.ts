@@ -7,9 +7,9 @@ import Fastify from 'fastify'
 
 import type { GlobalContext } from '@cedarjs/context'
 import { getAsyncStoreInstance } from '@cedarjs/context/dist/store'
+import { serializeRequest } from '@cedarjs/fastify-web/dist/serializeRequest.js'
 import { getPaths, getConfig } from '@cedarjs/project-config'
 
-import { serializeRequest } from './serializeRequest.js'
 import type { FastifySideConfigFn } from './types.js'
 
 // Exported for testing.

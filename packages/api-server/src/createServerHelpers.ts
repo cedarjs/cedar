@@ -7,9 +7,9 @@ import type {
 } from 'fastify'
 
 import { coerceRootPath } from '@cedarjs/fastify-web/dist/helpers.js'
+import { serializeRequest } from '@cedarjs/fastify-web/dist/serializeRequest.js'
 
 import { getAPIHost, getAPIPort, getAPIRootPath } from './cliHelpers.js'
-import { serializeRequest } from './serializeRequest.js'
 
 export type StartOptions = Omit<FastifyListenOptions, 'port' | 'host'>
 

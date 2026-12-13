@@ -13,8 +13,9 @@ import {
   it,
 } from 'vitest'
 
+import { serializeRequest } from '@cedarjs/fastify-web/dist/serializeRequest.js'
+
 import { createFastifyInstance, DEFAULT_OPTIONS } from '../fastify.js'
-import { serializeRequest } from '../serializeRequest.js'
 
 // We'll be testing how fastify is instantiated, so we'll mock it here.
 vi.mock('fastify', () => {
