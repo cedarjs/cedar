@@ -388,21 +388,21 @@ async function generateGraphQLModule(distPath: string): Promise<string> {
 
   return `
     import {
-      buildCedarContext,
+      buildCedarContext as __cedar_buildCedarContext,
       catchHandlerErrors as __cedar_catchHandlerErrors,
-      requestToLegacyEvent,
+      requestToLegacyEvent as __cedar_requestToLegacyEvent,
     } from '@cedarjs/api/runtime';
     import { createLogger as __cedar_createLogger } from '@cedarjs/api/logger';
-    import { createGraphQLServer } from '@cedarjs/graphql-server';
+    import { createGraphQLServer as __cedar_createGraphQLServer } from '@cedarjs/graphql-server';
 
     const __cedar_errorLogger = __cedar_createLogger({});
 
     // Inlined bundle of ${path.basename(distPath)} (node_modules kept external)
     ${bundledCode}
 
-    ${createGraphQLFetch.toString()}
+    ${__cedar_createGraphQLFetch.toString()}
 
-    export default { fetch: createGraphQLFetch(__cedar_graphqlOptions) };
+    export default { fetch: __cedar_createGraphQLFetch(__cedar_graphqlOptions) };
   `
 }
 
@@ -421,9 +421,9 @@ async function generateFunctionModule(distPath: string): Promise<string> {
 
   return `
     import {
-      buildCedarContext,
+      buildCedarContext as __cedar_buildCedarContext,
       catchHandlerErrors as __cedar_catchHandlerErrors,
-      wrapLegacyHandler,
+      wrapLegacyHandler as __cedar_wrapLegacyHandler,
     } from '@cedarjs/api/runtime';
     import { createLogger as __cedar_createLogger } from '@cedarjs/api/logger';
 
@@ -432,16 +432,16 @@ async function generateFunctionModule(distPath: string): Promise<string> {
     // Inlined bundle of ${path.basename(distPath)} (node_modules kept external)
     ${bundledCode}
 
-    ${resolveNativeHandler.toString()}
+    ${__cedar_resolveNativeHandler.toString()}
 
-    ${resolveLegacyHandler.toString()}
+    ${__cedar_resolveLegacyHandler.toString()}
 
-    ${resolveCedarHandler.toString()}
+    ${__cedar_resolveCedarHandler.toString()}
 
-    ${createFunctionFetch.toString()}
+    ${__cedar_createFunctionFetch.toString()}
 
     export default {
-      fetch: createFunctionFetch(resolveCedarHandler(${notFoundMsg})),
+      fetch: __cedar_createFunctionFetch(__cedar_resolveCedarHandler(${notFoundMsg})),
     };
   `
 }
@@ -451,22 +451,25 @@ async function generateFunctionModule(distPath: string): Promise<string> {
 // generateGraphQLModule/generateFunctionModule above, so they may only
 // reference each other and the bindings declared in this section. They must
 // never reference this file's own imports or module scope.
+//
+// The inlined bundle of the user's code shares the generated module's top
+// level scope. Every binding Cedar adds there (imports and inlined functions)
+// starts with `__cedar_` so it can't clash with a top-level name in the
+// user's code.
 
 // At runtime these are provided by the `import` statements the generated
 // modules start with. Declaring them ambiently keeps the functions below type
 // checked without pulling the api and graphql-server runtimes into the Vite
 // config process.
-declare const buildCedarContext: typeof apiRuntime.buildCedarContext
-declare const requestToLegacyEvent: typeof apiRuntime.requestToLegacyEvent
-declare const wrapLegacyHandler: typeof apiRuntime.wrapLegacyHandler
-// Imported under a `__cedar_` alias, like the logger below, so it can't clash
-// with a binding of the same name in the inlined bundle of the user's code
+declare const __cedar_buildCedarContext: typeof apiRuntime.buildCedarContext
+declare const __cedar_requestToLegacyEvent: typeof apiRuntime.requestToLegacyEvent
+declare const __cedar_wrapLegacyHandler: typeof apiRuntime.wrapLegacyHandler
 declare const __cedar_catchHandlerErrors: typeof apiRuntime.catchHandlerErrors
 // The logger `__cedar_catchHandlerErrors` logs unhandled errors with. The
 // generated modules create it with `createLogger` from `@cedarjs/api/logger`,
 // so in `--ud` dev it goes through the same pretty-printing as the app's logger
 declare const __cedar_errorLogger: Logger
-declare const createGraphQLServer: typeof graphqlServerModule.createGraphQLServer
+declare const __cedar_createGraphQLServer: typeof graphqlServerModule.createGraphQLServer
 
 /**
  * The default export of a compiled Cedar api function, as seen from the
@@ -488,7 +491,7 @@ declare const handleRequest: CedarHandler | undefined
 declare const handler: LegacyHandler | undefined
 declare const __cedar_default: CedarDefaultExport | undefined
 
-function resolveNativeHandler(): CedarHandler | undefined {
+function __cedar_resolveNativeHandler(): CedarHandler | undefined {
   // Prefer the named handleRequest export
   if (typeof handleRequest !== 'undefined') {
     return handleRequest
@@ -515,7 +518,7 @@ function resolveNativeHandler(): CedarHandler | undefined {
   return undefined
 }
 
-function resolveLegacyHandler(): LegacyHandler | undefined {
+function __cedar_resolveLegacyHandler(): LegacyHandler | undefined {
   if (typeof handler !== 'undefined') {
     return handler
   }
@@ -539,23 +542,23 @@ function resolveLegacyHandler(): LegacyHandler | undefined {
  * one and falling back to a legacy Lambda-shaped one. Throws `notFoundMessage`
  * when the bundle exports neither.
  */
-function resolveCedarHandler(notFoundMessage: string): CedarHandler {
-  const nativeHandler = resolveNativeHandler()
+function __cedar_resolveCedarHandler(notFoundMessage: string): CedarHandler {
+  const nativeHandler = __cedar_resolveNativeHandler()
 
   if (nativeHandler) {
     return nativeHandler
   }
 
-  const legacyFn = resolveLegacyHandler()
+  const legacyFn = __cedar_resolveLegacyHandler()
 
   if (!legacyFn) {
     throw new Error(notFoundMessage)
   }
 
-  return wrapLegacyHandler(legacyFn)
+  return __cedar_wrapLegacyHandler(legacyFn)
 }
 
-function createFunctionFetch(cedarHandler: CedarHandler) {
+function __cedar_createFunctionFetch(cedarHandler: CedarHandler) {
   return async function fetch(request: Request) {
     // An error the handler doesn't catch is logged and becomes an empty 500,
     // the same response on every host.
@@ -563,11 +566,11 @@ function createFunctionFetch(cedarHandler: CedarHandler) {
       __cedar_errorLogger,
       request,
       async () => {
-        const ctx = await buildCedarContext(request)
+        const ctx = await __cedar_buildCedarContext(request)
 
         // Wrap the handler in an AsyncLocalStorage run so the global
         // @cedarjs/context is available inside it (and isolated per request).
-        // Mirrors createGraphQLFetch below and the handlerAlsWrappingPlugin used
+        // Mirrors __cedar_createGraphQLFetch below and the handlerAlsWrappingPlugin used
         // for non-UD builds.
         const { getAsyncStoreInstance } =
           await import('@cedarjs/context/dist/store')
@@ -579,12 +582,12 @@ function createFunctionFetch(cedarHandler: CedarHandler) {
   }
 }
 
-function createGraphQLFetch(graphqlOptions: GraphQLYogaOptions) {
+function __cedar_createGraphQLFetch(graphqlOptions: GraphQLYogaOptions) {
   let graphqlServerPromise: Promise<CedarGraphQLServer> | null = null
 
   function getGraphQLServer() {
     if (!graphqlServerPromise) {
-      graphqlServerPromise = createGraphQLServer(graphqlOptions)
+      graphqlServerPromise = __cedar_createGraphQLServer(graphqlOptions)
     }
 
     return graphqlServerPromise
@@ -599,7 +602,7 @@ function createGraphQLFetch(graphqlOptions: GraphQLYogaOptions) {
       async () => {
         const graphqlServer = await getGraphQLServer()
         const cedarContext = await graphqlServer.buildRequestContext(request)
-        const event = await requestToLegacyEvent(request, cedarContext)
+        const event = await __cedar_requestToLegacyEvent(request, cedarContext)
 
         // Wrap yoga.handle in an AsyncLocalStorage run so directive validators
         // can read from the global @cedarjs/context. Without this, the auth
