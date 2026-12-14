@@ -9,7 +9,7 @@ export const getCellOperationNames = async (): Promise<string[]> => {
     .cells.map((x) => {
       return x.queryOperationName
     })
-    .filter(Boolean) as string[]
+    .filter((name): name is string => Boolean(name))
 }
 
 export const uniqueOperationName = async (

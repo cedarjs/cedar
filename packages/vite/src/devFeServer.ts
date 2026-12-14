@@ -488,7 +488,9 @@ function getCssLinks({
   viteSsrDevServer: ViteDevServer
 }) {
   const appAndRouteModules = componentsModules(
-    [rwPaths.web.app, route?.filePath].filter(Boolean) as string[],
+    [rwPaths.web.app, route?.filePath].filter((path): path is string =>
+      Boolean(path),
+    ),
     viteSsrDevServer,
   )
 
