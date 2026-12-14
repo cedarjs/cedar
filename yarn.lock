@@ -2964,6 +2964,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@cedarjs/fastify-web@workspace:packages/adapters/fastify/web"
   dependencies:
+    "@cedarjs/api": "npm:7.2.1"
     "@cedarjs/framework-tools": "npm:7.2.1"
     "@cedarjs/project-config": "npm:7.2.1"
     "@fastify/compress": "npm:9.2.0"

@@ -8,6 +8,8 @@ import * as cookie from 'cookie'
 import { parse } from 'picoquery'
 
 import type { AuthContextPayload } from './auth/index.js'
+import type { Logger } from './logger/index.js'
+import { redactQueryString } from './logger/redactQueryString.js'
 import { requestToBaseEvent } from './transforms.js'
 
 export interface CedarRequestContext {
@@ -137,6 +139,80 @@ export function createRouteManifest(
       methods: [...route.methods],
     }
   })
+}
+
+/**
+ * Headers that hosting platforms set to identify a request in their own logs.
+ * Logging the same id lets a Cedar log line be matched with the platform's.
+ */
+const PLATFORM_REQUEST_ID_HEADERS = ['x-nf-request-id', 'x-vercel-id']
+
+/**
+ * Turns a thrown value into an `Error` for the log. Inspecting a value that
+ * isn't an `Error` can itself throw: `String(Object.create(null))` does, and
+ * so does `instanceof` on a revoked Proxy. Those values are logged with a
+ * fixed message instead.
+ */
+function toError(thrown: unknown): Error {
+  try {
+    return thrown instanceof Error ? thrown : new Error(String(thrown))
+  } catch {
+    return new Error('A value that is not an Error was thrown')
+  }
+}
+
+function getRequestId(request: Request): string {
+  for (const header of PLATFORM_REQUEST_ID_HEADERS) {
+    const value = request.headers.get(header)
+
+    if (value) {
+      return value
+    }
+  }
+
+  return crypto.randomUUID()
+}
+
+/**
+ * Calls `run` and returns its response. If `run` throws, logs the error with
+ * the request's method, URL path and request id, and returns an empty `500`
+ * response, so no details about the error reach the client. The `500` is
+ * returned even when logging fails.
+ *
+ * Query-string values in the logged URL are redacted. The request id is the
+ * hosting platform's (Netlify's `x-nf-request-id` or Vercel's `x-vercel-id`)
+ * when there is one, and a random UUID otherwise.
+ */
+export async function catchHandlerErrors(
+  logger: Pick<Logger, 'error'>,
+  request: Request,
+  run: () => Promise<Response> | Response,
+): Promise<Response> {
+  try {
+    return await run()
+  } catch (e) {
+    // Nothing about the thrown value or the logger may stop the 500 below,
+    // so a failure to log is ignored
+    try {
+      const url = new URL(request.url)
+
+      logger.error(
+        {
+          err: toError(e),
+          req: {
+            method: request.method,
+            url: redactQueryString(url.pathname + url.search),
+          },
+          reqId: getRequestId(request),
+        },
+        'Unhandled error while handling a request',
+      )
+    } catch {
+      // The response below is all that's left to do
+    }
+
+    return new Response(null, { status: 500 })
+  }
 }
 
 export function routeManifestToJSON(routes: CedarRouteRecord[]): string {
