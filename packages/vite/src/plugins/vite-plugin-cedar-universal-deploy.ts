@@ -389,7 +389,7 @@ async function generateGraphQLModule(distPath: string): Promise<string> {
   return `
     import {
       buildCedarContext,
-      catchHandlerErrors,
+      catchHandlerErrors as __cedar_catchHandlerErrors,
       requestToLegacyEvent,
     } from '@cedarjs/api/runtime';
     import { createLogger as __cedar_createLogger } from '@cedarjs/api/logger';
@@ -422,7 +422,7 @@ async function generateFunctionModule(distPath: string): Promise<string> {
   return `
     import {
       buildCedarContext,
-      catchHandlerErrors,
+      catchHandlerErrors as __cedar_catchHandlerErrors,
       wrapLegacyHandler,
     } from '@cedarjs/api/runtime';
     import { createLogger as __cedar_createLogger } from '@cedarjs/api/logger';
@@ -459,10 +459,12 @@ async function generateFunctionModule(distPath: string): Promise<string> {
 declare const buildCedarContext: typeof apiRuntime.buildCedarContext
 declare const requestToLegacyEvent: typeof apiRuntime.requestToLegacyEvent
 declare const wrapLegacyHandler: typeof apiRuntime.wrapLegacyHandler
-declare const catchHandlerErrors: typeof apiRuntime.catchHandlerErrors
-// The logger `catchHandlerErrors` logs unhandled errors with. The generated
-// modules create it with `createLogger` from `@cedarjs/api/logger`, so in
-// `--ud` dev it goes through the same pretty-printing as the app's logger.
+// Imported under a `__cedar_` alias, like the logger below, so it can't clash
+// with a binding of the same name in the inlined bundle of the user's code
+declare const __cedar_catchHandlerErrors: typeof apiRuntime.catchHandlerErrors
+// The logger `__cedar_catchHandlerErrors` logs unhandled errors with. The
+// generated modules create it with `createLogger` from `@cedarjs/api/logger`,
+// so in `--ud` dev it goes through the same pretty-printing as the app's logger
 declare const __cedar_errorLogger: Logger
 declare const createGraphQLServer: typeof graphqlServerModule.createGraphQLServer
 
@@ -557,19 +559,23 @@ function createFunctionFetch(cedarHandler: CedarHandler) {
   return async function fetch(request: Request) {
     // An error the handler doesn't catch is logged and becomes an empty 500,
     // the same response on every host.
-    return catchHandlerErrors(__cedar_errorLogger, request, async () => {
-      const ctx = await buildCedarContext(request)
+    return __cedar_catchHandlerErrors(
+      __cedar_errorLogger,
+      request,
+      async () => {
+        const ctx = await buildCedarContext(request)
 
-      // Wrap the handler in an AsyncLocalStorage run so the global
-      // @cedarjs/context is available inside it (and isolated per request).
-      // Mirrors createGraphQLFetch below and the handlerAlsWrappingPlugin used
-      // for non-UD builds.
-      const { getAsyncStoreInstance } =
-        await import('@cedarjs/context/dist/store')
-      const store = getAsyncStoreInstance()
+        // Wrap the handler in an AsyncLocalStorage run so the global
+        // @cedarjs/context is available inside it (and isolated per request).
+        // Mirrors createGraphQLFetch below and the handlerAlsWrappingPlugin used
+        // for non-UD builds.
+        const { getAsyncStoreInstance } =
+          await import('@cedarjs/context/dist/store')
+        const store = getAsyncStoreInstance()
 
-      return store.run(new Map(), () => cedarHandler(request, ctx))
-    })
+        return store.run(new Map(), () => cedarHandler(request, ctx))
+      },
+    )
   }
 }
 
@@ -587,52 +593,56 @@ function createGraphQLFetch(graphqlOptions: GraphQLYogaOptions) {
   return async function fetch(request: Request) {
     // An error that isn't handled below is logged and becomes an empty 500,
     // the same response on every host.
-    return catchHandlerErrors(__cedar_errorLogger, request, async () => {
-      const graphqlServer = await getGraphQLServer()
-      const cedarContext = await graphqlServer.buildRequestContext(request)
-      const event = await requestToLegacyEvent(request, cedarContext)
+    return __cedar_catchHandlerErrors(
+      __cedar_errorLogger,
+      request,
+      async () => {
+        const graphqlServer = await getGraphQLServer()
+        const cedarContext = await graphqlServer.buildRequestContext(request)
+        const event = await requestToLegacyEvent(request, cedarContext)
 
-      // Wrap yoga.handle in an AsyncLocalStorage run so directive validators
-      // can read from the global @cedarjs/context. Without this, the auth
-      // plugin's setContext() call writes to a store that's only visible inside
-      // the plugin's own callback — not during directive validation.
-      const { getAsyncStoreInstance } =
-        await import('@cedarjs/context/dist/store')
-      const store = getAsyncStoreInstance()
+        // Wrap yoga.handle in an AsyncLocalStorage run so directive validators
+        // can read from the global @cedarjs/context. Without this, the auth
+        // plugin's setContext() call writes to a store that's only visible inside
+        // the plugin's own callback — not during directive validation.
+        const { getAsyncStoreInstance } =
+          await import('@cedarjs/context/dist/store')
+        const store = getAsyncStoreInstance()
 
-      try {
-        const response = await store.run(new Map(), () => {
-          return graphqlServer.yoga.handle(request, {
-            request,
-            cedarContext,
-            event,
-            requestContext: undefined,
+        try {
+          const response = await store.run(new Map(), () => {
+            return graphqlServer.yoga.handle(request, {
+              request,
+              cedarContext,
+              event,
+              requestContext: undefined,
+            })
           })
-        })
 
-        // GraphQL Yoga returns a PonyfillResponse from @whatwg-node/fetch which
-        // is not an instanceof the native Response class. Netlify's bootstrap
-        // checks instanceof Response, so we wrap it.
-        return new Response(response.body, {
-          status: response.status,
-          statusText: response.statusText,
-          headers: response.headers,
-        })
-      } catch (e) {
-        if (
-          !!e &&
-          typeof e === 'object' &&
-          'code' in e &&
-          e.code === 'ERR_STREAM_PREMATURE_CLOSE'
-        ) {
-          // Client disconnected while the request was being processed (e.g.,
-          // page navigation, tab close). Return a 499 so the runtime doesn't
-          // treat this as a 500.
-          return new Response(null, { status: 499 })
+          // GraphQL Yoga returns a PonyfillResponse from @whatwg-node/fetch which
+          // is not an instanceof the native Response class. Netlify's bootstrap
+          // checks instanceof Response, so we wrap it.
+          return new Response(response.body, {
+            status: response.status,
+            statusText: response.statusText,
+            headers: response.headers,
+          })
+        } catch (e) {
+          if (
+            !!e &&
+            typeof e === 'object' &&
+            'code' in e &&
+            e.code === 'ERR_STREAM_PREMATURE_CLOSE'
+          ) {
+            // Client disconnected while the request was being processed (e.g.,
+            // page navigation, tab close). Return a 499 so the runtime doesn't
+            // treat this as a 500.
+            return new Response(null, { status: 499 })
+          }
+
+          throw e
         }
-
-        throw e
-      }
-    })
+      },
+    )
   }
 }
