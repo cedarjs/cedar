@@ -148,17 +148,14 @@ export function createRouteManifest(
 const PLATFORM_REQUEST_ID_HEADERS = ['x-nf-request-id', 'x-vercel-id']
 
 /**
- * Turns a thrown value into an `Error` for the log. Converting a value that
- * isn't an `Error` can itself throw (`String(Object.create(null))` does), and
- * that must not stop the error from being logged.
+ * Turns a thrown value into an `Error` for the log. Inspecting a value that
+ * isn't an `Error` can itself throw: `String(Object.create(null))` does, and
+ * so does `instanceof` on a revoked Proxy. Those values are logged with a
+ * fixed message instead.
  */
 function toError(thrown: unknown): Error {
-  if (thrown instanceof Error) {
-    return thrown
-  }
-
   try {
-    return new Error(String(thrown))
+    return thrown instanceof Error ? thrown : new Error(String(thrown))
   } catch {
     return new Error('A value that is not an Error was thrown')
   }
@@ -179,7 +176,8 @@ function getRequestId(request: Request): string {
 /**
  * Calls `run` and returns its response. If `run` throws, logs the error with
  * the request's method, URL path and request id, and returns an empty `500`
- * response, so no details about the error reach the client.
+ * response, so no details about the error reach the client. The `500` is
+ * returned even when logging fails.
  *
  * Query-string values in the logged URL are redacted. The request id is the
  * hosting platform's (Netlify's `x-nf-request-id` or Vercel's `x-vercel-id`)
@@ -193,19 +191,25 @@ export async function catchHandlerErrors(
   try {
     return await run()
   } catch (e) {
-    const url = new URL(request.url)
+    // Nothing about the thrown value or the logger may stop the 500 below,
+    // so a failure to log is ignored
+    try {
+      const url = new URL(request.url)
 
-    logger.error(
-      {
-        err: toError(e),
-        req: {
-          method: request.method,
-          url: redactQueryString(url.pathname + url.search),
+      logger.error(
+        {
+          err: toError(e),
+          req: {
+            method: request.method,
+            url: redactQueryString(url.pathname + url.search),
+          },
+          reqId: getRequestId(request),
         },
-        reqId: getRequestId(request),
-      },
-      'Unhandled error while handling a request',
-    )
+        'Unhandled error while handling a request',
+      )
+    } catch {
+      // The response below is all that's left to do
+    }
 
     return new Response(null, { status: 500 })
   }

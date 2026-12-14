@@ -513,6 +513,40 @@ describe('catchHandlerErrors', () => {
     )
   })
 
+  it('logs a thrown revoked Proxy', async () => {
+    const logger = createLogger()
+    const request = new Request('http://localhost/boom')
+    const { proxy, revoke } = Proxy.revocable({}, {})
+    revoke()
+
+    const response = await catchHandlerErrors(logger, request, () => {
+      // `instanceof` throws for a revoked Proxy
+      // eslint-disable-next-line @typescript-eslint/only-throw-error
+      throw proxy
+    })
+
+    expect(response.status).toBe(500)
+    expect(logger.error.mock.calls[0][0].err.message).toBe(
+      'A value that is not an Error was thrown',
+    )
+  })
+
+  it('returns the 500 even when logging throws', async () => {
+    const logger = {
+      error: vi.fn(() => {
+        throw new Error('logger failed')
+      }),
+    }
+    const request = new Request('http://localhost/boom')
+
+    const response = await catchHandlerErrors(logger, request, () => {
+      throw new Error('boom')
+    })
+
+    expect(response.status).toBe(500)
+    expect(logger.error).toHaveBeenCalledTimes(1)
+  })
+
   it('redacts query-string values in the logged URL', async () => {
     const logger = createLogger()
     const request = new Request(
