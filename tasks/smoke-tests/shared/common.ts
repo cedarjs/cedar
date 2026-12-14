@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test'
-import type { PlaywrightTestArgs } from '@playwright/test'
+import type { PlaywrightTestArgs, Request } from '@playwright/test'
 
 export async function smokeTest({ page }: PlaywrightTestArgs) {
   await page.goto('/')
@@ -99,7 +99,31 @@ export const loginAsTestUser = async ({
 
   await page.waitForTimeout(300)
 
-  await page.getByRole('button', { name: 'Login' }).click()
+  // A failed request to the auth function (like a response body the browser
+  // can't decode) leaves the login page stuck, so it's reported right away
+  // rather than as a `waitForURL` timeout
+  let rejectOnAuthFailure: (request: Request) => void = () => {}
+  const authRequestFailure = new Promise<never>((_resolve, reject) => {
+    rejectOnAuthFailure = (request) => {
+      if (new URL(request.url()).pathname.endsWith('/auth')) {
+        reject(
+          new Error(
+            `Login failed. ${request.method()} ${request.url()} failed: ` +
+              (request.failure()?.errorText ?? 'unknown error'),
+          ),
+        )
+      }
+    }
+  })
+  // Marks the rejection as handled, for a failure that happens before the
+  // race below is awaited
+  authRequestFailure.catch(() => {})
+  page.on('requestfailed', rejectOnAuthFailure)
 
-  await page.waitForURL(redirectUrl)
+  try {
+    await page.getByRole('button', { name: 'Login' }).click()
+    await Promise.race([page.waitForURL(redirectUrl), authRequestFailure])
+  } finally {
+    page.off('requestfailed', rejectOnAuthFailure)
+  }
 }

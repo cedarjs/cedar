@@ -2063,7 +2063,7 @@ __metadata:
     "@cedarjs/framework-tools": "npm:7.2.1"
     "@cedarjs/project-config": "npm:7.2.1"
     "@cedarjs/web-server": "npm:7.2.1"
-    "@fastify/compress": "npm:9.2.0"
+    "@fastify/compress": "npm:9.4.2"
     "@fastify/multipart": "npm:9.4.0"
     "@fastify/url-data": "npm:6.0.4"
     "@types/aws-lambda": "npm:8.10.163"
@@ -2967,7 +2967,7 @@ __metadata:
     "@cedarjs/api": "npm:7.2.1"
     "@cedarjs/framework-tools": "npm:7.2.1"
     "@cedarjs/project-config": "npm:7.2.1"
-    "@fastify/compress": "npm:9.2.0"
+    "@fastify/compress": "npm:9.4.2"
     "@fastify/http-proxy": "npm:11.6.2"
     "@fastify/static": "npm:10.1.4"
     "@fastify/url-data": "npm:6.0.4"
@@ -4995,16 +4995,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fastify/compress@npm:9.2.0":
-  version: 9.2.0
-  resolution: "@fastify/compress@npm:9.2.0"
+"@fastify/compress@npm:9.4.2":
+  version: 9.4.2
+  resolution: "@fastify/compress@npm:9.4.2"
   dependencies:
     "@fastify/accept-negotiator": "npm:^2.0.0"
     fastify-plugin: "npm:^6.0.0"
     mime-db: "npm:^1.52.0"
-    minipass: "npm:^7.0.4"
-    readable-stream: "npm:^4.5.2"
-  checksum: 10c0/c2274fd2329625766ae7a01d7333ac45a06636608cce7e4f0e816c7530fb1f1eb99aa190b446c3bb6d26ebe6414da7a4895410f97e76a37a6c24534d11c0a7f3
+  checksum: 10c0/8dfb98733a1d10e908e5c9be087177223204d32dc731a9710c338d080a023a5d4f2f64d061fb2038a8a90d7319939519ac30307a7ed2ce5d60ecf05a787543b7
   languageName: node
   linkType: hard
 
@@ -26091,7 +26089,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"readable-stream@npm:^4.0.0, readable-stream@npm:^4.5.2":
+"readable-stream@npm:^4.0.0":
   version: 4.7.0
   resolution: "readable-stream@npm:4.7.0"
   dependencies:
