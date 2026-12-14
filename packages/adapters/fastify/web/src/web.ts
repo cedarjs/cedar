@@ -35,37 +35,19 @@ export async function redwoodFastifyWeb(
 
   fastify.register(fastifyUrlData)
 
-  // If `apiProxyTarget` is set, proxy requests from `apiUrl` to `apiProxyTarget`.
-  // In this case, `apiUrl` has to be relative; `resolveOptions` above throws if it's not
-  //
-  // The proxy is registered before `fastifyCompress`, whose `onSend` hook is
-  // only added to routes defined after it, so proxied api responses are
-  // forwarded exactly as the api server sent them. Compressing them here is
-  // unsafe: `@fastify/compress` passes a stream whose first bytes look like a
-  // gzip or zlib header through unchanged, but still labels it with the
-  // negotiated `Content-Encoding`. Plain text that happens to start with, for
-  // example, "80" (like a user id) is such a stream, and browsers fail to
-  // decode it. The api server can compress its own responses instead (see
-  // `configureServer` in `@cedarjs/api-server`).
-  if (redwoodOptions.apiProxyTarget) {
-    fastify.register(httpProxy, {
-      prefix: redwoodOptions.apiUrl,
-      upstream: redwoodOptions.apiProxyTarget,
-      disableCache: true,
-      replyOptions: {
-        rewriteRequestHeaders: (req, headers) => ({
-          ...headers,
-          // preserve the original host header, instead of letting it be overwritten by the proxy
-          host: req.headers.host,
-        }),
-      },
-    })
-  }
-
   // Registered before `fastifyStatic` so its `onSend` hook — added via
   // `fastify-plugin`, so it isn't encapsulated to this registration — is in
   // place for every route defined below.
-  fastify.register(fastifyCompress)
+  //
+  // `detectAlreadyCompressed` makes the plugin guess from a body's first bytes
+  // whether it's already gzip or deflate compressed, and then send it as is
+  // while still labeling it with the negotiated `Content-Encoding`. Plain
+  // bodies that happen to start with such bytes, like a dbAuth `getToken`
+  // response for a user id starting with "80", are then undecodable. Turning
+  // the guess off is safe here: replies that carry a `Content-Encoding`
+  // header, like api responses the api server compressed itself, are never
+  // compressed again, and no pre-compressed static files are served.
+  fastify.register(fastifyCompress, { detectAlreadyCompressed: false })
 
   // Vite content-hashes everything under `assets/`, so those files can be
   // cached forever. Nothing else is hashed — most importantly `index.html`
@@ -92,6 +74,23 @@ export async function redwoodFastifyWeb(
       )
     },
   })
+
+  // If `apiProxyTarget` is set, proxy requests from `apiUrl` to `apiProxyTarget`.
+  // In this case, `apiUrl` has to be relative; `resolveOptions` above throws if it's not
+  if (redwoodOptions.apiProxyTarget) {
+    fastify.register(httpProxy, {
+      prefix: redwoodOptions.apiUrl,
+      upstream: redwoodOptions.apiProxyTarget,
+      disableCache: true,
+      replyOptions: {
+        rewriteRequestHeaders: (req, headers) => ({
+          ...headers,
+          // preserve the original host header, instead of letting it be overwritten by the proxy
+          host: req.headers.host,
+        }),
+      },
+    })
+  }
 
   // If `shouldRegisterApiUrl` is true, `apiUrl` has to be defined
   // but TS doesn't know that so it complains about `apiUrl` being undefined
