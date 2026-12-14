@@ -354,7 +354,7 @@ export const getCellMetadata = (p: string) => {
 
 function getCellAst(filePath: string): t.File {
   const code = fs.readFileSync(filePath, 'utf-8')
-  const plugins = ['typescript', 'jsx'].filter(Boolean) as ParserPlugin[]
+  const plugins: ParserPlugin[] = ['typescript', 'jsx']
 
   try {
     return babelParse(code, {
@@ -369,7 +369,7 @@ function getCellAst(filePath: string): t.File {
 }
 
 function parse(filePath: string, code: string): t.File | null {
-  const plugins = ['typescript', 'jsx'].filter(Boolean) as ParserPlugin[]
+  const plugins: ParserPlugin[] = ['typescript', 'jsx']
   try {
     return babelParse(code, {
       sourceType: 'module',

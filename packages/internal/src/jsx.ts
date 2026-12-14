@@ -41,8 +41,9 @@ export const getJsxElements = (ast: types.Node, name: string) => {
  */
 const getJsxAttributes = (jsxElement: types.JSXElement) => {
   return jsxElement.openingElement.attributes.filter(
-    ({ type }) => type === 'JSXAttribute',
-  ) as types.JSXAttribute[]
+    (attribute): attribute is types.JSXAttribute =>
+      attribute.type === 'JSXAttribute',
+  )
 }
 
 /**

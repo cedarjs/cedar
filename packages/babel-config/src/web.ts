@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 
-import type { TransformOptions } from '@babel/core'
+import type { PluginItem, TransformOptions } from '@babel/core'
 import { resolvePath } from 'babel-plugin-module-resolver'
 
 import { getConfig, getPaths } from '@cedarjs/project-config'
@@ -49,7 +49,7 @@ export const getWebSideBabelPlugins = ({ forVite }: Flags = {}) => {
   // Get the TS configs in the api and web sides as an object
   const tsConfigs = parseTypeScriptConfigFiles()
 
-  const plugins = [
+  const pluginList: (PluginItem | false | undefined)[] = [
     // It is important that this plugin run first, as noted here: https://react.dev/learn/react-compiler
     useReactCompiler && ['babel-plugin-react-compiler', { target: '19' }],
     // === Import path handling
@@ -125,9 +125,9 @@ export const getWebSideBabelPlugins = ({ forVite }: Flags = {}) => {
       undefined,
       'rwjs-babel-graphql-tag',
     ],
-  ].filter(Boolean) as TransformOptions[]
+  ]
 
-  return plugins
+  return pluginList.filter((plugin): plugin is PluginItem => Boolean(plugin))
 }
 
 export const getWebSideOverrides = (

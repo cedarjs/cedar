@@ -31,6 +31,16 @@ const noCatchAny = {
   message:
     'Do not type a caught value as `any`. Leave it `unknown` and narrow it, e.g. `e instanceof Error ? e.message : String(e)`.',
 }
+
+// A filter's result is narrowed with a type predicate
+// (`.filter((v): v is T => ...)`), not cast with `as T[]`
+const noFilterCast = {
+  selector:
+    "TSAsExpression:matches([typeAnnotation.type='TSArrayType'], [typeAnnotation.typeName.name='Array'], [typeAnnotation.type='TSTypeOperator']) > CallExpression[callee.property.name='filter']",
+  message:
+    'Do not cast the result of `.filter()`. Narrow it with a type predicate instead, e.g. `.filter((v): v is T => Boolean(v))`.',
+}
+
 export default [
   // Global ignores
   {
@@ -257,8 +267,14 @@ export default [
 
       // A caught value is `unknown` and may not be an Error, so it is narrowed
       // (`e instanceof Error ? e.message : String(e)`), never typed as `any`
-      // or cast to Error
-      'no-restricted-syntax': ['error', ...noCatchCastToError, noCatchAny],
+      // or cast to Error. A filtered array is narrowed with a type predicate,
+      // never cast
+      'no-restricted-syntax': [
+        'error',
+        ...noCatchCastToError,
+        noCatchAny,
+        noFilterCast,
+      ],
 
       // We want consistent curly brackets
       curly: 'error',

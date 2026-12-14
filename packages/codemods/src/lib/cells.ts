@@ -141,12 +141,15 @@ export const fileToAst = (filePath: string): types.Node => {
     path.extname(filePath).match(/[jt]sx$/) ||
     isFileInsideFolder(filePath, getPaths().web.base)
 
-  const plugins = [
+  const pluginList: (ParserPlugin | false)[] = [
     'typescript',
     'nullishCoalescingOperator',
     'objectRestSpread',
     isJsxFile && 'jsx',
-  ].filter(Boolean) as ParserPlugin[]
+  ]
+  const plugins = pluginList.filter((plugin): plugin is ParserPlugin =>
+    Boolean(plugin),
+  )
 
   try {
     return babelParse(code, {
