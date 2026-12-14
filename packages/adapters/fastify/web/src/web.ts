@@ -38,7 +38,16 @@ export async function redwoodFastifyWeb(
   // Registered before `fastifyStatic` so its `onSend` hook — added via
   // `fastify-plugin`, so it isn't encapsulated to this registration — is in
   // place for every route defined below.
-  fastify.register(fastifyCompress)
+  //
+  // `detectAlreadyCompressed` makes the plugin guess from a body's first bytes
+  // whether it's already gzip or deflate compressed, and then send it as is
+  // while still labeling it with the negotiated `Content-Encoding`. Plain
+  // bodies that happen to start with such bytes, like a dbAuth `getToken`
+  // response for a user id starting with "80", are then undecodable. Turning
+  // the guess off is safe here: replies that carry a `Content-Encoding`
+  // header, like api responses the api server compressed itself, are never
+  // compressed again, and no pre-compressed static files are served.
+  fastify.register(fastifyCompress, { detectAlreadyCompressed: false })
 
   // Vite content-hashes everything under `assets/`, so those files can be
   // cached forever. Nothing else is hashed — most importantly `index.html`

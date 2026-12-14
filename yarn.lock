@@ -5636,14 +5636,14 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fastify/compress@npm:9.3.1":
-  version: 9.3.1
-  resolution: "@fastify/compress@npm:9.3.1"
+"@fastify/compress@npm:9.4.2":
+  version: 9.4.2
+  resolution: "@fastify/compress@npm:9.4.2"
   dependencies:
     "@fastify/accept-negotiator": "npm:^2.0.0"
     fastify-plugin: "npm:^6.0.0"
     mime-db: "npm:^1.52.0"
-  checksum: 10c0/e76b55d6454f27d988a9b050bedd59e7fbfa7a5419467e4fd2aa6f8c7ed1daf7970cf59d31f990ec0daf91fbc1c7ded5f2efbbda9c5bb8a74bbba01a9d55690a
+  checksum: 10c0/8dfb98733a1d10e908e5c9be087177223204d32dc731a9710c338d080a023a5d4f2f64d061fb2038a8a90d7319939519ac30307a7ed2ce5d60ecf05a787543b7
   languageName: node
   linkType: hard
 
