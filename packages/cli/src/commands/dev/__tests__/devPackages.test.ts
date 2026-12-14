@@ -124,7 +124,8 @@ vi.mock('../packageWatchCommands.js', () => ({
 
 import type FS from 'node:fs'
 
-import concurrently, { type Command } from 'concurrently'
+import concurrently from 'concurrently'
+import type { Command } from 'concurrently'
 import { vi, describe, afterEach, it, expect } from 'vitest'
 
 import type * as ProjectConfig from '@cedarjs/project-config'

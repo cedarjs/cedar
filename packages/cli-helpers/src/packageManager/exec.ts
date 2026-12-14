@@ -4,7 +4,10 @@ import type {
   SyncOptions as ExecaSyncOptions,
 } from 'execa'
 
-import { getPackageManager } from '@cedarjs/project-config/packageManager'
+import {
+  findLocalBin,
+  getPackageManager,
+} from '@cedarjs/project-config/packageManager'
 
 /**
  * Run a script defined in package.json "scripts".
@@ -142,11 +145,13 @@ export function runBinSync(
 // dependency of the project. Cedar apps get some dependencies, like Prisma,
 // as a transitive dependency via the framework, so `yarn prisma` wouldn't
 // work.
-// `npx` works also for transitive dependencies (or it'll download the
-// dependency if it can't find it, which is the case for Yarn PnP). `npx`
-// however verifies the `devEngines.packageManager` field, which we add for
-// pnpm. So we can't use `npx` for all package managers we support. pnpm does
-// however support `pnpm exec` also for transitive dependencies, so we use that
+// For npm and yarn the bin in the closest `node_modules/.bin` is run directly
+// (see `findLocalBin` for why that matters on Windows). Without one, `npx` is
+// used. It also finds transitive dependencies, or downloads the dependency if
+// it can't find it, which is the case for Yarn PnP. `npx` however verifies the
+// `devEngines.packageManager` field, which we add for pnpm. So we can't use
+// `npx` for all package managers we support. pnpm does however support
+// `pnpm exec` also for transitive dependencies, so we use that
 export function runTransitiveBin(
   bin: string,
   args: string[] = [],
@@ -159,6 +164,12 @@ export function runTransitiveBin(
   }
 
   // npm and yarn
+  const localBin = findLocalBin(bin, options?.cwd)
+
+  if (localBin) {
+    return execa(localBin, args, options)
+  }
+
   return execa('npx', [bin, ...args], options)
 }
 
@@ -175,6 +186,12 @@ export function runTransitiveBinSync(
   }
 
   // npm and yarn
+  const localBin = findLocalBin(bin, options?.cwd)
+
+  if (localBin) {
+    return execa.sync(localBin, args, options)
+  }
+
   return execa.sync('npx', [bin, ...args], options)
 }
 

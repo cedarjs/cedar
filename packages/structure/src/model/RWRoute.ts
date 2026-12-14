@@ -296,8 +296,8 @@ export class RWRoute extends BaseNode {
     try {
       validateRoutePath(this.path)
       return undefined
-    } catch (e: any) {
-      return e.toString()
+    } catch (e) {
+      return String(e)
     }
   }
   @lazy() get path(): string | undefined {

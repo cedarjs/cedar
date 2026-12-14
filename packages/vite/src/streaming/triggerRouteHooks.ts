@@ -45,8 +45,10 @@ export const triggerRouteHooks = async ({
       : [metaRouteHookOutput]
 
     meta = [...meta, ...currentMeta]
-  } catch (e: any) {
-    throw new Error(`Error in meta hook: ${e.message}`)
+  } catch (e) {
+    throw new Error(
+      `Error in meta hook: ${e instanceof Error ? e.message : String(e)}`,
+    )
   }
 
   return {

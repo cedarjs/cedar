@@ -36,14 +36,14 @@ jobs:
 
       - name: 🎭 Install Playwright OS dependencies
         if: runner.os == 'Linux'
-        run: npx playwright install-deps chromium
+        run: playwright install-deps chromium
 
       - name: 🎭 Install playwright dependencies
-        run: npx playwright install chromium
+        run: playwright install chromium
 
       - name: Run SSR [DEV] smoke tests
         working-directory: ./tasks/smoke-tests/streaming-ssr-dev
-        run: npx playwright test
+        run: playwright test
         env:
           CEDAR_TEST_PROJECT_PATH: '${{ steps.set-up-test-project.outputs.test-project-path }}'
           REDWOOD_DISABLE_TELEMETRY: 1
@@ -64,7 +64,7 @@ jobs:
 
       - name: Run SSR [PROD] smoke tests
         working-directory: ./tasks/smoke-tests/streaming-ssr-prod
-        run: npx playwright test
+        run: playwright test
         env:
           CEDAR_TEST_PROJECT_PATH: '${{ steps.set-up-test-project.outputs.test-project-path }}'
           REDWOOD_DISABLE_TELEMETRY: 1

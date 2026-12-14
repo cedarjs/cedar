@@ -5,7 +5,30 @@ import { vi, afterEach, beforeEach, describe, it, expect } from 'vitest'
 
 import { handler } from '../info.ts'
 
-vi.mock('envinfo', () => ({ default: { run: () => '' } }))
+const mockSystemInfo = vi.hoisted(() => {
+  const state: {
+    envinfoOutput: string
+    osName: string
+    shellPath: string | undefined
+    packageManager: { name: string; version: string } | undefined
+  } = {
+    envinfoOutput: '',
+    osName: 'macOS 15.2',
+    shellPath: undefined,
+    packageManager: undefined,
+  }
+
+  return state
+})
+
+vi.mock('envinfo', () => ({
+  default: { run: async () => mockSystemInfo.envinfoOutput },
+}))
+vi.mock('@cedarjs/telemetry/systemInfo', () => ({
+  getOsName: () => mockSystemInfo.osName,
+  getShellPath: () => mockSystemInfo.shellPath,
+  getPackageManager: () => mockSystemInfo.packageManager,
+}))
 vi.mock('@cedarjs/project-config', () => ({
   getPaths: () => ({}),
   getConfigPath: () => 'cedar.toml',
@@ -30,22 +53,71 @@ beforeEach(() => {
 
 afterEach(() => {
   vi.mocked(console).log.mockRestore()
+  mockSystemInfo.envinfoOutput = ''
+  mockSystemInfo.osName = 'macOS 15.2'
+  mockSystemInfo.shellPath = undefined
+  mockSystemInfo.packageManager = undefined
 })
 
+/** The part of the output from `cedar.toml:` on */
+function loggedTomlSection() {
+  const output = String(vi.mocked(console).log.mock.calls[0]?.[0])
+
+  return output.slice(output.indexOf('  cedar.toml:'))
+}
+
 describe('yarn cedar info', () => {
+  it('prints system info in the same format as envinfo', async () => {
+    mockCedarToml.fileContents = 'title = "Hello World"'
+    mockSystemInfo.shellPath = '/bin/zsh'
+    mockSystemInfo.packageManager = { name: 'yarn', version: '4.14.1' }
+    mockSystemInfo.envinfoOutput = '\n  Browsers:\n    Safari: 18.2\n'
+
+    await handler()
+
+    expect(vi.mocked(console).log).toHaveBeenCalledWith(
+      [
+        '',
+        '  System:',
+        '    OS: macOS 15.2',
+        '    Shell: /bin/zsh',
+        '  Binaries:',
+        `    Node: ${process.versions.node} - ${process.execPath}`,
+        '    Yarn: 4.14.1',
+        '  Browsers:',
+        '    Safari: 18.2',
+        '  cedar.toml:',
+        '    title = "Hello World"',
+      ].join('\n'),
+    )
+  })
+
+  it('leaves out what is not known', async () => {
+    mockCedarToml.fileContents = 'title = "Hello World"'
+
+    await handler()
+
+    expect(vi.mocked(console).log).toHaveBeenCalledWith(
+      [
+        '',
+        '  System:',
+        '    OS: macOS 15.2',
+        '  Binaries:',
+        `    Node: ${process.versions.node} - ${process.execPath}`,
+        '  cedar.toml:',
+        '    title = "Hello World"',
+      ].join('\n'),
+    )
+  })
+
   describe('cedar.toml', () => {
     it('is included in the output', async () => {
       mockCedarToml.fileContents = 'title = "Hello World"'
 
       await handler()
 
-      expect(vi.mocked(console).log).toHaveBeenCalledWith(
-        [
-          // There should be nothing before 'cedar.toml:' in the output
-          // because we mock envinfo
-          '  cedar.toml:',
-          '    title = "Hello World"',
-        ].join('\n'),
+      expect(loggedTomlSection()).toEqual(
+        ['  cedar.toml:', '    title = "Hello World"'].join('\n'),
       )
     })
 
@@ -58,7 +130,7 @@ describe('yarn cedar info', () => {
 
       await handler()
 
-      expect(vi.mocked(console).log).toHaveBeenCalledWith(
+      expect(loggedTomlSection()).toEqual(
         [
           // The important part is that there is no blank line after [web]
           '  cedar.toml:',
@@ -81,7 +153,7 @@ describe('yarn cedar info', () => {
 
       await handler()
 
-      expect(vi.mocked(console).log).toHaveBeenCalledWith(
+      expect(loggedTomlSection()).toEqual(
         [
           '  cedar.toml:',
           '    [web]',
@@ -104,7 +176,7 @@ describe('yarn cedar info', () => {
 
       await handler()
 
-      expect(vi.mocked(console).log).toHaveBeenCalledWith(
+      expect(loggedTomlSection()).toEqual(
         [
           '  cedar.toml:',
           '    [web]',

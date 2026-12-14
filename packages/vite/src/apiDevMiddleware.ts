@@ -179,7 +179,9 @@ async function internalLoadApiFunctions(viteServer: ViteDevServer) {
           mod.__cedar_graphqlOptions as GraphQLYogaOptions
       }
     } catch (err) {
-      viteServer.ssrFixStacktrace(err as Error)
+      if (err instanceof Error) {
+        viteServer.ssrFixStacktrace(err)
+      }
       console.error(
         `[apiDevMiddleware] Failed to load function "${routeName}" from ${fnPath}:`,
         err,

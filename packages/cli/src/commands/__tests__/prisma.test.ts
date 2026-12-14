@@ -6,6 +6,7 @@ import { vi, beforeEach, afterEach, test, expect } from 'vitest'
 import type * as ProjectConfig from '@cedarjs/project-config'
 
 vi.mock('@cedarjs/project-config/packageManager', () => ({
+  findLocalBin: () => undefined,
   getPackageManager: () => 'yarn',
 }))
 

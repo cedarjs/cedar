@@ -1,3 +1,5 @@
+import path from 'node:path'
+
 import { vol, fs as memfs } from 'memfs'
 import { vi } from 'vitest'
 
@@ -184,6 +186,29 @@ describe('api', () => {
       expect(babelPluginModuleResolverConfig.root[0]).toMatch(
         getPaths().api.base,
       )
+    })
+
+    it('resolves `.js` and extensionless imports of TypeScript files to `.js`', () => {
+      vol.fromNestedJSON(
+        {
+          'cedar.toml': '',
+          api: { src: { lib: { 'db.ts': '', 'logger.ts': '' } } },
+        },
+        cedarProjectPath,
+      )
+
+      const moduleResolver = getApiSideBabelPlugins().find(
+        (plugin) => plugin[0] === 'babel-plugin-module-resolver',
+      )
+      // Plugin options are typed as `object | undefined`, but Cedar's module
+      // resolver config always has a `resolvePath` function
+      const { resolvePath } = moduleResolver?.[1] as {
+        resolvePath: (source: string, file: string, opts: object) => string
+      }
+      const dbPath = path.join(cedarProjectPath, 'api', 'src', 'lib', 'db.ts')
+
+      expect(resolvePath('./logger.js', dbPath, {})).toEqual('./logger.js')
+      expect(resolvePath('./logger', dbPath, {})).toEqual('./logger.js')
     })
   })
 })

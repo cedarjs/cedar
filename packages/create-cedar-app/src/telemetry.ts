@@ -49,7 +49,7 @@ export async function shutdownTelemetry(): Promise<void> {
     attributes,
     error,
     cedarVersion: pkgJson.version,
-    environment: await getTelemetryEnvironment(),
+    environment: getTelemetryEnvironment(),
     project: undefined,
   })
 }

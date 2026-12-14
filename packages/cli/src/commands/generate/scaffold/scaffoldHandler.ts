@@ -1209,8 +1209,8 @@ export const handler = async ({
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e)
     const exitCode =
-      e instanceof Error && 'exitCode' in e
-        ? ((e as Error & { exitCode?: number | null }).exitCode ?? 1)
+      e instanceof Error && 'exitCode' in e && typeof e.exitCode === 'number'
+        ? e.exitCode
         : 1
     console.log(c.error(message))
     process.exit(exitCode)

@@ -1,6 +1,6 @@
 {
   "name": "@cedarjs/uploads",
-  "version": "7.1.0",
+  "version": "7.2.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cedarjs/cedar.git",
@@ -38,7 +38,7 @@
     "build:types": "tsc --build --verbose ./tsconfig.build.json",
     "check:attw": "yarn cedar-fwtools-attw",
     "check:package": "concurrently npm:check:attw yarn publint",
-    "setup:test": "npx prisma db push --accept-data-loss --config ./src/__tests__/prisma.config.ts && npx prisma generate --config ./src/__tests__/prisma.config.ts",
+    "setup:test": "prisma db push --accept-data-loss --config ./src/__tests__/prisma.config.ts && prisma generate --config ./src/__tests__/prisma.config.ts",
     "test": "vitest run",
     "test:watch": "vitest watch"
   },
@@ -53,8 +53,8 @@
   "devDependencies": {
     "@apollo/client": "catalog:",
     "@arethetypeswrong/cli": "catalog:",
-    "@aws-sdk/client-s3": "3.1161.0",
-    "@aws-sdk/s3-request-presigner": "3.1161.0",
+    "@aws-sdk/client-s3": "3.1186.0",
+    "@aws-sdk/s3-request-presigner": "3.1186.0",
     "@cedarjs/framework-tools": "workspace:*",
     "@cedarjs/web": "workspace:*",
     "@prisma/adapter-better-sqlite3": "catalog:prisma",
@@ -67,11 +67,11 @@
     "@types/mime-types": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
-    "@uppy/aws-s3": "6.3.0",
-    "@uppy/core": "6.3.0",
-    "@uppy/dashboard": "6.0.2",
-    "@uppy/drag-drop": "6.0.1",
-    "@uppy/react": "6.1.0",
+    "@uppy/aws-s3": "6.3.1",
+    "@uppy/core": "6.3.2",
+    "@uppy/dashboard": "6.0.3",
+    "@uppy/drag-drop": "6.0.2",
+    "@uppy/react": "6.1.1",
     "@uppy/xhr-upload": "6.0.1",
     "better-sqlite3": "catalog:",
     "concurrently": "catalog:",
@@ -88,7 +88,7 @@
     "zx": "catalog:"
   },
   "peerDependencies": {
-    "@apollo/client": "4.3.6",
+    "@apollo/client": "4.3.9",
     "@aws-sdk/client-s3": "^3.0.0",
     "@aws-sdk/s3-request-presigner": "^3.0.0",
     "@cedarjs/web": "workspace:*",

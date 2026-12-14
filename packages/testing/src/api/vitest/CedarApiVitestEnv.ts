@@ -5,7 +5,10 @@ import execa from 'execa'
 import type { Environment } from 'vitest/runtime'
 
 import { getConfig, getPaths } from '@cedarjs/project-config'
-import { getPackageManager } from '@cedarjs/project-config/packageManager'
+import {
+  findLocalBin,
+  getPackageManager,
+} from '@cedarjs/project-config/packageManager'
 
 import {
   checkTestDatabaseIdentity,
@@ -116,7 +119,11 @@ const CedarApiVitestEnvironment: Environment = {
     // it also doesn't make sense to have the testing package depend on
     // cli-helpers I don't think. So I duplicate the logic here.
     // see `runTransitiveBinSync` in packages/cli-helpers/src/packageManager/exec.ts
-    const pmExec = pm === 'pnpm' ? pm : 'npx'
+    const localCedarBin =
+      pm === 'pnpm' ? undefined : findLocalBin('cedar', cedarPaths.api.base)
+    const [file, args] = localCedarBin
+      ? [localCedarBin, command]
+      : [pm === 'pnpm' ? pm : 'npx', ['cedar', ...command]]
 
     const env = { ...process.env }
     // Cedar only fills this in when the human/agent running the command
@@ -136,7 +143,7 @@ const CedarApiVitestEnvironment: Environment = {
     // pool worker, where inherited output doesn't reliably reach the
     // developer's terminal. The thrown error, however, is always reported, so
     // on failure the captured output is included in its message.
-    const result = execa.sync(pmExec, ['cedar', ...command], {
+    const result = execa.sync(file, args, {
       cwd: cedarPaths.api.base,
       env,
       reject: false,

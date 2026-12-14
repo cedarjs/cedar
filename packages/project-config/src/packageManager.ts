@@ -71,3 +71,33 @@ export function prettyPrintCedarCommand(args: string[]): string {
 
   return `${packageManagerBin} cedar ${args.join(' ')}`
 }
+
+/**
+ * Returns the path to `bin` in the closest `node_modules/.bin` directory at or
+ * above `cwd`, or `undefined` if there is none (for example with Yarn PnP).
+ *
+ * Running that path directly, rather than through `npx <bin>`, is what makes
+ * bins work on Windows. npx runs the bin by its quoted bare name, and when
+ * cmd.exe runs a `.cmd` shim that way, `%~dp0` in the shim expands to the
+ * current directory instead of the shim's own directory. The `.cmd` shims
+ * that Yarn and pnpm write use `%~dp0` to find the bin's script, so they fail
+ * with "Cannot find module". See https://github.com/npm/cli/issues/10344
+ *
+ * The returned path has no file extension. On Windows execa (through
+ * cross-spawn) resolves it to the `.cmd` shim next to it.
+ */
+export function findLocalBin(bin: string, cwd: string = process.cwd()) {
+  let dir = path.resolve(cwd)
+  let parentDir = path.dirname(dir)
+
+  while (!fs.existsSync(path.join(dir, 'node_modules', '.bin', bin))) {
+    if (parentDir === dir) {
+      return undefined
+    }
+
+    dir = parentDir
+    parentDir = path.dirname(dir)
+  }
+
+  return path.join(dir, 'node_modules', '.bin', bin)
+}

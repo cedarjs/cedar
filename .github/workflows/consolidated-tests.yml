@@ -41,10 +41,10 @@ jobs:
           YARN_ENABLE_IMMUTABLE_INSTALLS: false
 
       - name: 🎭 Install Playwright OS dependencies
-        run: npx playwright install-deps chromium
+        run: playwright install-deps chromium
 
       - name: 🎭 Install playwright dependencies
-        run: npx playwright install chromium
+        run: playwright install chromium
 
       - name: 🌲 Create a Cedar App
         id: crwa
@@ -82,7 +82,7 @@ jobs:
             sleep 2
           done
           echo "Dev server is up"
-          npx playwright test
+          playwright test
 
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         if: always()

@@ -49,8 +49,10 @@ export const useCedarAuthContext = (
             extendContext({ currentUser })
           }
         }
-      } catch (error: any) {
-        throw new Error(`Exception in getCurrentUser: ${error.message}`)
+      } catch (error) {
+        throw new Error(
+          `Exception in getCurrentUser: ${error instanceof Error ? error.message : String(error)}`,
+        )
       }
     },
   }

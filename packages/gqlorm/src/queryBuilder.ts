@@ -10,14 +10,14 @@ import {
 import type { GraphQLQuery } from './generator/graphqlGenerator.js'
 import { QueryParseError, QueryParser } from './parser/queryParser.js'
 import type { QueryAST, QueryOperation } from './types/ast.js'
-import {
-  type DatabaseClient,
-  type FindFirstArgs,
-  type FindManyArgs,
-  type FindUniqueArgs,
-  type FrameworkDbClient,
-  type ModelDelegate,
-  type QueryFunction,
+import type {
+  DatabaseClient,
+  FindFirstArgs,
+  FindManyArgs,
+  FindUniqueArgs,
+  FrameworkDbClient,
+  ModelDelegate,
+  QueryFunction,
 } from './types/orm.js'
 import type { ModelSchema } from './types/schema.js'
 

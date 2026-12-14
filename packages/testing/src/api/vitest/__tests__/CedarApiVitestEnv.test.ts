@@ -1,11 +1,13 @@
 import execa from 'execa'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 
-const { getConfig, getPaths, getPrismaDatasourceProvider } = vi.hoisted(() => ({
-  getConfig: vi.fn(),
-  getPaths: vi.fn(),
-  getPrismaDatasourceProvider: vi.fn(),
-}))
+const { findLocalBin, getConfig, getPaths, getPrismaDatasourceProvider } =
+  vi.hoisted(() => ({
+    findLocalBin: vi.fn(),
+    getConfig: vi.fn(),
+    getPaths: vi.fn(),
+    getPrismaDatasourceProvider: vi.fn(),
+  }))
 
 vi.mock('dotenv-defaults/config.js', () => ({}))
 
@@ -22,6 +24,7 @@ vi.mock('@cedarjs/project-config', () => ({
 }))
 
 vi.mock('@cedarjs/project-config/packageManager', () => ({
+  findLocalBin,
   getPackageManager: () => 'yarn',
 }))
 
@@ -41,6 +44,7 @@ beforeEach(() => {
   getConfig.mockReset()
   getPaths.mockReset()
   getPrismaDatasourceProvider.mockReset()
+  findLocalBin.mockReset()
 
   getConfig.mockReturnValue({ test: { ...DEFAULT_TEST_CONFIG } })
   getPaths.mockReturnValue({
@@ -64,6 +68,37 @@ describe('setup', () => {
     await CedarApiVitestEnvironment.setup()
 
     expect(execa.sync).not.toHaveBeenCalled()
+  })
+
+  it('runs the local cedar bin directly when there is one', async () => {
+    getPrismaDatasourceProvider.mockResolvedValue('sqlite')
+    findLocalBin.mockReturnValue('/app/node_modules/.bin/cedar')
+    const CedarApiVitestEnvironment = await loadEnvironment()
+
+    await CedarApiVitestEnvironment.setup()
+
+    expect(findLocalBin).toHaveBeenCalledWith('cedar', '/app/api')
+    const [file, args] = vi.mocked(execa.sync).mock.calls[0]
+    expect(file).toBe('/app/node_modules/.bin/cedar')
+    expect(args).toEqual([
+      'prisma',
+      'db',
+      'push',
+      '--force-reset',
+      '--accept-data-loss',
+    ])
+  })
+
+  it('runs cedar through npx without a local cedar bin', async () => {
+    getPrismaDatasourceProvider.mockResolvedValue('sqlite')
+    findLocalBin.mockReturnValue(undefined)
+    const CedarApiVitestEnvironment = await loadEnvironment()
+
+    await CedarApiVitestEnvironment.setup()
+
+    const [file, args] = vi.mocked(execa.sync).mock.calls[0]
+    expect(file).toBe('npx')
+    expect(args?.[0]).toBe('cedar')
   })
 
   it('does not set the Prisma consent env var by default', async () => {

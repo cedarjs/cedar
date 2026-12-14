@@ -14,16 +14,16 @@
     "start:web": "cedarjs-server web"
   },
   "dependencies": {
-    "@cedarjs/api-server": "7.1.0"
+    "@cedarjs/api-server": "7.2.0"
   },
   "devDependencies": {
-    "@cedarjs/core": "7.1.0",
-    "@cedarjs/eslint-config": "7.1.0",
-    "@cedarjs/project-config": "7.1.0",
-    "@cedarjs/testing": "7.1.0",
+    "@cedarjs/core": "7.2.0",
+    "@cedarjs/eslint-config": "7.2.0",
+    "@cedarjs/project-config": "7.2.0",
+    "@cedarjs/testing": "7.2.0",
     "prettier-plugin-tailwindcss": "^0.8.0",
     "prisma": "7.10.1",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   },
   "engines": {
     "node": "24.x"
@@ -31,7 +31,7 @@
   "packageManager": "yarn@4.14.1",
   "resolutions": {
     "react-is": "19.3.1",
-    "vite": "7.3.7",
+    "vite": "7.3.8",
     "@cedarjs/auth-azure-active-directory-web": "file:../packages/auth-providers/azureActiveDirectory/web/cedarjs-auth-azure-active-directory-web.tgz",
     "@cedarjs/auth-azure-active-directory-setup": "file:../packages/auth-providers/azureActiveDirectory/setup/cedarjs-auth-azure-active-directory-setup.tgz",
     "@cedarjs/auth-azure-active-directory-api": "file:../packages/auth-providers/azureActiveDirectory/api/cedarjs-auth-azure-active-directory-api.tgz",
@@ -105,7 +105,11 @@
     "@cedarjs/graphql-server": "file:../packages/graphql-server/cedarjs-graphql-server.tgz",
     "@cedarjs/eslint-plugin": "file:../packages/eslint-plugin/cedarjs-eslint-plugin.tgz",
     "@cedarjs/codemods": "file:../packages/codemods/cedarjs-codemods.tgz",
-    "@cedarjs/router": "file:../packages/router/cedarjs-router.tgz"
+    "@cedarjs/router": "file:../packages/router/cedarjs-router.tgz",
+    "@cedarjs/auth-dbauth-oauth": "file:../packages/auth-providers/dbAuth/oauth/cedarjs-auth-dbauth-oauth.tgz",
+    "@cedarjs/permissions": "file:../packages/permissions/cedarjs-permissions.tgz",
+    "@cedarjs/tenancy": "file:../packages/tenancy/cedarjs-tenancy.tgz",
+    "@cedarjs/uploads": "file:../packages/uploads/cedarjs-uploads.tgz"
   },
   "dependenciesMeta": {
     "@clerk/shared": {

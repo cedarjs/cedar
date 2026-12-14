@@ -10,7 +10,7 @@ export const builder = (yargs: Argv) =>
   yargs.option('monitor', {
     description:
       'Process monitor to generate config for. Asks when not given. pm2 gets ' +
-      'an ecosystem.config.js, systemd gets unit files in systemd/',
+      'an ecosystem.config.cjs, systemd gets unit files in systemd/',
     choices: MONITORS,
     type: 'string',
   })

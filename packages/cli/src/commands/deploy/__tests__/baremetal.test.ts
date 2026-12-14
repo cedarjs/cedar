@@ -1136,7 +1136,7 @@ describe('deployTasks', () => {
 
     expect(Object.keys(tasks).length).toEqual(13)
     // The check runs before `current` is switched to the new release
-    expect(tasks[7].title).toMatch('Checking for ecosystem.config.js')
+    expect(tasks[7].title).toMatch('Checking for ecosystem.config.cjs')
     expect(tasks[8].title).toMatch('Symlinking current')
     expect(tasks[9].title).toMatch('Starting serve')
     expect(tasks[10].title).toMatch('Saving serve')
@@ -1150,9 +1150,9 @@ describe('deployTasks', () => {
       { before: {}, after: {} },
     )
 
-    // The test fixtures directory has no ecosystem.config.js
+    // The test fixtures directory has no ecosystem.config.cjs
     expect(() => tasks[7].task({}, {})).toThrow(
-      'ecosystem.config.js is missing. The pm2 monitor reads it when ' +
+      'ecosystem.config.cjs is missing. The pm2 monitor reads it when ' +
         'starting processes for the first time.',
     )
   })
@@ -1169,7 +1169,7 @@ describe('deployTasks', () => {
 
     expect(() => tasks[7].task({}, {})).not.toThrow()
     expect(existsSpy).toHaveBeenCalledWith(
-      expect.stringMatching(/ecosystem\.config\.js$/),
+      expect.stringMatching(/ecosystem\.config\.cjs$/),
     )
     existsSpy.mockRestore()
   })
@@ -2436,10 +2436,10 @@ describe('monitor adapters', () => {
     const pm2 = MONITOR_ADAPTERS.pm2
 
     expect(pm2.defaultCommand).toEqual('pm2')
-    expect(pm2.firstRunConfigFile).toEqual('ecosystem.config.js')
+    expect(pm2.firstRunConfigFile).toEqual('ecosystem.config.cjs')
     expect(pm2.firstRunSetup).toEqual([])
     expect(pm2.firstRun('serve').map((command) => command.args)).toEqual([
-      ['start', 'current/ecosystem.config.js', '--only', 'serve'],
+      ['start', 'current/ecosystem.config.cjs', '--only', 'serve'],
       ['save'],
     ])
     expect(pm2.restart('serve').args).toEqual(['restart', 'serve'])

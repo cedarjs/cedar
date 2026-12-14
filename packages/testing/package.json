@@ -1,6 +1,6 @@
 {
   "name": "@cedarjs/testing",
-  "version": "7.1.0",
+  "version": "7.2.0",
   "description": "Tools, wrappers and configuration for testing a Cedar project.",
   "repository": {
     "type": "git",
@@ -88,7 +88,7 @@
     "@cedarjs/auth": "workspace:*",
     "@cedarjs/router": "workspace:*",
     "@cedarjs/web": "workspace:*",
-    "vitest": "5.1.0"
+    "vitest": "5.1.2"
   },
   "peerDependenciesMeta": {
     "vitest": {
