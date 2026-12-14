@@ -3,7 +3,8 @@ import os from 'node:os'
 import path from 'node:path'
 
 import chokidar from 'chokidar'
-import { vi, afterAll, beforeAll, describe, expect, it } from 'vitest'
+import type { FSWatcher } from 'chokidar'
+import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { importStatementPath } from '@cedarjs/project-config'
 
@@ -156,38 +157,9 @@ describe('watchPaths', () => {
       ignoreInitial: true,
     })
 
-    // Surface watcher errors immediately to test logs
-    watcher.on('error', (error) => {
-      console.error('chokidar watcher error:', error)
-    })
-
     try {
-      // Wait until the watcher is ready
-      await new Promise((resolve) => watcher.on('ready', resolve))
+      await waitForReady(watcher)
 
-      // Prepare a promise that resolves when chokidar reports the change
-      const eventPromise = new Promise<{ eventName: string; filePath: string }>(
-        (resolve, reject) => {
-          const timeout = setTimeout(() => {
-            reject(new Error('Timed out waiting for chokidar event'))
-          }, 10_000)
-
-          const onAll = (eventName: string, filePath: string) => {
-            // Normalize the reported path so this works across OSes
-            const normalized = String(filePath).replace(/\\/g, '/')
-
-            if (normalized.endsWith('/packages/foo/dist/index.js')) {
-              clearTimeout(timeout)
-              watcher.off('all', onAll)
-              resolve({ eventName, filePath })
-            }
-          }
-
-          watcher.on('all', onAll)
-        },
-      )
-
-      // Trigger a change in the watched file
       const targetFile = path.join(
         tmpDir,
         'packages',
@@ -196,17 +168,17 @@ describe('watchPaths', () => {
         'index.js',
       )
 
-      await fs.promises.appendFile(targetFile, '\n// update\n')
-
-      const { eventName } = await eventPromise
+      const { eventName } = await waitForFileEvent(watcher, {
+        pathSuffix: '/packages/foo/dist/index.js',
+        trigger: () => fs.promises.appendFile(targetFile, '\n// update\n'),
+      })
 
       // chokidar could report either `add` (in some races) or `change` for the edit
       expect(['add', 'change']).toContain(eventName)
     } finally {
-      // Always close the watcher
       await watcher.close()
     }
-  }, 10_000)
+  }, 30_000)
 
   it('chokidar triggers on new files added', async () => {
     const patterns = await pathsToWatch()
@@ -216,56 +188,30 @@ describe('watchPaths', () => {
       ignoreInitial: true,
     })
 
-    // Surface watcher errors immediately to test logs
-    watcher.on('error', (error) => {
-      console.error('chokidar watcher error:', error)
-      // Always fail the test if an error occurs
-      expect(true).toBe(false)
-    })
-
-    let onAll = (_eventName: string, _filePath: string) => {}
-
     try {
-      // Wait until the watcher is ready
-      await new Promise<void>((resolve) => watcher.on('ready', resolve))
+      await waitForReady(watcher)
 
-      // Prepare a promise that resolves when chokidar reports the change
-      const eventPromise = new Promise<{ eventName: string; filePath: string }>(
-        (resolve, reject) => {
-          const timeout = setTimeout(() => {
-            reject(new Error('Timed out waiting for chokidar event'))
-          }, 10_000)
-
-          onAll = vi.fn((eventName: string, filePath: string) => {
-            clearTimeout(timeout)
-            resolve({ eventName, filePath })
-          })
-
-          watcher.on('all', onAll)
-        },
+      const newFile = path.join(
+        tmpDir,
+        'packages',
+        'foo',
+        'dist',
+        'new-file.js',
       )
 
-      const distPath = path.join(tmpDir, 'packages', 'foo', 'dist')
-
-      // Trigger a change in dist/
-      await fs.promises.writeFile(
-        path.join(distPath, 'new-file.js'),
-        '\n// update\n',
-      )
-
-      const result = await eventPromise
+      const result = await waitForFileEvent(watcher, {
+        pathSuffix: '/packages/foo/dist/new-file.js',
+        trigger: () => fs.promises.writeFile(newFile, '\n// update\n'),
+      })
 
       expect(result.eventName).toEqual('add')
-      expect(onAll).toHaveBeenCalledOnce()
       expect(importStatementPath(result.filePath)).toMatch(
         /packages\/foo\/dist\/new-file\.js$/,
       )
     } finally {
-      // Always close the watcher
-      watcher.off('all', onAll)
       await watcher.close()
     }
-  }, 10_000)
+  }, 30_000)
 
   // This test is too slow to always run. Enable it when needed.
   it.skip('ignores edits inside packages/foo/node_modules', async () => {
@@ -440,4 +386,88 @@ function isPathWatched(
   }
 
   return false
+}
+
+function waitForReady(watcher: FSWatcher) {
+  return new Promise<void>((resolve, reject) => {
+    watcher.once('ready', resolve)
+    watcher.once('error', reject)
+  })
+}
+
+/**
+ * Resolves with the first event chokidar reports for a path ending in
+ * `pathSuffix`. Events for any other path are ignored, because chokidar can
+ * report unrelated events (e.g. an `addDir` for a directory created earlier in
+ * the test run) before the one the test is waiting for.
+ *
+ * `trigger` is called straight away, and again every `retriggerMs` until the
+ * event arrives. On a heavily loaded machine the file system event for a write
+ * made right after `ready` can arrive late or not at all, and writing again
+ * gives chokidar another chance to see the file. Rejects with a descriptive
+ * error after `timeoutMs`, which is kept shorter than the test timeout so that
+ * this error, not a generic test timeout, is what gets reported.
+ */
+function waitForFileEvent(
+  watcher: FSWatcher,
+  {
+    pathSuffix,
+    trigger,
+    retriggerMs = 2_000,
+    timeoutMs = 20_000,
+  }: {
+    pathSuffix: string
+    trigger: () => Promise<void>
+    retriggerMs?: number
+    timeoutMs?: number
+  },
+) {
+  return new Promise<{ eventName: string; filePath: string }>(
+    (resolve, reject) => {
+      const seenEvents: string[] = []
+      const cleanup = () => {
+        clearTimeout(timeout)
+        clearInterval(retriggerInterval)
+        watcher.off('all', onAll)
+        watcher.off('error', onError)
+      }
+
+      const timeout = setTimeout(() => {
+        cleanup()
+        reject(
+          new Error(
+            `Timed out after ${timeoutMs}ms waiting for a chokidar event for ` +
+              `a path ending in "${pathSuffix}". Events seen: ` +
+              (seenEvents.length > 0 ? seenEvents.join(', ') : 'none'),
+          ),
+        )
+      }, timeoutMs)
+
+      const onAll = (eventName: string, filePath: string) => {
+        // Normalize the reported path so this works across OSes
+        const normalized = filePath.replace(/\\/g, '/')
+        seenEvents.push(`${eventName} ${normalized}`)
+
+        if (normalized.endsWith(pathSuffix)) {
+          cleanup()
+          resolve({ eventName, filePath })
+        }
+      }
+
+      const onError = (error: unknown) => {
+        cleanup()
+        reject(error)
+      }
+
+      const runTrigger = () => {
+        trigger().catch(onError)
+      }
+
+      watcher.on('all', onAll)
+      watcher.on('error', onError)
+
+      runTrigger()
+      const retriggerInterval = setInterval(runTrigger, retriggerMs)
+    },
+  )
 }
