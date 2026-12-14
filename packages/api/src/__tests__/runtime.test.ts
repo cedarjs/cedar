@@ -3,11 +3,11 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   buildCedarContext,
-  catchHandlerErrors,
   composeCedarMiddleware,
   legacyResultToResponse,
   requestToLegacyEvent,
   routeManifestToJSON,
+  runAndLogRequest,
   wrapLegacyHandler,
 } from '../runtime.js'
 import type {
@@ -431,16 +431,16 @@ describe('routeManifestToJSON', () => {
   })
 })
 
-describe('catchHandlerErrors', () => {
+describe('runAndLogRequest', () => {
   function createLogger() {
-    return { error: vi.fn() }
+    return { error: vi.fn(), info: vi.fn() }
   }
 
   it('returns the response when nothing throws', async () => {
     const logger = createLogger()
     const request = new Request('http://localhost/hello')
 
-    const response = await catchHandlerErrors(logger, request, () => {
+    const response = await runAndLogRequest(logger, request, () => {
       return new Response('hello', { status: 201 })
     })
 
@@ -454,7 +454,7 @@ describe('catchHandlerErrors', () => {
     const error = new Error('boom')
     const request = new Request('http://localhost/boom', { method: 'POST' })
 
-    const response = await catchHandlerErrors(logger, request, () => {
+    const response = await runAndLogRequest(logger, request, () => {
       throw error
     })
 
@@ -474,7 +474,7 @@ describe('catchHandlerErrors', () => {
     const logger = createLogger()
     const request = new Request('http://localhost/boom')
 
-    const response = await catchHandlerErrors(logger, request, async () => {
+    const response = await runAndLogRequest(logger, request, async () => {
       throw new Error('async boom')
     })
 
@@ -486,7 +486,7 @@ describe('catchHandlerErrors', () => {
     const logger = createLogger()
     const request = new Request('http://localhost/boom')
 
-    await catchHandlerErrors(logger, request, () => {
+    await runAndLogRequest(logger, request, () => {
       // Handlers can throw anything, and this test covers a value that isn't
       // an Error
       // eslint-disable-next-line @typescript-eslint/only-throw-error
@@ -502,7 +502,7 @@ describe('catchHandlerErrors', () => {
     const logger = createLogger()
     const request = new Request('http://localhost/boom')
 
-    const response = await catchHandlerErrors(logger, request, () => {
+    const response = await runAndLogRequest(logger, request, () => {
       // An object without a prototype has no toString, so String() throws
       throw Object.create(null)
     })
@@ -519,7 +519,7 @@ describe('catchHandlerErrors', () => {
     const { proxy, revoke } = Proxy.revocable({}, {})
     revoke()
 
-    const response = await catchHandlerErrors(logger, request, () => {
+    const response = await runAndLogRequest(logger, request, () => {
       // `instanceof` throws for a revoked Proxy
       // eslint-disable-next-line @typescript-eslint/only-throw-error
       throw proxy
@@ -536,10 +536,13 @@ describe('catchHandlerErrors', () => {
       error: vi.fn(() => {
         throw new Error('logger failed')
       }),
+      info: vi.fn(() => {
+        throw new Error('logger failed')
+      }),
     }
     const request = new Request('http://localhost/boom')
 
-    const response = await catchHandlerErrors(logger, request, () => {
+    const response = await runAndLogRequest(logger, request, () => {
       throw new Error('boom')
     })
 
@@ -553,7 +556,7 @@ describe('catchHandlerErrors', () => {
       'http://localhost/unsubscribe?token=secret-token&list=news',
     )
 
-    await catchHandlerErrors(logger, request, () => {
+    await runAndLogRequest(logger, request, () => {
       throw new Error('boom')
     })
 
@@ -571,7 +574,7 @@ describe('catchHandlerErrors', () => {
       headers: { [header]: value },
     })
 
-    await catchHandlerErrors(logger, request, () => {
+    await runAndLogRequest(logger, request, () => {
       throw new Error('boom')
     })
 
@@ -582,10 +585,10 @@ describe('catchHandlerErrors', () => {
     const logger = createLogger()
     const request = new Request('http://localhost/boom')
 
-    await catchHandlerErrors(logger, request, () => {
+    await runAndLogRequest(logger, request, () => {
       throw new Error('boom')
     })
-    await catchHandlerErrors(logger, request, () => {
+    await runAndLogRequest(logger, request, () => {
       throw new Error('boom')
     })
 
@@ -593,5 +596,61 @@ describe('catchHandlerErrors', () => {
     expect(first).toMatch(/^[0-9a-f-]{36}$/)
     expect(second).toMatch(/^[0-9a-f-]{36}$/)
     expect(first).not.toBe(second)
+  })
+
+  it('logs a completed request with its status and response time', async () => {
+    const logger = createLogger()
+    const request = new Request('http://localhost/hello?name=world', {
+      method: 'POST',
+      headers: { 'x-nf-request-id': 'netlify-request-id' },
+    })
+
+    await runAndLogRequest(logger, request, () => {
+      return new Response('hello', { status: 201 })
+    })
+
+    expect(logger.info).toHaveBeenCalledTimes(1)
+    expect(logger.info).toHaveBeenCalledWith(
+      {
+        req: { method: 'POST', url: '/hello?name=[Redacted]' },
+        res: { statusCode: 201 },
+        responseTime: expect.any(Number),
+        reqId: 'netlify-request-id',
+      },
+      'request completed',
+    )
+  })
+
+  it("logs a request that threw as a 500 with the error's request id", async () => {
+    const logger = createLogger()
+    const request = new Request('http://localhost/boom')
+
+    await runAndLogRequest(logger, request, () => {
+      throw new Error('boom')
+    })
+
+    const [errorLog] = logger.error.mock.calls[0]
+    const [requestLog] = logger.info.mock.calls[0]
+    expect(requestLog.res).toEqual({ statusCode: 500 })
+    expect(requestLog.reqId).toMatch(/^[0-9a-f-]{36}$/)
+    expect(requestLog.reqId).toBe(errorLog.reqId)
+  })
+
+  it('returns the response even when logging it throws', async () => {
+    const logger = {
+      error: vi.fn(),
+      info: vi.fn(() => {
+        throw new Error('logger failed')
+      }),
+    }
+    const request = new Request('http://localhost/hello')
+
+    const response = await runAndLogRequest(logger, request, () => {
+      return new Response('hello')
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('hello')
+    expect(logger.error).not.toHaveBeenCalled()
   })
 })

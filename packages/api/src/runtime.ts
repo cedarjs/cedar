@@ -173,46 +173,79 @@ function getRequestId(request: Request): string {
   return crypto.randomUUID()
 }
 
+function describeRequest(request: Request) {
+  const url = new URL(request.url)
+
+  return {
+    method: request.method,
+    url: redactQueryString(url.pathname + url.search),
+  }
+}
+
 /**
- * Calls `run` and returns its response. If `run` throws, logs the error with
- * the request's method, URL path and request id, and returns an empty `500`
- * response, so no details about the error reach the client. The `500` is
- * returned even when logging fails.
+ * Calls `log`, ignoring anything it throws. Logging must never change the
+ * response a request gets.
+ */
+function logSafely(log: () => void) {
+  try {
+    log()
+  } catch {
+    // The response is all that matters to the client
+  }
+}
+
+/**
+ * Calls `run` and returns its response, logging the request on the way.
+ *
+ * If `run` throws, the error is logged at `error` level and the response is an
+ * empty `500`, so no details about the error reach the client. Every request,
+ * including one that threw, is then logged at `info` level with its status and
+ * response time, in the same shape as Fastify's `request completed` line. The
+ * logger's level decides whether that line is written.
  *
  * Query-string values in the logged URL are redacted. The request id is the
  * hosting platform's (Netlify's `x-nf-request-id` or Vercel's `x-vercel-id`)
- * when there is one, and a random UUID otherwise.
+ * when there is one, and a random UUID otherwise. Both lines for a request get
+ * the same id. A logger that throws doesn't change the response.
+ *
+ * The response time is measured until `run` returns its response, so for a
+ * streamed body it doesn't include the time spent sending the body.
  */
-export async function catchHandlerErrors(
-  logger: Pick<Logger, 'error'>,
+export async function runAndLogRequest(
+  logger: Pick<Logger, 'error' | 'info'>,
   request: Request,
   run: () => Promise<Response> | Response,
 ): Promise<Response> {
-  try {
-    return await run()
-  } catch (e) {
-    // Nothing about the thrown value or the logger may stop the 500 below,
-    // so a failure to log is ignored
-    try {
-      const url = new URL(request.url)
+  const start = performance.now()
+  const reqId = getRequestId(request)
+  let response: Response
 
+  try {
+    response = await run()
+  } catch (e) {
+    logSafely(() => {
       logger.error(
-        {
-          err: toError(e),
-          req: {
-            method: request.method,
-            url: redactQueryString(url.pathname + url.search),
-          },
-          reqId: getRequestId(request),
-        },
+        { err: toError(e), req: describeRequest(request), reqId },
         'Unhandled error while handling a request',
       )
-    } catch {
-      // The response below is all that's left to do
-    }
+    })
 
-    return new Response(null, { status: 500 })
+    response = new Response(null, { status: 500 })
   }
+
+  logSafely(() => {
+    logger.info(
+      {
+        req: describeRequest(request),
+        res: { statusCode: response.status },
+        responseTime: performance.now() - start,
+        reqId,
+      },
+      'request completed',
+    )
+  })
+
+  return response
 }
 
 export function routeManifestToJSON(routes: CedarRouteRecord[]): string {
