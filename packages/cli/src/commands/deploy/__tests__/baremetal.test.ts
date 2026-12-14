@@ -2810,6 +2810,30 @@ describe('unpushed commit confirmation', () => {
     expect(run).toHaveBeenCalledOnce()
   })
 
+  it.each([
+    ['update is disabled', { update: false }],
+    ['maintenance is requested', { maintenance: 'up' }],
+    ['rollback is requested', { rollback: 1 }],
+  ])(
+    'does not check git when %s, even with gitCheck on',
+    async (_name: string, overrides: Partial<BaremetalYargs>) => {
+      setIsTTY(false)
+      const run = vi.spyOn(Listr.prototype, 'run').mockResolvedValue({})
+
+      await expect(
+        baremetal.handler(
+          createBaremetalYargs({ gitCheck: true, ...overrides }),
+        ),
+      ).resolves.toBeUndefined()
+
+      // None of these modes clone anything, so the check would only add
+      // network round-trips and failure points
+      expect(gitMock).not.toHaveBeenCalled()
+      expect(promptMock).not.toHaveBeenCalled()
+      expect(run).toHaveBeenCalledOnce()
+    },
+  )
+
   it('does not prompt when there are no unpushed commits', async () => {
     setIsTTY(false)
     gitMock.mockResolvedValue({ stdout: '' })

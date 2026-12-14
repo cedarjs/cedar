@@ -1469,17 +1469,113 @@ export const commands = (
   return servers
 }
 
+/**
+ * Resolves the deploy ref the same way `git clone --branch` does: a branch
+ * first, and only a tag with the same name if there is no branch. `ls-remote`
+ * patterns match by suffix, so the printed refs are compared for an exact
+ * match instead. Resolves to null when the repo could be reached but has no
+ * matching ref, so a missing ref stays distinguishable from a repo this
+ * machine can't reach at all
+ */
+const resolveDeployRef = (
+  repo: string,
+  branch: string,
+): Promise<string | null> =>
+  execa(
+    'git',
+    ['ls-remote', repo, `refs/heads/${branch}`, `refs/tags/${branch}`],
+    { cwd: getPaths().base },
+  ).then(({ stdout }) => {
+    // No `trim()`: a ref name can contain trailing whitespace git
+    // preserves, and the trailing empty row cannot match anyway
+    const refs = stdout
+      .split('\n')
+      .map((line) => line.slice(line.indexOf('\t') + 1))
+
+    if (refs.includes(`refs/heads/${branch}`)) {
+      return `refs/heads/${branch}`
+    }
+
+    return refs.includes(`refs/tags/${branch}`) ? `refs/tags/${branch}` : null
+  })
+
+type UnpushedTarget = {
+  repo: string
+  branch: string
+  hosts: string[]
+  commits: string
+  // True when the deploy repo was unreachable from this machine and the
+  // ref was compared on the local `origin` remote instead
+  fromOrigin: boolean
+}
+
+/**
+ * Compares HEAD with the deploy ref on the local `origin` remote when the
+ * configured deploy repo can't be reached from this machine. Never throws:
+ * a failed fallback prints a warning and skips the check for this target,
+ * because the unreachable repo can't stop the deploy: the server clones it
+ * itself
+ */
+const compareWithOriginFallback = async (
+  branch: string,
+  repo: string,
+  serverConfigs: readonly ServerConfig[],
+): Promise<UnpushedTarget | null> => {
+  try {
+    const originRef = await resolveDeployRef('origin', branch)
+
+    if (originRef === null) {
+      throw new Error(`the deploy ref "${branch}" is not on origin`)
+    }
+
+    await execa('git', ['fetch', 'origin', originRef], {
+      cwd: getPaths().base,
+    })
+    // Each fetch overwrites FETCH_HEAD, so read its commits before fetching again
+    const { stdout } = await execa(
+      'git',
+      ['log', 'FETCH_HEAD..HEAD', '--oneline'],
+      { cwd: getPaths().base },
+    )
+
+    console.warn(
+      c.warning(
+        "\nCouldn't reach the deploy repo from this machine; compared HEAD with " +
+          (originRef.startsWith('refs/tags/')
+            ? `the tag ${branch} from origin instead.`
+            : `origin/${branch} instead.`),
+      ),
+    )
+
+    return {
+      repo,
+      branch,
+      hosts: serverConfigs
+        .filter((server) => server.repo === repo && server.branch === branch)
+        .map((server) => server.host),
+      commits: stdout.trim(),
+      fromOrigin: true,
+    }
+  } catch {
+    // Raw git errors can carry the repo URL or credentials, so only fixed
+    // text is printed here, never the error itself
+    console.warn(
+      c.warning(
+        `\nWarning: couldn't reach the deploy repo from this machine, and couldn't ` +
+          `compare HEAD with origin for the deploy ref "${branch}" either. ` +
+          'Skipping this git check; continuing the deploy.',
+      ),
+    )
+    return null
+  }
+}
+
 export const warnIfUnpushedCommits = async (
   yargs: BaremetalYargs,
   serverConfigs: readonly ServerConfig[],
 ): Promise<void> => {
   const checkedTargets = new Map<string, Set<string>>()
-  const targets: {
-    repo: string
-    branch: string
-    hosts: string[]
-    commits: string
-  }[] = []
+  const targets: UnpushedTarget[] = []
 
   for (const { repo, branch } of serverConfigs) {
     const branches = checkedTargets.get(repo)
@@ -1494,33 +1590,11 @@ export const warnIfUnpushedCommits = async (
 
     let step = 'ls-remote'
     try {
-      // `git clone --branch` resolves a branch first and only falls back to
-      // a tag with the same name, so the check resolves the deploy ref the
-      // same way before fetching it. `ls-remote` patterns match by suffix,
-      // so the printed refs are compared for an exact match instead
-      const deployRef = await execa(
-        'git',
-        ['ls-remote', repo, `refs/heads/${branch}`, `refs/tags/${branch}`],
-        { cwd: getPaths().base },
-      ).then(({ stdout }) => {
-        // No `trim()`: a ref name can contain trailing whitespace git
-        // preserves, and the trailing empty row cannot match anyway
-        const refs = stdout
-          .split('\n')
-          .map((line) => line.slice(line.indexOf('\t') + 1))
-
-        if (refs.includes(`refs/heads/${branch}`)) {
-          return `refs/heads/${branch}`
-        }
-
-        return refs.includes(`refs/tags/${branch}`)
-          ? `refs/tags/${branch}`
-          : null
-      })
+      const deployRef = await resolveDeployRef(repo, branch)
 
       if (deployRef === null) {
         throw new DeployRefNotFoundError(
-          `the deploy ref "${branch}" was not found`,
+          `The deploy ref "${branch}" was not found. Rerun with --no-git-check to skip this check.`,
         )
       }
 
@@ -1542,8 +1616,30 @@ export const warnIfUnpushedCommits = async (
           .filter((server) => server.repo === repo && server.branch === branch)
           .map((server) => server.host),
         commits: stdout.trim(),
+        fromOrigin: false,
       })
     } catch (e) {
+      // `repo` is written from the server's side: the server is the one that
+      // clones it, so the machine running the check can't always reach it
+      // (a deploy key behind an SSH host alias that only exists on the
+      // server, a repo path that only exists on the server, an internal
+      // host). The local `origin` is usually the same repo under a URL this
+      // machine can reach, so compare with that instead. Only a ref lookup
+      // that fails this way enters the fallback: a ref that's missing from
+      // a repo that could be reached still stops the deploy, and a fetch or
+      // log that fails after a successful lookup stays a hard error
+      if (step === 'ls-remote' && !(e instanceof DeployRefNotFoundError)) {
+        const originTarget = await compareWithOriginFallback(
+          branch,
+          repo,
+          serverConfigs,
+        )
+        if (originTarget) {
+          targets.push(originTarget)
+        }
+        continue
+      }
+
       console.error(
         c.error(
           '\nCould not compare HEAD with the deploy branch before deploying.',
@@ -1574,11 +1670,13 @@ export const warnIfUnpushedCommits = async (
     return
   }
 
-  for (const { branch, hosts, commits } of unpushedTargets) {
+  for (const { branch, hosts, commits, fromOrigin } of unpushedTargets) {
     console.warn(
       c.warning(
         `\nWarning: HEAD has commits that aren't on the "${branch}" branch ` +
-          `that servers ${hosts.join(' ')} deploy from, so they won't be deployed:`,
+          (fromOrigin
+            ? 'at origin (the deploy repo was unreachable from this machine), so they may not be deployed:'
+            : `that servers ${hosts.join(' ')} deploy from, so they won't be deployed:`),
       ),
     )
     console.warn(
@@ -1623,7 +1721,12 @@ export const warnIfUnpushedCommits = async (
   }
 }
 
-const exitWithDeployError = (e: unknown): never => {
+// A function declaration rather than a plain arrow function: TypeScript only
+// treats a `never`-returning call as ending the code path when the callee is
+// declared this way (or as a const with an explicit function type), which is
+// what keeps `deployConfig` below from being reported as used before
+// assignment
+function exitWithDeployError(e: unknown): never {
   console.error(c.error('\nDeploy failed:'))
   const errMessage =
     e instanceof Error
@@ -1668,7 +1771,11 @@ export const handler = async (yargs: BaremetalYargs) => {
     exitWithDeployError(e)
   }
 
-  if (yargs.gitCheck) {
+  // The git check only matters when the update step will clone something:
+  // --maintenance, --rollback and --no-update don't clone anything, so the
+  // check would only add network round-trips and failure points, and a
+  // rollback is the worst moment for either
+  if (yargs.gitCheck && yargs.update && !yargs.maintenance && !yargs.rollback) {
     await warnIfUnpushedCommits(yargs, deployConfig.serverConfigs)
   }
 

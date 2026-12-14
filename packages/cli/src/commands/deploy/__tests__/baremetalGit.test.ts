@@ -357,25 +357,26 @@ describe('warnIfUnpushedCommits with git', () => {
       await expect(check).rejects.toThrow(
         'git fetch failed while checking the deploy branch "release"',
       )
-      expect(failingBranchFetchExeca).not.toHaveBeenCalledWith('git', [
-        'fetch',
-        originRepo,
-        'refs/tags/release',
-      ])
+      expect(failingBranchFetchExeca).not.toHaveBeenCalledWith(
+        'git',
+        ['fetch', originRepo, 'refs/tags/release'],
+        { cwd: projectPaths.base },
+      )
     } finally {
       vi.doUnmock('execa')
     }
   })
 
-  it('rejects when the deploy ref cannot be looked up', async () => {
+  it('skips the check with a warning when the deploy repo cannot be reached', async () => {
     await commit('branch move')
     await git(['push', 'origin', 'HEAD:refs/heads/release'])
     await git(['tag', 'release', 'HEAD~1'])
     await git(['push', 'origin', 'refs/tags/release'])
 
     // A repo that cannot be reached fails the ref lookup itself: the check
-    // must fail instead of mistaking the lookup error for a missing branch
-    // and comparing against the tag
+    // falls back to origin, and when that lookup fails too it is skipped
+    // with a warning instead of mistaking the lookup error for a missing
+    // branch and comparing against the tag
     vi.doMock('execa', () => ({ default: failingLookupExeca }))
 
     try {
@@ -386,14 +387,16 @@ describe('warnIfUnpushedCommits with git', () => {
         serverConfig({ branch: 'release' }),
       ])
 
-      await expect(check).rejects.toThrow(
-        'git ls-remote failed while checking the deploy branch "release"',
+      await expect(check).resolves.toBeUndefined()
+      expect(console.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Skipping this git check'),
       )
-      expect(failingLookupExeca).not.toHaveBeenCalledWith('git', [
-        'fetch',
-        originRepo,
-        'refs/tags/release',
-      ])
+      expect(promptMock).not.toHaveBeenCalled()
+      expect(failingLookupExeca).not.toHaveBeenCalledWith(
+        'git',
+        ['fetch', originRepo, 'refs/tags/release'],
+        { cwd: projectPaths.base },
+      )
     } finally {
       vi.doUnmock('execa')
     }
@@ -445,13 +448,13 @@ describe('warnIfUnpushedCommits with git', () => {
     expect(promptMock).toHaveBeenCalledOnce()
   })
 
-  it('sanitizes a transport error even when its output mentions a missing ref', async () => {
+  it('skips the check without leaking the unreachable repo error', async () => {
     await commit('branch move')
     await git(['push', 'origin', 'HEAD:refs/heads/release'])
 
     // A failed ls-remote wraps transport output that can end in the same
-    // words as the not-found error, so only the private error class may
-    // bypass the sanitized git step wrapper
+    // words as the not-found error and carry the repo URL or credentials:
+    // the fallback must print only fixed text and never the raw error
     const leakyError = Object.assign(
       new Error(
         'Command failed with exit code 128: git ls-remote ' +
@@ -473,11 +476,19 @@ describe('warnIfUnpushedCommits with git', () => {
         serverConfig({ branch: 'release' }),
       ])
 
-      await expect(check).rejects.toThrow(
-        'git ls-remote failed while checking the deploy branch "release" (exit code 128)',
+      await expect(check).resolves.toBeUndefined()
+      expect(console.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Skipping this git check'),
       )
-      await expect(check).rejects.not.toThrow('secret')
-      await expect(check).rejects.not.toThrow('example.com')
+      expect(console.warn).not.toHaveBeenCalledWith(
+        expect.stringContaining('secret'),
+      )
+      expect(console.warn).not.toHaveBeenCalledWith(
+        expect.stringContaining('example.com'),
+      )
+      expect(console.error).not.toHaveBeenCalledWith(
+        expect.stringContaining('secret'),
+      )
     } finally {
       vi.doUnmock('execa')
     }
@@ -503,7 +514,7 @@ describe('warnIfUnpushedCommits with git', () => {
     ])
 
     await expect(check).rejects.toThrow(
-      'the deploy ref "missing-branch" was not found',
+      'The deploy ref "missing-branch" was not found. Rerun with --no-git-check to skip this check.',
     )
     await expect(check).rejects.not.toThrow(originRepo)
     await expect(check).rejects.not.toHaveProperty('cause')
@@ -511,5 +522,166 @@ describe('warnIfUnpushedCommits with git', () => {
     expect(console.error).toHaveBeenCalledWith(
       expect.stringContaining('Could not compare HEAD with the deploy branch'),
     )
+  })
+
+  it('compares with origin when the deploy repo is unreachable', async () => {
+    const localCommit = await commit('local change')
+
+    await warnIfUnpushedCommits(yargs, [
+      serverConfig({ repo: path.join(tempDir, 'server-only.git') }),
+    ])
+
+    expect(console.warn).toHaveBeenCalledWith(`  ${localCommit}`)
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('compared HEAD with origin/main instead'),
+    )
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('at origin (the deploy repo was unreachable'),
+    )
+    expect(promptMock).toHaveBeenCalledOnce()
+  })
+
+  it('prints the origin notice even when no commits are missing', async () => {
+    await warnIfUnpushedCommits(yargs, [
+      serverConfig({ repo: path.join(tempDir, 'server-only.git') }),
+    ])
+
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('compared HEAD with origin/main instead'),
+    )
+    expect(console.warn).not.toHaveBeenCalledWith(
+      expect.stringContaining('HEAD has commits'),
+    )
+    expect(promptMock).not.toHaveBeenCalled()
+  })
+
+  it('skips the check with a warning when origin is missing too', async () => {
+    await git(['remote', 'remove', 'origin'])
+    await commit('local change')
+
+    await warnIfUnpushedCommits(yargs, [
+      serverConfig({ repo: path.join(tempDir, 'server-only.git') }),
+    ])
+
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Skipping this git check'),
+    )
+    expect(console.warn).not.toHaveBeenCalledWith(
+      expect.stringContaining('HEAD has commits'),
+    )
+    expect(promptMock).not.toHaveBeenCalled()
+  })
+
+  it('skips the check when the deploy ref is not on origin either', async () => {
+    await warnIfUnpushedCommits(yargs, [
+      serverConfig({
+        branch: 'release',
+        repo: path.join(tempDir, 'server-only.git'),
+      }),
+    ])
+
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Skipping this git check'),
+    )
+    expect(promptMock).not.toHaveBeenCalled()
+  })
+
+  it('stops the deploy when a reachable deploy repo lacks the ref', async () => {
+    await commit('release change')
+    await git(['push', 'origin', 'HEAD:refs/heads/release'])
+    const deployRepo = path.join(tempDir, 'deploy.git')
+    await git(['init', '--bare', '--initial-branch=main', deployRepo], tempDir)
+    await git(['push', deployRepo, 'HEAD:main'])
+
+    const check = warnIfUnpushedCommits(yargs, [
+      serverConfig({ branch: 'release', repo: deployRepo }),
+    ])
+
+    // The repo is reachable and simply doesn't have the ref, so the deploy
+    // must stop instead of silently comparing against origin
+    await expect(check).rejects.toThrow(
+      'The deploy ref "release" was not found',
+    )
+    expect(promptMock).not.toHaveBeenCalled()
+  })
+
+  it('identifies a tag from origin in the fallback notice', async () => {
+    await commit('tag target')
+    await git(['tag', 'release'])
+    await git(['push', 'origin', 'refs/tags/release'])
+    const localCommit = await commit('local change')
+
+    await warnIfUnpushedCommits(yargs, [
+      serverConfig({
+        branch: 'release',
+        repo: path.join(tempDir, 'server-only.git'),
+      }),
+    ])
+
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('the tag release from origin'),
+    )
+    expect(console.warn).toHaveBeenCalledWith(`  ${localCommit}`)
+  })
+
+  it('skips the check when the origin fetch fails, without comparing', async () => {
+    // Fails only the fetch from origin, so the fallback path is exercised
+    // without changing the lookup or the local comparison
+    const failingOriginFetchExeca = vi.fn(
+      async (_cmd: string, args: string[]) => {
+        if (args[0] === 'fetch' && args[1] === 'origin') {
+          throw Object.assign(new Error('connection reset'), { exitCode: 128 })
+        }
+
+        const { default: realExeca } = await realExecaPromise
+        return realExeca(_cmd, args, { cwd: projectPaths.base })
+      },
+    )
+    vi.doMock('execa', () => ({ default: failingOriginFetchExeca }))
+
+    try {
+      vi.resetModules()
+      const { warnIfUnpushedCommits: warnWithFailingOriginFetch } =
+        await import('../baremetal/baremetalHandler.js')
+      await warnWithFailingOriginFetch(yargs, [
+        serverConfig({ repo: path.join(tempDir, 'server-only.git') }),
+      ])
+
+      expect(failingOriginFetchExeca).not.toHaveBeenCalledWith(
+        'git',
+        ['log', 'FETCH_HEAD..HEAD', '--oneline'],
+        expect.anything(),
+      )
+      expect(console.warn).toHaveBeenCalledWith(
+        expect.stringContaining('Skipping this git check'),
+      )
+      expect(console.warn).not.toHaveBeenCalledWith(
+        expect.stringContaining('HEAD has commits'),
+      )
+      expect(promptMock).not.toHaveBeenCalled()
+    } finally {
+      vi.doUnmock('execa')
+    }
+  })
+
+  it('keeps checking the remaining targets when one is skipped', async () => {
+    const localCommit = await commit('local change')
+
+    await warnIfUnpushedCommits(yargs, [
+      serverConfig({
+        branch: 'release',
+        repo: path.join(tempDir, 'server-only.git'),
+      }),
+      serverConfig(),
+    ])
+
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('Skipping this git check'),
+    )
+    expect(console.warn).toHaveBeenCalledWith(
+      expect.stringContaining('"main" branch'),
+    )
+    expect(console.warn).toHaveBeenCalledWith(`  ${localCommit}`)
+    expect(promptMock).toHaveBeenCalledOnce()
   })
 })
