@@ -1,6 +1,8 @@
 import type P from 'pino'
 import { pino } from 'pino'
 
+export { redactQueryString } from './redactQueryString.js'
+
 /**
  * Types from Pino
  * @see https://github.com/pinojs/pino/blob/master/pino.d.ts
