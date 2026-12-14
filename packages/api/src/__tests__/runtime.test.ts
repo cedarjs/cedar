@@ -498,6 +498,21 @@ describe('catchHandlerErrors', () => {
     expect(err.message).toBe('a string')
   })
 
+  it('logs a thrown value that cannot be converted to a string', async () => {
+    const logger = createLogger()
+    const request = new Request('http://localhost/boom')
+
+    const response = await catchHandlerErrors(logger, request, () => {
+      // An object without a prototype has no toString, so String() throws
+      throw Object.create(null)
+    })
+
+    expect(response.status).toBe(500)
+    expect(logger.error.mock.calls[0][0].err.message).toBe(
+      'A value that is not an Error was thrown',
+    )
+  })
+
   it('redacts query-string values in the logged URL', async () => {
     const logger = createLogger()
     const request = new Request(

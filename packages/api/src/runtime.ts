@@ -147,6 +147,23 @@ export function createRouteManifest(
  */
 const PLATFORM_REQUEST_ID_HEADERS = ['x-nf-request-id', 'x-vercel-id']
 
+/**
+ * Turns a thrown value into an `Error` for the log. Converting a value that
+ * isn't an `Error` can itself throw (`String(Object.create(null))` does), and
+ * that must not stop the error from being logged.
+ */
+function toError(thrown: unknown): Error {
+  if (thrown instanceof Error) {
+    return thrown
+  }
+
+  try {
+    return new Error(String(thrown))
+  } catch {
+    return new Error('A value that is not an Error was thrown')
+  }
+}
+
 function getRequestId(request: Request): string {
   for (const header of PLATFORM_REQUEST_ID_HEADERS) {
     const value = request.headers.get(header)
@@ -180,7 +197,7 @@ export async function catchHandlerErrors(
 
     logger.error(
       {
-        err: e instanceof Error ? e : new Error(String(e)),
+        err: toError(e),
         req: {
           method: request.method,
           url: redactQueryString(url.pathname + url.search),

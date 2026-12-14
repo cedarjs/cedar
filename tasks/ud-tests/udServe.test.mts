@@ -117,9 +117,12 @@ describe('cedar serve api --ud', () => {
     expect(boomRes.status).toEqual(500)
     expect(await boomRes.text()).toEqual('')
 
+    // Only complete lines are parsed. The last element after splitting is
+    // either empty or a line the server is still writing
     const findBoomLog = () =>
       apiOutput
         .split('\n')
+        .slice(0, -1)
         .filter((line) => line.startsWith('{'))
         .map((line) => JSON.parse(line))
         .find((entry) => entry.err?.message === 'boom from the fixture')
