@@ -20,7 +20,13 @@ const tsconfigPaths =
   // interop
   tsPathsMod.default?.default || tsPathsMod.default || tsPathsMod
 
-import { buildCedarContext, wrapLegacyHandler } from '@cedarjs/api/runtime'
+import { createLogger } from '@cedarjs/api/logger'
+import {
+  buildCedarContext,
+  catchHandlerErrors,
+  logRequest,
+  wrapLegacyHandler,
+} from '@cedarjs/api/runtime'
 import type { CedarHandler, LegacyHandler } from '@cedarjs/api/runtime'
 import {
   getApiSideBabelConfigPath,
@@ -44,7 +50,10 @@ import { cedarAutoImportsPlugin } from './plugins/vite-plugin-cedar-auto-import.
 import { cedarDirectoryNamedImportPlugin } from './plugins/vite-plugin-cedar-directory-named-import.js'
 import { applyGraphqlOptionsExtract } from './plugins/vite-plugin-cedar-graphql-options-extract.js'
 import { cedarImportDirPlugin } from './plugins/vite-plugin-cedar-import-dir.js'
-import { cedarApiLogFormatterDevPlugin } from './plugins/vite-plugin-cedar-log-formatter-dev.js'
+import {
+  cedarApiLogFormatterDevPlugin,
+  createFormattingDestination,
+} from './plugins/vite-plugin-cedar-log-formatter-dev.js'
 import { applyOtelWrapping } from './plugins/vite-plugin-cedar-otel-wrapping.js'
 import { cedarjsJobPathInjectorPlugin } from './plugins/vite-plugin-cedarjs-job-path-injector.js'
 
@@ -521,12 +530,26 @@ export function setupHmrHandlers(viteServer: ViteDevServer): void {
 /**
  * Creates a fetch-native handler for API requests.
  * Routes GraphQL to Yoga and Lambda functions to their handlers.
+ *
+ * Every request is logged with `logRequest`, and an error nothing else catches
+ * goes through `catchHandlerErrors`, like in a `--ud` build. Development shows
+ * the same `request completed` lines.
  */
 export function createApiFetchHandler() {
   const cedarConfig = getConfig()
   const apiUrlPrefix = cedarConfig.web.apiUrl.replace(/\/$/, '')
 
-  return async (request: Request): Promise<Response> => {
+  // Writes through the same formatter plain `cedar dev` pipes the api's
+  // output through
+  const logger = createLogger({ destination: createFormattingDestination() })
+
+  return (request: Request): Promise<Response> => {
+    return logRequest(logger, request, () =>
+      catchHandlerErrors(logger, request, () => handleApiRequest(request)),
+    )
+  }
+
+  async function handleApiRequest(request: Request): Promise<Response> {
     const url = new URL(request.url)
     let pathname = url.pathname
 
