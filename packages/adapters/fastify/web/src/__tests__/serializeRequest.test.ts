@@ -3,9 +3,7 @@ import { Writable } from 'node:stream'
 import Fastify from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { createLogger } from '@cedarjs/api/logger'
-
-import { serializeRequest } from '../serializeRequest.js'
+import { createLogger, serializeRequest } from '@cedarjs/api/logger'
 
 function createLogCapture() {
   const lines: string[] = []

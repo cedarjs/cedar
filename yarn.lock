@@ -4298,6 +4298,7 @@ __metadata:
   version: 0.0.0-use.local
   resolution: "@cedarjs/web-server@workspace:packages/web-server"
   dependencies:
+    "@cedarjs/api": "workspace:*"
     "@cedarjs/fastify-web": "workspace:*"
     "@cedarjs/framework-tools": "workspace:*"
     "@cedarjs/project-config": "workspace:*"
