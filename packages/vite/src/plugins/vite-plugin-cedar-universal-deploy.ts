@@ -390,12 +390,13 @@ async function generateGraphQLModule(distPath: string): Promise<string> {
     import {
       buildCedarContext as __cedar_buildCedarContext,
       catchHandlerErrors as __cedar_catchHandlerErrors,
+      logRequest as __cedar_logRequest,
       requestToLegacyEvent as __cedar_requestToLegacyEvent,
     } from '@cedarjs/api/runtime';
     import { createLogger as __cedar_createLogger } from '@cedarjs/api/logger';
     import { createGraphQLServer as __cedar_createGraphQLServer } from '@cedarjs/graphql-server';
 
-    const __cedar_errorLogger = __cedar_createLogger({});
+    const __cedar_logger = __cedar_createLogger({});
 
     // Inlined bundle of ${path.basename(distPath)} (node_modules kept external)
     ${bundledCode}
@@ -423,11 +424,12 @@ async function generateFunctionModule(distPath: string): Promise<string> {
     import {
       buildCedarContext as __cedar_buildCedarContext,
       catchHandlerErrors as __cedar_catchHandlerErrors,
+      logRequest as __cedar_logRequest,
       wrapLegacyHandler as __cedar_wrapLegacyHandler,
     } from '@cedarjs/api/runtime';
     import { createLogger as __cedar_createLogger } from '@cedarjs/api/logger';
 
-    const __cedar_errorLogger = __cedar_createLogger({});
+    const __cedar_logger = __cedar_createLogger({});
 
     // Inlined bundle of ${path.basename(distPath)} (node_modules kept external)
     ${bundledCode}
@@ -465,10 +467,12 @@ declare const __cedar_buildCedarContext: typeof apiRuntime.buildCedarContext
 declare const __cedar_requestToLegacyEvent: typeof apiRuntime.requestToLegacyEvent
 declare const __cedar_wrapLegacyHandler: typeof apiRuntime.wrapLegacyHandler
 declare const __cedar_catchHandlerErrors: typeof apiRuntime.catchHandlerErrors
-// The logger `__cedar_catchHandlerErrors` logs unhandled errors with. The
-// generated modules create it with `createLogger` from `@cedarjs/api/logger`,
-// so in `--ud` dev it goes through the same pretty-printing as the app's logger
-declare const __cedar_errorLogger: Logger
+declare const __cedar_logRequest: typeof apiRuntime.logRequest
+// The logger `__cedar_logRequest` and `__cedar_catchHandlerErrors` log with.
+// The generated modules create it with `createLogger` from
+// `@cedarjs/api/logger`, so in `--ud` dev it goes through the same
+// pretty-printing as the app's logger
+declare const __cedar_logger: Logger
 declare const __cedar_createGraphQLServer: typeof graphqlServerModule.createGraphQLServer
 
 /**
@@ -560,12 +564,10 @@ function __cedar_resolveCedarHandler(notFoundMessage: string): CedarHandler {
 
 function __cedar_createFunctionFetch(cedarHandler: CedarHandler) {
   return async function fetch(request: Request) {
-    // An error the handler doesn't catch is logged and becomes an empty 500,
-    // the same response on every host.
-    return __cedar_catchHandlerErrors(
-      __cedar_errorLogger,
-      request,
-      async () => {
+    // Every request is logged. An error the handler doesn't catch is logged
+    // too and becomes an empty 500, the same response on every host.
+    return __cedar_logRequest(__cedar_logger, request, () =>
+      __cedar_catchHandlerErrors(__cedar_logger, request, async () => {
         const ctx = await __cedar_buildCedarContext(request)
 
         // Wrap the handler in an AsyncLocalStorage run so the global
@@ -577,7 +579,7 @@ function __cedar_createFunctionFetch(cedarHandler: CedarHandler) {
         const store = getAsyncStoreInstance()
 
         return store.run(new Map(), () => cedarHandler(request, ctx))
-      },
+      }),
     )
   }
 }
@@ -594,12 +596,10 @@ function __cedar_createGraphQLFetch(graphqlOptions: GraphQLYogaOptions) {
   }
 
   return async function fetch(request: Request) {
-    // An error that isn't handled below is logged and becomes an empty 500,
-    // the same response on every host.
-    return __cedar_catchHandlerErrors(
-      __cedar_errorLogger,
-      request,
-      async () => {
+    // Every request is logged. An error that isn't handled below is logged
+    // too and becomes an empty 500, the same response on every host.
+    return __cedar_logRequest(__cedar_logger, request, () =>
+      __cedar_catchHandlerErrors(__cedar_logger, request, async () => {
         const graphqlServer = await getGraphQLServer()
         const cedarContext = await graphqlServer.buildRequestContext(request)
         const event = await __cedar_requestToLegacyEvent(request, cedarContext)
@@ -645,7 +645,7 @@ function __cedar_createGraphQLFetch(graphqlOptions: GraphQLYogaOptions) {
 
           throw e
         }
-      },
+      }),
     )
   }
 }

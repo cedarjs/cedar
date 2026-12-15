@@ -1,3 +1,5 @@
+import { stripVTControlCharacters } from 'node:util'
+
 import { describe, expect, it } from 'vitest'
 import WebSocket from 'ws'
 import { fs, path, $ } from 'zx'
@@ -170,14 +172,33 @@ describe('cedar dev --ud', () => {
     })
     expect(gqlRes.status).toEqual(200)
 
+    const helloRes = await fetchJson(
+      `${BASE_URL}/.api/functions/hello?token=secret-token`,
+    )
+    expect(helloRes.status).toEqual(200)
+
+    // Every API request gets a formatted `request completed` line with its
+    // method, status and URL, with query-string values redacted
+    const helloRequestLine = () =>
+      stripVTControlCharacters(stdoutBuffer)
+        .split('\n')
+        .find(
+          (line) =>
+            line.includes('request completed') &&
+            line.includes('/.api/functions/hello?token=[Redacted]'),
+        )
+
     // Wait for the request's log lines to appear rather than a flat sleep,
     // since flushing to stdout isn't synchronous with the response
     for (let i = 0; i < 20; i++) {
-      if (stdoutBuffer.includes('🐛')) {
+      if (stdoutBuffer.includes('🐛') && helloRequestLine()) {
         break
       }
       await sleep(250)
     }
+
+    expect(helloRequestLine()).toMatch(/GET 200 /)
+    expect(stdoutBuffer).not.toContain('secret-token')
 
     // The graphql-server request-logging plugin (useCedarLogger) logs
     // through the api's pino logger on every request. Under `--ud`, that

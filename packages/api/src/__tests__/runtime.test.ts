@@ -6,6 +6,7 @@ import {
   catchHandlerErrors,
   composeCedarMiddleware,
   legacyResultToResponse,
+  logRequest,
   requestToLegacyEvent,
   routeManifestToJSON,
   wrapLegacyHandler,
@@ -580,18 +581,101 @@ describe('catchHandlerErrors', () => {
 
   it('logs a random request id when the platform sets none', async () => {
     const logger = createLogger()
-    const request = new Request('http://localhost/boom')
 
-    await catchHandlerErrors(logger, request, () => {
-      throw new Error('boom')
-    })
-    await catchHandlerErrors(logger, request, () => {
-      throw new Error('boom')
-    })
+    await catchHandlerErrors(
+      logger,
+      new Request('http://localhost/boom'),
+      () => {
+        throw new Error('boom')
+      },
+    )
+    await catchHandlerErrors(
+      logger,
+      new Request('http://localhost/boom'),
+      () => {
+        throw new Error('boom')
+      },
+    )
 
     const [first, second] = logger.error.mock.calls.map(([log]) => log.reqId)
     expect(first).toMatch(/^[0-9a-f-]{36}$/)
     expect(second).toMatch(/^[0-9a-f-]{36}$/)
     expect(first).not.toBe(second)
+  })
+})
+
+describe('logRequest', () => {
+  function createLogger() {
+    return { error: vi.fn(), info: vi.fn() }
+  }
+
+  it('logs a completed request with its status and response time', async () => {
+    const logger = createLogger()
+    const request = new Request('http://localhost/hello?name=world', {
+      method: 'POST',
+      headers: { 'x-nf-request-id': 'netlify-request-id' },
+    })
+
+    const response = await logRequest(logger, request, () => {
+      return new Response('hello', { status: 201 })
+    })
+
+    expect(response.status).toBe(201)
+    expect(await response.text()).toBe('hello')
+    expect(logger.info).toHaveBeenCalledTimes(1)
+    expect(logger.info).toHaveBeenCalledWith(
+      {
+        req: { method: 'POST', url: '/hello?name=[Redacted]' },
+        res: { statusCode: 201 },
+        responseTime: expect.any(Number),
+        reqId: 'netlify-request-id',
+      },
+      'request completed',
+    )
+  })
+
+  it('passes on an error from run without logging the request', async () => {
+    const logger = createLogger()
+    const request = new Request('http://localhost/boom')
+
+    await expect(
+      logRequest(logger, request, () => {
+        throw new Error('boom')
+      }),
+    ).rejects.toThrow('boom')
+    expect(logger.info).not.toHaveBeenCalled()
+  })
+
+  it('logs a request whose error catchHandlerErrors caught as a 500 with the same request id', async () => {
+    const logger = createLogger()
+    const request = new Request('http://localhost/boom')
+
+    await logRequest(logger, request, () =>
+      catchHandlerErrors(logger, request, () => {
+        throw new Error('boom')
+      }),
+    )
+
+    const [errorLog] = logger.error.mock.calls[0]
+    const [requestLog] = logger.info.mock.calls[0]
+    expect(requestLog.res).toEqual({ statusCode: 500 })
+    expect(requestLog.reqId).toMatch(/^[0-9a-f-]{36}$/)
+    expect(requestLog.reqId).toBe(errorLog.reqId)
+  })
+
+  it('returns the response even when logging it throws', async () => {
+    const logger = {
+      info: vi.fn(() => {
+        throw new Error('logger failed')
+      }),
+    }
+    const request = new Request('http://localhost/hello')
+
+    const response = await logRequest(logger, request, () => {
+      return new Response('hello')
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('hello')
   })
 })
