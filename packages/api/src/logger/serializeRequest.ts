@@ -14,6 +14,16 @@ interface FastifyLikeRequest {
   socket?: { remotePort?: number }
 }
 
+/** What `serializeRequest` logs for a Fastify request */
+export interface SerializedRequest {
+  method: string
+  url: string
+  version?: string
+  host?: string
+  remoteAddress?: string
+  remotePort?: number
+}
+
 function isFastifyRequest(value: unknown): value is FastifyLikeRequest {
   return (
     typeof value === 'object' &&
@@ -34,14 +44,7 @@ function isFastifyRequest(value: unknown): value is FastifyLikeRequest {
  * Fastify server that's given such a logger redacts its request logs too. A
  * `req` value that isn't a Fastify request is logged unchanged.
  */
-export function serializeRequest(request: FastifyLikeRequest): {
-  method: string
-  url: string
-  version?: string
-  host?: string
-  remoteAddress?: string
-  remotePort?: number
-}
+export function serializeRequest(request: FastifyLikeRequest): SerializedRequest
 export function serializeRequest(request: unknown): unknown
 export function serializeRequest(request: unknown) {
   if (!isFastifyRequest(request)) {
@@ -55,5 +58,5 @@ export function serializeRequest(request: unknown) {
     host: request.host,
     remoteAddress: request.ip,
     remotePort: request.socket?.remotePort,
-  }
+  } satisfies SerializedRequest
 }
