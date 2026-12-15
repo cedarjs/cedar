@@ -20,7 +20,7 @@ const tsconfigPaths =
   // interop
   tsPathsMod.default?.default || tsPathsMod.default || tsPathsMod
 
-import { createLogger } from '@cedarjs/api/logger'
+import { createLogger, redactQueryString } from '@cedarjs/api/logger'
 import {
   buildCedarContext,
   catchHandlerErrors,
@@ -44,6 +44,7 @@ import {
   getPaths,
 } from '@cedarjs/project-config'
 
+import { describeThrown } from './lib/describeThrown.js'
 import { generateDiffSourceMap } from './lib/generateDiffSourceMap.js'
 import { getWorkspacePackageAliases } from './lib/workspacePackageAliases.js'
 import { cedarAutoImportsPlugin } from './plugins/vite-plugin-cedar-auto-import.js'
@@ -634,9 +635,18 @@ export function createApiFetchHandler() {
       // handleRequest or already-wrapped legacy handlers).
       return await handler(request, ctx)
     } catch (err) {
-      console.error(
-        `[apiDevMiddleware] Error handling function "${routeName}":`,
-        err,
+      // Logged in the same shape as Fastify's error line in plain `cedar dev`,
+      // so the formatter shows its method, status, URL and stack
+      logger.error(
+        {
+          err,
+          req: {
+            method: request.method,
+            url: redactQueryString(url.pathname + url.search),
+          },
+          res: { statusCode: 500 },
+        },
+        describeThrown(err, routeName),
       )
       return new Response(
         JSON.stringify({
