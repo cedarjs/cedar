@@ -536,7 +536,9 @@ describe('warnIfUnpushedCommits with git', () => {
       expect.stringContaining('compared HEAD with origin/main instead'),
     )
     expect(console.warn).toHaveBeenCalledWith(
-      expect.stringContaining('at origin (the deploy repo was unreachable'),
+      expect.stringContaining(
+        'at origin for servers prod1.server.test (the deploy repo was unreachable',
+      ),
     )
     expect(promptMock).toHaveBeenCalledOnce()
   })

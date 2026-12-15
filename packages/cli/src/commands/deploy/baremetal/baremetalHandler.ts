@@ -1675,7 +1675,7 @@ export const warnIfUnpushedCommits = async (
       c.warning(
         `\nWarning: HEAD has commits that aren't on the "${branch}" branch ` +
           (fromOrigin
-            ? 'at origin (the deploy repo was unreachable from this machine), so they may not be deployed:'
+            ? `at origin for servers ${hosts.join(' ')} (the deploy repo was unreachable from this machine), so they may not be deployed:`
             : `that servers ${hosts.join(' ')} deploy from, so they won't be deployed:`),
       ),
     )
