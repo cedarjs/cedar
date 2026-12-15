@@ -161,7 +161,29 @@ function toError(thrown: unknown): Error {
   }
 }
 
+/**
+ * The id each request is logged with, so that every line logged for one
+ * request carries the same id, even when it's a random UUID
+ */
+const requestIds = new WeakMap<Request, string>()
+
+/**
+ * Returns the id to log `request` with: the hosting platform's (Netlify's
+ * `x-nf-request-id` or Vercel's `x-vercel-id`) when there is one, and a random
+ * UUID otherwise. Repeated calls for the same request return the same id.
+ */
 function getRequestId(request: Request): string {
+  let requestId = requestIds.get(request)
+
+  if (!requestId) {
+    requestId = getPlatformRequestId(request) ?? crypto.randomUUID()
+    requestIds.set(request, requestId)
+  }
+
+  return requestId
+}
+
+function getPlatformRequestId(request: Request): string | undefined {
   for (const header of PLATFORM_REQUEST_ID_HEADERS) {
     const value = request.headers.get(header)
 
@@ -170,7 +192,7 @@ function getRequestId(request: Request): string {
     }
   }
 
-  return crypto.randomUUID()
+  return undefined
 }
 
 function describeRequest(request: Request) {
@@ -195,43 +217,60 @@ function logSafely(log: () => void) {
 }
 
 /**
- * Calls `run` and returns its response, logging the request on the way.
- *
- * If `run` throws, the error is logged at `error` level and the response is an
- * empty `500`, so no details about the error reach the client. Every request,
- * including one that threw, is then logged at `info` level with its status and
- * response time, in the same shape as Fastify's `request completed` line. The
- * logger's level decides whether that line is written.
+ * Calls `run` and returns its response. If `run` throws, logs the error with
+ * the request's method, URL path and request id, and returns an empty `500`
+ * response, so no details about the error reach the client. The `500` is
+ * returned even when logging fails.
  *
  * Query-string values in the logged URL are redacted. The request id is the
  * hosting platform's (Netlify's `x-nf-request-id` or Vercel's `x-vercel-id`)
- * when there is one, and a random UUID otherwise. Both lines for a request get
- * the same id. A logger that throws doesn't change the response.
- *
- * The response time is measured until `run` returns its response, so for a
- * streamed body it doesn't include the time spent sending the body.
+ * when there is one, and a random UUID otherwise.
  */
-export async function runAndLogRequest(
-  logger: Pick<Logger, 'error' | 'info'>,
+export async function catchHandlerErrors(
+  logger: Pick<Logger, 'error'>,
   request: Request,
   run: () => Promise<Response> | Response,
 ): Promise<Response> {
-  const start = performance.now()
-  const reqId = getRequestId(request)
-  let response: Response
-
   try {
-    response = await run()
+    return await run()
   } catch (e) {
+    // Nothing about the thrown value or the logger may stop the 500 below
     logSafely(() => {
       logger.error(
-        { err: toError(e), req: describeRequest(request), reqId },
+        {
+          err: toError(e),
+          req: describeRequest(request),
+          reqId: getRequestId(request),
+        },
         'Unhandled error while handling a request',
       )
     })
 
-    response = new Response(null, { status: 500 })
+    return new Response(null, { status: 500 })
   }
+}
+
+/**
+ * Calls `run` and returns its response, then logs the request at `info` level
+ * with its status and response time, in the same shape as Fastify's
+ * `request completed` line. The logger's level decides whether the line is
+ * written, and a logger that throws doesn't change the response.
+ *
+ * If `run` throws, the error is passed on and nothing is logged. Wrap
+ * `catchHandlerErrors` in this function to log such a request as the `500` it
+ * gets. Both lines then have the same request id.
+ *
+ * Query-string values in the logged URL are redacted. The response time is
+ * measured until `run` returns its response, so for a streamed body it doesn't
+ * include the time spent sending the body.
+ */
+export async function logRequest(
+  logger: Pick<Logger, 'info'>,
+  request: Request,
+  run: () => Promise<Response> | Response,
+): Promise<Response> {
+  const start = performance.now()
+  const response = await run()
 
   logSafely(() => {
     logger.info(
@@ -239,7 +278,7 @@ export async function runAndLogRequest(
         req: describeRequest(request),
         res: { statusCode: response.status },
         responseTime: performance.now() - start,
-        reqId,
+        reqId: getRequestId(request),
       },
       'request completed',
     )

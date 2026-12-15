@@ -23,7 +23,8 @@ const tsconfigPaths =
 import { createLogger } from '@cedarjs/api/logger'
 import {
   buildCedarContext,
-  runAndLogRequest,
+  catchHandlerErrors,
+  logRequest,
   wrapLegacyHandler,
 } from '@cedarjs/api/runtime'
 import type { CedarHandler, LegacyHandler } from '@cedarjs/api/runtime'
@@ -530,8 +531,9 @@ export function setupHmrHandlers(viteServer: ViteDevServer): void {
  * Creates a fetch-native handler for API requests.
  * Routes GraphQL to Yoga and Lambda functions to their handlers.
  *
- * Every request is logged with `runAndLogRequest`, like in a `--ud` build, so
- * development shows the same `request completed` lines.
+ * Every request is logged with `logRequest`, and an error nothing else catches
+ * goes through `catchHandlerErrors`, like in a `--ud` build. Development shows
+ * the same `request completed` lines.
  */
 export function createApiFetchHandler() {
   const cedarConfig = getConfig()
@@ -542,7 +544,9 @@ export function createApiFetchHandler() {
   const logger = createLogger({ destination: createFormattingDestination() })
 
   return (request: Request): Promise<Response> => {
-    return runAndLogRequest(logger, request, () => handleApiRequest(request))
+    return logRequest(logger, request, () =>
+      catchHandlerErrors(logger, request, () => handleApiRequest(request)),
+    )
   }
 
   async function handleApiRequest(request: Request): Promise<Response> {
