@@ -13,7 +13,7 @@ import {
 } from 'vitest'
 import type { MockInstance } from 'vitest'
 
-import { serializeRequest } from '@cedarjs/fastify-web/dist/serializeRequest.js'
+import { serializeRequest } from '@cedarjs/api/logger'
 import { getConfig } from '@cedarjs/project-config'
 
 import type { createServer as tCreateServer } from '../createServer.js'

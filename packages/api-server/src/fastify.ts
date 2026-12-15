@@ -5,9 +5,9 @@ import { pathToFileURL } from 'url'
 import type { FastifyInstance, FastifyServerOptions } from 'fastify'
 import Fastify from 'fastify'
 
+import { serializeRequest } from '@cedarjs/api/logger'
 import type { GlobalContext } from '@cedarjs/context'
 import { getAsyncStoreInstance } from '@cedarjs/context/dist/store'
-import { serializeRequest } from '@cedarjs/fastify-web/dist/serializeRequest.js'
 import { getPaths, getConfig } from '@cedarjs/project-config'
 
 import type { FastifySideConfigFn } from './types.js'

@@ -12,10 +12,9 @@ import { getPaths } from '@cedarjs/project-config'
 
 import { coerceRootPath } from './helpers.js'
 import { resolveOptions } from './resolveOptions.js'
-import { serializeRequest } from './serializeRequest.js'
 import type { RedwoodFastifyWebOptions } from './types.js'
 
-export { coerceRootPath, serializeRequest }
+export { coerceRootPath }
 export type { RedwoodFastifyWebOptions }
 
 const ONE_YEAR_IN_SECONDS = 60 * 60 * 24 * 365

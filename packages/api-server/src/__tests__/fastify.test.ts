@@ -11,7 +11,7 @@ import {
   it,
 } from 'vitest'
 
-import { serializeRequest } from '@cedarjs/fastify-web/dist/serializeRequest.js'
+import { serializeRequest } from '@cedarjs/api/logger'
 
 import { createFastifyInstance, DEFAULT_OPTIONS } from '../fastify.js'
 

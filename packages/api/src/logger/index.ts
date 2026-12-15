@@ -1,7 +1,10 @@
 import type P from 'pino'
 import { pino } from 'pino'
 
+import { serializeRequest } from './serializeRequest.js'
+
 export { redactQueryString } from './redactQueryString.js'
+export { serializeRequest }
 
 /**
  * Types from Pino
@@ -150,6 +153,8 @@ export const logLevel: LevelWithSilent | string = (() => {
  *   and warn in prod
  *   Or set via LOG_LEVEL environment variable
  * - Redact the host and other keys via a set redactionList
+ * - Serialize a Fastify request logged as `req` with its query-string values
+ *   redacted
  *
  * Each path must be a string using a syntax which corresponds to JavaScript dot and bracket notation.
  *
@@ -164,6 +169,7 @@ export const logLevel: LevelWithSilent | string = (() => {
 export const defaultLoggerOptions = {
   level: logLevel,
   redact: redactionsList,
+  serializers: { req: serializeRequest },
 } satisfies LoggerOptions
 
 /**
@@ -212,7 +218,16 @@ export const createLogger = ({
   const isStream = hasDestination && !isFile
   const stream = destination
 
-  options = { ...defaultLoggerOptions, ...options }
+  options = {
+    ...defaultLoggerOptions,
+    ...options,
+    // Merged separately, so a logger with serializers of its own keeps the
+    // default `req` serializer unless it sets `req` too
+    serializers: {
+      ...defaultLoggerOptions.serializers,
+      ...options?.serializers,
+    },
+  }
 
   if (showConfig) {
     console.log('Logger Configuration')

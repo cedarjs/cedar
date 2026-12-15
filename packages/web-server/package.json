@@ -27,6 +27,7 @@
     "prepublishOnly": "NODE_ENV=production yarn build"
   },
   "dependencies": {
+    "@cedarjs/api": "7.2.1",
     "@cedarjs/fastify-web": "7.2.1",
     "@cedarjs/project-config": "7.2.1",
     "ansis": "4.4.0",
