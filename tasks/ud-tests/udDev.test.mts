@@ -198,6 +198,33 @@ describe('cedar dev --ud', () => {
     }
 
     expect(helloRequestLine()).toMatch(/GET 200 /)
+
+    const boomRes = await fetchJson(
+      `${BASE_URL}/.api/functions/boom?token=secret-token`,
+    )
+    expect(boomRes.status).toEqual(500)
+    expect(boomRes.body).toEqual({ error: 'boom from the fixture' })
+
+    // A function that throws is logged through the formatter too, with its
+    // method, status, redacted URL and stack
+    const boomErrorLine = () =>
+      stripVTControlCharacters(stdoutBuffer)
+        .split('\n')
+        .find(
+          (line) =>
+            line.includes('🚨 boom from the fixture') &&
+            line.includes('GET 500 /.api/functions/boom?token=[Redacted]'),
+        )
+
+    for (let i = 0; i < 20; i++) {
+      if (boomErrorLine()) {
+        break
+      }
+      await sleep(250)
+    }
+
+    expect(boomErrorLine()).toBeDefined()
+    expect(stdoutBuffer).toContain('at handleRequest')
     expect(stdoutBuffer).not.toContain('secret-token')
 
     // The graphql-server request-logging plugin (useCedarLogger) logs
