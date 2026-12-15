@@ -54,7 +54,8 @@
     "test": "nx run-many -t test",
     "test:k6": "node ./tasks/k6-test/run-k6-tests.mts",
     "test:types": "nx run-many -t test:types",
-    "test-ci": "nx run-many -t test"
+    "test-ci": "nx run-many -t test",
+    "typecheck": "nx run-many -t typecheck"
   },
   "resolutions": {
     "@actions/glob/minimatch": "npm:3.1.5",

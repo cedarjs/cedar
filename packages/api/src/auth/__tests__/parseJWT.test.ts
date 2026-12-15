@@ -44,16 +44,19 @@ describe('parseJWT', () => {
   describe('handle empty token cases', () => {
     test('it handles null token and returns empty appMetadata and roles', () => {
       const token = { decoded: null, namespace: null }
+      // @ts-expect-error - checks that a null namespace from an untyped caller are handled
       expect(parseJWT(token)).toEqual({ appMetadata: {}, roles: [] })
     })
 
     test('it handles an undefined token and returns empty appMetadata and roles', () => {
       const token = { decoded: undefined, namespace: undefined }
+      // @ts-expect-error - checks that an undefined decoded token from an untyped caller is handled
       expect(parseJWT(token)).toEqual({ appMetadata: {}, roles: [] })
     })
 
     test('it handles an undefined decoded token and returns empty appMetadata and roles', () => {
       const token = { decoded: undefined, namespace: null }
+      // @ts-expect-error - checks that an undefined decoded token and a null namespace from an untyped caller are handled
       expect(parseJWT(token)).toEqual({ appMetadata: {}, roles: [] })
     })
 
