@@ -3,7 +3,7 @@ import { Writable } from 'node:stream'
 import Fastify from 'fastify'
 import { afterEach, describe, expect, it } from 'vitest'
 
-import { serializeRequest } from '../serializeRequest.js'
+import { createLogger, serializeRequest } from '@cedarjs/api/logger'
 
 function createLogCapture() {
   const lines: string[] = []
@@ -89,5 +89,31 @@ describe('serializeRequest', () => {
       url: '/hello',
       version: '1.x',
     })
+  })
+
+  it('redacts request logs on a server given a logger from `createLogger`', async () => {
+    const capture = createLogCapture()
+
+    // Like an app's `api/src/server.ts`, which passes the logger from
+    // `api/src/lib/logger.ts` to `createServer`
+    fastify = Fastify({
+      loggerInstance: createLogger({
+        options: { level: 'info' },
+        destination: capture.stream,
+      }),
+    })
+    fastify.get('/marketingUnsubscribe', async () => 'ok')
+
+    await fastify.inject({
+      method: 'GET',
+      url: '/marketingUnsubscribe?token=secret-token',
+    })
+
+    const incoming = capture
+      .entries()
+      .find((entry) => entry.msg === 'incoming request')
+
+    expect(incoming.req.url).toEqual('/marketingUnsubscribe?token=[Redacted]')
+    expect(capture.raw()).not.toContain('secret-token')
   })
 })

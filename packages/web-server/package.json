@@ -26,6 +26,7 @@
     "fix:permissions": "chmod +x dist/index.js; chmod +x dist/watch.js"
   },
   "dependencies": {
+    "@cedarjs/api": "workspace:*",
     "@cedarjs/fastify-web": "workspace:*",
     "@cedarjs/project-config": "workspace:*",
     "ansis": "catalog:",
