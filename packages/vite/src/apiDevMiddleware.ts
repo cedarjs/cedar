@@ -44,6 +44,7 @@ import {
   getPaths,
 } from '@cedarjs/project-config'
 
+import { describeThrown } from './lib/describeThrown.js'
 import { generateDiffSourceMap } from './lib/generateDiffSourceMap.js'
 import { getWorkspacePackageAliases } from './lib/workspacePackageAliases.js'
 import { cedarAutoImportsPlugin } from './plugins/vite-plugin-cedar-auto-import.js'
@@ -645,9 +646,7 @@ export function createApiFetchHandler() {
           },
           res: { statusCode: 500 },
         },
-        err instanceof Error
-          ? err.message
-          : `Function "${routeName}" threw a value that is not an Error`,
+        describeThrown(err, routeName),
       )
       return new Response(
         JSON.stringify({
