@@ -14,8 +14,14 @@ interface FastifyLikeRequest {
   socket?: { remotePort?: number }
 }
 
-/** What `serializeRequest` logs for a Fastify request */
-export interface SerializedRequest {
+/**
+ * What `serializeRequest` logs for a Fastify request.
+ *
+ * This is a type alias, not an interface. Fastify types the `req`
+ * serializer's return value with a string index signature, and only type
+ * aliases are assignable to one without declaring it.
+ */
+export type SerializedRequest = {
   method: string
   url: string
   version?: string
