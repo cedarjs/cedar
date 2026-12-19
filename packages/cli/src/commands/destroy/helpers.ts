@@ -11,7 +11,7 @@ export const createYargsForComponentDestroy = ({
     command: `${componentName} <name>`,
     description: `Destroy a ${componentName} component`,
     builder: (yargs: Argv) => {
-      yargs.positional('name', {
+      return yargs.positional('name', {
         description: `Name of the ${componentName}`,
         type: 'string',
       })

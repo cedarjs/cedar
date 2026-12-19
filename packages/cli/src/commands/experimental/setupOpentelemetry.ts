@@ -11,7 +11,7 @@ export const description = 'Setup OpenTelemetry within the API side'
 export const EXPERIMENTAL_TOPIC_ID = '4772'
 
 export const builder = (yargs: Argv) => {
-  yargs
+  return yargs
     .option('force', {
       alias: 'f',
       default: false,

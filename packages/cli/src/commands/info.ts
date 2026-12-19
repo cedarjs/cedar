@@ -18,7 +18,7 @@ import {
 export const command = 'info'
 export const description = 'Print your system environment information'
 export const builder = (yargs: Argv) => {
-  yargs.epilogue(
+  return yargs.epilogue(
     `Also see the ${terminalLink(
       'CedarJS CLI Reference',
       'https://cedarjs.com/docs/cli-commands#info',

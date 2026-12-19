@@ -7,12 +7,14 @@ export const command = 'cache <client>'
 export const description = 'Sets up an init file for service caching'
 
 export const builder = (yargs: Argv) => {
-  yargs
+  return yargs
     .positional('client', {
       choices: ['memcached', 'redis'],
       description: 'Cache client',
       type: 'string',
-      required: true,
+      // `<client>` in `command` already makes yargs require this positional.
+      // `demandOption` tells the yargs types about it
+      demandOption: true,
     })
     .option('force', {
       alias: 'f',

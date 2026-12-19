@@ -6,7 +6,7 @@ export const command = 'coherence'
 export const description = 'Setup Coherence deploy'
 
 export function builder(yargs: Argv) {
-  yargs.option('force', {
+  return yargs.option('force', {
     description: 'Overwrite existing configuration',
     type: 'boolean',
     default: false,

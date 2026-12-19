@@ -7,11 +7,14 @@ export const description =
   'Run a bin from an NPM package with version compatibility checks'
 
 export const builder = (yargs: Argv) => {
-  yargs
+  return yargs
     .positional('npm-package', {
       description:
         'The NPM package to run. This can be a package name or a package name with a version or tag.',
       type: 'string',
+      // `<npm-package>` in `command` already makes yargs require this
+      // positional. `demandOption` tells the yargs types about it
+      demandOption: true,
     })
     .option('force', {
       default: false,
@@ -33,6 +36,7 @@ export const handler = async (options: {
   // yargs auto-generates a camelCase alias alongside the kebab-case positional
   npmPackage: string
   force: boolean
+  _: (string | number)[]
 }) => {
   recordTelemetryAttributes({
     command: 'setup package',

@@ -112,7 +112,6 @@ describe('verifyConfig', () => {
     expect(() =>
       baremetal.verifyConfig(
         { production: { servers: [{ host: 'prod.server.com' }] } },
-        // @ts-expect-error - testing JS code path
         { releaseDir: '' },
       ),
     ).toThrow('Must specify an environment to deploy to')

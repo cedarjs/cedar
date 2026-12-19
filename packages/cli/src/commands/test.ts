@@ -14,7 +14,7 @@ export const builder = (yargs: Argv) => {
   )
   const vitestTip = c.tip('yarn vitest --help')
 
-  yargs
+  return yargs
     .strict(false) // so that we can forward arguments to vitest
     .positional('filter', {
       default: workspaces(),

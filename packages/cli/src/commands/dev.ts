@@ -11,7 +11,7 @@ export const description =
   'Start development servers for api, web, and packages'
 
 export const builder = (yargs: Argv) => {
-  yargs
+  return yargs
     .positional('workspace', {
       default: ['api', 'web', 'packages/*'],
       description:

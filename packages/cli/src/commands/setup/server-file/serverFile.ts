@@ -6,7 +6,7 @@ export const command = 'server-file'
 export const description = 'Setup the server file'
 
 export function builder(yargs: Argv) {
-  yargs
+  return yargs
     .option('force', {
       alias: 'f',
       default: false,

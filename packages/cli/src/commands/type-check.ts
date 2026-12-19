@@ -10,7 +10,7 @@ export const aliases = ['tsc', 'tc']
 export const description = 'Run a TypeScript compiler check on your project'
 
 export const builder = (yargs: Argv) => {
-  yargs
+  return yargs
     .strict(false) // so that we can forward arguments to tsc
     .positional('sides', {
       default: workspaces(),

@@ -31,3 +31,8 @@ export const builder = (yargs: Argv) =>
         'https://cedarjs.com/docs/cli-commands#experimental',
       )}`,
     )
+
+// The yargs types require every command module to export a handler. The
+// subcommands registered in `builder` do the work, so this handler does
+// nothing.
+export const handler = () => {}

@@ -549,6 +549,8 @@ export const builder = async (yargs: Argv) => {
         'https://cedarjs.com/docs/cli-commands#serve',
       )}`,
     )
+
+  return yargs
 }
 
 function webSideIsBuilt(isStreamingOrRSC: boolean) {
@@ -566,3 +568,8 @@ function webSideIsBuilt(isStreamingOrRSC: boolean) {
     return fs.existsSync(path.join(getPaths().web.dist, 'index.html'))
   }
 }
+
+// The yargs types require every command module to export a handler. The
+// subcommands registered in `builder` do the work, so this handler does
+// nothing.
+export const handler = () => {}
