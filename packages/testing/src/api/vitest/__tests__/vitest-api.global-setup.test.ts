@@ -1,0 +1,135 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { TestProject, TestSpecification } from 'vitest/node'
+
+import setup from '../vitest-api.global-setup.js'
+
+const { getTestDatabaseFingerprint, resetTestDatabase } = vi.hoisted(() => ({
+  getTestDatabaseFingerprint: vi.fn(),
+  resetTestDatabase: vi.fn(),
+}))
+
+vi.mock('dotenv-defaults/config.js', () => ({}))
+
+vi.mock('../resetTestDatabase.js', () => ({
+  getTestDatabaseFingerprint,
+  resetTestDatabase,
+}))
+
+type RerunListener = (specifications: TestSpecification[]) => Promise<void>
+
+/**
+ * A stand-in for the api project, exposing the listener the global setup
+ * registers for reruns.
+ */
+function createProject() {
+  const listeners: RerunListener[] = []
+  const onTestsRerun = (listener: RerunListener) => {
+    listeners.push(listener)
+  }
+  // The global setup only uses `onTestsRerun` and the project's identity
+  const project = { onTestsRerun } as unknown as TestProject
+
+  return {
+    project,
+    listeners,
+    rerun: (specProject: TestProject = project) => {
+      // The global setup only reads `project` off a specification
+      const spec = { project: specProject } as unknown as TestSpecification
+
+      return listeners[0]([spec])
+    },
+  }
+}
+
+beforeEach(() => {
+  getTestDatabaseFingerprint.mockReset()
+  resetTestDatabase.mockReset()
+  getTestDatabaseFingerprint.mockResolvedValue('schema-1')
+
+  delete process.env.CEDAR_SKIP_DB_PUSH
+})
+
+describe('api global setup', () => {
+  it('resets the test database once', async () => {
+    const { project } = createProject()
+
+    await setup(project)
+
+    expect(resetTestDatabase).toHaveBeenCalledTimes(1)
+  })
+
+  it('does not reset the test database when CEDAR_SKIP_DB_PUSH is set', async () => {
+    process.env.CEDAR_SKIP_DB_PUSH = '1'
+    const { project, listeners } = createProject()
+
+    await setup(project)
+
+    expect(resetTestDatabase).not.toHaveBeenCalled()
+    expect(listeners).toHaveLength(0)
+  })
+
+  it('fails the run when the reset fails', async () => {
+    resetTestDatabase.mockRejectedValue(new Error('Failed to reset'))
+    const { project } = createProject()
+
+    await expect(setup(project)).rejects.toThrow('Failed to reset')
+  })
+
+  it('does not reset again on a rerun with an unchanged schema', async () => {
+    const { project, rerun } = createProject()
+    await setup(project)
+
+    await rerun()
+
+    expect(resetTestDatabase).toHaveBeenCalledTimes(1)
+  })
+
+  it('resets again on a rerun after the schema changed, and only once per change', async () => {
+    const { project, rerun } = createProject()
+    await setup(project)
+
+    getTestDatabaseFingerprint.mockResolvedValue('schema-2')
+    await rerun()
+    await rerun()
+
+    expect(resetTestDatabase).toHaveBeenCalledTimes(2)
+  })
+
+  it("does not reset on a rerun of another project's test files", async () => {
+    const { project, rerun } = createProject()
+    await setup(project)
+
+    getTestDatabaseFingerprint.mockResolvedValue('schema-2')
+    await rerun(createProject().project)
+
+    expect(resetTestDatabase).toHaveBeenCalledTimes(1)
+  })
+
+  it('resets on every rerun while the schema cannot be read', async () => {
+    const { project, rerun } = createProject()
+    await setup(project)
+
+    getTestDatabaseFingerprint.mockResolvedValue(undefined)
+    await rerun()
+    await rerun()
+
+    expect(resetTestDatabase).toHaveBeenCalledTimes(3)
+  })
+
+  it('reports a failed reset on a rerun without throwing, and retries on the next rerun', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const { project, rerun } = createProject()
+    await setup(project)
+
+    getTestDatabaseFingerprint.mockResolvedValue('schema-2')
+    resetTestDatabase.mockRejectedValueOnce(new Error('Failed to reset'))
+    await expect(rerun()).resolves.toBeUndefined()
+    expect(consoleError).toHaveBeenCalledWith('Failed to reset')
+
+    await rerun()
+
+    expect(resetTestDatabase).toHaveBeenCalledTimes(3)
+
+    consoleError.mockRestore()
+  })
+})

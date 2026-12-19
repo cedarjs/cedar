@@ -1,0 +1,58 @@
+import 'dotenv-defaults/config.js'
+import type { TestProject } from 'vitest/node'
+
+import {
+  getTestDatabaseFingerprint,
+  resetTestDatabase,
+} from './resetTestDatabase.js'
+
+/**
+ * Resets the test database once for the whole run. Vitest calls a project's
+ * global setup a single time, before the first test file, and only when the
+ * run includes test files from that project. The api test files run one at a
+ * time and scenarios remove the data they create, so one reset serves every
+ * file.
+ *
+ * In watch mode the same process keeps rerunning tests, so before a rerun
+ * the database is reset again if the Prisma schema (or, with
+ * `TEST_DATABASE_STRATEGY=reset`, the migrations) changed since the last
+ * reset.
+ */
+export default async function setup(project: TestProject) {
+  if (process.env.CEDAR_SKIP_DB_PUSH === '1') {
+    return
+  }
+
+  // Read before the reset, so that a change made while the reset is running
+  // is picked up by the next rerun
+  let fingerprint = await getTestDatabaseFingerprint()
+  await resetTestDatabase()
+
+  project.onTestsRerun(async (specifications) => {
+    // Vitest calls this for every rerun, including ones that only cover
+    // other projects' test files
+    if (!specifications.some((spec) => spec.project === project)) {
+      return
+    }
+
+    const currentFingerprint = await getTestDatabaseFingerprint()
+
+    if (
+      currentFingerprint !== undefined &&
+      currentFingerprint === fingerprint
+    ) {
+      return
+    }
+
+    try {
+      await resetTestDatabase()
+      fingerprint = currentFingerprint
+    } catch (e) {
+      // An error thrown here would end the watch process. Reporting it
+      // keeps the watcher alive, and clearing the fingerprint makes the next
+      // rerun try the reset again.
+      fingerprint = undefined
+      console.error(e instanceof Error ? e.message : String(e))
+    }
+  })
+}

@@ -1388,7 +1388,7 @@ Does anyone else find it confusing that the software itself is called a "databas
 
 :::
 
-When you start your test suite you may notice some output from Prisma talking about migrating the database. Cedar will automatically run `yarn cedar prisma db push` against your test database to make sure it's up-to-date.
+When you start your test suite you may notice some output from Prisma talking about migrating the database. Cedar will automatically run `yarn cedar prisma db push` against your test database to make sure it's up-to-date. This happens once at the start of a test run. In watch mode, Cedar runs it again before a rerun if your Prisma schema changed in the meantime.
 
 :::warning[What if I have custom migration SQL?]
 
