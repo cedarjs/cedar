@@ -41,7 +41,7 @@
   "devDependencies": {
     "@cedarjs/framework-tools": "workspace:*",
     "@envelop/core": "catalog:",
-    "@envelop/testing": "11.0.1",
+    "@envelop/testing": "11.0.2",
     "@envelop/types": "catalog:",
     "graphql-yoga": "catalog:",
     "ioredis": "5.11.1",

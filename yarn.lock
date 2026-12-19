@@ -3834,7 +3834,7 @@ __metadata:
     "@cedarjs/framework-tools": "workspace:*"
     "@envelop/core": "catalog:"
     "@envelop/live-query": "npm:11.0.1"
-    "@envelop/testing": "npm:11.0.1"
+    "@envelop/testing": "npm:11.0.2"
     "@envelop/types": "catalog:"
     "@graphql-tools/schema": "catalog:"
     "@graphql-tools/utils": "catalog:"
@@ -4838,18 +4838,18 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@envelop/testing@npm:11.0.1":
-  version: 11.0.1
-  resolution: "@envelop/testing@npm:11.0.1"
+"@envelop/testing@npm:11.0.2":
+  version: 11.0.2
+  resolution: "@envelop/testing@npm:11.0.2"
   dependencies:
     "@graphql-tools/utils": "npm:^13.0.0"
     "@whatwg-node/promise-helpers": "npm:^2.0.2"
     tslib: "npm:^2.5.0"
   peerDependencies:
-    "@envelop/core": ^6.0.1
-    "@envelop/types": ^6.0.1
+    "@envelop/core": ^6.0.2
+    "@envelop/types": ^6.0.2
     graphql: ^16.0.0 || ^17.0.0
-  checksum: 10c0/c5739beb24d4502c8f7297cc00ef6adb7b9a8d9b38d24ea76a0f8634e57a6312afa7e3aa6e59b038330dc3f4d680f783836067e56e3c59922f376140af0f23a5
+  checksum: 10c0/b9ef63f4ba8bfd66a07db4c3aa7471ca0790989928a19d26406968c05e36f2b6122184fd5ac3f0288a08453fa28d083840ff76714dea9fcfc4063d3b71294755
   languageName: node
   linkType: hard
 
