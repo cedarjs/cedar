@@ -45,7 +45,7 @@ describe('generateSecret', () => {
 
     const { raw } = yargs()
       .command('secret', false, builder, handler)
-      .parse('secret --raw')
+      .parseSync('secret --raw')
 
     console.log = realLog
     console.info = realInfo

@@ -98,6 +98,21 @@ function createMockTask() {
   return mockTask
 }
 
+/**
+ * `buildPackagesTask` only calls `skip` and `newListr` on its task, and the
+ * mock provides both. The cast is needed because the mock doesn't implement
+ * the rest of Listr's task wrapper class.
+ */
+function asTaskWrapper(mockTask: ReturnType<typeof createMockTask>) {
+  return mockTask as unknown as Parameters<typeof buildPackagesTask>[0]
+}
+
+/** An async iterator with no entries, like `fs.promises.glob` with no matches */
+async function* noGlobMatches(): AsyncGenerator<string, undefined> {
+  yield* []
+  return undefined
+}
+
 afterEach(() => {
   // In Vitest 4 `restoreAllMocks` only affects `vi.spyOn` spies, so use
   // `resetAllMocks` to clear call history on the module-factory `vi.fn()`
@@ -108,7 +123,7 @@ afterEach(() => {
 describe('buildPackagesTask', () => {
   it('expands packages/* to all packages', async () => {
     const mockTask = createMockTask()
-    await buildPackagesTask(mockTask, ['packages/*'])
+    await buildPackagesTask(asTaskWrapper(mockTask), ['packages/*'])
 
     expect(vi.mocked(fs).promises.glob).toHaveBeenCalledOnce()
     expect(mockTask.newListr).toHaveBeenCalledOnce()
@@ -122,7 +137,7 @@ describe('buildPackagesTask', () => {
 
   it('creates subtasks that run the detected PM build script in the correct cwd', async () => {
     const mockTask = createMockTask()
-    await buildPackagesTask(mockTask, ['packages/*'])
+    await buildPackagesTask(asTaskWrapper(mockTask), ['packages/*'])
 
     // Execute each subtask and verify execa is called correctly
     for (const subtask of mockTask._subtasks as {
@@ -146,7 +161,7 @@ describe('buildPackagesTask', () => {
 
   it('runs subtasks concurrently with subtasks visible', async () => {
     const mockTask = createMockTask()
-    await buildPackagesTask(mockTask, ['packages/*'])
+    await buildPackagesTask(asTaskWrapper(mockTask), ['packages/*'])
 
     expect(mockTask._subtaskOptions).toMatchObject({
       concurrent: true,
@@ -156,7 +171,10 @@ describe('buildPackagesTask', () => {
 
   it('builds specific workspaces', async () => {
     const mockTask = createMockTask()
-    await buildPackagesTask(mockTask, ['@my-org/pkg-one', 'pkg-two'])
+    await buildPackagesTask(asTaskWrapper(mockTask), [
+      '@my-org/pkg-one',
+      'pkg-two',
+    ])
 
     expect(vi.mocked(fs).promises.glob).not.toHaveBeenCalled()
     expect(mockTask.newListr).toHaveBeenCalledOnce()
@@ -168,10 +186,10 @@ describe('buildPackagesTask', () => {
   })
 
   it('handles no packages to build for glob', async () => {
-    vi.mocked(fs).promises.glob.mockResolvedValue([])
+    vi.mocked(fs.promises.glob).mockReturnValue(noGlobMatches())
 
     const mockTask = createMockTask()
-    await buildPackagesTask(mockTask, ['packages/*'])
+    await buildPackagesTask(asTaskWrapper(mockTask), ['packages/*'])
 
     expect(mockTask.newListr).not.toHaveBeenCalled()
     expect(mockTask.skip).toHaveBeenCalledWith(
@@ -181,7 +199,7 @@ describe('buildPackagesTask', () => {
 
   it('handles no packages to build for specific packages', async () => {
     const mockTask = createMockTask()
-    await buildPackagesTask(mockTask, [
+    await buildPackagesTask(asTaskWrapper(mockTask), [
       'non-existing-package-one',
       'non-existing-package-two',
     ])
@@ -194,7 +212,10 @@ describe('buildPackagesTask', () => {
 
   it('handles mix of existing and non-existing packages to build', async () => {
     const mockTask = createMockTask()
-    await buildPackagesTask(mockTask, ['pkg-one', 'non-existing-package'])
+    await buildPackagesTask(asTaskWrapper(mockTask), [
+      'pkg-one',
+      'non-existing-package',
+    ])
 
     expect(mockTask.newListr).toHaveBeenCalledOnce()
 
@@ -205,7 +226,7 @@ describe('buildPackagesTask', () => {
 
   it('throws with stderr when a package build fails', async () => {
     const mockTask = createMockTask()
-    await buildPackagesTask(mockTask, ['packages/*'])
+    await buildPackagesTask(asTaskWrapper(mockTask), ['packages/*'])
 
     const execaError = Object.assign(
       new Error('Command failed with exit code 1'),
@@ -227,7 +248,7 @@ describe('buildPackagesTask', () => {
 
   it('falls back to error message when stderr is empty', async () => {
     const mockTask = createMockTask()
-    await buildPackagesTask(mockTask, ['packages/*'])
+    await buildPackagesTask(asTaskWrapper(mockTask), ['packages/*'])
 
     const execaError = Object.assign(
       new Error('Command failed with exit code 1'),
@@ -245,7 +266,7 @@ describe('buildPackagesTask', () => {
 
   it('reports error telemetry when a package build fails', async () => {
     const mockTask = createMockTask()
-    await buildPackagesTask(mockTask, ['packages/*'])
+    await buildPackagesTask(asTaskWrapper(mockTask), ['packages/*'])
 
     const execaError = Object.assign(
       new Error('Command failed with exit code 1'),
@@ -272,7 +293,7 @@ describe('buildPackagesTask', () => {
 
   it('does not throw when all packages build successfully', async () => {
     const mockTask = createMockTask()
-    await buildPackagesTask(mockTask, ['packages/*'])
+    await buildPackagesTask(asTaskWrapper(mockTask), ['packages/*'])
 
     // execa resolves by default in our mock
     for (const subtask of mockTask._subtasks as {

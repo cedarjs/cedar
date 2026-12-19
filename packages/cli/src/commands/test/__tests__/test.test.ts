@@ -1,18 +1,21 @@
 globalThis.__dirname = import.meta.dirname
 import '../../../lib/test.js'
 
-vi.mock('execa', () => ({
-  default: vi.fn((cmd: string, params: string[]) => ({
+const { execaMock } = vi.hoisted(() => ({
+  execaMock: vi.fn((cmd: string, params: string[]) => ({
     cmd,
     params,
   })),
+}))
+
+vi.mock('execa', () => ({
+  default: execaMock,
 }))
 
 vi.mock('@cedarjs/project-config/packageManager', () => ({
   getPackageManager: vi.fn(() => 'yarn'),
 }))
 
-import execa from 'execa'
 import { vi, afterEach, test, expect } from 'vitest'
 
 import { handler } from '../testHandler.ts'
@@ -32,11 +35,11 @@ afterEach(() => {
 test('Runs every project if no filter passed', async () => {
   await handler({})
 
-  expect(execa.mock.results[0].value.cmd).toBe('yarn')
-  expect(execa.mock.results[0].value.params).toContain('vitest')
+  expect(execaMock.mock.results[0].value.cmd).toBe('yarn')
+  expect(execaMock.mock.results[0].value.params).toContain('vitest')
   // No --project filter, so Vitest runs every project in the root config —
   // both sides, plus any packages/* workspaces
-  expect(execa.mock.results[0].value.params).not.toContain('--project')
+  expect(execaMock.mock.results[0].value.params).not.toContain('--project')
 })
 
 test('Syncs or creates test database when the flag --db-push is set to true', async () => {
@@ -45,10 +48,10 @@ test('Syncs or creates test database when the flag --db-push is set to true', as
     dbPush: true,
   })
 
-  expect(execa.mock.results[0].value.cmd).toBe('yarn')
+  expect(execaMock.mock.results[0].value.cmd).toBe('yarn')
 
-  expect(execa.mock.results[0].value.params).toContain('vitest')
-  expect(execa.mock.results[0].value.params).toEqual(
+  expect(execaMock.mock.results[0].value.params).toContain('vitest')
+  expect(execaMock.mock.results[0].value.params).toEqual(
     expect.arrayContaining(['--project', 'api']),
   )
 })
@@ -59,8 +62,8 @@ test('Skips test database sync/creation when the flag --db-push is set to false'
     dbPush: false,
   })
 
-  expect(execa.mock.results[0].value.cmd).toBe('yarn')
-  expect(execa.mock.results[0].value.params).toContain('vitest')
+  expect(execaMock.mock.results[0].value.cmd).toBe('yarn')
+  expect(execaMock.mock.results[0].value.params).toContain('vitest')
 })
 
 test('Runs every project if no side filter passed', async () => {
@@ -68,12 +71,12 @@ test('Runs every project if no side filter passed', async () => {
     filter: ['bazinga'],
   })
 
-  expect(execa.mock.results[0].value.cmd).toBe('yarn')
-  expect(execa.mock.results[0].value.params).toContain('vitest')
+  expect(execaMock.mock.results[0].value.cmd).toBe('yarn')
+  expect(execaMock.mock.results[0].value.params).toContain('vitest')
   // Passed on to Vitest as a test name filter, and it doesn't narrow the
   // run to any particular project
-  expect(execa.mock.results[0].value.params).toContain('bazinga')
-  expect(execa.mock.results[0].value.params).not.toContain('--project')
+  expect(execaMock.mock.results[0].value.params).toContain('bazinga')
+  expect(execaMock.mock.results[0].value.params).not.toContain('--project')
 })
 
 test('Runs tests specified side even with additional filters', async () => {
@@ -81,13 +84,13 @@ test('Runs tests specified side even with additional filters', async () => {
     filter: ['web', 'bazinga'],
   })
 
-  expect(execa.mock.results[0].value.cmd).toBe('yarn')
-  expect(execa.mock.results[0].value.params).not.toContain('api')
+  expect(execaMock.mock.results[0].value.cmd).toBe('yarn')
+  expect(execaMock.mock.results[0].value.params).not.toContain('api')
 
-  expect(execa.mock.results[0].value.cmd).toBe('yarn')
-  expect(execa.mock.results[0].value.params).toContain('vitest')
-  expect(execa.mock.results[0].value.params).toContain('bazinga')
-  expect(execa.mock.results[0].value.params).toContain('web')
+  expect(execaMock.mock.results[0].value.cmd).toBe('yarn')
+  expect(execaMock.mock.results[0].value.params).toContain('vitest')
+  expect(execaMock.mock.results[0].value.params).toContain('bazinga')
+  expect(execaMock.mock.results[0].value.params).toContain('web')
 })
 
 test('Does not create db when calling test with just web', async () => {
@@ -95,8 +98,8 @@ test('Does not create db when calling test with just web', async () => {
     filter: ['web'],
   })
 
-  expect(execa.mock.results[0].value.cmd).toBe('yarn')
-  expect(execa.mock.results[0].value.params).toContain('vitest')
+  expect(execaMock.mock.results[0].value.cmd).toBe('yarn')
+  expect(execaMock.mock.results[0].value.params).toContain('vitest')
 })
 
 test('Passes filter param to vitest command if passed', async () => {
@@ -104,9 +107,9 @@ test('Passes filter param to vitest command if passed', async () => {
     filter: ['web', 'bazinga'],
   })
 
-  expect(execa.mock.results[0].value.cmd).toBe('yarn')
-  expect(execa.mock.results[0].value.params).toContain('vitest')
-  expect(execa.mock.results[0].value.params).toContain('bazinga')
+  expect(execaMock.mock.results[0].value.cmd).toBe('yarn')
+  expect(execaMock.mock.results[0].value.params).toContain('vitest')
+  expect(execaMock.mock.results[0].value.params).toContain('bazinga')
 })
 
 test('Passes other flags to vitest', async () => {
@@ -118,13 +121,13 @@ test('Passes other flags to vitest', async () => {
     watch: true,
   })
 
-  expect(execa.mock.results[0].value.cmd).toBe('yarn')
-  expect(execa.mock.results[0].value.params).toContain('vitest')
-  expect(execa.mock.results[0].value.params).toContain('-u')
-  expect(execa.mock.results[0].value.params).toContain('--debug')
-  expect(execa.mock.results[0].value.params).toContain('--json')
-  expect(execa.mock.results[0].value.params).toContain('--collectCoverage')
-  expect(execa.mock.results[0].value.params).toContain('--watch')
+  expect(execaMock.mock.results[0].value.cmd).toBe('yarn')
+  expect(execaMock.mock.results[0].value.params).toContain('vitest')
+  expect(execaMock.mock.results[0].value.params).toContain('-u')
+  expect(execaMock.mock.results[0].value.params).toContain('--debug')
+  expect(execaMock.mock.results[0].value.params).toContain('--json')
+  expect(execaMock.mock.results[0].value.params).toContain('--collectCoverage')
+  expect(execaMock.mock.results[0].value.params).toContain('--watch')
 })
 
 test('Passes values of other flags to vitest', async () => {
@@ -134,16 +137,16 @@ test('Passes values of other flags to vitest', async () => {
   })
 
   // Second command because api side runs
-  expect(execa.mock.results[0].value.cmd).toBe('yarn')
-  expect(execa.mock.results[0].value.params).toContain('vitest')
+  expect(execaMock.mock.results[0].value.cmd).toBe('yarn')
+  expect(execaMock.mock.results[0].value.params).toContain('vitest')
 
   // Note that these below tests aren't the best, since they don't check for order
   // But I'm making sure only 2 extra params get passed
-  expect(execa.mock.results[0].value.params).toEqual(
+  expect(execaMock.mock.results[0].value.params).toEqual(
     expect.arrayContaining(['--bazinga', false]),
   )
 
-  expect(execa.mock.results[0].value.params).toEqual(
+  expect(execaMock.mock.results[0].value.params).toEqual(
     expect.arrayContaining(['--hello', 'world']),
   )
 })
