@@ -418,6 +418,11 @@ describe('NodeRunner', () => {
       })
     })
 
+    // Unlike the other tests, this one loads the real streaming
+    // CedarApolloProvider and everything it imports (Apollo Client, its
+    // streaming transport, @cedarjs/auth). That takes a few hundred
+    // milliseconds locally and can take more than Vitest's default 5 seconds
+    // on Windows CI runners, so it gets a longer timeout.
     it('uses cedarSwapApolloProvider to swap ApolloProvider when streaming is enabled', async () => {
       mocks.projectConfig.experimental = {
         streamingSsr: {
@@ -440,6 +445,6 @@ describe('NodeRunner', () => {
         .props.children.type.toString()
       expect(suspenseApolloProvider).toContain('serverAuthState')
       expect(suspenseApolloProvider).toContain('ServerAuthContext')
-    })
+    }, 30_000)
   })
 })
