@@ -103,6 +103,11 @@ export type LifecycleHooks = {
   after: Record<string, string[]>
 }
 
+export type DeployConfig = {
+  serverConfigs: ServerConfig[]
+  envLifecycle: LifecycleHooks
+}
+
 // Command config passed to lifecycle helpers
 interface CommandConfig {
   yargs: BaremetalYargs
@@ -184,6 +189,13 @@ const restartProcessCommand = async (
     processName,
   ])
 }
+
+/**
+ * Thrown by `warnIfUnpushedCommits` when the configured deploy branch (or
+ * tag) doesn't exist on the deploy repo. Carries no repo details, so the
+ * sanitized git error wrapper lets it pass through unchanged
+ */
+class DeployRefNotFoundError extends Error {}
 
 export const serverConfigWithDefaults = (
   serverConfig: Partial<ServerConfig>,
@@ -698,26 +710,37 @@ export const parseConfig = (yargs: BaremetalYargs, rawConfigToml: string) => {
   return { envConfig, envLifecycle }
 }
 
+export const loadDeployConfig = (yargs: BaremetalYargs): DeployConfig => {
+  const rawConfig = fs.readFileSync(
+    path.join(getPaths().base, CONFIG_FILENAME),
+    'utf-8',
+  )
+  const { envConfig, envLifecycle } = parseConfig(yargs, rawConfig)
+  // Server entries receive defaults and validation before use
+  const serverList = (envConfig.servers ?? []) as Partial<ServerConfig>[]
+  const serverConfigs = serverList.map((config) => {
+    const serverConfig = serverConfigWithDefaults(config, yargs)
+    verifyServerConfig(serverConfig)
+    return serverConfig
+  })
+
+  return { serverConfigs, envLifecycle }
+}
+
 /**
  * Builds the per-server Listr task list for the deploy.
  */
-export const commands = (yargs: BaremetalYargs, ssh: SshExecutor) => {
-  const deployConfig = fs
-    .readFileSync(pathJoin(getPaths().base, CONFIG_FILENAME))
-    .toString()
-
-  const { envConfig, envLifecycle } = parseConfig(yargs, deployConfig)
+export const commands = (
+  yargs: BaremetalYargs,
+  ssh: SshExecutor,
+  deployConfig: DeployConfig = loadDeployConfig(yargs),
+) => {
+  const { serverConfigs, envLifecycle } = deployConfig
   const servers: { title: string; task: () => Listr }[] = []
   let tasks: ListrTaskObject[] = []
 
   // loop through each server in deploy.toml
-  const serverList = (envConfig.servers ?? []) as Partial<ServerConfig>[]
-  for (const config of serverList) {
-    // merge in defaults
-    const serverConfig = serverConfigWithDefaults(config, yargs)
-
-    verifyServerConfig(serverConfig)
-
+  for (const serverConfig of serverConfigs) {
     // server-specific lifecycle
     const serverLifecycle = mergeLifecycleEvents(
       envLifecycle,
@@ -776,48 +799,238 @@ export const commands = (yargs: BaremetalYargs, ssh: SshExecutor) => {
   return servers
 }
 
-export const warnIfUnpushedCommits = async (yes = false) => {
-  let unpushedCommits: string
+/**
+ * Resolves the deploy ref the same way `git clone --branch` does: a branch
+ * first, and only a tag with the same name if there is no branch. `ls-remote`
+ * patterns match by suffix, so the printed refs are compared for an exact
+ * match instead. Resolves to null when the repo could be reached but has no
+ * matching ref, so a missing ref stays distinguishable from a repo this
+ * machine can't reach at all
+ */
+const resolveDeployRef = (
+  repo: string,
+  branch: string,
+): Promise<string | null> =>
+  execa(
+    'git',
+    ['ls-remote', repo, `refs/heads/${branch}`, `refs/tags/${branch}`],
+    { cwd: getPaths().base },
+  ).then(({ stdout }) => {
+    // No `trim()`: a ref name can contain trailing whitespace git
+    // preserves, and the trailing empty row cannot match anyway
+    const refs = stdout
+      .split('\n')
+      .map((line) => line.slice(line.indexOf('\t') + 1))
+
+    if (refs.includes(`refs/heads/${branch}`)) {
+      return `refs/heads/${branch}`
+    }
+
+    return refs.includes(`refs/tags/${branch}`) ? `refs/tags/${branch}` : null
+  })
+
+type UnpushedTarget = {
+  repo: string
+  branch: string
+  hosts: string[]
+  commits: string
+  // True when the deploy repo was unreachable from this machine and the
+  // ref was compared on the local `origin` remote instead
+  fromOrigin: boolean
+}
+
+/**
+ * Compares HEAD with the deploy ref on the local `origin` remote when the
+ * configured deploy repo can't be reached from this machine. Never throws:
+ * a failed fallback prints a warning and skips the check for this target,
+ * because the unreachable repo can't stop the deploy: the server clones it
+ * itself
+ */
+const compareWithOriginFallback = async (
+  branch: string,
+  repo: string,
+  serverConfigs: readonly ServerConfig[],
+): Promise<UnpushedTarget | null> => {
   try {
-    const { stdout } = await execa('git', ['log', '@{u}..', '--oneline'], {
+    const originRef = await resolveDeployRef('origin', branch)
+
+    if (originRef === null) {
+      throw new Error(`the deploy ref "${branch}" is not on origin`)
+    }
+
+    await execa('git', ['fetch', 'origin', originRef], {
       cwd: getPaths().base,
     })
-    unpushedCommits = stdout.trim()
-  } catch (e) {
-    console.error(
-      c.error('\nCould not check for unpushed commits before deploying.'),
+    // Each fetch overwrites FETCH_HEAD, so read its commits before fetching again
+    const { stdout } = await execa(
+      'git',
+      ['log', 'FETCH_HEAD..HEAD', '--oneline'],
+      { cwd: getPaths().base },
     )
-    throw e
+
+    console.warn(
+      c.warning(
+        "\nCouldn't reach the deploy repo from this machine; compared HEAD with " +
+          (originRef.startsWith('refs/tags/')
+            ? `the tag ${branch} from origin instead.`
+            : `origin/${branch} instead.`),
+      ),
+    )
+
+    return {
+      repo,
+      branch,
+      hosts: serverConfigs
+        .filter((server) => server.repo === repo && server.branch === branch)
+        .map((server) => server.host),
+      commits: stdout.trim(),
+      fromOrigin: true,
+    }
+  } catch {
+    // Raw git errors can carry the repo URL or credentials, so only fixed
+    // text is printed here, never the error itself
+    console.warn(
+      c.warning(
+        `\nWarning: couldn't reach the deploy repo from this machine, and couldn't ` +
+          `compare HEAD with origin for the deploy ref "${branch}" either. ` +
+          'Skipping this git check; continuing the deploy.',
+      ),
+    )
+    return null
+  }
+}
+
+export const warnIfUnpushedCommits = async (
+  yargs: BaremetalYargs,
+  serverConfigs: readonly ServerConfig[],
+): Promise<void> => {
+  const checkedTargets = new Map<string, Set<string>>()
+  const targets: UnpushedTarget[] = []
+
+  for (const { repo, branch } of serverConfigs) {
+    const branches = checkedTargets.get(repo)
+    if (branches?.has(branch)) {
+      continue
+    }
+    if (branches) {
+      branches.add(branch)
+    } else {
+      checkedTargets.set(repo, new Set([branch]))
+    }
+
+    let step = 'ls-remote'
+    try {
+      const deployRef = await resolveDeployRef(repo, branch)
+
+      if (deployRef === null) {
+        throw new DeployRefNotFoundError(
+          `The deploy ref "${branch}" was not found. Rerun with --no-git-check to skip this check.`,
+        )
+      }
+
+      step = 'fetch'
+      await execa('git', ['fetch', repo, deployRef], {
+        cwd: getPaths().base,
+      })
+      // Each fetch overwrites FETCH_HEAD, so read its commits before fetching again
+      step = 'log'
+      const { stdout } = await execa(
+        'git',
+        ['log', 'FETCH_HEAD..HEAD', '--oneline'],
+        { cwd: getPaths().base },
+      )
+      targets.push({
+        repo,
+        branch,
+        hosts: serverConfigs
+          .filter((server) => server.repo === repo && server.branch === branch)
+          .map((server) => server.host),
+        commits: stdout.trim(),
+        fromOrigin: false,
+      })
+    } catch (e) {
+      // `repo` is written from the server's side: the server is the one that
+      // clones it, so the machine running the check can't always reach it
+      // (a deploy key behind an SSH host alias that only exists on the
+      // server, a repo path that only exists on the server, an internal
+      // host). The local `origin` is usually the same repo under a URL this
+      // machine can reach, so compare with that instead. Only a ref lookup
+      // that fails this way enters the fallback: a ref that's missing from
+      // a repo that could be reached still stops the deploy, and a fetch or
+      // log that fails after a successful lookup stays a hard error
+      if (step === 'ls-remote' && !(e instanceof DeployRefNotFoundError)) {
+        const originTarget = await compareWithOriginFallback(
+          branch,
+          repo,
+          serverConfigs,
+        )
+        if (originTarget) {
+          targets.push(originTarget)
+        }
+        continue
+      }
+
+      console.error(
+        c.error(
+          '\nCould not compare HEAD with the deploy branch before deploying.',
+        ),
+      )
+      // The not-found error carries no repo details, so it passes through
+      // without the generic git step wrapper. Anything else, including a
+      // transport error, goes through the sanitized message
+      if (e instanceof DeployRefNotFoundError) {
+        throw e
+      }
+      const exitCode =
+        typeof e === 'object' &&
+        e !== null &&
+        'exitCode' in e &&
+        typeof e.exitCode === 'number'
+          ? ` (exit code ${e.exitCode})`
+          : ''
+      throw new Error(
+        `git ${step} failed while checking the deploy branch "${branch}"${exitCode}. ` +
+          'Rerun with --no-git-check to skip this check.',
+      )
+    }
   }
 
-  if (!unpushedCommits) {
+  const unpushedTargets = targets.filter((target) => target.commits)
+  if (unpushedTargets.length === 0) {
     return
   }
 
-  console.warn(
-    c.warning('\nWarning: You have local commits that have not been pushed:'),
-  )
-  console.warn(
-    unpushedCommits
-      .split('\n')
-      .map((line) => `  ${line}`)
-      .join('\n'),
-  )
+  for (const { branch, hosts, commits, fromOrigin } of unpushedTargets) {
+    console.warn(
+      c.warning(
+        `\nWarning: HEAD has commits that aren't on the "${branch}" branch ` +
+          (fromOrigin
+            ? `at origin for servers ${hosts.join(' ')} (the deploy repo was unreachable from this machine), so they may not be deployed:`
+            : `that servers ${hosts.join(' ')} deploy from, so they won't be deployed:`),
+      ),
+    )
+    console.warn(
+      commits
+        .split('\n')
+        .map((line) => `  ${line}`)
+        .join('\n'),
+    )
+  }
   console.warn(
     c.warning(
-      'The server will pull from the remote, so these commits will not be deployed.\n',
+      'Push the commits to the deploy branch, rerun with --no-git-check to skip this check, ' +
+        'or rerun with --yes to deploy anyway.\n',
     ),
   )
-  console.warn(c.warning('To skip this check, rerun with --no-git-check.\n'))
 
-  if (yes) {
+  if (yargs.yes) {
     return
   }
 
   if (process.stdin.isTTY !== true) {
     throw new Error(
       'Cannot ask whether to deploy anyway without a terminal. ' +
-        'Push your commits, rerun with --no-git-check to skip this check, ' +
+        'Push the commits to the deploy branch, rerun with --no-git-check to skip this check, ' +
         'or rerun with --yes to deploy anyway.',
     )
   }
@@ -832,10 +1045,38 @@ export const warnIfUnpushedCommits = async (yes = false) => {
 
   if (!confirmed) {
     console.log(
-      'Aborting deploy. Push your commits and try again, or rerun with --no-git-check.',
+      'Aborting deploy. Push the commits and try again, or rerun with --no-git-check.',
     )
     process.exit(1)
   }
+}
+
+// A function declaration rather than a plain arrow function: TypeScript only
+// treats a `never`-returning call as ending the code path when the callee is
+// declared this way (or as a const with an explicit function type), which is
+// what keeps `deployConfig` below from being reported as used before
+// assignment
+function exitWithDeployError(e: unknown): never {
+  console.error(c.error('\nDeploy failed:'))
+  const errMessage =
+    e instanceof Error
+      ? 'stderr' in e && typeof e.stderr === 'string'
+        ? e.stderr
+        : e.message
+      : String(e)
+  const exitCode =
+    e instanceof Error && 'exitCode' in e && typeof e.exitCode === 'number'
+      ? e.exitCode
+      : 1
+  console.error(
+    boxen(errMessage, {
+      padding: { top: 0, bottom: 0, right: 1, left: 1 },
+      margin: 0,
+      borderColor: 'red',
+    }),
+  )
+
+  process.exit(exitCode)
 }
 
 export const handler = async (yargs: BaremetalYargs) => {
@@ -852,40 +1093,31 @@ export const handler = async (yargs: BaremetalYargs) => {
     process.exit(1)
   }
 
-  if (yargs.gitCheck) {
-    await warnIfUnpushedCommits(yargs.yes)
+  let deployConfig: DeployConfig
+  try {
+    deployConfig = loadDeployConfig(yargs)
+  } catch (e) {
+    exitWithDeployError(e)
+  }
+
+  // The git check only matters when the update step will clone something:
+  // --maintenance, --rollback and --no-update don't clone anything, so the
+  // check would only add network round-trips and failure points, and a
+  // rollback is the worst moment for either
+  if (yargs.gitCheck && yargs.update && !yargs.maintenance && !yargs.rollback) {
+    await warnIfUnpushedCommits(yargs, deployConfig.serverConfigs)
   }
 
   const ssh = new SshExecutor(yargs.verbose ?? false)
 
   try {
-    const listrTasks = new Listr(commands(yargs, ssh), {
+    const listrTasks = new Listr(commands(yargs, ssh, deployConfig), {
       concurrent: true,
       exitOnError: true,
       renderer: yargs.verbose ? 'verbose' : undefined,
     })
     await listrTasks.run()
   } catch (e) {
-    console.error(c.error('\nDeploy failed:'))
-    const errMessage =
-      e instanceof Error && 'stderr' in e
-        ? ((e as NodeJS.ErrnoException & { stderr?: string }).stderr ??
-          e.message)
-        : e instanceof Error
-          ? e.message
-          : String(e)
-    const exitCode =
-      e instanceof Error && 'exitCode' in e && typeof e.exitCode === 'number'
-        ? e.exitCode
-        : 1
-    console.error(
-      boxen(errMessage, {
-        padding: { top: 0, bottom: 0, right: 1, left: 1 },
-        margin: 0,
-        borderColor: 'red',
-      }),
-    )
-
-    process.exit(exitCode)
+    exitWithDeployError(e)
   }
 }
