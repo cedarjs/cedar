@@ -134,7 +134,7 @@ async function expandRouteParameters(route: PrerenderRoute) {
   }
 
   try {
-    const routeParameters: Record<string, unknown>[] = await runScriptFunction({
+    const routeParameters = await runScriptFunction({
       path: routeHooksFilePath,
       functionName: 'routeParameters',
       args: {

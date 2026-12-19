@@ -221,19 +221,11 @@ export const handler = async ({
             "No 'scaffold.css' file to update"
           )
         },
-        task: async (
-          _ctx: unknown,
-          task: {
-            skip: (msg?: string) => void
-            prompt: (adapter: unknown) => {
-              run: (config: unknown) => Promise<boolean>
-            }
-          },
-        ) => {
+        task: async (_ctx, task) => {
           const prompt = task.prompt(ListrEnquirerPromptAdapter)
           const overrideScaffoldCss =
             force ||
-            (await prompt.run({
+            (await prompt.run<boolean>({
               type: 'Confirm',
               message:
                 "Do you want to override your 'scaffold.css' to use tailwind classes?",

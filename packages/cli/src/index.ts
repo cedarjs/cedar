@@ -167,7 +167,7 @@ async function runYargs() {
         // We've already handled `cwd` above, but it may still be in `argv`.
         // We don't need it anymore so let's get rid of it.
         // Likewise for `telemetry`.
-        (argv) => {
+        (argv: Record<string, unknown>) => {
           delete argv.cwd
           delete argv.addEnvFiles
           delete argv['load-env-files']

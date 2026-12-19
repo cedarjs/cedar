@@ -54,8 +54,6 @@ try {
   runScriptSync(script, args, {
     stdio: 'inherit',
     cwd: absCfwPath,
-    // @ts-expect-error - testUtils.d.ts augments ProcessEnv with
-    // CEDAR_DISABLE_TELEMETRY
     env: { CEDAR_CWD: projectPath },
   })
 } catch (e) {

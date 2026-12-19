@@ -60,7 +60,7 @@ export async function handler({
   verbose: boolean
 }) {
   const listr = new Listr(setupServerFileTasks({ force }), {
-    rendererOptions: { collapseSubtasks: false, persistentOutput: true },
+    rendererOptions: { collapseSubtasks: false },
     renderer: verbose ? 'verbose' : 'default',
   })
 
