@@ -216,6 +216,7 @@ async function configureTeardown() {
 
 beforeAll(async () => {
   await configureTeardown()
+  await emptyTablesBeforeTests()
 })
 
 afterAll(() => {
@@ -224,6 +225,23 @@ afterAll(() => {
   // project will set this to `true` again if it's imported
   globalThis.__cedarjs_db_imported__ = false
 })
+
+/**
+ * Makes every test file that uses the database start with empty tables,
+ * whatever earlier files left behind (a test that creates rows without a
+ * scenario, for example). The test database is reset once per run, so this
+ * is what keeps one file's rows out of the next file.
+ *
+ * With `--no-db-push` the test database is left entirely to the developer,
+ * who may not even have one running, so nothing is emptied.
+ */
+async function emptyTablesBeforeTests() {
+  if (process.env.CEDAR_SKIP_DB_PUSH === '1') {
+    return
+  }
+
+  await teardown()
+}
 
 async function teardown() {
   if (!wasDbImported()) {

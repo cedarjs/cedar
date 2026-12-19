@@ -10,8 +10,8 @@ import {
  * Resets the test database once for the whole run. Vitest calls a project's
  * global setup a single time, before the first test file, and only when the
  * run includes test files from that project. The api test files run one at a
- * time and scenarios remove the data they create, so one reset serves every
- * file.
+ * time and every one of them starts by emptying the tables, so one reset
+ * serves every file.
  *
  * In watch mode the same process keeps rerunning tests, so before a rerun
  * the database is reset again if the Prisma schema (or, with
