@@ -1,7 +1,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { afterAll, beforeEach, it, describe, vi, beforeAll } from 'vitest'
+import {
+  afterAll,
+  beforeEach,
+  it,
+  describe,
+  vi,
+  beforeAll,
+  inject,
+} from 'vitest'
 
 import type { CurrentUser } from '@cedarjs/auth'
 import { getPaths, getPrismaSchemas } from '@cedarjs/project-config'
@@ -55,6 +63,16 @@ vi.mock('@cedarjs/context', () => {
 beforeEach(() => {
   mockContextStore.set('context', {})
 })
+
+declare module 'vitest' {
+  interface ProvidedContext {
+    /**
+     * Why the api project's global setup couldn't reset the test database
+     * before a watch mode rerun, or an empty string when it is ready.
+     */
+    cedarTestDatabaseError: string
+  }
+}
 
 declare global {
   // eslint-disable-next-line no-var
@@ -204,9 +222,14 @@ async function configureTeardown() {
     teardownOrder = JSON.parse(fs.readFileSync(TEARDOWN_CACHE_PATH).toString())
   }
 
-  // check the number of models in case we've added or removed any models since
-  // cache was built
-  if (teardownOrder.length !== schemaModels.length) {
+  // The cached order is only usable while it names exactly the schema's
+  // models. A model that was added, removed or renamed since the cache was
+  // built means starting over from the schema's own order.
+  const cacheMatchesSchema =
+    teardownOrder.length === schemaModels.length &&
+    schemaModels.every((modelName) => teardownOrder.includes(modelName))
+
+  if (!cacheMatchesSchema) {
     teardownOrder = schemaModels
   }
 
@@ -215,15 +238,59 @@ async function configureTeardown() {
 }
 
 beforeAll(async () => {
+  // In watch mode the global setup resets the test database before a rerun
+  // when the schema changed. It can't fail the rerun itself without ending
+  // the watch process, so it passes the reason on for each test file to fail
+  // with.
+  const testDatabaseError = inject('cedarTestDatabaseError')
+
+  if (testDatabaseError) {
+    throw new Error(testDatabaseError)
+  }
+
   await configureTeardown()
+  await emptyTables()
 })
 
-afterAll(() => {
+afterAll(async () => {
+  // A file that only imports the database inside a test hadn't imported it
+  // yet when `beforeAll` ran, so the order to empty the tables in still has
+  // to be worked out. Emptying the tables here keeps that file's rows out of
+  // the next file.
+  //
+  // After a failed reset the database is in an unknown state, and the file
+  // has already failed with the reason, so there is nothing to empty.
+  if (!inject('cedarTestDatabaseError')) {
+    if (teardownOrder.length === 0) {
+      await configureTeardown()
+    }
+
+    await emptyTables()
+  }
+
   // afterAll runs after all the tests in a single test file, and then for the
   // next test file the code that's injected in src/lib/db.ts in the user's
   // project will set this to `true` again if it's imported
   globalThis.__cedarjs_db_imported__ = false
 })
+
+/**
+ * Empties every table of the Prisma schema's models before and after each
+ * test file that uses the database, whatever its tests or earlier files left
+ * behind (a test that creates rows without a scenario, for example). The
+ * test database is reset once per run, so this is what keeps one file's rows
+ * out of the next file.
+ *
+ * With `--no-db-push` the test database is left entirely to the developer,
+ * who may not even have one running, so nothing is emptied.
+ */
+async function emptyTables() {
+  if (process.env.CEDAR_SKIP_DB_PUSH === '1') {
+    return
+  }
+
+  await teardown()
+}
 
 async function teardown() {
   if (!wasDbImported()) {
