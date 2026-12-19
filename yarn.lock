@@ -12022,10 +12022,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/aws-lambda@npm:8.10.164":
-  version: 8.10.164
-  resolution: "@types/aws-lambda@npm:8.10.164"
-  checksum: 10c0/cc78160e3b76e78a28cc232780777e3ca91cde0a021c14d816dcefeb45dfcd912f0ed409dbeb1516b08c1af1b764a6664e61838672cd6645f6387e57d682548b
+"@types/aws-lambda@npm:8.10.165":
+  version: 8.10.165
+  resolution: "@types/aws-lambda@npm:8.10.165"
+  checksum: 10c0/ac3a077fb2204b453eefe8519f74b800a79686bff288aaec8771380f7490078b36f6f29686bb9018d9b535b572e53a4ef67ed22c3796608d6f541a221aa8b7ff
   languageName: node
   linkType: hard
 
