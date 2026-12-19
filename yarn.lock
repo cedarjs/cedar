@@ -230,9 +230,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@arethetypeswrong/cli@npm:0.18.5":
-  version: 0.18.5
-  resolution: "@arethetypeswrong/cli@npm:0.18.5"
+"@arethetypeswrong/cli@npm:0.18.6":
+  version: 0.18.6
+  resolution: "@arethetypeswrong/cli@npm:0.18.6"
   dependencies:
     "@arethetypeswrong/core": "npm:0.18.5"
     chalk: "npm:^4.1.2"
@@ -243,7 +243,7 @@ __metadata:
     semver: "npm:^7.5.4"
   bin:
     attw: ./dist/index.js
-  checksum: 10c0/c9550aadb461d913c5f42f6a75a655b310e500d20804aa2c266f87c4b89c33dfd47cd6f56cc8061624c309ac4a6620cf2e84ccdaaf66877a8dcb78dd519b40c7
+  checksum: 10c0/6d3e1aab85193458089e26d1afd219d3ee12b92dab9eaf175f78f13c16161de033e310811a345689267f6daf4721b18df95f177cd922abde7056c7bf96cbb432
   languageName: node
   linkType: hard
 
