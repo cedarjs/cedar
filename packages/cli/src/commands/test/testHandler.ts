@@ -3,7 +3,6 @@ import { recordTelemetryAttributes } from '@cedarjs/cli-helpers/telemetry'
 import { ensurePosixPath } from '@cedarjs/project-config'
 import { errorTelemetry, timedTelemetry } from '@cedarjs/telemetry'
 
-// @ts-expect-error - Types not available for JS files
 import { getPaths } from '../../lib/index.js'
 import * as project from '../../lib/project.js'
 

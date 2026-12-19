@@ -4,15 +4,10 @@ import type { Argv } from 'yargs'
 import { detectCedarVersion } from '../middleware/detectProjectCedarVersion.js'
 
 import * as experimentalLiveQueries from './experimental/live-queries/liveQueries.js'
-// @ts-expect-error - Types not available for JS files
 import * as experimentalInngest from './experimental/setupInngest.js'
-// @ts-expect-error - Types not available for JS files
 import * as experimentalOpenTelemetry from './experimental/setupOpentelemetry.js'
-// @ts-expect-error - Types not available for JS files
 import * as experimentalReactCompiler from './experimental/setupReactCompiler.js'
-// @ts-expect-error - Types not available for JS files
 import * as experimentalRsc from './experimental/setupRsc.js'
-// @ts-expect-error - Types not available for JS files
 import * as experimentalStreamingSsr from './experimental/setupStreamingSsr.js'
 
 export const command = 'experimental <command>'

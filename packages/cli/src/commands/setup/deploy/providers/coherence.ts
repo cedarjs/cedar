@@ -18,7 +18,6 @@ export async function handler(options: { force: boolean }) {
     command: 'setup deploy coherence',
     force: options.force,
   })
-  // @ts-expect-error - no types for JS file yet
   const { handler } = await import('./coherenceHandler.js')
   return handler(options)
 }

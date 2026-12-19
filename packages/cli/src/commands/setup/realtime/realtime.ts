@@ -40,7 +40,6 @@ export async function handler(options: {
     verbose: options.verbose,
   })
 
-  // @ts-expect-error - no types for JS files
   const { handler } = await import('./realtimeHandler.js')
   return handler(options)
 }

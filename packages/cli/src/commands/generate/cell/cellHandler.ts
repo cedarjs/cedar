@@ -7,7 +7,6 @@ import { isPlural, singularize } from '@cedarjs/utils/cedarPluralize'
 import { nameVariants, transformTSToJSMap } from '../../../lib/index.js'
 import { isWordPluralizable } from '../../../lib/pluralHelpers.js'
 import { addFunctionToRollback } from '../../../lib/rollback.js'
-// @ts-expect-error - No types for JS files
 import { getSchema } from '../../../lib/schemaHelpers.js'
 import { forcePluralizeWord, removeGeneratorName } from '../helpers.js'
 import {

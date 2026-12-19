@@ -19,7 +19,6 @@ import {
   insertPluginsBeforeCedar,
   updateApiURLTask,
   verifyUDSetupTask,
-  // @ts-expect-error - No types for JS files
 } from '../helpers/index.js'
 
 export async function handler({ force, ud }: { force: boolean; ud: boolean }) {

@@ -11,9 +11,7 @@ import { getConfig, getParsedScalars, getPaths } from '@cedarjs/project-config'
 import { errorTelemetry } from '@cedarjs/telemetry'
 import type { QueryInfo } from '@cedarjs/web'
 
-// @ts-expect-error - Types not available for JS files
 import { runScriptFunction } from '../lib/exec.js'
-// @ts-expect-error - Types not available for JS files
 import { configureBabel } from '../lib/execBabel.js'
 
 class PathParamError extends Error {}

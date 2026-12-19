@@ -1426,7 +1426,6 @@ export const commands = (
           username: serverConfig.username,
           password: serverConfig.password,
           privateKey: serverConfig.privateKey,
-          // @ts-expect-error - node-ssh Config doesn't expose privateKeyPath but it is supported at runtime
           privateKeyPath: serverConfig.privateKeyPath,
           passphrase: serverConfig.passphrase,
           agent: serverConfig.agentForward

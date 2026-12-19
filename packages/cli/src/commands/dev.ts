@@ -3,9 +3,7 @@ import type { Argv } from 'yargs'
 
 import { colors as c } from '@cedarjs/cli-helpers/colors'
 
-// @ts-expect-error - Types not available for JS files
 import { workspaces } from '../lib/project.js'
-// @ts-expect-error - Types not available for JS files
 import { checkNodeVersion } from '../middleware/checkNodeVersion.js'
 
 export const command = 'dev [workspace..]'

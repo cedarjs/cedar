@@ -36,7 +36,6 @@ export const handler = async (options: {
     force: options.force,
     verbose: options.verbose,
   })
-  // @ts-expect-error - No types for JS files
   const { handler } = await import('./setupOpentelemetryHandler.js')
   return handler(options)
 }

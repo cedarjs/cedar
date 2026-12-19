@@ -38,7 +38,6 @@ export const handler = async (options: {
     command: 'setup package',
   })
 
-  // @ts-expect-error - No types for JS files
   const { handler } = await import('./packageHandler.js')
   return handler(options)
 }

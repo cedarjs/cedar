@@ -2,7 +2,6 @@ import type { Argv } from 'yargs'
 
 import { recordTelemetryAttributes } from '@cedarjs/cli-helpers/telemetry'
 
-// @ts-expect-error - no types for JS files
 import { deployBuilder } from './helpers/deployBuilder.js'
 
 export const command = 'netlify [...commands]'
@@ -22,7 +21,6 @@ export async function handler(yargs: {
     dataMigrate: yargs.dataMigrate,
   })
 
-  // @ts-expect-error - no types for JS files
   const { deployHandler } = await import('./helpers/deployHandler.js')
 
   return deployHandler(yargs)

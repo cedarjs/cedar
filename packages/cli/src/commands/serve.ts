@@ -13,7 +13,6 @@ import { recordTelemetryAttributes } from '@cedarjs/cli-helpers/telemetry'
 import { writeApiProcessMeta } from '@cedarjs/project-config'
 import * as webServerCLIConfig from '@cedarjs/web-server'
 
-// @ts-expect-error - Types not available for JS files
 import { getPaths, getConfig } from '../lib/index.js'
 import { serverFileExists } from '../lib/project.js'
 
