@@ -63,16 +63,19 @@ function formatDbResetError(
   return lines.join('\n')
 }
 
-function usesMigrateReset() {
-  return process.env.TEST_DATABASE_STRATEGY === 'reset'
+function usesMigrateReset(env: NodeJS.ProcessEnv) {
+  return env.TEST_DATABASE_STRATEGY === 'reset'
 }
 
 /**
  * Confirms the test database is a dedicated one that matches the schema's
  * provider, then resets it to the current schema with `prisma db push`, or
  * with `prisma migrate reset` when `TEST_DATABASE_STRATEGY` is `reset`.
+ *
+ * `env` is the environment the api tests run with, which is where the
+ * database URLs and the strategy are read from.
  */
-export async function resetTestDatabase() {
+export async function resetTestDatabase(env: NodeJS.ProcessEnv = process.env) {
   const cedarPaths = getPaths()
 
   // The app's real DATABASE_URL. `cedar test` (testHandler.ts) overwrites
@@ -88,11 +91,11 @@ export async function resetTestDatabase() {
   // directly) never sets CEDAR_APP_DATABASE_URL, and its DATABASE_URL is the
   // untouched real value, so that is safe to use.
   const mainDatabaseUrl =
-    'CEDAR_APP_DATABASE_URL' in process.env
-      ? process.env.CEDAR_APP_DATABASE_URL
-      : process.env.DATABASE_URL
+    'CEDAR_APP_DATABASE_URL' in env
+      ? env.CEDAR_APP_DATABASE_URL
+      : env.DATABASE_URL
 
-  const { url: testDatabaseUrl, usedFallback } = resolveTestDatabaseUrl()
+  const { url: testDatabaseUrl, usedFallback } = resolveTestDatabaseUrl(env)
 
   await checkTestDatabaseUrlMatchesProvider(testDatabaseUrl, usedFallback)
 
@@ -101,7 +104,7 @@ export async function resetTestDatabase() {
 
   console.log(`Setting up test database: ${redactDatabaseUrl(testDatabaseUrl)}`)
 
-  const command = usesMigrateReset()
+  const command = usesMigrateReset(env)
     ? ['prisma', 'migrate', 'reset', '--force']
     : ['prisma', 'db', 'push', '--force-reset', '--accept-data-loss']
 
@@ -116,8 +119,8 @@ export async function resetTestDatabase() {
     ? [localCedarBin, command]
     : [pm === 'pnpm' ? pm : 'npx', ['cedar', ...command]]
 
-  const env: NodeJS.ProcessEnv = {
-    ...process.env,
+  const commandEnv: NodeJS.ProcessEnv = {
+    ...env,
     DATABASE_URL: testDatabaseUrl,
   }
   // Cedar only fills this in when the human/agent running the command
@@ -126,9 +129,9 @@ export async function resetTestDatabase() {
   // DATABASE_URL. See https://github.com/cedarjs/cedar/issues/2622.
   if (
     testConfig.autoConsentToDbReset &&
-    !('PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION' in env)
+    !('PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION' in commandEnv)
   ) {
-    env.PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION =
+    commandEnv.PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION =
       "Cedar auto-consent: cedar.toml's [test] autoConsentToDbReset is " +
       "true, and the reset target passed Cedar's test-database identity guard."
   }
@@ -137,7 +140,7 @@ export async function resetTestDatabase() {
   // included in the thrown error's message, which is what Vitest reports.
   const result = await execa(file, args, {
     cwd: cedarPaths.api.base,
-    env,
+    env: commandEnv,
     reject: false,
   })
 
@@ -174,7 +177,9 @@ export async function resetTestDatabase() {
  *
  * Returns `undefined` when the schema or migrations can't be read.
  */
-export async function getTestDatabaseFingerprint() {
+export async function getTestDatabaseFingerprint(
+  env: NodeJS.ProcessEnv = process.env,
+) {
   try {
     const hash = createHash('sha256')
     const { schemas } = await getPrismaSchemas()
@@ -183,7 +188,7 @@ export async function getTestDatabaseFingerprint() {
       hash.update(schemaPath).update(content)
     }
 
-    if (usesMigrateReset()) {
+    if (usesMigrateReset(env)) {
       const migrationsPath = await getMigrationsPath(
         getPaths().api.prismaConfig,
       )

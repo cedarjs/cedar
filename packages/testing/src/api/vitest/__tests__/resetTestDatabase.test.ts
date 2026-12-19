@@ -263,6 +263,24 @@ describe('resetTestDatabase', () => {
     expect(args).toEqual(['prisma', 'migrate', 'reset', '--force'])
   })
 
+  it('reads the database settings from the environment it is given', async () => {
+    process.env.DATABASE_URL = 'postgres://host:5432/ignored'
+    process.env.TEST_DATABASE_URL = 'postgres://host:5432/ignored_test'
+    getPrismaDatasourceProvider.mockResolvedValue('postgresql')
+    findLocalBin.mockReturnValue('/app/node_modules/.bin/cedar')
+    const resetTestDatabase = await loadResetTestDatabase()
+
+    await resetTestDatabase({
+      DATABASE_URL: 'postgres://host:5432/myapp',
+      TEST_DATABASE_URL: 'postgres://host:5432/myapp_test',
+      TEST_DATABASE_STRATEGY: 'reset',
+    })
+
+    const [, args, options] = vi.mocked(execa).mock.calls[0]
+    expect(args).toEqual(['prisma', 'migrate', 'reset', '--force'])
+    expect(options?.env?.DATABASE_URL).toBe('postgres://host:5432/myapp_test')
+  })
+
   it('captures the reset command output instead of inheriting stdio', async () => {
     getPrismaDatasourceProvider.mockResolvedValue('sqlite')
     const resetTestDatabase = await loadResetTestDatabase()

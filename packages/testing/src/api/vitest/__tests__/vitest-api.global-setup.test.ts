@@ -25,7 +25,7 @@ type RerunListener = (specifications: TestSpecification[]) => Promise<void>
  * A stand-in for the api project, exposing the listener the global setup
  * registers for reruns.
  */
-function createProject() {
+function createProject(testEnv: Record<string, string> = {}) {
   const listeners: RerunListener[] = []
   const onTestsRerun = (listener: RerunListener) => {
     listeners.push(listener)
@@ -33,7 +33,11 @@ function createProject() {
   const provide = vi.fn()
   // The global setup only uses `onTestsRerun`, `provide` and the project's
   // identity
-  const project = { onTestsRerun, provide } as unknown as TestProject
+  const project = {
+    onTestsRerun,
+    provide,
+    config: { env: testEnv },
+  } as unknown as TestProject
 
   return {
     project,
@@ -75,6 +79,34 @@ describe('api global setup', () => {
     expect(loadProjectEnvFiles.mock.invocationCallOrder[0]).toBeLessThan(
       resetTestDatabase.mock.invocationCallOrder[0],
     )
+  })
+
+  it("reads the database settings from the project's test.env on top of the process environment", async () => {
+    process.env.TEST_DATABASE_URL = 'postgres://host:5432/from_process_env'
+    const { project, rerun } = createProject({
+      TEST_DATABASE_URL: 'postgres://host:5432/from_test_env',
+    })
+
+    await setup(project)
+    getTestDatabaseFingerprint.mockResolvedValue('schema-2')
+    await rerun()
+
+    for (const mock of [getTestDatabaseFingerprint, resetTestDatabase]) {
+      expect(mock).toHaveBeenCalledTimes(2)
+      for (const [env] of mock.mock.calls) {
+        expect(env.TEST_DATABASE_URL).toBe('postgres://host:5432/from_test_env')
+      }
+    }
+
+    delete process.env.TEST_DATABASE_URL
+  })
+
+  it("skips the reset when the project's test.env sets CEDAR_SKIP_DB_PUSH", async () => {
+    const { project } = createProject({ CEDAR_SKIP_DB_PUSH: '1' })
+
+    await setup(project)
+
+    expect(resetTestDatabase).not.toHaveBeenCalled()
   })
 
   it('does not reset the test database when CEDAR_SKIP_DB_PUSH is set', async () => {

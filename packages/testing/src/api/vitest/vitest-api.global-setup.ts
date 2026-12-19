@@ -23,14 +23,20 @@ export default async function setup(project: TestProject) {
   // project's .env files when it was started through `cedar test`
   loadProjectEnvFiles()
 
-  if (process.env.CEDAR_SKIP_DB_PUSH === '1') {
+  // The environment the api tests run with: Vitest gives its workers this
+  // process's environment with the project's `test.env` on top. Reading the
+  // database settings from the same combination keeps the database that is
+  // reset here the one the tests use.
+  const env: NodeJS.ProcessEnv = { ...process.env, ...project.config.env }
+
+  if (env.CEDAR_SKIP_DB_PUSH === '1') {
     return
   }
 
   // Read before the reset, so that a change made while the reset is running
   // is picked up by the next rerun
-  let fingerprint = await getTestDatabaseFingerprint()
-  await resetTestDatabase()
+  let fingerprint = await getTestDatabaseFingerprint(env)
+  await resetTestDatabase(env)
   project.provide('cedarTestDatabaseError', '')
 
   project.onTestsRerun(async (specifications) => {
@@ -40,7 +46,7 @@ export default async function setup(project: TestProject) {
       return
     }
 
-    const currentFingerprint = await getTestDatabaseFingerprint()
+    const currentFingerprint = await getTestDatabaseFingerprint(env)
 
     if (
       currentFingerprint !== undefined &&
@@ -50,7 +56,7 @@ export default async function setup(project: TestProject) {
     }
 
     try {
-      await resetTestDatabase()
+      await resetTestDatabase(env)
       fingerprint = currentFingerprint
       project.provide('cedarTestDatabaseError', '')
     } catch (e) {

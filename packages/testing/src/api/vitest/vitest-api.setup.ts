@@ -257,11 +257,16 @@ afterAll(async () => {
   // yet when `beforeAll` ran, so the order to empty the tables in still has
   // to be worked out. Emptying the tables here keeps that file's rows out of
   // the next file.
-  if (teardownOrder.length === 0) {
-    await configureTeardown()
-  }
+  //
+  // After a failed reset the database is in an unknown state, and the file
+  // has already failed with the reason, so there is nothing to empty.
+  if (!inject('cedarTestDatabaseError')) {
+    if (teardownOrder.length === 0) {
+      await configureTeardown()
+    }
 
-  await emptyTables()
+    await emptyTables()
+  }
 
   // afterAll runs after all the tests in a single test file, and then for the
   // next test file the code that's injected in src/lib/db.ts in the user's
