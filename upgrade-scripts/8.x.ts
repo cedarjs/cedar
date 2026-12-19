@@ -403,6 +403,40 @@ function isMissingCedarPublicHoist() {
 }
 
 /**
+ * Returns the major and minor version of the CedarJS release the project is
+ * on: the installed `@cedarjs/core`, or the version the root package.json
+ * declares for it if it isn't installed. Returns `undefined` if neither gives
+ * a version, for example for a range like `latest`.
+ */
+function findCurrentCedarVersion() {
+  const installedPkgJsonPath = path.join(
+    projectPaths.base,
+    'node_modules',
+    '@cedarjs',
+    'core',
+    'package.json',
+  )
+  const rootPkgJsonPath = path.join(projectPaths.base, 'package.json')
+  let version: unknown
+
+  if (fs.existsSync(installedPkgJsonPath)) {
+    version = JSON.parse(fs.readFileSync(installedPkgJsonPath, 'utf8')).version
+  } else if (fs.existsSync(rootPkgJsonPath)) {
+    const pkg = JSON.parse(fs.readFileSync(rootPkgJsonPath, 'utf8'))
+    version =
+      pkg.devDependencies?.['@cedarjs/core'] ??
+      pkg.dependencies?.['@cedarjs/core']
+  }
+
+  const match =
+    typeof version === 'string' ? /(\d+)\.(\d+)\./.exec(version) : null
+
+  return match
+    ? { major: Number(match[1]), minor: Number(match[2]) }
+    : undefined
+}
+
+/**
  * Whether the project has a root `ecosystem.config.js` that exports its pm2
  * config with `module.exports`. Cedar projects are ES modules, so Node loads
  * that file as an ES module, where `module.exports` exports nothing.
@@ -422,6 +456,30 @@ async function main() {
   // upgrading. Checked once at the end so every problem gets reported in one
   // pass, rather than the user fixing one and rerunning to find the next
   let shouldAbort = false
+
+  // `cedar upgrade` runs the CLI the project has installed. From 7.2.0 on, it
+  // also sets Vite and Vitest to the versions the target release uses, which
+  // Cedar 8 needs because it moves to a new Vitest major. Older CLIs leave
+  // them on the old versions, and the project's tests stop running.
+  const currentVersion = findCurrentCedarVersion()
+
+  if (
+    currentVersion &&
+    (currentVersion.major < 7 ||
+      (currentVersion.major === 7 && currentVersion.minor < 2))
+  ) {
+    shouldAbort = true
+
+    fail('Upgrade to CedarJS 7.2 first', [
+      `Your project is on CedarJS ${currentVersion.major}.` +
+        `${currentVersion.minor}. Upgrading to this release needs the\n` +
+        'upgrade command from CedarJS 7.2 or later, which also updates Vite\n' +
+        'and Vitest to the versions CedarJS uses. Without it, your tests stop\n' +
+        'running after the upgrade.',
+      'Upgrade to 7.2 first, then run this upgrade again:\n\n' +
+        '    yarn cedar upgrade -t 7.2.0',
+    ])
+  }
 
   const missingPrismaPackages = findMissingPrismaPackages()
 
