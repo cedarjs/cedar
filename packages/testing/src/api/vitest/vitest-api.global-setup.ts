@@ -31,6 +31,7 @@ export default async function setup(project: TestProject) {
   // is picked up by the next rerun
   let fingerprint = await getTestDatabaseFingerprint()
   await resetTestDatabase()
+  project.provide('cedarTestDatabaseError', '')
 
   project.onTestsRerun(async (specifications) => {
     // Vitest calls this for every rerun, including ones that only cover
@@ -51,12 +52,17 @@ export default async function setup(project: TestProject) {
     try {
       await resetTestDatabase()
       fingerprint = currentFingerprint
+      project.provide('cedarTestDatabaseError', '')
     } catch (e) {
-      // An error thrown here would end the watch process. Reporting it
-      // keeps the watcher alive, and clearing the fingerprint makes the next
-      // rerun try the reset again.
+      // An error thrown here would end the watch process. The reason is
+      // handed to the test files instead (see `vitest-api.setup.ts`), which
+      // fail with it rather than run against a database in an unknown state.
+      // Clearing the fingerprint makes the next rerun try the reset again.
       fingerprint = undefined
-      console.error(e instanceof Error ? e.message : String(e))
+      project.provide(
+        'cedarTestDatabaseError',
+        e instanceof Error ? e.message : String(e),
+      )
     }
   })
 }

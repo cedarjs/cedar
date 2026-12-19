@@ -30,11 +30,14 @@ function createProject() {
   const onTestsRerun = (listener: RerunListener) => {
     listeners.push(listener)
   }
-  // The global setup only uses `onTestsRerun` and the project's identity
-  const project = { onTestsRerun } as unknown as TestProject
+  const provide = vi.fn()
+  // The global setup only uses `onTestsRerun`, `provide` and the project's
+  // identity
+  const project = { onTestsRerun, provide } as unknown as TestProject
 
   return {
     project,
+    provide,
     listeners,
     rerun: (specProject: TestProject = project) => {
       // The global setup only reads `project` off a specification
@@ -132,20 +135,22 @@ describe('api global setup', () => {
     expect(resetTestDatabase).toHaveBeenCalledTimes(3)
   })
 
-  it('reports a failed reset on a rerun without throwing, and retries on the next rerun', async () => {
-    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
-    const { project, rerun } = createProject()
+  it('hands a failed reset on a rerun to the test files without throwing, and retries on the next rerun', async () => {
+    const { project, provide, rerun } = createProject()
     await setup(project)
+    expect(provide).toHaveBeenLastCalledWith('cedarTestDatabaseError', '')
 
     getTestDatabaseFingerprint.mockResolvedValue('schema-2')
     resetTestDatabase.mockRejectedValueOnce(new Error('Failed to reset'))
     await expect(rerun()).resolves.toBeUndefined()
-    expect(consoleError).toHaveBeenCalledWith('Failed to reset')
+    expect(provide).toHaveBeenLastCalledWith(
+      'cedarTestDatabaseError',
+      'Failed to reset',
+    )
 
     await rerun()
 
     expect(resetTestDatabase).toHaveBeenCalledTimes(3)
-
-    consoleError.mockRestore()
+    expect(provide).toHaveBeenLastCalledWith('cedarTestDatabaseError', '')
   })
 })
