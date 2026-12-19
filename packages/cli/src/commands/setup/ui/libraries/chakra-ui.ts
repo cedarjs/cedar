@@ -12,7 +12,7 @@ export function builder(yargs: Argv) {
     description: 'Overwrite existing configuration',
     type: 'boolean',
   })
-  yargs.option('install', {
+  return yargs.option('install', {
     alias: 'i',
     default: true,
     description: 'Install packages',

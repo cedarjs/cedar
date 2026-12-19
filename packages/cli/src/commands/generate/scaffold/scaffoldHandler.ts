@@ -23,7 +23,6 @@ import {
   generateTemplate,
   readFile,
   writeFile,
-  getDefaultArgs,
   getPaths,
   addRoutesToRouterTask,
   addScaffoldImport,
@@ -41,7 +40,6 @@ import {
   intForeignKeysForModel,
   mapPrismaScalarToPagePropTsType,
 } from '../helpers.js'
-import { builder as sdlBuilder } from '../sdl/sdl.js'
 import {
   files as sdlFiles,
   stubFiles as sdlStubFiles,
@@ -52,7 +50,6 @@ import {
   missingRelatedModels,
   writeFilesWithStubsTask,
 } from '../sdl/stubFiles.js'
-import { builder as serviceBuilder } from '../service/service.js'
 import { files as serviceFiles } from '../service/serviceHandler.js'
 import { customOrDefaultTemplatePath } from '../yargsHandlerHelpers.js'
 
@@ -226,7 +223,7 @@ export const shouldUseTailwindCSS = (flag: boolean | undefined) => {
 }
 
 interface FilesOptions {
-  docs: boolean
+  docs?: boolean
   model: string
   path?: string
   tests?: boolean
@@ -272,13 +269,11 @@ export const files = async ({
       templateStrings,
     )),
     ...(await sdlFiles({
-      ...getDefaultArgs(sdlBuilder),
       docs,
       name,
       typescript,
     })),
     ...(await serviceFiles({
-      ...getDefaultArgs(serviceBuilder),
       name,
       crud: true,
       relations: relationsForModel(model),
@@ -825,7 +820,10 @@ export const routes = async ({
   const paramScaffoldPath =
     scaffoldPath === ''
       ? scaffoldPath
-      : scaffoldPath.split('/').map(paramCase).join('/') + '/'
+      : scaffoldPath
+          .split('/')
+          .map((segment) => paramCase(segment))
+          .join('/') + '/'
   const pascalScaffoldPath = pascalcase(scaffoldPath)
 
   const pageRoot =
@@ -863,8 +861,9 @@ const addLayoutImport = (model: string, scaffoldPath: string) => {
   }
 }
 
-// ListrTaskWrapper type alias for use in task callbacks
-type AnyListrTask = ListrTaskWrapper<unknown, never, never>
+// The part of a Listr task wrapper that the task helpers below use. Picking
+// `skip` keeps the helpers independent of the task's renderer types
+type AnyListrTask = Pick<ListrTaskWrapper<unknown, never, never>, 'skip'>
 
 const addHelperPackages = async (task: AnyListrTask) => {
   const packageJsonPath = path.join(getPaths().web.base, 'package.json')
@@ -1222,7 +1221,9 @@ export const splitPathAndModel = (pathSlashModel: string) => {
   // This code will work whether or not there's a path in model
   // E.g. if model is just 'post',
   // path.split('/') will return ['post'].
-  const model = pathSlashModel.split('/').pop()
+  // `split()` always returns at least one element, so `pop()` always returns
+  // a string
+  const model = pathSlashModel.split('/').pop() ?? ''
 
   return { model, path }
 }

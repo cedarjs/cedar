@@ -13,7 +13,7 @@ export async function handler(yargs: {
   build: boolean
   prisma: boolean
   dataMigrate: boolean
-  dm: boolean
+  dm?: boolean
 }) {
   recordTelemetryAttributes({
     command: 'deploy vercel',
@@ -24,5 +24,5 @@ export async function handler(yargs: {
 
   const { deployHandler } = await import('./helpers/deployHandler.js')
 
-  return deployHandler(yargs)
+  await deployHandler(yargs)
 }

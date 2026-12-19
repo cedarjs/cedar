@@ -112,12 +112,12 @@ export interface ServerConfig {
 
 // Shape of the yargs argv for baremetal deploy commands
 export interface BaremetalYargs {
-  environment: string
+  environment?: string
   releaseDir: string
   branch?: string
   firstRun?: boolean
   maintenance?: string
-  rollback?: number
+  rollback?: unknown
   df?: boolean
   update?: boolean
   install?: boolean
@@ -153,7 +153,10 @@ interface CommandConfig {
 
 export interface ListrTaskObject {
   title: string
-  task: (...args: unknown[]) => unknown
+  // A method rather than a function-typed property, so task functions can type
+  // their `task` argument with just the parts of the Listr task wrapper they
+  // use
+  task(...args: unknown[]): void | Promise<unknown>
   skip?: () => boolean
 }
 
@@ -163,10 +166,10 @@ export const throwMissingConfig = (name: string) => {
   )
 }
 
-export const verifyConfig = (
+export function verifyConfig(
   config: Record<string, unknown>,
   yargs: BaremetalYargs,
-) => {
+): asserts yargs is BaremetalYargs & { environment: string } {
   if (!yargs.environment) {
     throw new Error(
       `Must specify an environment to deploy to, ex: \`${formatCedarCommand(['deploy', 'baremetal', 'production'])}\``,
@@ -176,8 +179,6 @@ export const verifyConfig = (
   if (!config[yargs.environment]) {
     throw new Error(`No servers found for environment "${yargs.environment}"`)
   }
-
-  return true
 }
 
 const isHttpUrl = (value: unknown) => {
@@ -655,13 +656,13 @@ export const maintenanceTasks = (
 }
 
 export const rollbackTasks = (
-  count: number,
+  count: unknown,
   ssh: SshExecutor,
   serverConfig: ServerConfig,
 ) => {
   let rollbackCount = 1
 
-  if (parseInt(String(count)) === count) {
+  if (typeof count === 'number' && parseInt(String(count)) === count) {
     rollbackCount = count
   }
 
@@ -759,6 +760,8 @@ export const lifecycleTask = (
 
     return tasks
   }
+
+  return undefined
 }
 
 // wraps a given command with any defined before/after lifecycle commands
@@ -1310,7 +1313,7 @@ export const deployTasks = (
         command: healthCheckTask(target, ssh, serverConfig, [
           'The new release is live as `current`. Check the process logs ' +
             'on the server, or roll back to the previous release with ' +
-            `\`${formatCedarCommand(['deploy', 'baremetal', yargs.environment, '--rollback'])}\`.`,
+            `\`${formatCedarCommand(['deploy', 'baremetal', yargs.environment ?? '<environment>', '--rollback'])}\`.`,
         ]),
       }),
     )
@@ -1426,7 +1429,6 @@ export const commands = (
           username: serverConfig.username,
           password: serverConfig.password,
           privateKey: serverConfig.privateKey,
-          // @ts-expect-error - node-ssh Config doesn't expose privateKeyPath but it is supported at runtime
           privateKeyPath: serverConfig.privateKeyPath,
           passphrase: serverConfig.passphrase,
           agent: serverConfig.agentForward

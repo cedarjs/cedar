@@ -3,7 +3,6 @@ import type { Argv } from 'yargs'
 
 import { colors as c } from '@cedarjs/cli-helpers/colors'
 
-// @ts-expect-error - Types not available for JS files
 import { workspaces } from '../lib/project.js'
 
 export const command = 'test [filter..]'
@@ -15,7 +14,7 @@ export const builder = (yargs: Argv) => {
   )
   const vitestTip = c.tip('yarn vitest --help')
 
-  yargs
+  return yargs
     .strict(false) // so that we can forward arguments to vitest
     .positional('filter', {
       default: workspaces(),

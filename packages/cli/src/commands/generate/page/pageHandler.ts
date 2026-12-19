@@ -93,7 +93,11 @@ export const paramVariants = (path: string | undefined): ParamVariants => {
   }
 }
 
-type PageArgv = TypescriptHandlerArgv & Partial<ParamVariants>
+type PageArgv = TypescriptHandlerArgv &
+  Partial<ParamVariants> & {
+    // Passed on to the templates, like the param variants
+    path?: string
+  }
 
 type PageHandlerArgv = PageArgv & {
   path: string

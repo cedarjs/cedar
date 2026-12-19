@@ -7,7 +7,7 @@ export const description =
 
 export const builder = (yargs: Argv) =>
   yargs
-    .command(command, description, () => {}, handler)
+    .command(command, description, () => {}, initHandler)
     .demandCommand()
     .epilogue(
       `Also see the ${terminalLink(
@@ -16,8 +16,13 @@ export const builder = (yargs: Argv) =>
       )}\n`,
     )
 
-async function handler(argv: Record<string, unknown>) {
+async function initHandler(argv: Record<string, unknown>) {
   const recordInit = await import('./record/init.js')
 
   return recordInit.handler(argv)
 }
+
+// The yargs types require every command module to export a handler. The
+// subcommand registered in `builder` does the work, so this handler does
+// nothing.
+export const handler = () => {}
