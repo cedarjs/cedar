@@ -4853,13 +4853,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@envelop/types@npm:6.0.1":
-  version: 6.0.1
-  resolution: "@envelop/types@npm:6.0.1"
+"@envelop/types@npm:6.0.2, @envelop/types@npm:^6.0.2":
+  version: 6.0.2
+  resolution: "@envelop/types@npm:6.0.2"
   dependencies:
     "@whatwg-node/promise-helpers": "npm:^2.0.2"
     tslib: "npm:^2.5.0"
-  checksum: 10c0/ca5c3ac2aa78eaedee431d965a24f15510690a994aa794f480819c65e2ceef48e00e506055991f7d370830d1692aa6af860fb470fd4e76ce5779d381efc89f6e
+  checksum: 10c0/f81947163c79f616c095cba57070445df8f0e9d7ff6cc3339dc882750e908523c15b3fad430ad926b20ef1433df1627a8c5428874da4c661a1c82a0b9e2ac64c
   languageName: node
   linkType: hard
 
@@ -4870,16 +4870,6 @@ __metadata:
     "@whatwg-node/promise-helpers": "npm:^1.0.0"
     tslib: "npm:^2.5.0"
   checksum: 10c0/67c7ee9ae5f274a9de84d3405e8bb64794839968185c231db68a322f3bf5f560017b877360a055cb488a750ef9b897469f80faa6fab3ef8185e12bbeb75d55b4
-  languageName: node
-  linkType: hard
-
-"@envelop/types@npm:^6.0.2":
-  version: 6.0.2
-  resolution: "@envelop/types@npm:6.0.2"
-  dependencies:
-    "@whatwg-node/promise-helpers": "npm:^2.0.2"
-    tslib: "npm:^2.5.0"
-  checksum: 10c0/f81947163c79f616c095cba57070445df8f0e9d7ff6cc3339dc882750e908523c15b3fad430ad926b20ef1433df1627a8c5428874da4c661a1c82a0b9e2ac64c
   languageName: node
   linkType: hard
 
