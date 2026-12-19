@@ -64,12 +64,12 @@ it('should export a builder function', async () => {
   expect(yargs.option).toHaveBeenCalledWith('build', {
     description: 'Build for production',
     type: 'boolean',
-    default: 'true',
+    default: true,
   })
   expect(yargs.option).toHaveBeenCalledWith('prisma', {
     description: 'Apply database migrations',
     type: 'boolean',
-    default: 'true',
+    default: true,
   })
 })
 
