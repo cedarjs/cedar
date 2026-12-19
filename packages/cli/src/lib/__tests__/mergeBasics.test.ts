@@ -3,7 +3,7 @@ import { expect, it, describe } from 'vitest'
 import { merge } from '../merge/index.js'
 import { concatUnique } from '../merge/strategy.js'
 
-import { unindented } from './fixtures/unindented.js'
+import { unindented } from './unindented.js'
 
 const expectMerged = async (
   base: string,

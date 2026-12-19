@@ -6,7 +6,6 @@ import path from 'path'
 
 import { describe, it, expect } from 'vitest'
 
-// @ts-expect-error - job is a JavaScript file
 import * as jobHandler from '../jobHandler.js'
 
 const jobsPath = '/path/to/project/api/src/jobs'

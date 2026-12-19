@@ -20,7 +20,7 @@ import { files } from '../../../generate/function/functionHandler.js'
 import { tasks } from '../functionHandler.js'
 
 beforeEach(async () => {
-  vol.fromJSON(files({ name: 'sendMail' }))
+  vol.fromJSON(await files({ name: 'sendMail' }))
   vi.spyOn(console, 'info').mockImplementation(() => {})
   vi.spyOn(console, 'log').mockImplementation(() => {})
 })
@@ -38,10 +38,9 @@ test('destroys service files', async () => {
     filesFn: files,
     name: 'sendMail',
   })
-  t.options.renderer = 'silent'
 
   return t.run().then(async () => {
-    const generatedFiles = Object.keys(files({ name: 'sendMail' }))
+    const generatedFiles = Object.keys(await files({ name: 'sendMail' }))
     expect(generatedFiles.length).toEqual(unlinkSpy.mock.calls.length)
     generatedFiles.forEach((f) => expect(unlinkSpy).toHaveBeenCalledWith(f))
   })

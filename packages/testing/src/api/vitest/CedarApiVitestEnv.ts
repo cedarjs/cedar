@@ -1,7 +1,8 @@
-import 'dotenv-defaults/config.js'
 import type { Environment } from 'vitest/runtime'
 
 import { resolveTestDatabaseUrl } from '../checkTestDatabase.js'
+
+import { loadProjectEnvFiles } from './loadProjectEnvFiles.js'
 
 /**
  * Points the api tests at the test database. Vitest sets an environment up
@@ -14,6 +15,8 @@ const CedarApiVitestEnvironment: Environment = {
   viteEnvironment: 'ssr',
 
   async setup() {
+    loadProjectEnvFiles()
+
     process.env.DATABASE_URL = resolveTestDatabaseUrl().url
 
     return {

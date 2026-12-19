@@ -3,12 +3,16 @@ import type { TestProject, TestSpecification } from 'vitest/node'
 
 import setup from '../vitest-api.global-setup.js'
 
-const { getTestDatabaseFingerprint, resetTestDatabase } = vi.hoisted(() => ({
-  getTestDatabaseFingerprint: vi.fn(),
-  resetTestDatabase: vi.fn(),
-}))
+const { getTestDatabaseFingerprint, loadProjectEnvFiles, resetTestDatabase } =
+  vi.hoisted(() => ({
+    getTestDatabaseFingerprint: vi.fn(),
+    loadProjectEnvFiles: vi.fn(),
+    resetTestDatabase: vi.fn(),
+  }))
 
-vi.mock('dotenv-defaults/config.js', () => ({}))
+vi.mock('../loadProjectEnvFiles.js', () => ({
+  loadProjectEnvFiles,
+}))
 
 vi.mock('../resetTestDatabase.js', () => ({
   getTestDatabaseFingerprint,
@@ -44,6 +48,7 @@ function createProject() {
 beforeEach(() => {
   getTestDatabaseFingerprint.mockReset()
   resetTestDatabase.mockReset()
+  loadProjectEnvFiles.mockReset()
   getTestDatabaseFingerprint.mockResolvedValue('schema-1')
 
   delete process.env.CEDAR_SKIP_DB_PUSH
@@ -56,6 +61,17 @@ describe('api global setup', () => {
     await setup(project)
 
     expect(resetTestDatabase).toHaveBeenCalledTimes(1)
+  })
+
+  it("loads the project's .env files before resetting the test database", async () => {
+    const { project } = createProject()
+
+    await setup(project)
+
+    expect(loadProjectEnvFiles).toHaveBeenCalledTimes(1)
+    expect(loadProjectEnvFiles.mock.invocationCallOrder[0]).toBeLessThan(
+      resetTestDatabase.mock.invocationCallOrder[0],
+    )
   })
 
   it('does not reset the test database when CEDAR_SKIP_DB_PUSH is set', async () => {

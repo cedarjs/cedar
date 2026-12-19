@@ -1,6 +1,6 @@
-import 'dotenv-defaults/config.js'
 import type { TestProject } from 'vitest/node'
 
+import { loadProjectEnvFiles } from './loadProjectEnvFiles.js'
 import {
   getTestDatabaseFingerprint,
   resetTestDatabase,
@@ -19,6 +19,10 @@ import {
  * reset.
  */
 export default async function setup(project: TestProject) {
+  // The global setup runs in Vitest's main process, which has only read the
+  // project's .env files when it was started through `cedar test`
+  loadProjectEnvFiles()
+
   if (process.env.CEDAR_SKIP_DB_PUSH === '1') {
     return
   }

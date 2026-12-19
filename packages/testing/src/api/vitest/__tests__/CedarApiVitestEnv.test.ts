@@ -1,17 +1,26 @@
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import CedarApiVitestEnvironment from '../CedarApiVitestEnv.js'
 
-vi.mock('dotenv-defaults/config.js', () => ({}))
+const { getPaths } = vi.hoisted(() => ({
+  getPaths: vi.fn(),
+}))
 
 vi.mock('@cedarjs/project-config', () => ({
-  getPaths: () => ({ generated: { base: '/app/.cedar' } }),
+  getPaths,
   getPrismaDatasourceProvider: vi.fn(),
 }))
 
 beforeEach(() => {
+  getPaths.mockReturnValue({
+    base: '/app',
+    generated: { base: '/app/.cedar' },
+  })
+
   delete process.env.CEDAR_SKIP_DB_PUSH
   delete process.env.TEST_DATABASE_URL
   delete process.env.DATABASE_URL
@@ -43,5 +52,48 @@ describe('setup', () => {
     await CedarApiVitestEnvironment.setup()
 
     expect(process.env.DATABASE_URL).toBe('postgres://host:5432/myapp_test')
+  })
+})
+
+describe('loading .env files', () => {
+  let projectDir: string
+
+  beforeEach(() => {
+    projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cedar-api-vitest-env-'))
+    fs.mkdirSync(path.join(projectDir, 'api'))
+    fs.writeFileSync(
+      path.join(projectDir, '.env'),
+      'TEST_DATABASE_URL=postgres://host:5432/myapp_test\n',
+    )
+    fs.writeFileSync(
+      path.join(projectDir, '.env.defaults'),
+      'DATABASE_URL=postgres://host:5432/myapp\n',
+    )
+
+    getPaths.mockReturnValue({
+      base: projectDir,
+      generated: { base: path.join(projectDir, '.cedar') },
+    })
+  })
+
+  afterEach(() => {
+    vi.restoreAllMocks()
+    fs.rmSync(projectDir, { recursive: true, force: true })
+  })
+
+  it("reads the project root's .env and .env.defaults when vitest runs from api/", async () => {
+    vi.spyOn(process, 'cwd').mockReturnValue(path.join(projectDir, 'api'))
+
+    await CedarApiVitestEnvironment.setup()
+
+    expect(process.env.DATABASE_URL).toBe('postgres://host:5432/myapp_test')
+  })
+
+  it('does not overwrite values that are already set', async () => {
+    process.env.TEST_DATABASE_URL = 'postgres://host:5432/other_test'
+
+    await CedarApiVitestEnvironment.setup()
+
+    expect(process.env.DATABASE_URL).toBe('postgres://host:5432/other_test')
   })
 })

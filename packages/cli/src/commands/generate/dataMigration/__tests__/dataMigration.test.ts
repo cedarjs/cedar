@@ -13,7 +13,7 @@ afterEach(() => {
 })
 
 test('returns exactly 1 file', async () => {
-  const files = await generator.files({ name: 'MoveUser' })
+  const files = await generator.files({ name: 'MoveUser', typescript: false })
 
   expect(Object.keys(files).length).toEqual(1)
 })
@@ -22,7 +22,7 @@ test('generates a file with a timestame in its name', async () => {
   vi.useFakeTimers()
   vi.setSystemTime(new Date('2020-07-16T22:31:11.076Z'))
 
-  const files = await generator.files({ name: 'MoveUser' })
+  const files = await generator.files({ name: 'MoveUser', typescript: false })
   const filename = path.basename(Object.keys(files)[0])
 
   expect(filename.split('-')[0]).toEqual('20200716223111')
@@ -30,7 +30,7 @@ test('generates a file with a timestame in its name', async () => {
 
 test('generates a file with a paramcase version of the passed name', async () => {
   for (const name of ['MoveUser', 'moveUser', 'move-user', 'move_user']) {
-    const files = await generator.files({ name })
+    const files = await generator.files({ name, typescript: false })
     const filename = path.parse(path.basename(Object.keys(files)[0])).name
     const parts = filename.split('-')
     parts.shift()
@@ -40,7 +40,7 @@ test('generates a file with a paramcase version of the passed name', async () =>
 })
 
 test('creates a JS file with expected contents', async () => {
-  const files = await generator.files({ name: 'MoveUser' })
+  const files = await generator.files({ name: 'MoveUser', typescript: false })
   const filename = Object.keys(files)[0]
   expect(files[filename]).toMatchSnapshot()
 })

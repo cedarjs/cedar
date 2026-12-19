@@ -76,7 +76,7 @@ describe('updatePrismaDependencies', () => {
 
 describe('addMissingDependency', () => {
   it('adds a missing package, keeping the section sorted', () => {
-    const pkg = {
+    const pkg: { dependencies: Record<string, string> } = {
       dependencies: { '@cedarjs/api': '7.1.0', '@cedarjs/auth': '7.1.0' },
     }
     const messages: string[] = []
