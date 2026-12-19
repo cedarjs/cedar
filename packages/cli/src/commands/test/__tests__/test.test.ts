@@ -30,6 +30,8 @@ vi.mock('@cedarjs/structure', () => {
 
 afterEach(() => {
   vi.clearAllMocks()
+  delete process.env.CEDAR_SKIP_DB_PUSH
+  delete process.env.CEDAR_FORCE_DB_PUSH
 })
 
 test('Runs every project if no filter passed', async () => {
@@ -42,11 +44,23 @@ test('Runs every project if no filter passed', async () => {
   expect(execaMock.mock.results[0].value.params).not.toContain('--project')
 })
 
-test('Syncs or creates test database when the flag --db-push is set to true', async () => {
+test('Leaves it to the api project to sync the test database when needed if --db-push is not passed', async () => {
+  await handler({
+    filter: ['api'],
+  })
+
+  expect(process.env.CEDAR_SKIP_DB_PUSH).toBeUndefined()
+  expect(process.env.CEDAR_FORCE_DB_PUSH).toBeUndefined()
+})
+
+test('Always syncs the test database when the flag --db-push is set to true', async () => {
   await handler({
     filter: ['api'],
     dbPush: true,
   })
+
+  expect(process.env.CEDAR_SKIP_DB_PUSH).toBeUndefined()
+  expect(process.env.CEDAR_FORCE_DB_PUSH).toBe('1')
 
   expect(execaMock.mock.results[0].value.cmd).toBe('yarn')
 
@@ -61,6 +75,9 @@ test('Skips test database sync/creation when the flag --db-push is set to false'
     filter: ['api'],
     dbPush: false,
   })
+
+  expect(process.env.CEDAR_SKIP_DB_PUSH).toBe('1')
+  expect(process.env.CEDAR_FORCE_DB_PUSH).toBeUndefined()
 
   expect(execaMock.mock.results[0].value.cmd).toBe('yarn')
   expect(execaMock.mock.results[0].value.params).toContain('vitest')

@@ -39,13 +39,13 @@ function getExitCode(value: unknown) {
 
 export const handler = async ({
   filter: filterParams = [],
-  dbPush = true,
+  dbPush,
   force = false,
   ...others
 }: TestEsmHandlerArgs) => {
   recordTelemetryAttributes({
     command: 'test',
-    dbPush,
+    dbPush: dbPush !== false,
   })
 
   let watch = true
@@ -124,8 +124,13 @@ export const handler = async ({
     const mainDatabaseUrl = process.env.DATABASE_URL
     const DATABASE_URL = process.env.TEST_DATABASE_URL || cacheDirDb
 
-    if (sides.includes('api') && !dbPush) {
+    // `--db-push` has three states. Left out, the api project resets the
+    // test database only when the Prisma schema changed since the last
+    // reset. `--db-push` always resets it, and `--no-db-push` never does.
+    if (sides.includes('api') && dbPush === false) {
       process.env.CEDAR_SKIP_DB_PUSH = '1'
+    } else if (sides.includes('api') && dbPush === true) {
+      process.env.CEDAR_FORCE_DB_PUSH = '1'
     }
 
     if (sides.includes('api')) {

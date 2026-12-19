@@ -23,6 +23,7 @@ import {
 } from '../../permissions/mockPermissions.js'
 
 import { emptyTablesInWorkingOrder } from './teardown.js'
+import { removeTestDatabaseStamp } from './testDatabaseStamp.js'
 
 // Attempt to emulate the request context isolation behavior
 // This is a little more complicated than it would necessarily need to be
@@ -276,10 +277,11 @@ afterAll(async () => {
 
 /**
  * Empties every table of the Prisma schema's models before and after each
- * test file that uses the database, whatever its tests or earlier files left
- * behind (a test that creates rows without a scenario, for example). The
- * test database is reset once per run, so this is what keeps one file's rows
- * out of the next file.
+ * test file that uses the database, whatever its tests, earlier files or
+ * earlier runs left behind (a test that creates rows without a scenario, or
+ * a run that was interrupted before its scenario teardown). This is what
+ * lets the test database's structure be kept from one file to the next, and
+ * from one run to the next, rather than rebuilt.
  *
  * With `--no-db-push` the test database is left entirely to the developer,
  * who may not even have one running, so nothing is emptied.
@@ -289,7 +291,24 @@ async function emptyTables() {
     return
   }
 
-  await teardown()
+  try {
+    await teardown()
+  } catch (e) {
+    // A table that can't be emptied usually means the test database is not
+    // the one the stored fingerprint describes: it was dropped, recreated or
+    // changed outside of Cedar. Removing the stamp makes the next run reset
+    // it.
+    removeTestDatabaseStamp()
+
+    const message = e instanceof Error ? e.message : String(e)
+
+    throw new Error(
+      'Could not empty the test database. It may be out of sync with your ' +
+        'Prisma schema. Run the tests again to reset it.\n\n' +
+        message,
+      { cause: e },
+    )
+  }
 }
 
 async function teardown() {
