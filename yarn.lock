@@ -4160,7 +4160,7 @@ __metadata:
     "@uppy/drag-drop": ^6.0.0
     "@uppy/react": ^6.0.0
     "@uppy/xhr-upload": ^6.0.0
-    fastify: 5.12.7
+    fastify: 5.12.10
     react: 19.3.1
   peerDependenciesMeta:
     "@apollo/client":
@@ -18199,9 +18199,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"fastify@npm:5.12.7":
-  version: 5.12.7
-  resolution: "fastify@npm:5.12.7"
+"fastify@npm:5.12.10":
+  version: 5.12.10
+  resolution: "fastify@npm:5.12.10"
   dependencies:
     "@fastify/ajv-compiler": "npm:^4.0.5"
     "@fastify/error": "npm:^4.0.0"
@@ -18210,7 +18210,7 @@ __metadata:
     abstract-logging: "npm:^2.0.1"
     avvio: "npm:^9.0.0"
     fast-json-stringify: "npm:^7.0.0"
-    find-my-way: "npm:^9.6.0"
+    find-my-way: "npm:^9.10.0"
     light-my-request: "npm:^6.0.0"
     pino: "npm:^9.14.0 || ^10.1.0"
     process-warning: "npm:^5.1.0"
@@ -18218,7 +18218,7 @@ __metadata:
     secure-json-parse: "npm:^4.0.0"
     semver: "npm:^7.6.0"
     toad-cache: "npm:^3.7.0"
-  checksum: 10c0/e0c02ee75cff47f840043bd8904e00d6eff5cfcb5e9c8cefaa4659dfbe676905ecff061fbcd37a76aed0c3ae8a5ff556410cb1a2d9e6cd817a182c84fd70fd7f
+  checksum: 10c0/299a561bfd2e22f0fc0339b565e277d7daf7b17925094d2a84ae20fa3b61272d380895b79bb8fc88dc592829a38b9f3f0a0448d5098d43e7fc9d66a537413ccd
   languageName: node
   linkType: hard
 
@@ -18365,7 +18365,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"find-my-way@npm:9.10.2, find-my-way@npm:^9.6.0":
+"find-my-way@npm:9.10.2, find-my-way@npm:^9.10.0":
   version: 9.10.2
   resolution: "find-my-way@npm:9.10.2"
   dependencies:
