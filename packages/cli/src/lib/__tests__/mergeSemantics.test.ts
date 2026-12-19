@@ -1,37 +1,66 @@
-import { parse, traverse } from '@babel/core'
+import { parse, traverse, types } from '@babel/core'
+import type { NodePath } from '@babel/core'
 import { describe, it, expect } from 'vitest'
 
 import { semanticIdentity } from '../merge/semanticIdentity.js'
 
-function expectSemanticId(rootPath, type, predicate, expectedIdentity) {
-  const state = { result: undefined }
-  const visitor = {}
-  visitor[type] = (path, state) => {
-    if (predicate(path)) {
-      state.result = path
-      return
-    }
-  }
-  traverse(rootPath, visitor, undefined, state)
-  expect(state.result).toBeDefined()
-  expect(semanticIdentity(state.result)).toBe(expectedIdentity)
+type NodeType = types.Node['type']
+type NodeOfType<T extends NodeType> = Extract<types.Node, { type: T }>
+
+function isPathOfType<T extends NodeType>(
+  path: NodePath,
+  type: T,
+): path is NodePath<NodeOfType<T>> {
+  return path.type === type
 }
 
-function expectSemanticIdForRoot(root) {
-  return (type, predicate, expectedIdentity) => {
+function expectSemanticId<T extends NodeType>(
+  root: types.Node,
+  type: T,
+  predicate: (path: NodePath<NodeOfType<T>>) => boolean,
+  expectedIdentity: string,
+) {
+  const state: { result?: NodePath } = {}
+  traverse(root, {
+    enter(path) {
+      if (isPathOfType(path, type) && predicate(path)) {
+        state.result = path
+      }
+    },
+  })
+  expect(state.result).toBeDefined()
+  if (state.result) {
+    expect(semanticIdentity(state.result)).toBe(expectedIdentity)
+  }
+}
+
+function expectSemanticIdForRoot(root: types.Node) {
+  return <T extends NodeType>(
+    type: T,
+    predicate: (path: NodePath<NodeOfType<T>>) => boolean,
+    expectedIdentity: string,
+  ) => {
     return expectSemanticId(root, type, predicate, expectedIdentity)
   }
 }
 
-const getProgramNode = (code) => {
-  let result = undefined
-  traverse(parse(code), {
+const getProgramNode = (code: string) => {
+  const ast = parse(code)
+  if (!ast) {
+    throw new Error('Failed to parse code')
+  }
+  // Traversing from the File node makes Babel cache the Program's path, which
+  // the later traversals from the Program node rely on to resolve parent paths
+  const state: { result?: types.Program } = {}
+  traverse(ast, {
     Program(path) {
-      result = path.node
+      state.result = path.node
     },
   })
-  expect(result).toBeDefined()
-  return result
+  if (!state.result) {
+    throw new Error('No Program node found')
+  }
+  return state.result
 }
 
 describe('Basic behavior', () => {
@@ -73,7 +102,7 @@ describe('Basic behavior', () => {
   it('Identifies export declarations', () => {
     expId(
       'VariableDeclarator',
-      (e) => e.node.id.name === 'globalTypes',
+      (e) => types.isIdentifier(e.node.id, { name: 'globalTypes' }),
       'Program.ExportNamedDeclaration.VariableDeclaration.globalTypes',
     )
   })
@@ -81,7 +110,7 @@ describe('Basic behavior', () => {
   it('Identifies top-level object properties', () => {
     expId(
       'ObjectProperty',
-      (p) => p.node.key.name === 'locale',
+      (p) => types.isIdentifier(p.node.key, { name: 'locale' }),
       'Program.ExportNamedDeclaration.VariableDeclaration.globalTypes.ObjectExpression.locale',
     )
   })
@@ -89,7 +118,7 @@ describe('Basic behavior', () => {
   it('Identifies nested object properties', () => {
     expId(
       'ObjectProperty',
-      (p) => p.node.key.name === 'items',
+      (p) => types.isIdentifier(p.node.key, { name: 'items' }),
       'Program.ExportNamedDeclaration.VariableDeclaration.globalTypes.ObjectExpression.locale.ObjectExpression.toolbar.ObjectExpression.items',
     )
   })
@@ -97,7 +126,7 @@ describe('Basic behavior', () => {
   it('identifies nested arrays', () => {
     expId(
       'ArrayExpression',
-      (p) => p.node.elements[0].value === 7,
+      (p) => types.isNumericLiteral(p.node.elements[0], { value: 7 }),
       'Program.VariableDeclaration.nestedArray.ArrayExpression.ArrayExpression.ArrayExpression',
     )
   })
@@ -105,7 +134,9 @@ describe('Basic behavior', () => {
   it('identifies function objects', () => {
     expId(
       'ArrowFunctionExpression',
-      (p) => p.parentPath.node.id.name === 'func',
+      (p) =>
+        types.isVariableDeclarator(p.parent) &&
+        types.isIdentifier(p.parent.id, { name: 'func' }),
       'Program.VariableDeclaration.func.ArrowFunctionExpression',
     )
   })
@@ -113,7 +144,7 @@ describe('Basic behavior', () => {
   it('identifies expressions inside functions', () => {
     expId(
       'VariableDeclarator',
-      (p) => p.node.id.name === 'hello',
+      (p) => types.isIdentifier(p.node.id, { name: 'hello' }),
       'Program.VariableDeclaration.func.ArrowFunctionExpression.BlockStatement.VariableDeclaration.hello',
     )
   })
@@ -121,9 +152,14 @@ describe('Basic behavior', () => {
   it('identifies anonymous expressions', () => {
     expId(
       'ObjectExpression',
-      (p) =>
-        p.node.properties[0].key.name === 'value' &&
-        p.node.properties[0].value.value === 'en',
+      (p) => {
+        const property = p.node.properties[0]
+        return (
+          types.isObjectProperty(property) &&
+          types.isIdentifier(property.key, { name: 'value' }) &&
+          types.isStringLiteral(property.value, { value: 'en' })
+        )
+      },
       'Program.ExportNamedDeclaration.VariableDeclaration.globalTypes.ObjectExpression.locale.ObjectExpression.toolbar.ObjectExpression.items.ArrayExpression.ObjectExpression',
     )
   })
