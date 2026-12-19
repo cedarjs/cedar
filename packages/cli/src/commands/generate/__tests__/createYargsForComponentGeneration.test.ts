@@ -11,7 +11,7 @@ import { createYargsForComponentGeneration } from '../yargsHandlerHelpers.js'
 test('createYargsForComponentGeneration generates a yargs handler as expected', async () => {
   const result = createYargsForComponentGeneration({
     componentName: 'bazinga',
-    filesFn: () => [],
+    filesFn: async () => ({}),
     includeAdditionalTasks: () => {
       return [
         {
@@ -35,7 +35,7 @@ test('createYargsForComponentGeneration generates a yargs handler as expected', 
 
   // Get the first argument, of the first call
   // This is when listr is initialised with new Listr(listrConfig)
-  const listrConfig = Listr.mock.calls[0][0]
+  const listrConfig = vi.mocked(Listr).mock.calls[0][0]
 
   expect(listrConfig).toEqual(
     expect.arrayContaining([

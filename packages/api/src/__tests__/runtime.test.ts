@@ -3,8 +3,10 @@ import { describe, expect, it, vi } from 'vitest'
 
 import {
   buildCedarContext,
+  catchHandlerErrors,
   composeCedarMiddleware,
   legacyResultToResponse,
+  logRequest,
   requestToLegacyEvent,
   routeManifestToJSON,
   wrapLegacyHandler,
@@ -427,5 +429,253 @@ describe('routeManifestToJSON', () => {
     "entry": "api/dist/functions/health.js"
   }
 ]`)
+  })
+})
+
+describe('catchHandlerErrors', () => {
+  function createLogger() {
+    return { error: vi.fn() }
+  }
+
+  it('returns the response when nothing throws', async () => {
+    const logger = createLogger()
+    const request = new Request('http://localhost/hello')
+
+    const response = await catchHandlerErrors(logger, request, () => {
+      return new Response('hello', { status: 201 })
+    })
+
+    expect(response.status).toBe(201)
+    expect(await response.text()).toBe('hello')
+    expect(logger.error).not.toHaveBeenCalled()
+  })
+
+  it('logs a thrown error and returns an empty 500', async () => {
+    const logger = createLogger()
+    const error = new Error('boom')
+    const request = new Request('http://localhost/boom', { method: 'POST' })
+
+    const response = await catchHandlerErrors(logger, request, () => {
+      throw error
+    })
+
+    expect(response.status).toBe(500)
+    expect(await response.text()).toBe('')
+    expect(logger.error).toHaveBeenCalledTimes(1)
+    expect(logger.error).toHaveBeenCalledWith(
+      expect.objectContaining({
+        err: error,
+        req: { method: 'POST', url: '/boom' },
+      }),
+      'Unhandled error while handling a request',
+    )
+  })
+
+  it('logs a rejected promise', async () => {
+    const logger = createLogger()
+    const request = new Request('http://localhost/boom')
+
+    const response = await catchHandlerErrors(logger, request, async () => {
+      throw new Error('async boom')
+    })
+
+    expect(response.status).toBe(500)
+    expect(logger.error.mock.calls[0][0].err.message).toBe('async boom')
+  })
+
+  it('wraps a thrown value that is not an Error', async () => {
+    const logger = createLogger()
+    const request = new Request('http://localhost/boom')
+
+    await catchHandlerErrors(logger, request, () => {
+      // Handlers can throw anything, and this test covers a value that isn't
+      // an Error
+      // eslint-disable-next-line @typescript-eslint/only-throw-error
+      throw 'a string'
+    })
+
+    const { err } = logger.error.mock.calls[0][0]
+    expect(err).toBeInstanceOf(Error)
+    expect(err.message).toBe('a string')
+  })
+
+  it('logs a thrown value that cannot be converted to a string', async () => {
+    const logger = createLogger()
+    const request = new Request('http://localhost/boom')
+
+    const response = await catchHandlerErrors(logger, request, () => {
+      // An object without a prototype has no toString, so String() throws
+      throw Object.create(null)
+    })
+
+    expect(response.status).toBe(500)
+    expect(logger.error.mock.calls[0][0].err.message).toBe(
+      'A value that is not an Error was thrown',
+    )
+  })
+
+  it('logs a thrown revoked Proxy', async () => {
+    const logger = createLogger()
+    const request = new Request('http://localhost/boom')
+    const { proxy, revoke } = Proxy.revocable({}, {})
+    revoke()
+
+    const response = await catchHandlerErrors(logger, request, () => {
+      // `instanceof` throws for a revoked Proxy
+      // eslint-disable-next-line @typescript-eslint/only-throw-error
+      throw proxy
+    })
+
+    expect(response.status).toBe(500)
+    expect(logger.error.mock.calls[0][0].err.message).toBe(
+      'A value that is not an Error was thrown',
+    )
+  })
+
+  it('returns the 500 even when logging throws', async () => {
+    const logger = {
+      error: vi.fn(() => {
+        throw new Error('logger failed')
+      }),
+    }
+    const request = new Request('http://localhost/boom')
+
+    const response = await catchHandlerErrors(logger, request, () => {
+      throw new Error('boom')
+    })
+
+    expect(response.status).toBe(500)
+    expect(logger.error).toHaveBeenCalledTimes(1)
+  })
+
+  it('redacts query-string values in the logged URL', async () => {
+    const logger = createLogger()
+    const request = new Request(
+      'http://localhost/unsubscribe?token=secret-token&list=news',
+    )
+
+    await catchHandlerErrors(logger, request, () => {
+      throw new Error('boom')
+    })
+
+    const logged = logger.error.mock.calls[0][0]
+    expect(logged.req.url).toBe('/unsubscribe?token=[Redacted]&list=[Redacted]')
+    expect(JSON.stringify(logged)).not.toContain('secret-token')
+  })
+
+  it.each([
+    ['x-nf-request-id', 'netlify-request-id'],
+    ['x-vercel-id', 'vercel-request-id'],
+  ])('logs the %s header as the request id', async (header, value) => {
+    const logger = createLogger()
+    const request = new Request('http://localhost/boom', {
+      headers: { [header]: value },
+    })
+
+    await catchHandlerErrors(logger, request, () => {
+      throw new Error('boom')
+    })
+
+    expect(logger.error.mock.calls[0][0].reqId).toBe(value)
+  })
+
+  it('logs a random request id when the platform sets none', async () => {
+    const logger = createLogger()
+
+    await catchHandlerErrors(
+      logger,
+      new Request('http://localhost/boom'),
+      () => {
+        throw new Error('boom')
+      },
+    )
+    await catchHandlerErrors(
+      logger,
+      new Request('http://localhost/boom'),
+      () => {
+        throw new Error('boom')
+      },
+    )
+
+    const [first, second] = logger.error.mock.calls.map(([log]) => log.reqId)
+    expect(first).toMatch(/^[0-9a-f-]{36}$/)
+    expect(second).toMatch(/^[0-9a-f-]{36}$/)
+    expect(first).not.toBe(second)
+  })
+})
+
+describe('logRequest', () => {
+  function createLogger() {
+    return { error: vi.fn(), info: vi.fn() }
+  }
+
+  it('logs a completed request with its status and response time', async () => {
+    const logger = createLogger()
+    const request = new Request('http://localhost/hello?name=world', {
+      method: 'POST',
+      headers: { 'x-nf-request-id': 'netlify-request-id' },
+    })
+
+    const response = await logRequest(logger, request, () => {
+      return new Response('hello', { status: 201 })
+    })
+
+    expect(response.status).toBe(201)
+    expect(await response.text()).toBe('hello')
+    expect(logger.info).toHaveBeenCalledTimes(1)
+    expect(logger.info).toHaveBeenCalledWith(
+      {
+        req: { method: 'POST', url: '/hello?name=[Redacted]' },
+        res: { statusCode: 201 },
+        responseTime: expect.any(Number),
+        reqId: 'netlify-request-id',
+      },
+      'request completed',
+    )
+  })
+
+  it('passes on an error from run without logging the request', async () => {
+    const logger = createLogger()
+    const request = new Request('http://localhost/boom')
+
+    await expect(
+      logRequest(logger, request, () => {
+        throw new Error('boom')
+      }),
+    ).rejects.toThrow('boom')
+    expect(logger.info).not.toHaveBeenCalled()
+  })
+
+  it('logs a request whose error catchHandlerErrors caught as a 500 with the same request id', async () => {
+    const logger = createLogger()
+    const request = new Request('http://localhost/boom')
+
+    await logRequest(logger, request, () =>
+      catchHandlerErrors(logger, request, () => {
+        throw new Error('boom')
+      }),
+    )
+
+    const [errorLog] = logger.error.mock.calls[0]
+    const [requestLog] = logger.info.mock.calls[0]
+    expect(requestLog.res).toEqual({ statusCode: 500 })
+    expect(requestLog.reqId).toMatch(/^[0-9a-f-]{36}$/)
+    expect(requestLog.reqId).toBe(errorLog.reqId)
+  })
+
+  it('returns the response even when logging it throws', async () => {
+    const logger = {
+      info: vi.fn(() => {
+        throw new Error('logger failed')
+      }),
+    }
+    const request = new Request('http://localhost/hello')
+
+    const response = await logRequest(logger, request, () => {
+      return new Response('hello')
+    })
+
+    expect(response.status).toBe(200)
+    expect(await response.text()).toBe('hello')
   })
 })

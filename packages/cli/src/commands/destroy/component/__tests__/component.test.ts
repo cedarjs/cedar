@@ -34,7 +34,6 @@ afterEach(() => {
 test('destroys component files', async () => {
   const unlinkSpy = vi.spyOn(fs, 'unlinkSync')
   const t = tasks({ componentName: 'component', filesFn: files, name: 'About' })
-  t.options.renderer = 'silent'
 
   return t.run().then(async () => {
     const generatedFiles = Object.keys(await files({ name: 'About' }))
@@ -50,10 +49,7 @@ test('destroys component files including stories and tests', async () => {
     componentName: 'component',
     filesFn: files,
     name: 'About',
-    stories: true,
-    tests: true,
   })
-  t.options.renderer = 'silent'
 
   return t.run().then(async () => {
     const generatedFiles = Object.keys(

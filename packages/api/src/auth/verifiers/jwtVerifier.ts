@@ -26,8 +26,10 @@ const createSignature = ({
       : undefined
 
     return jwt.sign(payload, secret, { ...signOptions })
-  } catch (error: any) {
-    throw new WebhookSignError(error.message)
+  } catch (error) {
+    throw new WebhookSignError(
+      error instanceof Error ? error.message : String(error),
+    )
   }
 }
 

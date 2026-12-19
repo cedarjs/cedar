@@ -5,6 +5,7 @@ import path from 'node:path'
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
 import type { PendingTelemetryEvent } from '../cli.js'
+import type { TelemetryEnvironment } from '../payload.js'
 
 vi.mock('../telemetry.js', () => ({ spawnSender: vi.fn() }))
 
@@ -96,6 +97,7 @@ describe('startTelemetry and shutdownTelemetry', () => {
       attributes: { force: true },
       error: 'Could not write [path]',
       cedarVersion: '7.1.0',
+      environment: { osType: 'macOS', cpuCount: 8 },
     })
     expect(event.durationMs).toBeGreaterThanOrEqual(0)
     expect(spawnSender).toHaveBeenCalledTimes(1)
@@ -141,6 +143,32 @@ describe('sendPendingTelemetry', () => {
         fs.readFileSync(path.join(getTelemetryDir(), '_1000.json'), 'utf-8'),
       ),
     ).toEqual(payload)
+  })
+
+  it('sends an event with the environment it was recorded in', async () => {
+    const fetchMock = vi.fn(async () => new Response(null, { status: 200 }))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const environment: TelemetryEnvironment = {
+      osType: 'Linux',
+      osVersion: '6.8',
+      shell: 'bash',
+      nodeVersion: '24.11.0',
+      packageManager: 'npm',
+      packageManagerVersion: '11.6.1',
+      cpuCount: 4,
+      memoryGb: 16,
+      nodeEnv: undefined,
+      ci: false,
+      cedarCi: false,
+      devEnvironment: undefined,
+    }
+    writeEvent('1000.json', { ...pendingEvent, environment })
+
+    await sendPendingTelemetry()
+
+    const [, init] = fetchMock.mock.calls[0] as unknown as [string, RequestInit]
+    expect(JSON.parse(String(init.body)).environment).toEqual(environment)
   })
 
   it('keeps events that fail to send for the next run', async () => {

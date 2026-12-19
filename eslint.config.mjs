@@ -9,6 +9,38 @@ import globals from 'globals'
 import tseslint from 'typescript-eslint'
 
 import cedarjsPlugin from '@cedarjs/eslint-plugin'
+
+const noCatchCastToErrorMessage =
+  'Do not cast a caught value to Error. Narrow it instead, e.g. `e instanceof Error ? e.message : String(e)`.'
+
+const noCatchCastToError = [
+  {
+    selector:
+      "CatchClause TSAsExpression[typeAnnotation.type='TSTypeReference'][typeAnnotation.typeName.name='Error']",
+    message: noCatchCastToErrorMessage,
+  },
+  {
+    selector:
+      "CatchClause TSAsExpression > TSIntersectionType > TSTypeReference[typeName.name='Error']",
+    message: noCatchCastToErrorMessage,
+  },
+]
+
+const noCatchAny = {
+  selector: 'CatchClause > Identifier.param > TSTypeAnnotation > TSAnyKeyword',
+  message:
+    'Do not type a caught value as `any`. Leave it `unknown` and narrow it, e.g. `e instanceof Error ? e.message : String(e)`.',
+}
+
+// A filter's result is narrowed with a type predicate
+// (`.filter((v): v is T => ...)`), not cast with `as T[]`
+const noFilterCast = {
+  selector:
+    "TSAsExpression:matches([typeAnnotation.type='TSArrayType'], [typeAnnotation.typeName.name='Array'], [typeAnnotation.type='TSTypeOperator']) > CallExpression[callee.property.name='filter']",
+  message:
+    'Do not cast the result of `.filter()`. Narrow it with a type predicate instead, e.g. `.filter((v): v is T => Boolean(v))`.',
+}
+
 export default [
   // Global ignores
   {
@@ -229,6 +261,20 @@ export default [
 
       // We want consistent `import type {} from '...'`
       '@typescript-eslint/consistent-type-imports': 'error',
+      // Type imports go on their own `import type` line, never inline as
+      // `import { foo, type Bar } from '...'`
+      'import-x/consistent-type-specifier-style': ['error', 'prefer-top-level'],
+
+      // A caught value is `unknown` and may not be an Error, so it is narrowed
+      // (`e instanceof Error ? e.message : String(e)`), never typed as `any`
+      // or cast to Error. A filtered array is narrowed with a type predicate,
+      // never cast
+      'no-restricted-syntax': [
+        'error',
+        ...noCatchCastToError,
+        noCatchAny,
+        noFilterCast,
+      ],
 
       // We want consistent curly brackets
       curly: 'error',

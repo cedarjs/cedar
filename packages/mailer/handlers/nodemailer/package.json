@@ -1,6 +1,6 @@
 {
   "name": "@cedarjs/mailer-handler-nodemailer",
-  "version": "7.2.0",
+  "version": "7.2.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cedarjs/cedar.git",
@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@cedarjs/mailer-core": "workspace:*",
-    "nodemailer": "10.6.1"
+    "nodemailer": "10.6.4"
   },
   "devDependencies": {
     "@cedarjs/framework-tools": "workspace:*",

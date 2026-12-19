@@ -1,6 +1,7 @@
 import path from 'path'
 
-import fg, { type Options as FastGlobOptions } from 'fast-glob'
+import fg from 'fast-glob'
+import type { Options as FastGlobOptions } from 'fast-glob'
 
 import { getPaths } from '@cedarjs/project-config'
 

@@ -127,13 +127,12 @@ describe('loadEnvFiles', () => {
   it("throws if it can't find a specified env file", () => {
     const cwd = path.join(__dirname, '__fixtures__/redwood-app-env-node-env')
 
-    try {
-      loadDefaultEnvFiles(cwd)
-      loadNodeEnvDerivedEnvFile(cwd)
-      loadUserSpecifiedEnvFiles(cwd, ['missing'])
-    } catch (error) {
-      // Just testing that the error message reports the file it tried to load.
-      expect((error as Error).message).toMatch(/\.env\.missing/)
-    }
+    loadDefaultEnvFiles(cwd)
+    loadNodeEnvDerivedEnvFile(cwd)
+
+    // Just testing that the error message reports the file it tried to load.
+    expect(() => loadUserSpecifiedEnvFiles(cwd, ['missing'])).toThrow(
+      /\.env\.missing/,
+    )
   })
 })

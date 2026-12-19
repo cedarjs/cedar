@@ -1,4 +1,5 @@
-import { Kind, type DocumentNode } from 'graphql'
+import { Kind } from 'graphql'
+import type { DocumentNode } from 'graphql'
 
 /**
  * Given a query like the one below this function will return

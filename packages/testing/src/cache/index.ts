@@ -115,12 +115,12 @@ const _checkValueForKey = (
       pass: true,
       message: () => `Found cached value with ${cacheKey}`,
     }
-  } catch (e: any) {
+  } catch (e) {
     // Return the message from jest's helpers so they get a nice diff
     // and exit early!
     return {
       pass: false,
-      message: () => e.message,
+      message: () => (e instanceof Error ? e.message : String(e)),
     }
   }
 }

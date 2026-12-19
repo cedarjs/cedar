@@ -1,6 +1,6 @@
 {
   "name": "@cedarjs/uploads",
-  "version": "7.2.0",
+  "version": "7.2.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cedarjs/cedar.git",
@@ -53,8 +53,8 @@
   "devDependencies": {
     "@apollo/client": "catalog:",
     "@arethetypeswrong/cli": "catalog:",
-    "@aws-sdk/client-s3": "3.1178.0",
-    "@aws-sdk/s3-request-presigner": "3.1178.0",
+    "@aws-sdk/client-s3": "3.1186.0",
+    "@aws-sdk/s3-request-presigner": "3.1186.0",
     "@cedarjs/framework-tools": "workspace:*",
     "@cedarjs/web": "workspace:*",
     "@prisma/adapter-better-sqlite3": "catalog:prisma",

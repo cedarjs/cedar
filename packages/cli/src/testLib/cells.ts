@@ -144,22 +144,25 @@ export const fileToAst = (filePath: string): types.Node => {
     path.extname(filePath).match(/[jt]sx$/) ||
     isFileInsideFolder(filePath, getPaths().web.base)
 
-  const plugins = [
+  const pluginList: (ParserPlugin | false)[] = [
     'typescript',
     'nullishCoalescingOperator',
     'objectRestSpread',
     isJsxFile && 'jsx',
-  ].filter(Boolean) as ParserPlugin[]
+  ]
+  const plugins = pluginList.filter((plugin): plugin is ParserPlugin =>
+    Boolean(plugin),
+  )
 
   try {
     return babelParse(code, {
       sourceType: 'module',
       plugins,
     })
-  } catch (e: any) {
+  } catch (e) {
     // console.error(ansis.red(`Error parsing: ${filePath}`))
     console.error(e)
-    throw new Error(e?.message) // we throw, so typescript doesn't complain about returning
+    throw new Error(e instanceof Error ? e.message : String(e)) // we throw, so typescript doesn't complain about returning
   }
 }
 

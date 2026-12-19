@@ -31,24 +31,24 @@ describe('validate absence', () => {
   it('throws with a default message', () => {
     try {
       validate('rob@cedarjs.com', 'email', { absence: true })
-    } catch (e: any) {
-      expect(e.message).toEqual('Email is not absent')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Email is not absent')
     }
   })
 
   it('throws with a default message when input form field name is snake case', () => {
     try {
       validate('rob@cedarjs.com', 'my_email', { absence: true })
-    } catch (e: any) {
-      expect(e.message).toEqual('My Email is not absent')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'My Email is not absent')
     }
   })
 
   it('throws with a default message when input form field name is camel case', () => {
     try {
       validate('rob@cedarjs.com', 'myEmail', { absence: true })
-    } catch (e: any) {
-      expect(e.message).toEqual('My Email is not absent')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'My Email is not absent')
     }
   })
 
@@ -57,8 +57,8 @@ describe('validate absence', () => {
       validate('rob@cedarjs.com', {
         absence: { message: 'No email please' },
       })
-    } catch (e: any) {
-      expect(e.message).toEqual('No email please')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'No email please')
     }
   })
 
@@ -93,32 +93,32 @@ describe('validate acceptance', () => {
   it('throws with a default message', () => {
     try {
       validate(false, 'terms', { acceptance: true })
-    } catch (e: any) {
-      expect(e.message).toEqual('Terms must be accepted')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Terms must be accepted')
     }
   })
 
   it('throws with a default message', () => {
     try {
       validate(false, 'terms_of_purchase', { acceptance: true })
-    } catch (e: any) {
-      expect(e.message).toEqual('Terms of Purchase must be accepted')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Terms of Purchase must be accepted')
     }
   })
 
   it('throws with a default message when input form field name is snake case', () => {
     try {
       validate(false, 'termsOfPurchase', { acceptance: true })
-    } catch (e: any) {
-      expect(e.message).toEqual('Terms of Purchase must be accepted')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Terms of Purchase must be accepted')
     }
   })
 
   it('throws with a custom message when input form field name is camel case', () => {
     try {
       validate(false, { acceptance: { message: 'gotta accept' } })
-    } catch (e: any) {
-      expect(e.message).toEqual('gotta accept')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'gotta accept')
     }
   })
 
@@ -159,16 +159,16 @@ describe('validate email', () => {
   it('throws with a default message', () => {
     try {
       validate(false, 'Terms', { acceptance: true })
-    } catch (e: any) {
-      expect(e.message).toEqual('Terms must be accepted')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Terms must be accepted')
     }
   })
 
   it('throws with a custom message', () => {
     try {
       validate(false, { acceptance: { message: 'gotta accept' } })
-    } catch (e: any) {
-      expect(e.message).toEqual('gotta accept')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'gotta accept')
     }
   })
 
@@ -226,32 +226,32 @@ describe('validate exclusion', () => {
   it('throws with a default message', () => {
     try {
       validate('foo', 'selection', { exclusion: ['foo', 'bar'] })
-    } catch (e: any) {
-      expect(e.message).toEqual('Selection is reserved')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Selection is reserved')
     }
   })
 
   it('throws with a default message when input form field name is snake case', () => {
     try {
       validate('foo', 'selection_of_widgets', { exclusion: ['foo', 'bar'] })
-    } catch (e: any) {
-      expect(e.message).toEqual('Selection of Widgets is reserved')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Selection of Widgets is reserved')
     }
   })
 
   it('throws with a default message when input form field name is camel case', () => {
     try {
       validate('foo', 'selectionOfWidgets', { exclusion: ['foo', 'bar'] })
-    } catch (e: any) {
-      expect(e.message).toEqual('Selection of Widgets is reserved')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Selection of Widgets is reserved')
     }
   })
 
   it('throws with a default message', () => {
     try {
       validate('foo', 'selection', { exclusion: ['foo', 'bar'] })
-    } catch (e: any) {
-      expect(e.message).toEqual('Selection is reserved')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Selection is reserved')
     }
   })
 
@@ -260,8 +260,8 @@ describe('validate exclusion', () => {
       validate('foo', {
         exclusion: { in: ['foo', 'bar'], message: 'Bad choice' },
       })
-    } catch (e: any) {
-      expect(e.message).toEqual('Bad choice')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Bad choice')
     }
   })
 
@@ -296,20 +296,20 @@ describe('validate format', () => {
     try {
       // @ts-expect-error - JS scenario, wrong type
       validate('foobar', 'text', { format: { pattern: null } })
-    } catch (e: any) {
-      expect(e.message).toEqual('No pattern for format validation')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'No pattern for format validation')
     }
 
     try {
       validate('foobar', 'text', { format: { pattern: undefined } })
-    } catch (e: any) {
-      expect(e.message).toEqual('No pattern for format validation')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'No pattern for format validation')
     }
 
     try {
       validate('foobar', 'text', { format: { message: 'no pattern' } })
-    } catch (e: any) {
-      expect(e.message).toEqual('No pattern for format validation')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'No pattern for format validation')
     }
 
     expect.assertions(3)
@@ -318,8 +318,8 @@ describe('validate format', () => {
   it('throws with a default message', () => {
     try {
       validate('foobar', 'text', { format: /baz/ })
-    } catch (e: any) {
-      expect(e.message).toEqual('Text is not formatted correctly')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Text is not formatted correctly')
     }
     expect.assertions(1)
   })
@@ -327,8 +327,8 @@ describe('validate format', () => {
   it('throws with a default message when input form field name is snake case', () => {
     try {
       validate('foobar', 'the_text', { format: /baz/ })
-    } catch (e: any) {
-      expect(e.message).toEqual('The Text is not formatted correctly')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'The Text is not formatted correctly')
     }
     expect.assertions(1)
   })
@@ -336,8 +336,8 @@ describe('validate format', () => {
   it('throws with a default message when input form field name is camel case', () => {
     try {
       validate('foobar', 'theText', { format: /baz/ })
-    } catch (e: any) {
-      expect(e.message).toEqual('The Text is not formatted correctly')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'The Text is not formatted correctly')
     }
     expect.assertions(1)
   })
@@ -347,8 +347,8 @@ describe('validate format', () => {
       validate('foobar', {
         format: { pattern: /baz/, message: 'bad format' },
       })
-    } catch (e: any) {
-      expect(e.message).toEqual('bad format')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'bad format')
     }
     expect.assertions(1)
   })
@@ -407,8 +407,8 @@ describe('validate inclusion', () => {
   it('throws with a default message', () => {
     try {
       validate('foo', 'selection', { inclusion: ['foo', 'bar'] })
-    } catch (e: any) {
-      expect(e.message).toEqual('Selection is not valid')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Selection is not valid')
     }
   })
 
@@ -417,8 +417,8 @@ describe('validate inclusion', () => {
       validate('baz', {
         inclusion: { in: ['foo', 'bar'], message: 'Bad choice' },
       })
-    } catch (e: any) {
-      expect(e.message).toEqual('Bad choice')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Bad choice')
     }
   })
 
@@ -436,15 +436,18 @@ describe('validate length', () => {
     // default error
     try {
       validate('a', 'username', { length: { min: 2 } })
-    } catch (e: any) {
-      expect(e.message).toEqual('Username must have at least 2 characters')
+    } catch (e) {
+      expect(e).toHaveProperty(
+        'message',
+        'Username must have at least 2 characters',
+      )
     }
 
     // custom error
     try {
       validate('a', { length: { min: 2, message: 'too short' } })
-    } catch (e: any) {
-      expect(e.message).toEqual('too short')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'too short')
     }
 
     // valid
@@ -464,8 +467,11 @@ describe('validate length', () => {
     // default error
     try {
       validate('jeff', 'Username', { length: { max: 2 } })
-    } catch (e: any) {
-      expect(e.message).toEqual('Username must have no more than 2 characters')
+    } catch (e) {
+      expect(e).toHaveProperty(
+        'message',
+        'Username must have no more than 2 characters',
+      )
     }
 
     // custom error
@@ -473,8 +479,8 @@ describe('validate length', () => {
       validate('jill', {
         length: { max: 2, message: 'too long, must be less than ${max}' },
       })
-    } catch (e: any) {
-      expect(e.message).toEqual('too long, must be less than 2')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'too long, must be less than 2')
     }
 
     // valid
@@ -497,8 +503,11 @@ describe('validate length', () => {
     // default error
     try {
       validate('foobar', 'username', { length: { equal: 5 } })
-    } catch (e: any) {
-      expect(e.message).toEqual('Username must have exactly 5 characters')
+    } catch (e) {
+      expect(e).toHaveProperty(
+        'message',
+        'Username must have exactly 5 characters',
+      )
     }
 
     // custom error
@@ -506,8 +515,8 @@ describe('validate length', () => {
       validate('foobar', {
         length: { equal: 5, message: 'wrong length, must be ${equal}' },
       })
-    } catch (e: any) {
-      expect(e.message).toEqual('wrong length, must be 5')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'wrong length, must be 5')
     }
 
     // valid
@@ -530,8 +539,11 @@ describe('validate length', () => {
     // default error
     try {
       validate('foobar', 'username', { length: { between: [2, 4] } })
-    } catch (e: any) {
-      expect(e.message).toEqual('Username must be between 2 and 4 characters')
+    } catch (e) {
+      expect(e).toHaveProperty(
+        'message',
+        'Username must be between 2 and 4 characters',
+      )
     }
 
     // custom error
@@ -539,8 +551,8 @@ describe('validate length', () => {
       validate('foobar', {
         length: { between: [2, 4], message: 'not enough or too many' },
       })
-    } catch (e: any) {
-      expect(e.message).toEqual('not enough or too many')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'not enough or too many')
     }
 
     // valid
@@ -582,8 +594,8 @@ describe('validate numericality', () => {
     // default error
     try {
       validate(1.2, 'number', { numericality: { integer: true } })
-    } catch (e: any) {
-      expect(e.message).toEqual('Number must be an integer')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Number must be an integer')
     }
   })
 
@@ -614,8 +626,8 @@ describe('validate numericality', () => {
     // default error
     try {
       validate(2, 'number', { numericality: { lessThan: 1 } })
-    } catch (e: any) {
-      expect(e.message).toEqual('Number must be less than 1')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Number must be less than 1')
     }
     expect.assertions(8)
   })
@@ -647,8 +659,11 @@ describe('validate numericality', () => {
     // default error
     try {
       validate(3, 'number', { numericality: { lessThanOrEqual: 2 } })
-    } catch (e: any) {
-      expect(e.message).toEqual('Number must be less than or equal to 2')
+    } catch (e) {
+      expect(e).toHaveProperty(
+        'message',
+        'Number must be less than or equal to 2',
+      )
     }
     expect.assertions(8)
   })
@@ -683,8 +698,8 @@ describe('validate numericality', () => {
     // default error
     try {
       validate(2, 'number', { numericality: { greaterThan: 3 } })
-    } catch (e: any) {
-      expect(e.message).toEqual('Number must be greater than 3')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Number must be greater than 3')
     }
     expect.assertions(9)
   })
@@ -720,8 +735,11 @@ describe('validate numericality', () => {
     // default error
     try {
       validate(2, 'number', { numericality: { greaterThanOrEqual: 3 } })
-    } catch (e: any) {
-      expect(e.message).toEqual('Number must be greater than or equal to 3')
+    } catch (e) {
+      expect(e).toHaveProperty(
+        'message',
+        'Number must be greater than or equal to 3',
+      )
     }
     expect.assertions(8)
   })
@@ -759,8 +777,8 @@ describe('validate numericality', () => {
     // default error
     try {
       validate(2, 'number', { numericality: { equal: 3 } })
-    } catch (e: any) {
-      expect(e.message).toEqual('Number must equal 3')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Number must equal 3')
     }
     expect.assertions(10)
   })
@@ -792,8 +810,8 @@ describe('validate numericality', () => {
     // default error
     try {
       validate(3, 'number', { numericality: { otherThan: 3 } })
-    } catch (e: any) {
-      expect(e.message).toEqual('Number must not equal 3')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Number must not equal 3')
     }
     expect.assertions(8)
   })
@@ -816,8 +834,8 @@ describe('validate numericality', () => {
     // default error
     try {
       validate(3, 'number', { numericality: { even: true } })
-    } catch (e: any) {
-      expect(e.message).toEqual('Number must be even')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Number must be even')
     }
     expect.assertions(5)
   })
@@ -840,8 +858,8 @@ describe('validate numericality', () => {
     // default error
     try {
       validate(2, 'number', { numericality: { odd: true } })
-    } catch (e: any) {
-      expect(e.message).toEqual('Number must be odd')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Number must be odd')
     }
     expect.assertions(5)
   })
@@ -867,8 +885,8 @@ describe('validate numericality', () => {
     // default error
     try {
       validate(-1, 'number', { numericality: { positive: true } })
-    } catch (e: any) {
-      expect(e.message).toEqual('Number must be positive')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Number must be positive')
     }
     expect.assertions(6)
   })
@@ -894,8 +912,8 @@ describe('validate numericality', () => {
     // default error
     try {
       validate(1, 'number', { numericality: { negative: true } })
-    } catch (e: any) {
-      expect(e.message).toEqual('Number must be negative')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Number must be negative')
     }
     expect.assertions(6)
   })
@@ -955,32 +973,32 @@ describe('validate presence', () => {
   it('throws with a default message', () => {
     try {
       validate(undefined, 'email', { presence: true })
-    } catch (e: any) {
-      expect(e.message).toEqual('Email must be present')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Email must be present')
     }
   })
 
   it('throws with a default message when input form field name is snake case', () => {
     try {
       validate(undefined, 'primary_email', { presence: true })
-    } catch (e: any) {
-      expect(e.message).toEqual('Primary Email must be present')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Primary Email must be present')
     }
   })
 
   it('throws with a default message when input form field name is camel case', () => {
     try {
       validate(undefined, 'workEmail', { presence: true })
-    } catch (e: any) {
-      expect(e.message).toEqual('Work Email must be present')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Work Email must be present')
     }
   })
 
   it('throws with a custom message', () => {
     try {
       validate(undefined, { presence: { message: 'Gimmie an email' } })
-    } catch (e: any) {
-      expect(e.message).toEqual('Gimmie an email')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Gimmie an email')
     }
   })
 
@@ -1020,8 +1038,8 @@ describe('validate custom', () => {
           message: 'Gimmie an email',
         },
       })
-    } catch (e: any) {
-      expect(e.message).toEqual('Gimmie an email')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Gimmie an email')
     }
   })
 
@@ -1034,8 +1052,24 @@ describe('validate custom', () => {
           },
         },
       })
-    } catch (e: any) {
-      expect(e.message).toEqual('Gimmie an email')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Gimmie an email')
+    }
+  })
+
+  it('throws with a custom message via the message of a thrown object', () => {
+    expect.assertions(1)
+    try {
+      validate(undefined, {
+        custom: {
+          with: () => {
+            // eslint-disable-next-line @typescript-eslint/only-throw-error
+            throw { message: 'Too short' }
+          },
+        },
+      })
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Too short')
     }
   })
 
@@ -1049,8 +1083,8 @@ describe('validate custom', () => {
           },
         },
       })
-    } catch (e: any) {
-      expect(e.message).toEqual('Gimmie an email')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Gimmie an email')
     }
   })
 
@@ -1065,8 +1099,8 @@ describe('validate', () => {
       validate(null, {
         presence: { message: 'Email is required' },
       })
-    } catch (e: any) {
-      expect(e.message).toEqual('Email is required')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Email is required')
     }
     expect.assertions(1)
   })
@@ -1075,8 +1109,8 @@ describe('validate', () => {
     try {
       // @ts-expect-error - testing a JS scenario
       validate(null, { presence: true })
-    } catch (e: any) {
-      expect(e.message).toEqual(' must be present')
+    } catch (e) {
+      expect(e).toHaveProperty('message', ' must be present')
     }
     expect.assertions(1)
   })
@@ -1084,8 +1118,8 @@ describe('validate', () => {
   it('accepts the three argument version', () => {
     try {
       validate(null, 'Email Address', { presence: true })
-    } catch (e: any) {
-      expect(e.message).toEqual('Email Address must be present')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Email Address must be present')
     }
     expect.assertions(1)
   })
@@ -1093,8 +1127,8 @@ describe('validate', () => {
   it('accepts the three argument version when input form field name is snake case', () => {
     try {
       validate(null, 'email_address', { presence: true })
-    } catch (e: any) {
-      expect(e.message).toEqual('Email Address must be present')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Email Address must be present')
     }
     expect.assertions(1)
   })
@@ -1104,8 +1138,8 @@ describe('validate', () => {
       validate(null, 'emailAddress', {
         presence: true,
       })
-    } catch (e: any) {
-      expect(e.message).toEqual('Email Address must be present')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Email Address must be present')
     }
     expect.assertions(1)
   })
@@ -1115,8 +1149,8 @@ describe('validate', () => {
       validate(null, 'Email Address', {
         presence: { message: 'This cannot be blank' },
       })
-    } catch (e: any) {
-      expect(e.message).toEqual('This cannot be blank')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'This cannot be blank')
     }
     expect.assertions(1)
   })
@@ -1168,9 +1202,9 @@ describe('validateWithSync', () => {
       validateWithSync(() => {
         throw new Error('Invalid value')
       })
-    } catch (e: any) {
+    } catch (e) {
       expect(e instanceof ValidationErrors.ServiceValidationError).toEqual(true)
-      expect(e.message).toEqual('Invalid value')
+      expect(e).toHaveProperty('message', 'Invalid value')
     }
 
     // Error string
@@ -1179,12 +1213,43 @@ describe('validateWithSync', () => {
         // eslint-disable-next-line @typescript-eslint/only-throw-error
         throw 'Bad input'
       })
-    } catch (e: any) {
+    } catch (e) {
       expect(e instanceof ValidationErrors.ServiceValidationError).toEqual(true)
-      expect(e.message).toEqual('Bad input')
+      expect(e).toHaveProperty('message', 'Bad input')
     }
 
-    expect.assertions(4)
+    // Plain object with a message
+    try {
+      validateWithSync(() => {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error
+        throw { message: 'Too short' }
+      })
+    } catch (e) {
+      expect(e instanceof ValidationErrors.ServiceValidationError).toEqual(true)
+      expect(e).toHaveProperty('message', 'Too short')
+    }
+
+    expect.assertions(6)
+  })
+})
+
+describe('validateWithSync with thrown values that are not Errors', () => {
+  it.each([
+    ['null', null, 'null'],
+    ['undefined', undefined, 'undefined'],
+    ['a number', 42, '42'],
+    ['an object with a non-string message', { message: 5 }, '[object Object]'],
+    ['an object without a prototype', Object.create(null), '[object Object]'],
+  ])('converts %s to text', (_label, thrown, expected) => {
+    expect.assertions(2)
+    try {
+      validateWithSync(() => {
+        throw thrown
+      })
+    } catch (e) {
+      expect(e instanceof ValidationErrors.ServiceValidationError).toEqual(true)
+      expect(e).toHaveProperty('message', expected)
+    }
   })
 })
 
@@ -1202,9 +1267,9 @@ describe('validateWith', () => {
       await validateWith(() => {
         throw new Error('Invalid value')
       })
-    } catch (e: any) {
+    } catch (e) {
       expect(e instanceof ValidationErrors.ServiceValidationError).toEqual(true)
-      expect(e.message).toEqual('Invalid value')
+      expect(e).toHaveProperty('message', 'Invalid value')
     }
     // Error string
     try {
@@ -1212,11 +1277,22 @@ describe('validateWith', () => {
         // eslint-disable-next-line @typescript-eslint/only-throw-error
         throw 'Bad input'
       })
-    } catch (e: any) {
+    } catch (e) {
       expect(e instanceof ValidationErrors.ServiceValidationError).toEqual(true)
-      expect(e.message).toEqual('Bad input')
+      expect(e).toHaveProperty('message', 'Bad input')
     }
-    expect.assertions(4)
+
+    // Plain object with a message
+    try {
+      await validateWith(() => {
+        // eslint-disable-next-line @typescript-eslint/only-throw-error
+        throw { message: 'Too short' }
+      })
+    } catch (e) {
+      expect(e instanceof ValidationErrors.ServiceValidationError).toEqual(true)
+      expect(e).toHaveProperty('message', 'Too short')
+    }
+    expect.assertions(6)
   })
 })
 
@@ -1248,7 +1324,7 @@ describe('validateUniqueness', () => {
         { db: mockDb },
         () => Promise.resolve(),
       )
-    } catch (e: any) {
+    } catch (e) {
       expect(e).toBeInstanceOf(ValidationErrors.UniquenessValidationError)
     }
     expect.assertions(1)
@@ -1284,8 +1360,8 @@ describe('validateUniqueness', () => {
         { db: mockDb },
         () => Promise.resolve(),
       )
-    } catch (e: any) {
-      expect(e.message).toEqual('email must be unique')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'email must be unique')
     }
 
     // multiple fields
@@ -1296,8 +1372,8 @@ describe('validateUniqueness', () => {
         { db: mockDb },
         () => Promise.resolve(),
       )
-    } catch (e: any) {
-      expect(e.message).toEqual('name, email must be unique')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'name, email must be unique')
     }
     expect.assertions(2)
   })
@@ -1318,8 +1394,8 @@ describe('validateUniqueness', () => {
         },
         () => Promise.resolve(),
       )
-    } catch (e: any) {
-      expect(e.message).toEqual('Email already taken')
+    } catch (e) {
+      expect(e).toHaveProperty('message', 'Email already taken')
     }
     expect.assertions(1)
   })

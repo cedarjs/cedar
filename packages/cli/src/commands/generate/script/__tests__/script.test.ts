@@ -8,7 +8,6 @@ import path from 'node:path'
 import { vi, test, expect, describe, beforeAll, afterAll } from 'vitest'
 import yargs from 'yargs'
 
-// @ts-expect-error - js file
 import * as script from '../script.js'
 import * as scriptHandler from '../scriptHandler.js'
 

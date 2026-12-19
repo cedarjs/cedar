@@ -1,6 +1,6 @@
 {
   "name": "@cedarjs/web-server",
-  "version": "7.2.0",
+  "version": "7.2.1",
   "description": "CedarJS's server for the Web side",
   "repository": {
     "type": "git",
@@ -26,6 +26,7 @@
     "fix:permissions": "chmod +x dist/index.js; chmod +x dist/watch.js"
   },
   "dependencies": {
+    "@cedarjs/api": "workspace:*",
     "@cedarjs/fastify-web": "workspace:*",
     "@cedarjs/project-config": "workspace:*",
     "ansis": "catalog:",

@@ -545,3 +545,57 @@ describe('8.x: upgrading from before CedarJS 7.2', () => {
     assert.doesNotMatch(stdout, /Upgrade to CedarJS 7\.2 first/)
   })
 })
+
+describe('8.x: CommonJS ecosystem.config.js', () => {
+  function run(files: Record<string, string>) {
+    const projectPath = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'cedar-8x-ecosystem-'),
+    )
+
+    fs.writeFileSync(path.join(projectPath, 'cedar.toml'), '')
+
+    for (const [file, content] of Object.entries(files)) {
+      fs.writeFileSync(path.join(projectPath, file), content)
+    }
+
+    try {
+      return runScriptIn(projectPath)
+    } finally {
+      fs.rmSync(projectPath, { recursive: true, force: true })
+    }
+  }
+
+  test('warns without aborting when the file uses module.exports', () => {
+    const { status, stdout, stderr } = run({
+      'package.json': '{ "type": "module" }',
+      'ecosystem.config.js':
+        "module.exports = {\n  apps: [{ name: 'serve' }],\n}\n",
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.match(
+      stdout,
+      /Rename ecosystem\.config\.js to ecosystem\.config\.cjs/,
+    )
+    assert.match(stdout, /git mv ecosystem\.config\.js ecosystem\.config\.cjs/)
+  })
+
+  test('ignores an ecosystem.config.js that is an ES module', () => {
+    const { stdout } = run({
+      'ecosystem.config.js':
+        "export default {\n  apps: [{ name: 'serve' }],\n}\n",
+    })
+
+    assert.doesNotMatch(stdout, /Rename ecosystem\.config\.js/)
+  })
+
+  test('ignores projects with an ecosystem.config.cjs', () => {
+    const { stdout } = run({
+      'ecosystem.config.cjs':
+        "module.exports = {\n  apps: [{ name: 'serve' }],\n}\n",
+    })
+
+    assert.doesNotMatch(stdout, /Rename ecosystem\.config\.js/)
+  })
+})

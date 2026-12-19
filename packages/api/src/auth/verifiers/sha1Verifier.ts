@@ -72,9 +72,9 @@ export const verifySignature = ({
     }
 
     throw new WebhookVerificationError()
-  } catch (error: any) {
+  } catch (error) {
     throw new WebhookVerificationError(
-      `${VERIFICATION_ERROR_MESSAGE}: ${error.message}`,
+      `${VERIFICATION_ERROR_MESSAGE}: ${error instanceof Error ? error.message : String(error)}`,
     )
   }
 }

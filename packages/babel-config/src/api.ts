@@ -85,9 +85,7 @@ export const getApiSideBabelPlugins = ({ forVite = false } = {}) => {
     // parser and registerApiSideBabelHook):
     //   • alias config: rewrites `src/` and tsconfig paths to relative paths
     //   • resolvePath: appends `.js`/`.jsx` to extensionless imports so Node's
-    //     module resolver can find them, and strips `.js` suffixes in
-    //     data-migrate / prerender contexts where the TypeScript source is
-    //     `.ts` but callers write `.js` import specifiers.
+    //     module resolver can find them
     [
       'babel-plugin-module-resolver',
       {
@@ -104,17 +102,7 @@ export const getApiSideBabelPlugins = ({ forVite = false } = {}) => {
           currentFile: string,
           opts: unknown,
         ) {
-          // To support imports like `import { logger } from './logger.js'` in
-          // data-migrate and prerender in TypeScript projects (where the actual
-          // source file is logger.ts) we have to rewrite the extension
-          const isDataMigrate = process.argv[2] === 'data-migrate'
-          const isPrerender = process.argv[2] === 'prerender'
-          const importPath =
-            /.*\/.*\.js$/.test(sourcePath) && (isDataMigrate || isPrerender)
-              ? sourcePath.replace(/\.js$/, '')
-              : sourcePath
-
-          const resolvedPath = resolvePath(importPath, currentFile, opts)
+          const resolvedPath = resolvePath(sourcePath, currentFile, opts)
 
           if (!resolvedPath || resolvedPath.includes('/**/')) {
             return resolvedPath

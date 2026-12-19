@@ -88,9 +88,14 @@ export async function reactDocgen({
           code: s.toString(),
           map: s.generateMap({ hires: true, source: id }),
         }
-      } catch (e: any) {
+      } catch (e) {
         // Ignore the error when react-docgen cannot find a react component
-        if (e.code === ERROR_CODES.MISSING_DEFINITION) {
+        if (
+          typeof e === 'object' &&
+          e !== null &&
+          'code' in e &&
+          e.code === ERROR_CODES.MISSING_DEFINITION
+        ) {
           return
         }
         throw e

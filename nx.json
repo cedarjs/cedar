@@ -24,6 +24,11 @@
       "outputs": ["{projectRoot}/coverage"],
       "cache": true
     },
+    "typecheck": {
+      "inputs": ["default", "^prod"],
+      "dependsOn": ["^build"],
+      "cache": true
+    },
     "build:pack": {
       "dependsOn": ["build"],
       "outputs": ["{projectRoot}/*.tgz"],

@@ -602,14 +602,14 @@ export class DbAuthHandler<
         await this[method]()
 
       return this.createResponse(this._ok(body, headers, options), corsHeaders)
-    } catch (e: any) {
+    } catch (e) {
       if (e instanceof DbAuthError.WrongVerbError) {
         return this.createResponse(this._notFound(), corsHeaders)
       } else if (e instanceof DbAuthError.UntrustedOriginError) {
         return this.createResponse(this._forbidden(e.message), corsHeaders)
       } else {
         return this.createResponse(
-          this._badRequest(e.message || e),
+          this._badRequest((e instanceof Error && e.message) || String(e)),
           corsHeaders,
         )
       }
@@ -838,11 +838,13 @@ export class DbAuthHandler<
       }
 
       return [user[this.options.authFields.id], headers]
-    } catch (e: any) {
+    } catch (e) {
       if (e instanceof DbAuthError.NotLoggedInError) {
         return this._logoutResponse()
       } else {
-        return this._logoutResponse({ error: e.message })
+        return this._logoutResponse({
+          error: e instanceof Error ? e.message : String(e),
+        })
       }
     }
   }
@@ -1044,8 +1046,10 @@ export class DbAuthHandler<
       }
 
       verification = await verifyAuthenticationResponse(opts)
-    } catch (e: any) {
-      throw new DbAuthError.WebAuthnError(e.message)
+    } catch (e) {
+      throw new DbAuthError.WebAuthnError(
+        e instanceof Error ? e.message : String(e),
+      )
     } finally {
       // whether it worked or errored, clear the challenge in the user record
       // and user can get a new one next time they try to authenticate
@@ -1223,8 +1227,10 @@ export class DbAuthHandler<
         requireUserVerification: true,
       }
       verification = await verifyRegistrationResponse(options)
-    } catch (e: any) {
-      throw new DbAuthError.WebAuthnError(e.message)
+    } catch (e) {
+      throw new DbAuthError.WebAuthnError(
+        e instanceof Error ? e.message : String(e),
+      )
     }
 
     const { verified, registrationInfo } = verification
@@ -1608,8 +1614,10 @@ export class DbAuthHandler<
         },
         select,
       })
-    } catch (e: any) {
-      throw new DbAuthError.GenericError(e.message)
+    } catch (e) {
+      throw new DbAuthError.GenericError(
+        e instanceof Error ? e.message : String(e),
+      )
     }
 
     if (!user) {
