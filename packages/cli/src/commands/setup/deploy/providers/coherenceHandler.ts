@@ -25,7 +25,7 @@ import { addFilesTask } from '../helpers/index.js'
 const { getConfig } = prismaInternals
 const cedarPaths = getPaths()
 
-const EXTENSION = isTypeScriptProject ? 'ts' : 'js'
+const EXTENSION = isTypeScriptProject() ? 'ts' : 'js'
 
 export async function handler({ force }: { force: boolean }) {
   try {
