@@ -1,0 +1,18 @@
+name: Require sensitive paths acknowledgement
+description: Fails for fork PRs that change CI, release, dependency or agent-instruction files until a maintainer adds the sensitive-paths-ok label
+
+inputs:
+  github-token:
+    description: 'GitHub token for reading PR details and removing the acknowledgement label'
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Check for sensitive paths
+      shell: bash
+      run: node ${{ github.action_path }}/requireSensitivePathsAck.mjs
+      env:
+        GITHUB_TOKEN: ${{ inputs.github-token }}
+        GITHUB_EVENT_PATH: ${{ github.event_path }}
+        GITHUB_REPOSITORY: ${{ github.repository }}

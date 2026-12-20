@@ -1,0 +1,70 @@
+name: 🛡️ Require sensitive paths acknowledgement
+
+# Fails for PRs from forks that change files affecting CI, releases, installed
+# dependencies or the instructions coding agents read, until a maintainer adds
+# the `sensitive-paths-ok` label. The list of paths lives in
+# .github/actions/require-sensitive-paths-ack/requireSensitivePathsAck.mjs.
+#
+# pull_request_target is used for two reasons:
+#   1. The workflow definition and the action come from the base branch. Under
+#      pull_request they would come from the PR, so a PR could edit this check
+#      to make itself pass.
+#   2. Removing a stale `sensitive-paths-ok` label after a new push needs a
+#      write-capable GITHUB_TOKEN, and fork PRs get a read-only token under
+#      pull_request regardless of declared permissions.
+#
+# Using pull_request_target can be dangerous as it allows fork PRs to trigger
+# a workflow run with a write-capable GITHUB_TOKEN. The safety of this
+# workflow depends on two things:
+#   1. It never checks out the fork's merge ref (refs/pull/.../merge). Under
+#      pull_request_target, both the workflow definition and the checkout
+#      step's default ref come from the base branch.
+#   2. It never executes fork-controlled code. The action only calls the
+#      GitHub API, and treats the PR's file names and package.json contents
+#      as data.
+# This also means changes to this workflow and to the action only take effect
+# once they land on the base branch.
+#
+# The job has no `if:` on purpose. A skipped job reports success for a
+# required check, so skipping on, for example, unrelated label events would
+# replace an earlier failure on the same commit with a pass.
+on:
+  pull_request_target:
+    types: [opened, synchronize, reopened, labeled, unlabeled]
+
+# Cancel in-progress runs of this workflow.
+# See https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#example-only-cancel-in-progress-jobs-or-runs-for-the-current-workflow.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# No top level permissions are required for this workflow
+permissions: {}
+
+jobs:
+  require-sensitive-paths-ack:
+    name: 🛡️ Require sensitive paths acknowledgement
+    runs-on: ubuntu-latest
+    permissions:
+      # Reading the PR's package.json files through the contents API
+      contents: read
+      # Reading the PR's label history
+      issues: read
+      # Listing the PR's files and removing a stale acknowledgement label
+      pull-requests: write
+    steps:
+      # Checks out the base branch, NOT the PR's code. See the security notes
+      # at the top of this file before changing this step.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: ⬢ Set up Node.js
+        uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: 24
+
+      - name: 🛡️ Check for sensitive paths
+        uses: ./.github/actions/require-sensitive-paths-ack
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}

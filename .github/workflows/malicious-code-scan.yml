@@ -1,0 +1,84 @@
+name: 🕵️ Malicious code scan
+
+# Scans the code a PR adds for patterns that are common in malicious code:
+# dynamic execution (eval, new Function, piping downloads into a shell) and
+# obfuscation. Only findings the PR introduces fail the check. Findings in
+# code that is already on the base branch are ignored.
+#
+# The scanner is Opengrep with Apiiro's malicious-code-ruleset. The ruleset
+# matches known crude patterns. It is a tripwire that supplements code
+# review, not a replacement for it, and a finding is a prompt to look closer
+# rather than proof of bad intent.
+#
+# This workflow runs under pull_request, so a PR can change this file to make
+# the scan pass. The "🛡️ Require sensitive paths acknowledgement" check covers
+# that: it fails for fork PRs that touch anything in .github/.
+on:
+  pull_request:
+
+# Cancel in-progress runs of this workflow.
+# See https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#example-only-cancel-in-progress-jobs-or-runs-for-the-current-workflow.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# No top level permissions are required for this workflow
+permissions: {}
+
+env:
+  OPENGREP_VERSION: v2.2.0
+  # sha256 of the opengrep_linux_x86 release asset for OPENGREP_VERSION
+  OPENGREP_SHA256: c5c4eaa125fb86348107e90faedee4fb8dfcd69b02eede3d035a7dd798e73a74
+  # Commit of https://github.com/apiiro/malicious-code-ruleset
+  RULESET_SHA: f2cb7e0e7a3849248593bc46c64d6670269c3d94
+
+jobs:
+  malicious-code-scan:
+    name: 🕵️ Malicious code scan
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      # The checked-out commit is the PR's merge commit. Its first parent is
+      # the base branch, which the scan uses as its baseline, so a depth of 2
+      # is enough.
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+
+      # Both downloads go to the runner's temp directory. Files inside the
+      # workspace would be scanned as if the PR had added them, and the
+      # ruleset's own test files are full of matches.
+      - name: ⬇️ Install Opengrep
+        run: |
+          curl --fail --silent --show-error --location \
+            --output "$RUNNER_TEMP/opengrep" \
+            "https://github.com/opengrep/opengrep/releases/download/$OPENGREP_VERSION/opengrep_linux_x86"
+          echo "$OPENGREP_SHA256  $RUNNER_TEMP/opengrep" | sha256sum --check
+          chmod +x "$RUNNER_TEMP/opengrep"
+
+      - name: ⬇️ Fetch the ruleset
+        run: |
+          git init --quiet "$RUNNER_TEMP/malicious-code-ruleset"
+          cd "$RUNNER_TEMP/malicious-code-ruleset"
+          git fetch --quiet --depth 1 \
+            https://github.com/apiiro/malicious-code-ruleset "$RULESET_SHA"
+          git checkout --quiet FETCH_HEAD
+
+      # Only the rules for the languages in this repository are loaded. A rule
+      # that fails to parse makes the scan exit with an error, and the ruleset
+      # has such rules for other languages.
+      - name: 🕵️ Scan the code this PR adds
+        run: |
+          rules="$RUNNER_TEMP/malicious-code-ruleset"
+
+          "$RUNNER_TEMP/opengrep" scan \
+            --config "$rules/dynamic_execution/javascript_typescript" \
+            --config "$rules/obfuscation/javascript_typescript" \
+            --config "$rules/dynamic_execution/bash" \
+            --config "$rules/obfuscation/bash" \
+            --config "$rules/generic_one_liners.yml" \
+            --baseline-commit "$(git rev-parse HEAD^1)" \
+            --error \
+            .
