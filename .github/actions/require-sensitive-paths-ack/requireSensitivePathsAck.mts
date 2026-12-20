@@ -7,9 +7,12 @@
  * PRs from branches in this repository always pass, because only people with
  * write access can push those branches.
  *
- * The acknowledgement covers the commits that existed when the label was
- * added. A push to the PR that happens after the label was added removes the
- * label, so the new commits need a new acknowledgement.
+ * The acknowledgement is bound to one commit. When a maintainer adds the
+ * label, the run for that label event records a `sensitive-paths-ok` commit
+ * status on the PR's head commit. The check passes only while the label is
+ * present and the current head commit has that status, so commits pushed
+ * later need a new acknowledgement. The run for a push removes the label to
+ * make that visible.
  *
  * This script only calls the GitHub API. It never checks out or executes code
  * from the PR, which is what makes it safe to run under pull_request_target.
@@ -18,6 +21,12 @@
 import fs from 'node:fs'
 
 export const ACK_LABEL = 'sensitive-paths-ok'
+
+// Context of the commit status that records an acknowledgement
+const ACK_STATUS_CONTEXT = 'sensitive-paths-ok'
+
+// Commit statuses created with a workflow's GITHUB_TOKEN have this creator
+const ACK_STATUS_CREATOR = 'github-actions[bot]'
 
 // The pull request files API returns at most this many files
 const MAX_LISTED_FILES = 3000
@@ -43,7 +52,9 @@ const SENSITIVE_DIRECTORIES = [
 
 /**
  * File names that are sensitive wherever they are in the repository,
- * including in the project templates that ship to Cedar users.
+ * including in the project templates that ship to Cedar users. Templates can
+ * store these files without the leading dot and with a `.template` suffix
+ * (`yarnrc.yml.template`), which getFileName() accounts for.
  */
 const SENSITIVE_FILE_NAMES = [
   // Lockfiles decide exactly which code gets installed, and from where
@@ -58,6 +69,8 @@ const SENSITIVE_FILE_NAMES = [
   '.npmrc',
   '.pnpmfile.cjs',
   'pnpm-workspace.yaml',
+  // Decides which files the malicious code scan skips
+  '.semgrepignore',
   // Instructions that coding agents follow
   'AGENTS.md',
   'CLAUDE.md',
@@ -114,7 +127,10 @@ interface Finding {
 
 interface PullRequestEvent {
   action: string
-  pull_request: { number: number; updated_at: string }
+  // Set for labeled and unlabeled events
+  label?: { name: string }
+  sender: { login: string }
+  pull_request: { number: number; head: { sha: string } }
 }
 
 interface PullRequest {
@@ -125,10 +141,10 @@ interface PullRequest {
   base: { sha: string; repo: { full_name: string } }
 }
 
-interface IssueEvent {
-  event: string
-  created_at: string
-  label?: { name: string }
+interface CommitStatus {
+  context: string
+  state: string
+  creator: { login: string } | null
 }
 
 /**
@@ -142,17 +158,29 @@ export function getSensitivePathReason(path: string): string | undefined {
     return `in ${directory}`
   }
 
-  const fileName = path.split('/').at(-1) ?? path
+  const fileName = getFileName(path)
+  const sensitiveFileName = SENSITIVE_FILE_NAMES.find(
+    (name) => name === fileName || name === `.${fileName}`,
+  )
 
-  if (SENSITIVE_FILE_NAMES.includes(fileName)) {
-    return `${fileName} file`
+  if (sensitiveFileName) {
+    return `${sensitiveFileName} file`
   }
 
   return undefined
 }
 
+/**
+ * @returns The last segment of the path, without a `.template` suffix.
+ */
+function getFileName(path: string) {
+  const fileName = path.split('/').at(-1) ?? path
+
+  return fileName.replace(/\.template$/, '')
+}
+
 export function isPackageJson(path: string) {
-  return path.split('/').at(-1) === 'package.json'
+  return getFileName(path) === 'package.json'
 }
 
 /**
@@ -224,7 +252,7 @@ function stableStringify(value: unknown): string | undefined {
 function githubFetch(
   env: Env,
   apiPath: string,
-  options: { method?: string; accept?: string } = {},
+  options: { method?: string; accept?: string; body?: unknown } = {},
 ) {
   return fetch(
     `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/${apiPath}`,
@@ -234,6 +262,8 @@ function githubFetch(
         Authorization: `token ${env.GITHUB_TOKEN}`,
         Accept: options.accept ?? 'application/vnd.github+json',
       },
+      body:
+        options.body === undefined ? undefined : JSON.stringify(options.body),
     },
   )
 }
@@ -345,25 +375,56 @@ async function findSensitiveChanges(
 }
 
 /**
- * @returns Server-side time the acknowledgement label was most recently
- *   added, or undefined if it never was.
+ * @returns Whether the commit's most recent acknowledgement status is a
+ *   success that a workflow in this repository created.
  */
-async function fetchAckLabelTime(
-  env: Env,
-  prNumber: number,
-): Promise<string | undefined> {
-  const events = await githubJsonAllPages<IssueEvent>(
+async function hasAckStatus(env: Env, sha: string) {
+  // Statuses are listed newest first
+  const statuses = await githubJsonAllPages<CommitStatus>(
     env,
-    `issues/${prNumber}/events`,
+    `commits/${sha}/statuses`,
+  )
+  const latest = statuses.find(
+    (status) => status.context === ACK_STATUS_CONTEXT,
   )
 
-  return events
-    .filter(
-      (event) => event.event === 'labeled' && event.label?.name === ACK_LABEL,
+  return (
+    latest?.state === 'success' && latest.creator?.login === ACK_STATUS_CREATOR
+  )
+}
+
+async function createAckStatus(env: Env, sha: string, maintainer: string) {
+  const response = await githubFetch(env, `statuses/${sha}`, {
+    method: 'POST',
+    body: {
+      state: 'success',
+      context: ACK_STATUS_CONTEXT,
+      description: `Sensitive changes acknowledged by ${maintainer}`,
+    },
+  })
+
+  if (!response.ok) {
+    throw new Error(
+      `Recording the acknowledgement on ${sha} failed: ` +
+        `${response.status} ${response.statusText}`,
     )
-    .map((event) => event.created_at)
-    .sort()
-    .at(-1)
+  }
+}
+
+async function removeAckLabel(env: Env, prNumber: number) {
+  const response = await githubFetch(
+    env,
+    `issues/${prNumber}/labels/${encodeURIComponent(ACK_LABEL)}`,
+    { method: 'DELETE' },
+  )
+
+  // 404 means the label is already gone
+  if (!response.ok && response.status !== 404) {
+    throw new Error(
+      `Removing the ${ACK_LABEL} label failed: ` +
+        `${response.status} ${response.statusText}`,
+    )
+  }
 }
 
 function writeSummary(env: Env, text: string) {
@@ -445,38 +506,33 @@ async function main() {
   console.log('Sensitive changes in this PR:')
   console.log(findingLines.join('\n'))
 
-  let isAcknowledged = pullRequest.labels.some(
-    (label) => label.name === ACK_LABEL,
-  )
+  const headSha = pullRequest.head.sha
+  let hasAckLabel = pullRequest.labels.some((label) => label.name === ACK_LABEL)
 
-  // On a push, the payload's updated_at is the time of that push. A label
-  // that was added before it acknowledges older commits only, so it is
-  // removed. Comparing timestamps (rather than always removing the label on
-  // a push) keeps a later acknowledgement in place when this run is re-run.
-  if (isAcknowledged && event.action === 'synchronize') {
-    const ackLabelTime = await fetchAckLabelTime(env, prNumber)
+  // Only the event for adding the acknowledgement label proves which commit
+  // the maintainer acknowledged: the head commit in that event's payload.
+  // If the PR's head has moved since, the acknowledgement is for an older
+  // commit and is not recorded.
+  if (
+    hasAckLabel &&
+    event.action === 'labeled' &&
+    event.label?.name === ACK_LABEL &&
+    event.pull_request.head.sha === headSha
+  ) {
+    await createAckStatus(env, headSha, event.sender.login)
+    console.log(`Recorded the acknowledgement on ${headSha}.`)
+  }
 
-    if (!ackLabelTime || ackLabelTime <= event.pull_request.updated_at) {
-      const response = await githubFetch(
-        env,
-        `issues/${prNumber}/labels/${encodeURIComponent(ACK_LABEL)}`,
-        { method: 'DELETE' },
-      )
+  const isAcknowledged = hasAckLabel && (await hasAckStatus(env, headSha))
 
-      // 404 means the label is already gone
-      if (!response.ok && response.status !== 404) {
-        throw new Error(
-          `Removing the ${ACK_LABEL} label failed: ` +
-            `${response.status} ${response.statusText}`,
-        )
-      }
-
-      console.log(
-        `Removed the ${ACK_LABEL} label because it was added before the ` +
-          'latest push.',
-      )
-      isAcknowledged = false
-    }
+  // A label that is still on the PR after a push acknowledges older commits
+  if (hasAckLabel && !isAcknowledged && event.action === 'synchronize') {
+    await removeAckLabel(env, prNumber)
+    console.log(
+      `Removed the ${ACK_LABEL} label because it was added for an earlier ` +
+        'commit.',
+    )
+    hasAckLabel = false
   }
 
   if (isAcknowledged) {
@@ -489,18 +545,23 @@ async function main() {
     return
   }
 
+  const nextStep = hasAckLabel
+    ? `The ${ACK_LABEL} label was added for an earlier commit. A maintainer ` +
+      'needs to review the changes, remove the label and add it again.'
+    : 'A maintainer needs to review the changes and add the ' +
+      `${ACK_LABEL} label. The label covers the current head commit only.`
+
   writeSummary(
     env,
     '### This PR changes sensitive paths\n\n' +
       findingLines.join('\n') +
-      '\n\nA maintainer needs to review these changes and add the ' +
-      `\`${ACK_LABEL}\` label. Pushing new commits removes the label.`,
+      '\n\n' +
+      nextStep,
   )
 
   console.error(
     `::error::This PR from a fork changes ${findings.length} sensitive ` +
-      `path(s). A maintainer needs to review them and add the ${ACK_LABEL} ` +
-      'label. See the job summary for the list.',
+      `path(s). ${nextStep} See the job summary for the list.`,
   )
   process.exitCode = 1
 }

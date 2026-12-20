@@ -87,6 +87,9 @@ jobs:
       # Only the rules for the languages in this repository are loaded. A rule
       # that fails to parse makes the scan exit with an error, and the ruleset
       # has such rules for other languages.
+      #
+      # --disable-nosem makes the scan report findings on lines that end with
+      # a `nosem` comment, so a PR cannot suppress its own findings.
       - name: 🕵️ Scan the code this PR adds
         run: |
           rules="$RUNNER_TEMP/malicious-code-ruleset"
@@ -98,5 +101,6 @@ jobs:
             --config "$rules/obfuscation/bash" \
             --config "$rules/generic_one_liners.yml" \
             --baseline-commit "$(git rev-parse HEAD^1)" \
+            --disable-nosem \
             --error \
             .

@@ -9,9 +9,10 @@ name: 🛡️ Require sensitive paths acknowledgement
 #   1. The workflow definition and the action come from the base branch. Under
 #      pull_request they would come from the PR, so a PR could edit this check
 #      to make itself pass.
-#   2. Removing a stale `sensitive-paths-ok` label after a new push needs a
-#      write-capable GITHUB_TOKEN, and fork PRs get a read-only token under
-#      pull_request regardless of declared permissions.
+#   2. Recording an acknowledgement as a commit status and removing a stale
+#      `sensitive-paths-ok` label need a write-capable GITHUB_TOKEN, and fork
+#      PRs get a read-only token under pull_request regardless of declared
+#      permissions.
 #
 # Using pull_request_target can be dangerous as it allows fork PRs to trigger
 # a workflow run with a write-capable GITHUB_TOKEN. The safety of this
@@ -32,11 +33,13 @@ on:
   pull_request_target:
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
-# Cancel in-progress runs of this workflow.
-# See https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#example-only-cancel-in-progress-jobs-or-runs-for-the-current-workflow.
+# Runs for the same PR happen one at a time and are not cancelled. The run
+# for the `sensitive-paths-ok` label event is the only one that can record
+# the acknowledgement, and adding several labels at once starts one run per
+# label, so cancelling in-progress runs would lose acknowledgements.
 concurrency:
   group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 # No top level permissions are required for this workflow
 permissions: {}
@@ -48,10 +51,10 @@ jobs:
     permissions:
       # Reading the PR's package.json files through the contents API
       contents: read
-      # Reading the PR's label history
-      issues: read
       # Listing the PR's files and removing a stale acknowledgement label
       pull-requests: write
+      # Recording the acknowledgement on the PR's head commit
+      statuses: write
     steps:
       # Checks out the base branch, NOT the PR's code. See the security notes
       # at the top of this file before changing this step.

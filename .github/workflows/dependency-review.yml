@@ -29,3 +29,6 @@ jobs:
 
       - name: 📦 Review dependency changes
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          # The action's default is to check runtime dependencies only
+          fail-on-scopes: runtime, development, unknown
