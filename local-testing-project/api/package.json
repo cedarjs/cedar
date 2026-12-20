@@ -12,7 +12,7 @@
     "@prisma/adapter-better-sqlite3": "7.10.1",
     "@prisma/client": "7.10.1",
     "better-sqlite3": "12.11.1",
-    "graphql-tag": "2.12.7"
+    "graphql-tag": "2.13.0"
   },
   "devDependencies": {
     "@cedarjs/vite": "7.2.1",
