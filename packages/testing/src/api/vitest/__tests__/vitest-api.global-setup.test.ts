@@ -3,20 +3,17 @@ import type { TestProject, TestSpecification } from 'vitest/node'
 
 import setup from '../vitest-api.global-setup.js'
 
-const { getTestDatabaseFingerprint, loadProjectEnvFiles, resetTestDatabase } =
-  vi.hoisted(() => ({
-    getTestDatabaseFingerprint: vi.fn(),
-    loadProjectEnvFiles: vi.fn(),
-    resetTestDatabase: vi.fn(),
-  }))
+const { loadProjectEnvFiles, prepareTestDatabase } = vi.hoisted(() => ({
+  loadProjectEnvFiles: vi.fn(),
+  prepareTestDatabase: vi.fn(),
+}))
 
 vi.mock('../loadProjectEnvFiles.js', () => ({
   loadProjectEnvFiles,
 }))
 
 vi.mock('../resetTestDatabase.js', () => ({
-  getTestDatabaseFingerprint,
-  resetTestDatabase,
+  prepareTestDatabase,
 }))
 
 type RerunListener = (specifications: TestSpecification[]) => Promise<void>
@@ -53,31 +50,34 @@ function createProject(testEnv: Record<string, string> = {}) {
 }
 
 beforeEach(() => {
-  getTestDatabaseFingerprint.mockReset()
-  resetTestDatabase.mockReset()
+  prepareTestDatabase.mockReset()
   loadProjectEnvFiles.mockReset()
-  getTestDatabaseFingerprint.mockResolvedValue('schema-1')
 
   delete process.env.CEDAR_SKIP_DB_PUSH
+  delete process.env.CEDAR_FORCE_DB_PUSH
 })
 
 describe('api global setup', () => {
-  it('resets the test database once', async () => {
+  it('prepares the test database once, resetting it only when needed', async () => {
     const { project } = createProject()
 
     await setup(project)
 
-    expect(resetTestDatabase).toHaveBeenCalledTimes(1)
+    expect(prepareTestDatabase).toHaveBeenCalledTimes(1)
+    expect(prepareTestDatabase).toHaveBeenCalledWith({
+      force: false,
+      env: expect.any(Object),
+    })
   })
 
-  it("loads the project's .env files before resetting the test database", async () => {
+  it("loads the project's .env files before preparing the test database", async () => {
     const { project } = createProject()
 
     await setup(project)
 
     expect(loadProjectEnvFiles).toHaveBeenCalledTimes(1)
     expect(loadProjectEnvFiles.mock.invocationCallOrder[0]).toBeLessThan(
-      resetTestDatabase.mock.invocationCallOrder[0],
+      prepareTestDatabase.mock.invocationCallOrder[0],
     )
   })
 
@@ -88,92 +88,84 @@ describe('api global setup', () => {
     })
 
     await setup(project)
-    getTestDatabaseFingerprint.mockResolvedValue('schema-2')
     await rerun()
 
-    for (const mock of [getTestDatabaseFingerprint, resetTestDatabase]) {
-      expect(mock).toHaveBeenCalledTimes(2)
-      for (const [env] of mock.mock.calls) {
-        expect(env.TEST_DATABASE_URL).toBe('postgres://host:5432/from_test_env')
-      }
+    expect(prepareTestDatabase).toHaveBeenCalledTimes(2)
+    for (const [options] of prepareTestDatabase.mock.calls) {
+      expect(options.env.TEST_DATABASE_URL).toBe(
+        'postgres://host:5432/from_test_env',
+      )
     }
 
     delete process.env.TEST_DATABASE_URL
   })
 
-  it("skips the reset when the project's test.env sets CEDAR_SKIP_DB_PUSH", async () => {
+  it("skips the test database when the project's test.env sets CEDAR_SKIP_DB_PUSH", async () => {
     const { project } = createProject({ CEDAR_SKIP_DB_PUSH: '1' })
 
     await setup(project)
 
-    expect(resetTestDatabase).not.toHaveBeenCalled()
+    expect(prepareTestDatabase).not.toHaveBeenCalled()
   })
 
-  it('does not reset the test database when CEDAR_SKIP_DB_PUSH is set', async () => {
+  it('forces the reset when CEDAR_FORCE_DB_PUSH is set', async () => {
+    process.env.CEDAR_FORCE_DB_PUSH = '1'
+    const { project } = createProject()
+
+    await setup(project)
+
+    expect(prepareTestDatabase).toHaveBeenCalledWith({
+      force: true,
+      env: expect.any(Object),
+    })
+  })
+
+  it('does not touch the test database when CEDAR_SKIP_DB_PUSH is set', async () => {
     process.env.CEDAR_SKIP_DB_PUSH = '1'
+    process.env.CEDAR_FORCE_DB_PUSH = '1'
     const { project, listeners } = createProject()
 
     await setup(project)
 
-    expect(resetTestDatabase).not.toHaveBeenCalled()
+    expect(prepareTestDatabase).not.toHaveBeenCalled()
     expect(listeners).toHaveLength(0)
   })
 
-  it('fails the run when the reset fails', async () => {
-    resetTestDatabase.mockRejectedValue(new Error('Failed to reset'))
+  it('fails the run when preparing the test database fails', async () => {
+    prepareTestDatabase.mockRejectedValue(new Error('Failed to reset'))
     const { project } = createProject()
 
     await expect(setup(project)).rejects.toThrow('Failed to reset')
   })
 
-  it('does not reset again on a rerun with an unchanged schema', async () => {
+  it('prepares the test database again before a rerun, without forcing a reset', async () => {
+    process.env.CEDAR_FORCE_DB_PUSH = '1'
     const { project, rerun } = createProject()
     await setup(project)
 
     await rerun()
 
-    expect(resetTestDatabase).toHaveBeenCalledTimes(1)
+    expect(prepareTestDatabase).toHaveBeenCalledTimes(2)
+    expect(prepareTestDatabase).toHaveBeenLastCalledWith({
+      env: expect.any(Object),
+    })
   })
 
-  it('resets again on a rerun after the schema changed, and only once per change', async () => {
+  it("does nothing on a rerun of another project's test files", async () => {
     const { project, rerun } = createProject()
     await setup(project)
 
-    getTestDatabaseFingerprint.mockResolvedValue('schema-2')
-    await rerun()
-    await rerun()
-
-    expect(resetTestDatabase).toHaveBeenCalledTimes(2)
-  })
-
-  it("does not reset on a rerun of another project's test files", async () => {
-    const { project, rerun } = createProject()
-    await setup(project)
-
-    getTestDatabaseFingerprint.mockResolvedValue('schema-2')
     await rerun(createProject().project)
 
-    expect(resetTestDatabase).toHaveBeenCalledTimes(1)
+    expect(prepareTestDatabase).toHaveBeenCalledTimes(1)
   })
 
-  it('resets on every rerun while the schema cannot be read', async () => {
-    const { project, rerun } = createProject()
-    await setup(project)
-
-    getTestDatabaseFingerprint.mockResolvedValue(undefined)
-    await rerun()
-    await rerun()
-
-    expect(resetTestDatabase).toHaveBeenCalledTimes(3)
-  })
-
-  it('hands a failed reset on a rerun to the test files without throwing, and retries on the next rerun', async () => {
+  it('hands a failure on a rerun to the test files without throwing, and clears it once a rerun succeeds', async () => {
     const { project, provide, rerun } = createProject()
     await setup(project)
     expect(provide).toHaveBeenLastCalledWith('cedarTestDatabaseError', '')
 
-    getTestDatabaseFingerprint.mockResolvedValue('schema-2')
-    resetTestDatabase.mockRejectedValueOnce(new Error('Failed to reset'))
+    prepareTestDatabase.mockRejectedValueOnce(new Error('Failed to reset'))
     await expect(rerun()).resolves.toBeUndefined()
     expect(provide).toHaveBeenLastCalledWith(
       'cedarTestDatabaseError',
@@ -182,7 +174,6 @@ describe('api global setup', () => {
 
     await rerun()
 
-    expect(resetTestDatabase).toHaveBeenCalledTimes(3)
     expect(provide).toHaveBeenLastCalledWith('cedarTestDatabaseError', '')
   })
 })

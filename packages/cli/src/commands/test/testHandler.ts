@@ -39,13 +39,13 @@ function getExitCode(value: unknown) {
 
 export const handler = async ({
   filter: filterParams = [],
-  dbPush = true,
+  dbPush,
   force = false,
   ...others
 }: TestEsmHandlerArgs) => {
   recordTelemetryAttributes({
     command: 'test',
-    dbPush,
+    dbPush: dbPush !== false,
   })
 
   let watch = true
@@ -124,8 +124,21 @@ export const handler = async ({
     const mainDatabaseUrl = process.env.DATABASE_URL
     const DATABASE_URL = process.env.TEST_DATABASE_URL || cacheDirDb
 
-    if (sides.includes('api') && !dbPush) {
+    // `--db-push` has three states. Left out, the api project resets the
+    // test database only when the Prisma schema changed since the last
+    // reset. `--db-push` always resets it, and `--no-db-push` never does.
+    // Only the api project reads these variables, so they're set whichever
+    // sides run. That covers a custom --config, where the sides aren't known
+    // here. An explicit flag wins over the opposite variable inherited from
+    // the shell or a `.env` file. It's set to '0' rather than deleted,
+    // because the api project loads `.env` itself and would bring a deleted
+    // variable back.
+    if (dbPush === false) {
       process.env.CEDAR_SKIP_DB_PUSH = '1'
+      process.env.CEDAR_FORCE_DB_PUSH = '0'
+    } else if (dbPush === true) {
+      process.env.CEDAR_FORCE_DB_PUSH = '1'
+      process.env.CEDAR_SKIP_DB_PUSH = '0'
     }
 
     if (sides.includes('api')) {

@@ -22,6 +22,13 @@ import {
   resolveTestDatabaseUrl,
 } from '../checkTestDatabase.js'
 
+import {
+  readTestDatabaseStamp,
+  removeTestDatabaseInUseMarker,
+  removeTestDatabaseStamp,
+  writeTestDatabaseStamp,
+} from './testDatabaseStamp.js'
+
 /**
  * The most relevant part of a failing command's output is usually at the end
  * (Prisma prints its error last), so long output is trimmed from the start.
@@ -67,15 +74,30 @@ function usesMigrateReset(env: NodeJS.ProcessEnv) {
   return env.TEST_DATABASE_STRATEGY === 'reset'
 }
 
+interface PrepareTestDatabaseOptions {
+  /** Reset the test database even when it is already up to date */
+  force?: boolean
+  /**
+   * The environment the api tests run with, which is where the database URLs
+   * and the strategy are read from
+   */
+  env?: NodeJS.ProcessEnv
+}
+
 /**
  * Confirms the test database is a dedicated one that matches the schema's
  * provider, then resets it to the current schema with `prisma db push`, or
  * with `prisma migrate reset` when `TEST_DATABASE_STRATEGY` is `reset`.
  *
- * `env` is the environment the api tests run with, which is where the
- * database URLs and the strategy are read from.
+ * The reset is skipped when the test database was last reset to the same
+ * schema (see `getTestDatabaseFingerprint()`), unless `force` is set. Rows a
+ * previous run left behind are not a reason to reset: the api test setup
+ * empties every table before each test file.
  */
-export async function resetTestDatabase(env: NodeJS.ProcessEnv = process.env) {
+export async function prepareTestDatabase({
+  force = false,
+  env = process.env,
+}: PrepareTestDatabaseOptions = {}) {
   const cedarPaths = getPaths()
 
   // The app's real DATABASE_URL. `cedar test` (testHandler.ts) overwrites
@@ -101,6 +123,25 @@ export async function resetTestDatabase(env: NodeJS.ProcessEnv = process.env) {
 
   const testConfig = getConfig().test
   checkTestDatabaseIdentity(testDatabaseUrl, mainDatabaseUrl, usedFallback)
+
+  const fingerprint = await getTestDatabaseFingerprint(testDatabaseUrl, env)
+
+  if (
+    !force &&
+    fingerprint !== undefined &&
+    fingerprint === readTestDatabaseStamp()
+  ) {
+    console.log(
+      `Test database is up to date with the Prisma schema, skipping the ` +
+        `reset: ${redactDatabaseUrl(testDatabaseUrl)}`,
+    )
+
+    return
+  }
+
+  // Removed before the reset rather than after a failure, so that a reset
+  // that is interrupted or fails partway is never mistaken for a complete one
+  removeTestDatabaseStamp()
 
   console.log(`Setting up test database: ${redactDatabaseUrl(testDatabaseUrl)}`)
 
@@ -167,21 +208,37 @@ export async function resetTestDatabase(env: NodeJS.ProcessEnv = process.env) {
   if (result.stderr) {
     console.error(result.stderr)
   }
+
+  if (fingerprint !== undefined) {
+    writeTestDatabaseStamp(fingerprint)
+  }
+
+  // A database that was just reset has no rows left to empty
+  removeTestDatabaseInUseMarker()
 }
 
 /**
- * A hash of everything `resetTestDatabase()` builds the test database from:
- * the Prisma schema, plus the migrations when they are what gets applied
- * (`TEST_DATABASE_STRATEGY=reset`). Two equal fingerprints mean a reset
- * would produce the same database structure.
+ * A hash of everything the test database's structure is built from: which
+ * database it is, the command that builds it, the Prisma schema, and the
+ * migrations when they are what gets applied (`TEST_DATABASE_STRATEGY=reset`).
+ * Two equal fingerprints mean a reset would produce the same database
+ * structure.
+ *
+ * The fingerprint is read before the reset it describes. If the schema
+ * changes while that reset runs, the stored fingerprint is the older one,
+ * which makes the next run reset again.
  *
  * Returns `undefined` when the schema or migrations can't be read.
  */
-export async function getTestDatabaseFingerprint(
-  env: NodeJS.ProcessEnv = process.env,
+async function getTestDatabaseFingerprint(
+  testDatabaseUrl: string,
+  env: NodeJS.ProcessEnv,
 ) {
   try {
     const hash = createHash('sha256')
+    hash.update(testDatabaseUrl)
+    hash.update(usesMigrateReset(env) ? 'migrate reset' : 'db push')
+
     const { schemas } = await getPrismaSchemas()
 
     for (const [schemaPath, content] of schemas) {

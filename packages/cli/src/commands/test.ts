@@ -27,9 +27,11 @@ export const builder = (yargs: Argv) => {
     .option('db-push', {
       describe:
         'Syncs the test database with your Prisma schema without requiring a ' +
-        "migration. It creates a test database if it doesn't already exist.",
+        "migration. It creates a test database if it doesn't already exist. " +
+        'By default this only happens when your schema changed since the ' +
+        'last sync. Pass --db-push to always sync, or --no-db-push to never ' +
+        'sync.',
       type: 'boolean',
-      default: true,
     })
     .option('force', {
       describe:
