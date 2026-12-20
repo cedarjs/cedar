@@ -109,7 +109,13 @@ declare global {
 
 globalThis.defineScenario = defineScenario
 
-let dbImported = false
+// A setup file of the project's own that runs before this one may already
+// have imported the database, so the value it left is kept
+let dbImported = Boolean(globalThis.__cedarjs_db_imported__)
+
+if (dbImported && process.env.CEDAR_SKIP_DB_PUSH !== '1') {
+  markTestDatabaseInUse()
+}
 
 // The code injected into the project's `src/lib/db` sets this global when a
 // test file imports the database, however late in the file that happens.
@@ -305,10 +311,14 @@ afterAll(async () => {
       await configureTeardown()
     }
 
-    await emptyTables()
+    const tablesWereEmptied = await emptyTables()
 
-    // Every row this file wrote is gone
-    removeTestDatabaseInUseMarker()
+    // Every row this file wrote is gone. When nothing was emptied (the
+    // database is mocked, or left alone with `--no-db-push`), rows an
+    // earlier file left behind may still be there, so the marker stays.
+    if (tablesWereEmptied) {
+      removeTestDatabaseInUseMarker()
+    }
   }
 
   // afterAll runs after all the tests in a single test file, and then for the
@@ -330,11 +340,11 @@ afterAll(async () => {
  */
 async function emptyTables() {
   if (process.env.CEDAR_SKIP_DB_PUSH === '1') {
-    return
+    return false
   }
 
   try {
-    await teardown()
+    return await teardown()
   } catch (e) {
     // A table that can't be emptied usually means the test database is not
     // the one the stored fingerprint describes: it was dropped, recreated or
@@ -353,9 +363,13 @@ async function emptyTables() {
   }
 }
 
+/**
+ * Returns whether the tables were emptied, which only happens when the test
+ * file imported the project's database.
+ */
 async function teardown() {
   if (!wasDbImported()) {
-    return
+    return false
   }
 
   const quoteStyle = await getQuoteStyle()
@@ -372,6 +386,8 @@ async function teardown() {
     originalTeardownOrder = deepCopy(teardownOrder)
     fs.writeFileSync(TEARDOWN_CACHE_PATH, JSON.stringify(teardownOrder))
   }
+
+  return true
 }
 
 const seedScenario = async (scenario: Record<string, any>) => {

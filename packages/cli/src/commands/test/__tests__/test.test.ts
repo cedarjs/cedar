@@ -59,7 +59,7 @@ test('Always syncs the test database when the flag --db-push is set to true', as
     dbPush: true,
   })
 
-  expect(process.env.CEDAR_SKIP_DB_PUSH).toBeUndefined()
+  expect(process.env.CEDAR_SKIP_DB_PUSH).toBe('0')
   expect(process.env.CEDAR_FORCE_DB_PUSH).toBe('1')
 
   expect(execaMock.mock.results[0].value.cmd).toBe('yarn')
@@ -78,7 +78,7 @@ test('An explicit --db-push wins over an inherited CEDAR_SKIP_DB_PUSH', async ()
     dbPush: true,
   })
 
-  expect(process.env.CEDAR_SKIP_DB_PUSH).toBeUndefined()
+  expect(process.env.CEDAR_SKIP_DB_PUSH).toBe('0')
   expect(process.env.CEDAR_FORCE_DB_PUSH).toBe('1')
 })
 
@@ -91,7 +91,7 @@ test('An explicit --no-db-push wins over an inherited CEDAR_FORCE_DB_PUSH', asyn
   })
 
   expect(process.env.CEDAR_SKIP_DB_PUSH).toBe('1')
-  expect(process.env.CEDAR_FORCE_DB_PUSH).toBeUndefined()
+  expect(process.env.CEDAR_FORCE_DB_PUSH).toBe('0')
 })
 
 test('Forwards --db-push when a custom config and a file filter leave the sides unknown', async () => {
@@ -111,7 +111,7 @@ test('Skips test database sync/creation when the flag --db-push is set to false'
   })
 
   expect(process.env.CEDAR_SKIP_DB_PUSH).toBe('1')
-  expect(process.env.CEDAR_FORCE_DB_PUSH).toBeUndefined()
+  expect(process.env.CEDAR_FORCE_DB_PUSH).toBe('0')
 
   expect(execaMock.mock.results[0].value.cmd).toBe('yarn')
   expect(execaMock.mock.results[0].value.params).toContain('vitest')

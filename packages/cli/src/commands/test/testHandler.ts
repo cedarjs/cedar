@@ -130,13 +130,15 @@ export const handler = async ({
     // Only the api project reads these variables, so they're set whichever
     // sides run. That covers a custom --config, where the sides aren't known
     // here. An explicit flag wins over the opposite variable inherited from
-    // the shell.
+    // the shell or a `.env` file. It's set to '0' rather than deleted,
+    // because the api project loads `.env` itself and would bring a deleted
+    // variable back.
     if (dbPush === false) {
       process.env.CEDAR_SKIP_DB_PUSH = '1'
-      delete process.env.CEDAR_FORCE_DB_PUSH
+      process.env.CEDAR_FORCE_DB_PUSH = '0'
     } else if (dbPush === true) {
       process.env.CEDAR_FORCE_DB_PUSH = '1'
-      delete process.env.CEDAR_SKIP_DB_PUSH
+      process.env.CEDAR_SKIP_DB_PUSH = '0'
     }
 
     if (sides.includes('api')) {
