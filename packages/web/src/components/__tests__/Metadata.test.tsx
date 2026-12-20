@@ -488,6 +488,30 @@ describe('Metadata', () => {
       )
     })
 
+    it('defaults to `summary_large_image` for an image object or array with a URL', () => {
+      for (const image of [
+        { url: 'http://host.test/image.jpg', width: 1024 },
+        { secure_url: 'https://host.test/image.jpg' },
+        ['http://host.test/image.jpg', { width: 1024, height: 768 }],
+      ]) {
+        const html = renderToHead(<Metadata og={{ image }} />)
+
+        expect(html).toContain(
+          '<meta property="twitter:card" content="summary_large_image">',
+        )
+      }
+    })
+
+    it('defaults to `summary` when the image has no URL', () => {
+      for (const image of [{ width: 100 }, { url: null }, [], '']) {
+        const html = renderToHead(<Metadata og={{ image }} />)
+
+        expect(html).toContain(
+          '<meta property="twitter:card" content="summary">',
+        )
+      }
+    })
+
     it('is not added when `og` is not used', () => {
       const html = renderToHead(<Metadata title="My Title" />)
 
@@ -664,6 +688,34 @@ describe('Metadata', () => {
       )
       expect(html).toContain(
         '<meta property="og:url" content="https://example.com/app/recipes/pancakes">',
+      )
+    })
+
+    it('does not repeat the path of the site URL when the page path has it', () => {
+      globalThis.RWJS_ENV.RWJS_SITE_URL = 'https://example.com/app'
+      window.history.pushState({}, '', '/app/recipes/pancakes')
+
+      const nested = renderToHead(<Metadata og />)
+
+      window.history.pushState({}, '', '/app')
+
+      const root = renderToHead(<Metadata og />)
+
+      window.history.pushState({}, '', '/apple/pie')
+
+      const otherPath = renderToHead(<Metadata og />)
+
+      globalThis.RWJS_ENV.RWJS_SITE_URL = 'https://example.com/'
+      window.history.pushState({}, '', '/recipes/pancakes?ref=home#top')
+
+      expect(nested).toContain(
+        '<meta property="og:url" content="https://example.com/app/recipes/pancakes">',
+      )
+      expect(root).toContain(
+        '<meta property="og:url" content="https://example.com/app">',
+      )
+      expect(otherPath).toContain(
+        '<meta property="og:url" content="https://example.com/app/apple/pie">',
       )
     })
 

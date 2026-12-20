@@ -116,11 +116,44 @@ function getPageUrl(): string | undefined {
     return undefined
   }
 
-  return siteUrl + (pathname.startsWith('/') ? pathname : '/' + pathname)
+  const pagePath = pathname.startsWith('/') ? pathname : '/' + pathname
+  const site = new URL(siteUrl)
+
+  // For an app served from a path, like https://example.com/app, the
+  // browser's path already starts with the path of the site URL. The path of
+  // a route that is being prerendered doesn't.
+  if (
+    site.pathname !== '/' &&
+    (pagePath === site.pathname || pagePath.startsWith(site.pathname + '/'))
+  ) {
+    return site.origin + pagePath
+  }
+
+  return siteUrl + pagePath
 }
 
-function hasValue(value: unknown) {
-  return Array.isArray(value) ? value.length > 0 : Boolean(value)
+/**
+ * Whether an `og.image` value has the URL of an image in it. An image can be
+ * a URL, an object with a `url` or `secure_url`, or an array of those. An
+ * object with only other properties, like `width`, has no image URL.
+ */
+function hasImageUrl(image: unknown): boolean {
+  if (typeof image === 'string') {
+    return image.trim() !== ''
+  }
+
+  if (Array.isArray(image)) {
+    return image.some(hasImageUrl)
+  }
+
+  if (typeof image === 'object' && image !== null) {
+    return (
+      ('url' in image && hasImageUrl(image.url)) ||
+      ('secure_url' in image && hasImageUrl(image.secure_url))
+    )
+  }
+
+  return false
 }
 
 const propToMetaTag = (
@@ -236,7 +269,7 @@ export const Metadata = (props: Record<string, any>) => {
       metaProps.twitter?.card === undefined &&
       metaProps['twitter:card'] === undefined
     ) {
-      const card = hasValue(metaProps.og.image)
+      const card = hasImageUrl(metaProps.og.image)
         ? 'summary_large_image'
         : 'summary'
 
