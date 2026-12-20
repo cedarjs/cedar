@@ -12051,12 +12051,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/babel__generator@npm:*, @types/babel__generator@npm:7.27.0":
-  version: 7.27.0
-  resolution: "@types/babel__generator@npm:7.27.0"
+"@types/babel__generator@npm:*, @types/babel__generator@npm:7.27.1":
+  version: 7.27.1
+  resolution: "@types/babel__generator@npm:7.27.1"
   dependencies:
     "@babel/types": "npm:^7.0.0"
-  checksum: 10c0/9f9e959a8792df208a9d048092fda7e1858bddc95c6314857a8211a99e20e6830bdeb572e3587ae8be5429e37f2a96fcf222a9f53ad232f5537764c9e13a2bbd
+  checksum: 10c0/912ae5f1e873b00c85ab7053894f479642dde5aa5d97039f17fc4403cd92dfcb472691cc946fd4ed13445be8c90b77232491f21028d8c946b0e669321535605c
   languageName: node
   linkType: hard
 
@@ -26655,7 +26655,7 @@ __metadata:
     "@testing-library/jest-dom": "catalog:"
     "@testing-library/react": "catalog:"
     "@testing-library/user-event": "catalog:"
-    "@types/babel__generator": "npm:7.27.0"
+    "@types/babel__generator": "npm:7.27.1"
     "@types/jest": "catalog:"
     "@types/jscodeshift": "catalog:"
     "@types/ncp": "npm:2.0.8"
