@@ -256,6 +256,71 @@ You can override the `og:type` by setting it directly:
 <meta property="og:type" content="music:album" />
 ```
 
+If you define _any_ `og` prop we will also generate a `twitter:card`. It's `summary_large_image` when there's an `og:image`, and `summary` otherwise:
+
+```jsx
+<Metadata og={{ image: 'https://example.com/images/og-image.png' }} />
+// generates
+<meta property="og:image" content="https://example.com/images/og-image.png" />
+<meta property="twitter:card" content="summary_large_image" />
+```
+
+Set `twitter.card` yourself to use another card, or set it to `null` to leave the tag out:
+
+```jsx
+<Metadata og twitter={{ card: null }} />
+```
+
+#### Absolute URLs and `siteUrl`
+
+The services that build link previews (Slack, Discord, Facebook, iMessage and others) need absolute URLs in tags like `og:image` and `og:url`. They ignore a relative URL like `/images/cover.jpg`.
+
+Set [`siteUrl`](app-configuration-cedar-toml.md#setting-the-site-url) in `cedar.toml` to the public URL of your app, and `<Metadata>` turns relative URLs into absolute ones for you:
+
+```toml title="cedar.toml"
+[web]
+  siteUrl = "${SITE_URL:https://example.com}"
+```
+
+```jsx
+<Metadata og={{ image: '/images/cover.jpg' }} />
+// generates
+<meta property="og:image" content="https://example.com/images/cover.jpg" />
+```
+
+This applies to `og:url`, `og:image`, `og:video` and `og:audio` (including their `url` and `secure_url` properties), and to `twitter:image`. URLs that are already absolute are left as they are. That makes it easy to point at an image served by one of your api functions:
+
+```jsx
+<Metadata og={{ image: `${globalThis.RWJS_API_URL}/recipePhoto?slug=${recipe.slug}` }} />
+// generates, with the default apiUrl
+<meta property="og:image" content="https://example.com/.api/functions/recipePhoto?slug=pancakes" />
+```
+
+With a `siteUrl`, defining _any_ `og` prop also generates an `og:url` for the current page. It's the `siteUrl` followed by the path of the page, without query string and hash:
+
+```jsx
+// on /recipes/pancakes
+<Metadata title="Pancakes" og />
+// generates
+<meta property="og:url" content="https://example.com/recipes/pancakes" />
+```
+
+Set `og.url` yourself to use another URL, or set it to `null` to leave the tag out:
+
+```jsx
+<Metadata og={{ url: null }} />
+```
+
+The `og:url` for the current page is generated in the browser and when [prerendering](prerender.md). Pages rendered with streaming SSR don't get one on the server, so set `og.url` yourself there.
+
+Without a `siteUrl` relative URLs are left as they are and no `og:url` is generated. In development `<Metadata>` logs a warning to the console when it comes across a relative URL it can't make absolute.
+
+:::info[Image width and height]
+
+`<Metadata>` doesn't know the size of your images. Pass them along with the URL if you want `og:image:width` and `og:image:height` tags: `og={{ image: { url: '/images/cover.jpg', width: 1200, height: 630 } }}`
+
+:::
+
 #### Other Special Cases
 
 If you define a `title` prop we will automatically prepend a `<title>` tag to the output:
@@ -284,6 +349,7 @@ We simplified some of the examples above by excluding the generated `<title>` an
 <meta name="title" content="My Website" />
 <meta property="og:title" content="My Website" />
 <meta property="og:type" content="website" />
+<meta property="twitter:card" content="summary" />
 
 ```
 

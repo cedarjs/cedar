@@ -38,8 +38,20 @@ For certain options, instead of having to configure build tools directly, there'
 | `host`                        | Hostname for the web server to listen at                                                                        | `'::'`                |
 | `apiGraphQLUrl`               | URL to your GraphQL function                                                                                    | `'${apiUrl}/graphql'` |
 | `apiDbAuthUrl`                | URL to your dbAuth function                                                                                     | `'${apiUrl}/auth'`    |
+| `siteUrl`                     | The public URL of your app, like `https://example.com`. See [Setting the Site URL](#setting-the-site-url)       | `undefined`           |
 | `sourceMap`                   | Enable source maps for production builds                                                                        | `false`               |
 | `a11y`                        | Enable storybook `addon-a11y` and `eslint-plugin-jsx-a11y`                                                      | `true`                |
+
+### Setting the Site URL
+
+`siteUrl` is the public URL of your app, like `https://example.com`. Cedar uses it where a relative URL isn't enough: [`<Metadata>`](seo-head.md#absolute-urls-and-siteurl) turns relative URLs in Open Graph tags into absolute ones with it, and adds an `og:url` tag for the current page.
+
+```toml title="cedar.toml"
+[web]
+  siteUrl = "${SITE_URL:https://example.com}"
+```
+
+With an [environment variable](#using-environment-variables-in-cedartoml) like in the example above, staging and production can each have their own URL. The value has to be an absolute `http://` or `https://` URL. It's also available in your web side code as `globalThis.RWJS_SITE_URL`, which is `undefined` when `siteUrl` isn't set.
 
 ### Customizing the GraphQL Endpoint
 

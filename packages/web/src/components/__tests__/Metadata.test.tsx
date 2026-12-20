@@ -1,7 +1,7 @@
 import React from 'react'
 
 import { render } from '@testing-library/react'
-import { describe, beforeAll, it, expect } from 'vitest'
+import { describe, beforeAll, afterEach, it, expect, vi } from 'vitest'
 
 import { Metadata } from '../Metadata.js'
 
@@ -470,4 +470,234 @@ describe('Metadata', () => {
       render(input, { container: document.head }).container.innerHTML,
     ).toEqual(render(output, { container: document.head }).container.innerHTML)
   })
+
+  describe('twitter:card', () => {
+    it('defaults to `summary` when `og` is used without an image', () => {
+      const html = renderToHead(<Metadata title="My Title" og />)
+
+      expect(html).toContain('<meta property="twitter:card" content="summary">')
+    })
+
+    it('defaults to `summary_large_image` when there is an `og:image`', () => {
+      const html = renderToHead(
+        <Metadata og={{ image: 'http://host.test/image.jpg' }} />,
+      )
+
+      expect(html).toContain(
+        '<meta property="twitter:card" content="summary_large_image">',
+      )
+    })
+
+    it('is not added when `og` is not used', () => {
+      const html = renderToHead(<Metadata title="My Title" />)
+
+      expect(html).not.toContain('twitter:card')
+    })
+
+    it('uses the card set with the `twitter` prop', () => {
+      const html = renderToHead(
+        <Metadata
+          og={{ image: 'http://host.test/image.jpg' }}
+          twitter={{ card: 'app' }}
+        />,
+      )
+
+      expect(html).toContain('<meta property="twitter:card" content="app">')
+      expect(html.match(/twitter:card/g)).toHaveLength(1)
+    })
+
+    it('is not added when `twitter.card` is null', () => {
+      const html = renderToHead(<Metadata og twitter={{ card: null }} />)
+
+      expect(html).not.toContain('twitter:card')
+    })
+  })
+
+  describe('without a site URL', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs()
+      vi.restoreAllMocks()
+    })
+
+    it('leaves relative URLs as they are', () => {
+      const html = renderToHead(
+        <Metadata og={{ image: '/images/cover.jpg' }} />,
+      )
+
+      expect(html).toContain(
+        '<meta property="og:image" content="/images/cover.jpg">',
+      )
+    })
+
+    it('does not add `og:url`', () => {
+      const html = renderToHead(<Metadata og />)
+
+      expect(html).not.toContain('og:url')
+    })
+
+    it('ignores a site URL that is not an absolute http(s) URL', () => {
+      for (const siteUrl of ['example.com', '/app', 'ftp://example.com', '']) {
+        globalThis.RWJS_ENV.RWJS_SITE_URL = siteUrl
+
+        const html = renderToHead(
+          <Metadata og={{ image: '/images/cover.jpg' }} />,
+        )
+
+        expect(html).toContain(
+          '<meta property="og:image" content="/images/cover.jpg">',
+        )
+        expect(html).not.toContain('og:url')
+      }
+
+      delete globalThis.RWJS_ENV.RWJS_SITE_URL
+    })
+
+    it('warns about a relative URL in development', () => {
+      vi.stubEnv('NODE_ENV', 'development')
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+      renderToHead(<Metadata og={{ image: '/images/cover.jpg' }} />)
+      renderToHead(<Metadata og={{ image: '/images/other.jpg' }} />)
+
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn.mock.calls[0][0]).toContain('/images/cover.jpg')
+      expect(warn.mock.calls[0][0]).toContain('siteUrl')
+    })
+  })
+
+  describe('with a site URL', () => {
+    beforeAll(() => {
+      globalThis.RWJS_ENV.RWJS_SITE_URL = 'https://example.com/'
+      window.history.pushState({}, '', '/recipes/pancakes?ref=home#top')
+
+      return () => {
+        delete globalThis.RWJS_ENV.RWJS_SITE_URL
+        window.history.pushState({}, '', '/')
+      }
+    })
+
+    it('turns relative URLs into absolute ones', () => {
+      const html = renderToHead(
+        <Metadata
+          og={{
+            image: '/images/cover.jpg',
+            video: 'videos/intro.mp4',
+            audio: { secure_url: '//cdn.example.org/intro.mp3' },
+          }}
+          twitter={{ image: '/images/twitter.jpg' }}
+        />,
+      )
+
+      expect(html).toContain(
+        '<meta property="og:image" content="https://example.com/images/cover.jpg">',
+      )
+      expect(html).toContain(
+        '<meta property="og:video" content="https://example.com/videos/intro.mp4">',
+      )
+      expect(html).toContain(
+        '<meta property="og:audio:secure_url" content="https://cdn.example.org/intro.mp3">',
+      )
+      expect(html).toContain(
+        '<meta property="twitter:image" content="https://example.com/images/twitter.jpg">',
+      )
+    })
+
+    it('leaves absolute URLs as they are', () => {
+      const html = renderToHead(
+        <Metadata
+          og={{ image: 'http://host.test', url: 'http://host.test/a' }}
+        />,
+      )
+
+      expect(html).toContain(
+        '<meta property="og:image" content="http://host.test">',
+      )
+      expect(html).toContain(
+        '<meta property="og:url" content="http://host.test/a">',
+      )
+    })
+
+    it('resolves nested and repeated image URLs, but not other image properties', () => {
+      const html = renderToHead(
+        <Metadata
+          og={{
+            image: [
+              '/images/one.jpg',
+              { url: '/images/two.jpg', width: 1024, alt: '/not/a/url' },
+            ],
+          }}
+        />,
+      )
+
+      expect(html).toContain(
+        '<meta property="og:image" content="https://example.com/images/one.jpg">',
+      )
+      expect(html).toContain(
+        '<meta property="og:image:url" content="https://example.com/images/two.jpg">',
+      )
+      expect(html).toContain('<meta property="og:image:width" content="1024">')
+      expect(html).toContain(
+        '<meta property="og:image:alt" content="/not/a/url">',
+      )
+    })
+
+    it('does not resolve URLs in other tags', () => {
+      const html = renderToHead(<Metadata og={{ see_also: '/other' }} />)
+
+      expect(html).toContain('<meta property="og:see_also" content="/other">')
+    })
+
+    it('keeps the path of the site URL', () => {
+      globalThis.RWJS_ENV.RWJS_SITE_URL = 'https://example.com/app/'
+
+      const html = renderToHead(
+        <Metadata og={{ image: '/images/cover.jpg', video: 'intro.mp4' }} />,
+      )
+
+      globalThis.RWJS_ENV.RWJS_SITE_URL = 'https://example.com/'
+
+      expect(html).toContain(
+        '<meta property="og:image" content="https://example.com/app/images/cover.jpg">',
+      )
+      expect(html).toContain(
+        '<meta property="og:video" content="https://example.com/app/intro.mp4">',
+      )
+      expect(html).toContain(
+        '<meta property="og:url" content="https://example.com/app/recipes/pancakes">',
+      )
+    })
+
+    it('adds `og:url` for the current page, without query string and hash', () => {
+      const html = renderToHead(<Metadata title="Pancakes" og />)
+
+      expect(html).toContain(
+        '<meta property="og:url" content="https://example.com/recipes/pancakes">',
+      )
+    })
+
+    it('resolves a relative `og:url` and does not add a second one', () => {
+      const html = renderToHead(<Metadata og={{ url: '/pancakes' }} />)
+
+      expect(html).toContain(
+        '<meta property="og:url" content="https://example.com/pancakes">',
+      )
+      expect(html.match(/og:url/g)).toHaveLength(1)
+    })
+
+    it('does not add `og:url` if set to null', () => {
+      const html = renderToHead(<Metadata og={{ url: null }} />)
+
+      expect(html).not.toContain('og:url')
+    })
+
+    it('does not add `og:url` when `og` is not used', () => {
+      const html = renderToHead(<Metadata title="Pancakes" />)
+
+      expect(html).not.toContain('og:url')
+    })
+  })
 })
+
+function renderToHead(element: React.ReactElement) {
+  return render(element, { container: document.head }).container.innerHTML
+}

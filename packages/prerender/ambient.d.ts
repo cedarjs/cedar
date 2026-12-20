@@ -6,6 +6,8 @@ declare global {
     RWJS_API_GRAPHQL_URL: string
     /** URL or absolute path to serverless functions */
     RWJS_API_URL: string
+    /** The public URL of the app, from `siteUrl` in cedar.toml */
+    RWJS_SITE_URL?: string
 
     __REDWOOD__APP_TITLE: string
   }
@@ -29,6 +31,8 @@ declare global {
    * Example: `./redwood/functions/` or `https://api.redwoodjs.com/`
    **/
   var RWJS_API_URL: string
+  /** The public URL of the app, from `siteUrl` in cedar.toml */
+  var RWJS_SITE_URL: string | undefined
 
   namespace NodeJS {
     interface Global {
