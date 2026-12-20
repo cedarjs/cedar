@@ -33,13 +33,12 @@ on:
   pull_request_target:
     types: [opened, synchronize, reopened, labeled, unlabeled]
 
-# Runs for the same PR happen one at a time and are not cancelled. The run
-# for the `sensitive-paths-ok` label event is the only one that can record
-# the acknowledgement, and adding several labels at once starts one run per
-# label, so cancelling in-progress runs would lose acknowledgements.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
-  cancel-in-progress: false
+# This workflow has no concurrency group on purpose. A concurrency group lets
+# a newer run cancel or replace an older one, and two runs must always
+# complete: the run for the `sensitive-paths-ok` label event, which is the
+# only one that can record the acknowledgement, and the run for a push, which
+# removes a stale label. Every run evaluates the PR's current head, labels and
+# commit statuses, so runs that overlap report the same result.
 
 # No top level permissions are required for this workflow
 permissions: {}

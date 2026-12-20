@@ -19,6 +19,7 @@
  */
 
 import fs from 'node:fs'
+import { setTimeout } from 'node:timers/promises'
 
 export const ACK_LABEL = 'sensitive-paths-ok'
 
@@ -27,6 +28,10 @@ const ACK_STATUS_CONTEXT = 'sensitive-paths-ok'
 
 // Commit statuses created with a workflow's GITHUB_TOKEN have this creator
 const ACK_STATUS_CREATOR = 'github-actions[bot]'
+
+// How long a run waits for another run to record the acknowledgement
+const ACK_STATUS_WAIT_ATTEMPTS = 12
+const ACK_STATUS_WAIT_INTERVAL_MS = 5000
 
 // The pull request files API returns at most this many files
 const MAX_LISTED_FILES = 3000
@@ -393,6 +398,23 @@ async function hasAckStatus(env: Env, sha: string) {
   )
 }
 
+/**
+ * Adding several labels at once starts one run per label, all at the same
+ * time, and only the run for the acknowledgement label records the status.
+ * The other runs wait here for it, so that they report the same result.
+ */
+async function waitForAckStatus(env: Env, sha: string) {
+  for (let attempt = 0; attempt < ACK_STATUS_WAIT_ATTEMPTS; attempt++) {
+    await setTimeout(ACK_STATUS_WAIT_INTERVAL_MS)
+
+    if (await hasAckStatus(env, sha)) {
+      return true
+    }
+  }
+
+  return false
+}
+
 async function createAckStatus(env: Env, sha: string, maintainer: string) {
   const response = await githubFetch(env, `statuses/${sha}`, {
     method: 'POST',
@@ -523,16 +545,22 @@ async function main() {
     console.log(`Recorded the acknowledgement on ${headSha}.`)
   }
 
-  const isAcknowledged = hasAckLabel && (await hasAckStatus(env, headSha))
+  let isAcknowledged = hasAckLabel && (await hasAckStatus(env, headSha))
 
-  // A label that is still on the PR after a push acknowledges older commits
-  if (hasAckLabel && !isAcknowledged && event.action === 'synchronize') {
-    await removeAckLabel(env, prNumber)
-    console.log(
-      `Removed the ${ACK_LABEL} label because it was added for an earlier ` +
-        'commit.',
-    )
-    hasAckLabel = false
+  if (hasAckLabel && !isAcknowledged) {
+    if (event.action === 'synchronize') {
+      // A label that is still on the PR after a push acknowledges older
+      // commits
+      await removeAckLabel(env, prNumber)
+      console.log(
+        `Removed the ${ACK_LABEL} label because it was added for an earlier ` +
+          'commit.',
+      )
+      hasAckLabel = false
+    } else {
+      console.log('Waiting for the acknowledgement to be recorded...')
+      isAcknowledged = await waitForAckStatus(env, headSha)
+    }
   }
 
   if (isAcknowledged) {
