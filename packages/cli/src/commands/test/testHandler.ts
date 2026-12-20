@@ -125,7 +125,7 @@ export const handler = async ({
     const DATABASE_URL = process.env.TEST_DATABASE_URL || cacheDirDb
 
     if (sides.includes('api') && !dbPush) {
-      process.env.SKIP_DB_PUSH = '1'
+      process.env.CEDAR_SKIP_DB_PUSH = '1'
     }
 
     if (sides.includes('api')) {
