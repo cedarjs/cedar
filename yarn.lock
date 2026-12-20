@@ -3512,7 +3512,7 @@ __metadata:
     "@cedarjs/realtime": "workspace:*"
     "@envelop/core": "catalog:"
     "@envelop/disable-introspection": "npm:10.0.2"
-    "@envelop/filter-operation-type": "npm:10.0.1"
+    "@envelop/filter-operation-type": "npm:10.0.2"
     "@envelop/on-resolve": "npm:8.0.1"
     "@envelop/types": "catalog:"
     "@escape.tech/graphql-armor": "npm:3.2.1"
@@ -4791,15 +4791,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@envelop/filter-operation-type@npm:10.0.1":
-  version: 10.0.1
-  resolution: "@envelop/filter-operation-type@npm:10.0.1"
+"@envelop/filter-operation-type@npm:10.0.2":
+  version: 10.0.2
+  resolution: "@envelop/filter-operation-type@npm:10.0.2"
   dependencies:
     tslib: "npm:^2.5.0"
   peerDependencies:
-    "@envelop/core": ^6.0.1
+    "@envelop/core": ^6.0.2
     graphql: ^16.0.0 || ^17.0.0
-  checksum: 10c0/8d6d3fa6c799361c896c0bb7b57c60c3dcb5d53ab1363a77fe929daf6a5a50c5e20838a8633636401db5a9340777c2ff5654220d63d94912e3acab8ca5bd62c4
+  checksum: 10c0/68adb02d5ba180c9e1d7c3c7a34a17159a3fe7b30118791967135d3b8fe17628e4727a9ef2ecc803a817c76bfe3f0cfce1f56580c6b9d83e556446a290130fd7
   languageName: node
   linkType: hard
 
