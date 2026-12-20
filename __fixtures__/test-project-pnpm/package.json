@@ -28,7 +28,7 @@
   "devEngines": {
     "packageManager": {
       "name": "pnpm",
-      "version": "11.29.0",
+      "version": "11.29.1",
       "onFail": "download"
     }
   }
