@@ -48,7 +48,7 @@ interface PrismaField {
 }
 
 interface PrismaModel {
-  fields: PrismaField[]
+  fields: readonly PrismaField[]
 }
 
 export const getIdType = (model: PrismaModel): string | undefined => {

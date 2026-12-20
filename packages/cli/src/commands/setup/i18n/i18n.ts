@@ -4,7 +4,7 @@ import { recordTelemetryAttributes } from '@cedarjs/cli-helpers/telemetry'
 export const command = 'i18n'
 export const description = 'Set up i18n'
 export const builder = (yargs: Argv) => {
-  yargs.option('force', {
+  return yargs.option('force', {
     alias: 'f',
     default: false,
     description: 'Overwrite existing configuration',

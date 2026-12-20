@@ -8,7 +8,6 @@ import { runBin } from '@cedarjs/cli-helpers/packageManager/exec'
 import { recordTelemetryAttributes } from '@cedarjs/cli-helpers/telemetry'
 
 import { generatePrismaClient } from '../lib/generatePrismaClient.js'
-// @ts-expect-error - Types not available for JS files
 import { getPaths } from '../lib/index.js'
 import { workspacesForTelemetry } from '../lib/telemetryWorkspaces.js'
 

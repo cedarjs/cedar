@@ -1,4 +1,3 @@
-// @ts-expect-error - Types not available for JS files
 import { isModuleInstalled, installModule } from '../lib/packages.js'
 
 type StudioOptions = {

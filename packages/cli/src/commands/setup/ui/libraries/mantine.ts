@@ -20,7 +20,7 @@ export function builder(yargs: Argv) {
     description: 'Install packages',
     type: 'boolean',
   })
-  yargs.option('packages', {
+  return yargs.option('packages', {
     alias: 'p',
     default: ['core', 'hooks'],
     description: `Mantine packages to install. Specify '${ALL_KEYWORD}' to install all packages. Default: ['core', 'hooks']`,

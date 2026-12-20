@@ -95,17 +95,20 @@ export const prettify = async (
 
 export type ExistingFiles = 'OVERWRITE' | 'SKIP' | 'FAIL'
 
-export const writeFile = <Renderer extends typeof ListrRenderer>(
+export const writeFile = <
+  Renderer extends typeof ListrRenderer,
+  FallbackRenderer extends typeof ListrRenderer = Renderer,
+>(
   target: string,
   contents: string,
   { existingFiles = 'FAIL' }: { existingFiles?: ExistingFiles } = {},
   // TODO: Remove type cast by finding all places `writeFile` is used and
   // making sure a proper task is passed in
-  task: ListrTaskWrapper<never, Renderer, Renderer> = {} as ListrTaskWrapper<
+  task: ListrTaskWrapper<
     never,
     Renderer,
-    Renderer
-  >,
+    FallbackRenderer
+  > = {} as ListrTaskWrapper<never, Renderer, FallbackRenderer>,
 ) => {
   const { base } = getPaths()
   task.title = `Writing \`./${path.relative(base, target)}\``

@@ -4,7 +4,7 @@ import type { Argv } from 'yargs'
 export const command = 'exec [name]'
 export const description = 'Run scripts generated with yarn generate script'
 export const builder = (yargs: Argv) => {
-  yargs
+  return yargs
     .positional('name', {
       description: 'The file name (extension is optional) of the script to run',
       type: 'string',

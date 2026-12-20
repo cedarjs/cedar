@@ -1,6 +1,4 @@
-import { getDefaultArgs } from '../../../lib/index.js'
 import { verifyModelName } from '../../../lib/schemaHelpers.js'
-import { builder } from '../../generate/service/service.js'
 import { files } from '../../generate/service/serviceHandler.js'
 import { createHandler } from '../handlerHelpers.js'
 
@@ -12,12 +10,15 @@ import { createHandler } from '../handlerHelpers.js'
 // Better solution would be to split file paths resolving and template
 // rendering into separate functions. See more in this PR discussion:
 // https://github.com/redwoodjs/redwood/pull/487#issue-411204396
-const filesWithTemplateVars = (templateVars: Record<string, unknown>) => {
-  return (args: Record<string, unknown>) => files({ ...args, ...templateVars })
+const filesWithTemplateVars = (
+  templateVars: Partial<Parameters<typeof files>[0]>,
+) => {
+  return (args: { name: string; tests: boolean }) =>
+    files({ ...args, ...templateVars })
 }
 
 export const { handler, tasks } = createHandler({
   componentName: 'service',
   preTasksFn: verifyModelName,
-  filesFn: filesWithTemplateVars({ ...getDefaultArgs(builder), crud: true }),
+  filesFn: filesWithTemplateVars({ crud: true }),
 })

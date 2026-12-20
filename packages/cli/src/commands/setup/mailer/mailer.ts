@@ -8,7 +8,7 @@ export const description =
   'the required initial configuration to your Cedar app.'
 
 export const builder = (yargs: Argv) => {
-  yargs
+  return yargs
     .option('force', {
       alias: 'f',
       default: false,

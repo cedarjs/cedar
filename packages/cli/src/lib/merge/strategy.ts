@@ -163,17 +163,17 @@ const interleaveStrategy: Partial<
     }
 
     // Rule 2: Default specifiers must appear first, and be unique in a statement.
-    const defaultPosition = (specs: unknown[]) =>
+    const defaultPosition = (specs: t.ImportDeclaration['specifiers']) =>
       specs.some(nodeIs('ImportDefaultSpecifier')) ? -1 : 0
 
     // Rule 3: There can only be one wildcard import per statement, and wildcard imports cannot
     // mix with import specifiers.
-    const namespacePosition = (specs: unknown[]) =>
+    const namespacePosition = (specs: t.ImportDeclaration['specifiers']) =>
       specs.some(nodeIs('ImportNamespaceSpecifier')) ||
       specs.some(nodeIs('ImportSpecifier'))
         ? -1
         : specs.length
-    const importPosition = (specs: unknown[]) =>
+    const importPosition = (specs: t.ImportDeclaration['specifiers']) =>
       specs.some(nodeIs('ImportNamespaceIdentifier')) ? -1 : specs.length
 
     const [firstSpecifierList, ...rest] = sieve(

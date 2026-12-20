@@ -16,7 +16,7 @@ type BuildArgv = {
 }
 
 export const builder = (yargs: Argv) => {
-  yargs
+  return yargs
     .positional('workspace', {
       default: ['api', 'web', 'packages/*'],
       description:
