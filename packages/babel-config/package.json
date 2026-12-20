@@ -27,7 +27,7 @@
   "dependencies": {
     "@babel/parser": "catalog:",
     "@babel/plugin-transform-react-jsx": "7.29.17",
-    "@babel/preset-env": "7.29.17",
+    "@babel/preset-env": "7.29.20",
     "@babel/preset-react": "7.29.17",
     "@babel/register": "7.29.17",
     "@babel/traverse": "catalog:",
