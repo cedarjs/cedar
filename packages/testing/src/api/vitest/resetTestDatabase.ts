@@ -24,6 +24,7 @@ import {
 
 import {
   readTestDatabaseStamp,
+  removeTestDatabaseInUseMarker,
   removeTestDatabaseStamp,
   writeTestDatabaseStamp,
 } from './testDatabaseStamp.js'
@@ -211,6 +212,9 @@ export async function prepareTestDatabase({
   if (fingerprint !== undefined) {
     writeTestDatabaseStamp(fingerprint)
   }
+
+  // A database that was just reset has no rows left to empty
+  removeTestDatabaseInUseMarker()
 }
 
 /**

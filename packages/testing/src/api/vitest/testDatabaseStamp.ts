@@ -38,3 +38,36 @@ export function writeTestDatabaseStamp(fingerprint: string) {
 export function removeTestDatabaseStamp() {
   fs.rmSync(getStampPath(), { force: true })
 }
+
+function getInUseMarkerPath() {
+  return path.join(getPaths().generated.base, 'testDatabaseInUse')
+}
+
+/**
+ * Records that a test file has opened the test database and may have written
+ * rows to it. The marker stays until those rows are known to be gone, so a
+ * file or run that ends before its cleanup leaves it behind.
+ *
+ * Failing to write it is not worth failing a test over.
+ */
+export function markTestDatabaseInUse() {
+  try {
+    fs.mkdirSync(path.dirname(getInUseMarkerPath()), { recursive: true })
+    fs.writeFileSync(getInUseMarkerPath(), '')
+  } catch {
+    // The rows this file leaves behind are emptied by the next file that
+    // imports the database before its tests run
+  }
+}
+
+/**
+ * Whether a test file opened the test database without its rows being
+ * emptied afterwards.
+ */
+export function isTestDatabaseMarkedInUse() {
+  return fs.existsSync(getInUseMarkerPath())
+}
+
+export function removeTestDatabaseInUseMarker() {
+  fs.rmSync(getInUseMarkerPath(), { force: true })
+}

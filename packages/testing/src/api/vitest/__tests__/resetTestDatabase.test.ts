@@ -509,6 +509,23 @@ describe('skipping the reset', () => {
     expect(execa).toHaveBeenCalledTimes(2)
   })
 
+  it('clears the in-use marker after a reset, and keeps it when the reset is skipped', async () => {
+    const { isTestDatabaseMarkedInUse, markTestDatabaseInUse } =
+      await import('../testDatabaseStamp.js')
+    const prepareTestDatabase = await loadPrepareTestDatabase()
+
+    markTestDatabaseInUse()
+    await prepareTestDatabase()
+
+    expect(isTestDatabaseMarkedInUse()).toBe(false)
+
+    markTestDatabaseInUse()
+    await prepareTestDatabase()
+
+    expect(execa).toHaveBeenCalledTimes(1)
+    expect(isTestDatabaseMarkedInUse()).toBe(true)
+  })
+
   it('does not store the test database URL in the stamp', async () => {
     process.env.DATABASE_URL = 'postgres://host:5432/myapp'
     process.env.TEST_DATABASE_URL =

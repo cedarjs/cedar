@@ -23,7 +23,12 @@ import {
 } from '../../permissions/mockPermissions.js'
 
 import { emptyTablesInWorkingOrder } from './teardown.js'
-import { removeTestDatabaseStamp } from './testDatabaseStamp.js'
+import {
+  isTestDatabaseMarkedInUse,
+  markTestDatabaseInUse,
+  removeTestDatabaseInUseMarker,
+  removeTestDatabaseStamp,
+} from './testDatabaseStamp.js'
 
 // Attempt to emulate the request context isolation behavior
 // This is a little more complicated than it would necessarily need to be
@@ -103,6 +108,27 @@ declare global {
 }
 
 globalThis.defineScenario = defineScenario
+
+let dbImported = false
+
+// The code injected into the project's `src/lib/db` sets this global when a
+// test file imports the database, however late in the file that happens.
+// Marking the test database as in use at that moment, before the file can
+// write a single row, is what lets a later file or run know about rows a
+// file left behind because it ended before its cleanup.
+Object.defineProperty(globalThis, '__cedarjs_db_imported__', {
+  configurable: true,
+  get() {
+    return dbImported
+  },
+  set(value: boolean) {
+    dbImported = value
+
+    if (value && process.env.CEDAR_SKIP_DB_PUSH !== '1') {
+      markTestDatabaseInUse()
+    }
+  },
+})
 
 const cedarPaths = getPaths()
 
@@ -249,6 +275,19 @@ beforeAll(async () => {
     throw new Error(testDatabaseError)
   }
 
+  // The marker is present when an earlier file or run opened the test
+  // database and ended before emptying it. Those rows have to be gone before
+  // this file's first query, which for a file that only imports the database
+  // inside a test is later than this hook. Importing the database here makes
+  // the cleanup below run for such a file too.
+  if (
+    !wasDbImported() &&
+    process.env.CEDAR_SKIP_DB_PUSH !== '1' &&
+    isTestDatabaseMarkedInUse()
+  ) {
+    await getProjectDb()
+  }
+
   await configureTeardown()
   await emptyTables()
 })
@@ -267,6 +306,9 @@ afterAll(async () => {
     }
 
     await emptyTables()
+
+    // Every row this file wrote is gone
+    removeTestDatabaseInUseMarker()
   }
 
   // afterAll runs after all the tests in a single test file, and then for the

@@ -1392,7 +1392,7 @@ When you start your test suite you may notice some output from Prisma talking ab
 
 Skipping `db push` never leaves old data behind: Cedar empties the tables of all your Prisma models before and after every api test file that uses the database.
 
-If your test database ends up out of sync with your schema anyway (for example because it was changed or recreated outside of Cedar), run `yarn cedar test api --db-push` to sync it regardless. `--no-db-push` does the opposite: Cedar leaves the test database alone, and doesn't empty its tables around a test file either.
+If your test database ends up out of sync with your schema anyway (for example because it was changed or recreated outside of Cedar), run `yarn cedar test api --db-push` to sync it regardless. In watch mode `--db-push` applies when the run starts, and reruns go back to checking for schema changes. `--no-db-push` does the opposite: Cedar leaves the test database alone, and doesn't empty its tables around a test file either.
 
 Cedar remembers the schema it last pushed in your project's `.cedar` directory, so each checkout of your project keeps its own record. Give every checkout (git worktree, second clone) its own test database. If two checkouts with different schemas share one, a checkout can't tell that the other one changed the database, and you need `--db-push` whenever you switch between them.
 

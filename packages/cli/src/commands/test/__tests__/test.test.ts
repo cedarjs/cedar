@@ -70,6 +70,40 @@ test('Always syncs the test database when the flag --db-push is set to true', as
   )
 })
 
+test('An explicit --db-push wins over an inherited CEDAR_SKIP_DB_PUSH', async () => {
+  process.env.CEDAR_SKIP_DB_PUSH = '1'
+
+  await handler({
+    filter: ['api'],
+    dbPush: true,
+  })
+
+  expect(process.env.CEDAR_SKIP_DB_PUSH).toBeUndefined()
+  expect(process.env.CEDAR_FORCE_DB_PUSH).toBe('1')
+})
+
+test('An explicit --no-db-push wins over an inherited CEDAR_FORCE_DB_PUSH', async () => {
+  process.env.CEDAR_FORCE_DB_PUSH = '1'
+
+  await handler({
+    filter: ['api'],
+    dbPush: false,
+  })
+
+  expect(process.env.CEDAR_SKIP_DB_PUSH).toBe('1')
+  expect(process.env.CEDAR_FORCE_DB_PUSH).toBeUndefined()
+})
+
+test('Forwards --db-push when a custom config and a file filter leave the sides unknown', async () => {
+  await handler({
+    filter: ['posts'],
+    config: 'vitest.config.ts',
+    dbPush: true,
+  })
+
+  expect(process.env.CEDAR_FORCE_DB_PUSH).toBe('1')
+})
+
 test('Skips test database sync/creation when the flag --db-push is set to false', async () => {
   await handler({
     filter: ['api'],

@@ -127,10 +127,16 @@ export const handler = async ({
     // `--db-push` has three states. Left out, the api project resets the
     // test database only when the Prisma schema changed since the last
     // reset. `--db-push` always resets it, and `--no-db-push` never does.
-    if (sides.includes('api') && dbPush === false) {
+    // Only the api project reads these variables, so they're set whichever
+    // sides run. That covers a custom --config, where the sides aren't known
+    // here. An explicit flag wins over the opposite variable inherited from
+    // the shell.
+    if (dbPush === false) {
       process.env.CEDAR_SKIP_DB_PUSH = '1'
-    } else if (sides.includes('api') && dbPush === true) {
+      delete process.env.CEDAR_FORCE_DB_PUSH
+    } else if (dbPush === true) {
       process.env.CEDAR_FORCE_DB_PUSH = '1'
+      delete process.env.CEDAR_SKIP_DB_PUSH
     }
 
     if (sides.includes('api')) {
