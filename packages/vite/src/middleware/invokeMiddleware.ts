@@ -4,11 +4,11 @@ import {
   MiddlewareResponse,
   MiddlewareRequest,
   MiddlewareShortCircuit,
-} from '@cedarjs/web/dist/server/middleware'
+} from '@cedarjs/web/ssr-middleware'
 import type {
   Middleware,
   MiddlewareInvokeOptions,
-} from '@cedarjs/web/middleware'
+} from '@cedarjs/web/ssr-middleware'
 
 /**
  * Invokes the middleware function, and guarantees a MiddlewareResponse object

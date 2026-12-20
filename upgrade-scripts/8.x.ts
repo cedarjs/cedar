@@ -451,11 +451,63 @@ function hasCommonJsEcosystemConfig() {
   return /\bmodule\.exports\b/.test(fs.readFileSync(configPath, 'utf8'))
 }
 
+// The module specifiers that resolve to the streaming SSR middleware module
+// in CedarJS 7, in any quote style, as used by `import`, `require()`,
+// `import()` and `vi.mock()`
+const ssrMiddlewareSpecifierRegex =
+  /(['"`])@cedarjs\/web\/(?:dist\/server\/)?middleware\1/g
+
+const ssrMiddlewareSourcePatterns = ['**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}']
+
+/**
+ * Rewrites every `@cedarjs/web/middleware` and
+ * `@cedarjs/web/dist/server/middleware` module specifier in web/src and
+ * api/src to `@cedarjs/web/ssr-middleware`. Returns the files it changed,
+ * relative to the project root
+ */
+async function rewriteSsrMiddlewareImports() {
+  const rewrittenFiles: string[] = []
+
+  for (const srcDir of [projectPaths.web.src, projectPaths.api.src]) {
+    if (!fs.existsSync(srcDir)) {
+      continue
+    }
+
+    for await (const file of fs.promises.glob(ssrMiddlewareSourcePatterns, {
+      cwd: srcDir,
+      exclude,
+    })) {
+      const filePath = path.join(srcDir, file)
+      const code = await fs.promises.readFile(filePath, 'utf8')
+      const rewritten = code.replace(
+        ssrMiddlewareSpecifierRegex,
+        '$1@cedarjs/web/ssr-middleware$1',
+      )
+
+      if (rewritten === code) {
+        continue
+      }
+
+      await fs.promises.writeFile(filePath, rewritten)
+      rewrittenFiles.push(
+        path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
+      )
+    }
+  }
+
+  return rewrittenFiles.sort()
+}
+
 async function main() {
   // Set by any check that has found something the user must fix before
   // upgrading. Checked once at the end so every problem gets reported in one
   // pass, rather than the user fixing one and rerunning to find the next
   let shouldAbort = false
+
+  // `cedar upgrade --force` carries on with the upgrade even when this script
+  // exits non-zero. The CLI passes the flag along as `--force true`
+  const forceIndex = process.argv.indexOf('--force')
+  const isForced = forceIndex !== -1 && process.argv[forceIndex + 1] === 'true'
 
   // `cedar upgrade` runs the CLI the project has installed. From 7.2.0 on, it
   // also sets Vite and Vitest to the versions the target release uses, which
@@ -721,6 +773,23 @@ async function main() {
         'to CedarUser keeps your project in sync with the current Cedar\n' +
         'templates.',
     ])
+  }
+
+  // The new import path only exists in the release being upgraded to, so
+  // files are left untouched when the upgrade is about to be aborted
+  if (!shouldAbort || isForced) {
+    const rewrittenFiles = await rewriteSsrMiddlewareImports()
+
+    if (rewrittenFiles.length > 0) {
+      info('Updated imports: @cedarjs/web/ssr-middleware', [
+        'The streaming SSR middleware classes and types (`Middleware`,\n' +
+          '`MiddlewareRequest`, `MiddlewareResponse`, ...) are imported from\n' +
+          '`@cedarjs/web/ssr-middleware`. `@cedarjs/web/middleware` is not an\n' +
+          'export of `@cedarjs/web`.',
+        'Updated the import path in:\n\n' +
+          rewrittenFiles.map((file) => `  ${file}`).join('\n'),
+      ])
+    }
   }
 
   if (shouldAbort) {

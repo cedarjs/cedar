@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url'
 import type {
   MiddlewareRequest,
   MiddlewareResponse,
-} from '@cedarjs/web/middleware'
+} from '@cedarjs/web/ssr-middleware'
 
 const __filename = fileURLToPath(import.meta.url)
 

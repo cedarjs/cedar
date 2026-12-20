@@ -11,7 +11,7 @@ import type Router from 'find-my-way'
 import type { HTTPMethod } from 'find-my-way'
 import type { ViteDevServer } from 'vite'
 
-import type { Middleware } from '@cedarjs/web/dist/server/middleware'
+import type { Middleware } from '@cedarjs/web/ssr-middleware'
 
 import {
   decodeReply,

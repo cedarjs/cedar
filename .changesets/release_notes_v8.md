@@ -478,3 +478,20 @@ git mv ecosystem.config.js ecosystem.config.cjs
 Processes pm2 is already running keep running. Deploys without `--first-run`
 restart them by name and don't read the file. The upgrade script reports an
 `ecosystem.config.js` that uses `module.exports`.
+
+## Streaming SSR middleware is imported from `@cedarjs/web/ssr-middleware`
+
+The classes and types for middleware registered with `registerMiddleware()` in
+`entry.server.tsx` (`Middleware`, `MiddlewareClass`, `MiddlewareRequest`,
+`MiddlewareResponse`, `MiddlewareInvokeOptions`, ...) are exported from
+`@cedarjs/web/ssr-middleware`. This middleware only runs with experimental
+streaming SSR, and the export name says so.
+
+```ts
+import { MiddlewareResponse } from '@cedarjs/web/ssr-middleware'
+import type { Middleware } from '@cedarjs/web/ssr-middleware'
+```
+
+`@cedarjs/web/middleware` and `@cedarjs/web/dist/server/middleware` are not
+exports of `@cedarjs/web`. The upgrade script rewrites imports of both to
+`@cedarjs/web/ssr-middleware` in `web/src` and `api/src`.

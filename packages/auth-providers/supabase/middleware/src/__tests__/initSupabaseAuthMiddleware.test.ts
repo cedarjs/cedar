@@ -5,7 +5,10 @@ import { vi } from 'vitest'
 
 import { middlewareDefaultAuthProviderState } from '@cedarjs/auth'
 import { authDecoder } from '@cedarjs/auth-supabase-api'
-import { MiddlewareRequest, MiddlewareResponse } from '@cedarjs/web/middleware'
+import {
+  MiddlewareRequest,
+  MiddlewareResponse,
+} from '@cedarjs/web/ssr-middleware'
 
 import initSupabaseAuthMiddleware from '../index.js'
 import type { SupabaseAuthMiddlewareOptions } from '../index.js'

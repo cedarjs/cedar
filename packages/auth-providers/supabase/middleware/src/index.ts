@@ -5,7 +5,7 @@ import type {
   Middleware,
   MiddlewareRequest,
   MiddlewareResponse,
-} from '@cedarjs/web/middleware'
+} from '@cedarjs/web/ssr-middleware'
 
 import { clearAuthState } from './util.js'
 

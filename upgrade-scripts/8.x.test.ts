@@ -599,3 +599,153 @@ describe('8.x: CommonJS ecosystem.config.js', () => {
     assert.doesNotMatch(stdout, /Rename ecosystem\.config\.js/)
   })
 })
+
+describe('8.x: @cedarjs/web/ssr-middleware imports', () => {
+  function run(files: Record<string, string>, scriptArgs: string[] = []) {
+    const projectPath = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'cedar-8x-ssr-middleware-'),
+    )
+
+    fs.writeFileSync(path.join(projectPath, 'cedar.toml'), '')
+
+    for (const [file, content] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(projectPath, file)), {
+        recursive: true,
+      })
+      fs.writeFileSync(path.join(projectPath, file), content)
+    }
+
+    try {
+      const result = spawnSync(
+        process.execPath,
+        [path.join(import.meta.dirname, '8.x.ts'), ...scriptArgs],
+        {
+          env: { ...process.env, CEDAR_CWD: projectPath },
+          encoding: 'utf8',
+        },
+      )
+
+      return {
+        status: result.status,
+        stdout: stripVTControlCharacters(result.stdout),
+        stderr: result.stderr,
+        files: Object.fromEntries(
+          Object.keys(files).map((file) => [
+            file,
+            fs.readFileSync(path.join(projectPath, file), 'utf8'),
+          ]),
+        ),
+      }
+    } finally {
+      fs.rmSync(projectPath, { recursive: true, force: true })
+    }
+  }
+
+  // Makes the script abort, by having a Set with props for its wrapper
+  const abortingRoutes =
+    "import { Router, Route, Set } from '@cedarjs/router'\n\n" +
+    'const Routes = () => (\n' +
+    '  <Router>\n' +
+    '    <Set wrap={MainLayout} title="Posts">\n' +
+    '      <Route path="/" page={HomePage} name="home" />\n' +
+    '    </Set>\n' +
+    '  </Router>\n' +
+    ')\n\n' +
+    'export default Routes\n'
+
+  test('rewrites imports in web/src and api/src', () => {
+    const { status, stdout, stderr, files } = run({
+      'web/src/entry.server.tsx':
+        "import type { TagDescriptor } from '@cedarjs/web/htmlTags'\n" +
+        "import type { Middleware } from '@cedarjs/web/middleware'\n" +
+        'import { MiddlewareResponse } from "@cedarjs/web/middleware"\n',
+      'web/src/middleware/self.mts':
+        'import type {\n' +
+        '  MiddlewareRequest,\n' +
+        "} from '@cedarjs/web/dist/server/middleware'\n",
+      'web/src/middleware/lazy.js':
+        "const { MiddlewareResponse } = await import('@cedarjs/web/middleware')\n" +
+        'const mod = await import(`@cedarjs/web/middleware`)\n',
+      'api/src/lib/middleware.test.ts':
+        "vi.mock('@cedarjs/web/middleware')\n" +
+        "const { MiddlewareRequest } = require('@cedarjs/web/middleware')\n",
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.deepEqual(files, {
+      'web/src/entry.server.tsx':
+        "import type { TagDescriptor } from '@cedarjs/web/htmlTags'\n" +
+        "import type { Middleware } from '@cedarjs/web/ssr-middleware'\n" +
+        'import { MiddlewareResponse } from "@cedarjs/web/ssr-middleware"\n',
+      'web/src/middleware/self.mts':
+        'import type {\n' +
+        '  MiddlewareRequest,\n' +
+        "} from '@cedarjs/web/ssr-middleware'\n",
+      'web/src/middleware/lazy.js':
+        "const { MiddlewareResponse } = await import('@cedarjs/web/ssr-middleware')\n" +
+        'const mod = await import(`@cedarjs/web/ssr-middleware`)\n',
+      'api/src/lib/middleware.test.ts':
+        "vi.mock('@cedarjs/web/ssr-middleware')\n" +
+        "const { MiddlewareRequest } = require('@cedarjs/web/ssr-middleware')\n",
+    })
+    assert.match(stdout, /Updated imports: @cedarjs\/web\/ssr-middleware/)
+
+    const reported = stdout.split('\n').filter((line) => /^ {2}\S/.test(line))
+
+    assert.deepEqual(reported, [
+      '  api/src/lib/middleware.test.ts',
+      '  web/src/entry.server.tsx',
+      '  web/src/middleware/lazy.js',
+      '  web/src/middleware/self.mts',
+    ])
+  })
+
+  test('leaves other imports and already updated files alone', () => {
+    const content =
+      "import { MiddlewareResponse } from '@cedarjs/web/ssr-middleware'\n" +
+      "import OgImageMiddleware from '@cedarjs/ogimage-gen/middleware'\n" +
+      "import { helper } from '@cedarjs/web/middleware-helpers'\n" +
+      "import { local } from 'src/web/middleware'\n"
+
+    const { status, stdout, files } = run({
+      'web/src/entry.server.tsx': content,
+    })
+
+    assert.equal(status, 0)
+    assert.equal(files['web/src/entry.server.tsx'], content)
+    assert.doesNotMatch(stdout, /Updated imports/)
+  })
+
+  test('does not rewrite anything when the upgrade is aborted', () => {
+    const middleware =
+      "import type { Middleware } from '@cedarjs/web/middleware'\n"
+
+    const { status, stdout, files } = run({
+      'web/src/Routes.tsx': abortingRoutes,
+      'web/src/middleware/self.ts': middleware,
+    })
+
+    assert.equal(status, 1)
+    assert.equal(files['web/src/middleware/self.ts'], middleware)
+    assert.doesNotMatch(stdout, /Updated imports/)
+  })
+
+  test('rewrites imports when a failed check is forced through', () => {
+    const { status, stdout, files } = run(
+      {
+        'web/src/Routes.tsx': abortingRoutes,
+        'web/src/middleware/self.ts':
+          "import type { Middleware } from '@cedarjs/web/middleware'\n",
+      },
+      ['--verbose', 'false', '--force', 'true'],
+    )
+
+    assert.equal(status, 1)
+    assert.equal(
+      files['web/src/middleware/self.ts'],
+      "import type { Middleware } from '@cedarjs/web/ssr-middleware'\n",
+    )
+    assert.match(stdout, /Updated imports/)
+  })
+})

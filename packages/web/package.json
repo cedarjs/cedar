@@ -25,11 +25,7 @@
       "types": "./dist/server/request.d.ts",
       "default": "./dist/server/request.js"
     },
-    "./middleware": {
-      "types": "./dist/server/middleware.d.ts",
-      "default": "./dist/server/middleware.js"
-    },
-    "./dist/server/middleware": {
+    "./ssr-middleware": {
       "types": "./dist/server/middleware.d.ts",
       "default": "./dist/server/middleware.js"
     },

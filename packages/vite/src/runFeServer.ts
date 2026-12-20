@@ -20,7 +20,7 @@ import type { Manifest as ViteBuildManifest } from 'vite'
 import { getConfig, getPaths } from '@cedarjs/project-config'
 import { getRscStylesheetLinkGenerator } from '@cedarjs/router/rscCss'
 import { createPerRequestMap, createServerStorage } from '@cedarjs/server-store'
-import type { Middleware } from '@cedarjs/web/dist/server/middleware'
+import type { Middleware } from '@cedarjs/web/ssr-middleware'
 
 import { registerFwGlobalsAndShims } from './lib/registerFwGlobalsAndShims.js'
 import { invoke } from './middleware/invokeMiddleware.js'
