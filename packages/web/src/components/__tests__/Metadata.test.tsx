@@ -671,51 +671,25 @@ describe('Metadata', () => {
       expect(html).toContain('<meta property="og:see_also" content="/other">')
     })
 
-    it('keeps the path of the site URL', () => {
+    it('resolves URLs like a browser does for a site URL with a path', () => {
       globalThis.RWJS_ENV.RWJS_SITE_URL = 'https://example.com/app/'
+      window.history.pushState({}, '', '/app/recipes/pancakes')
 
       const html = renderToHead(
         <Metadata og={{ image: '/images/cover.jpg', video: 'intro.mp4' }} />,
       )
 
       globalThis.RWJS_ENV.RWJS_SITE_URL = 'https://example.com/'
+      window.history.pushState({}, '', '/recipes/pancakes?ref=home#top')
 
       expect(html).toContain(
-        '<meta property="og:image" content="https://example.com/app/images/cover.jpg">',
+        '<meta property="og:image" content="https://example.com/images/cover.jpg">',
       )
       expect(html).toContain(
         '<meta property="og:video" content="https://example.com/app/intro.mp4">',
       )
       expect(html).toContain(
         '<meta property="og:url" content="https://example.com/app/recipes/pancakes">',
-      )
-    })
-
-    it('does not repeat the path of the site URL when the page path has it', () => {
-      globalThis.RWJS_ENV.RWJS_SITE_URL = 'https://example.com/app'
-      window.history.pushState({}, '', '/app/recipes/pancakes')
-
-      const nested = renderToHead(<Metadata og />)
-
-      window.history.pushState({}, '', '/app')
-
-      const root = renderToHead(<Metadata og />)
-
-      window.history.pushState({}, '', '/apple/pie')
-
-      const otherPath = renderToHead(<Metadata og />)
-
-      globalThis.RWJS_ENV.RWJS_SITE_URL = 'https://example.com/'
-      window.history.pushState({}, '', '/recipes/pancakes?ref=home#top')
-
-      expect(nested).toContain(
-        '<meta property="og:url" content="https://example.com/app/recipes/pancakes">',
-      )
-      expect(root).toContain(
-        '<meta property="og:url" content="https://example.com/app">',
-      )
-      expect(otherPath).toContain(
-        '<meta property="og:url" content="https://example.com/app/apple/pie">',
       )
     })
 

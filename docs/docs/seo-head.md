@@ -288,7 +288,7 @@ Set [`siteUrl`](app-configuration-cedar-toml.md#setting-the-site-url) in `cedar.
 <meta property="og:image" content="https://example.com/images/cover.jpg" />
 ```
 
-This applies to `og:url`, `og:image`, `og:video` and `og:audio` (including their `url` and `secure_url` properties), and to `twitter:image`. URLs that are already absolute are left as they are. That makes it easy to point at an image served by one of your api functions:
+This applies to `og:url`, `og:image`, `og:video` and `og:audio` (including their `url` and `secure_url` properties), and to `twitter:image`. Relative URLs are resolved the way a browser resolves a link on a page at `siteUrl`, so a URL that starts with `/` is relative to the root of your domain. URLs that are already absolute are left as they are. That makes it easy to point at an image served by one of your api functions:
 
 ```jsx
 <Metadata og={{ image: `${globalThis.RWJS_API_URL}/recipePhoto?slug=${recipe.slug}` }} />

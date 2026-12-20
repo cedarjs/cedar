@@ -64,8 +64,9 @@ function getSiteUrl(): string | undefined {
 }
 
 /**
- * Turns a relative URL into an absolute one, using the site URL as the base.
- * Absolute URLs are returned as they are. So are relative URLs when there is
+ * Turns a relative URL into an absolute one, the way a browser resolves a
+ * link on a page at the site URL: a URL that starts with a `/` is resolved
+ * against the origin of the site URL. Absolute URLs are returned as they are. So are relative URLs when there is
  * no site URL to resolve them against.
  */
 function toAbsoluteUrl(tagName: string, value: string): string {
@@ -89,13 +90,6 @@ function toAbsoluteUrl(tagName: string, value: string): string {
     return value
   }
 
-  // A path from the root of the site is appended to the site URL, so that a
-  // site URL with a path, like https://example.com/app, keeps its path.
-  // `new URL()` would resolve it against the origin only.
-  if (value.startsWith('/') && !value.startsWith('//')) {
-    return siteUrl + value
-  }
-
   try {
     return new URL(value, siteUrl + '/').href
   } catch {
@@ -116,20 +110,13 @@ function getPageUrl(): string | undefined {
     return undefined
   }
 
-  const pagePath = pathname.startsWith('/') ? pathname : '/' + pathname
-  const site = new URL(siteUrl)
-
-  // For an app served from a path, like https://example.com/app, the
-  // browser's path already starts with the path of the site URL. The path of
-  // a route that is being prerendered doesn't.
-  if (
-    site.pathname !== '/' &&
-    (pagePath === site.pathname || pagePath.startsWith(site.pathname + '/'))
-  ) {
-    return site.origin + pagePath
-  }
-
-  return siteUrl + pagePath
+  // The router matches routes against the full path of the URL, in the
+  // browser and during prerendering alike. So the page's path always starts
+  // at the origin of the site URL.
+  return (
+    new URL(siteUrl).origin +
+    (pathname.startsWith('/') ? pathname : '/' + pathname)
+  )
 }
 
 /**

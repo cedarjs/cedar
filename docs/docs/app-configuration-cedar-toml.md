@@ -51,7 +51,7 @@ For certain options, instead of having to configure build tools directly, there'
   siteUrl = "${SITE_URL:https://example.com}"
 ```
 
-With an [environment variable](#using-environment-variables-in-cedartoml) like in the example above, staging and production can each have their own URL. The value has to be an absolute `http://` or `https://` URL. It's also available in your web side code as `globalThis.RWJS_SITE_URL`, which is `undefined` when `siteUrl` isn't set.
+With an [environment variable](#using-environment-variables-in-cedartoml) like in the example above, staging and production can each have their own URL. The value has to be an absolute `http://` or `https://` URL. Cedar apps are served from the root of their domain, so this is normally just the origin, without a path. It's also available in your web side code as `globalThis.RWJS_SITE_URL`, which is `undefined` when `siteUrl` isn't set.
 
 ### Customizing the GraphQL Endpoint
 
