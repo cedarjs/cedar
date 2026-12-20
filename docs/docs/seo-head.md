@@ -296,7 +296,7 @@ This applies to `og:url`, `og:image`, `og:video` and `og:audio` (including their
 <meta property="og:image" content="https://example.com/.api/functions/recipePhoto?slug=pancakes" />
 ```
 
-With a `siteUrl`, defining _any_ `og` prop also generates an `og:url` for the current page. It's the `siteUrl` followed by the path of the page, without query string and hash:
+With a `siteUrl`, defining _any_ `og` prop also generates an `og:url` for the current page. It's the origin of the `siteUrl` followed by the path of the page, without query string and hash:
 
 ```jsx
 // on /recipes/pancakes

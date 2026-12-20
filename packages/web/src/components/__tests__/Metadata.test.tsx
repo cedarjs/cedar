@@ -710,6 +710,15 @@ describe('Metadata', () => {
       expect(html.match(/og:url/g)).toHaveLength(1)
     })
 
+    it('does not add `og:url` when it is passed as an `og:url` prop', () => {
+      const html = renderToHead(
+        <Metadata og {...{ 'og:url': 'https://canonical.example/page' }} />,
+      )
+
+      expect(html).toContain('content="https://canonical.example/page"')
+      expect(html.match(/og:url/g)).toHaveLength(1)
+    })
+
     it('does not add `og:url` if set to null', () => {
       const html = renderToHead(<Metadata og={{ url: null }} />)
 

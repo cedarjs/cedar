@@ -243,7 +243,7 @@ export const Metadata = (props: Record<string, any>) => {
     }
 
     // add og:url
-    if (metaProps.og.url === undefined) {
+    if (metaProps.og.url === undefined && metaProps['og:url'] === undefined) {
       const pageUrl = getPageUrl()
 
       if (pageUrl) {
