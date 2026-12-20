@@ -20,6 +20,10 @@ declare global {
   // in other packages
   type React = typeof _React
 
+  /** The public URL of the app, from `siteUrl` in cedar.toml */
+  // eslint-disable-next-line no-var
+  var RWJS_SITE_URL: string | undefined
+
   interface Window {
     /** URL or absolute path to the GraphQL serverless function */
     RWJS_API_GRAPHQL_URL: string

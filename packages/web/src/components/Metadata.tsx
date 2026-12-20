@@ -64,9 +64,10 @@ function getSiteUrl(): string | undefined {
 }
 
 /**
- * Turns a relative URL into an absolute one, the way a browser resolves a
- * link on a page at the site URL: a URL that starts with a `/` is resolved
- * against the origin of the site URL. Absolute URLs are returned as they are. So are relative URLs when there is
+ * Turns a relative URL into an absolute one. A URL that starts with a `/` is
+ * resolved against the origin of the site URL. Any other relative URL is
+ * resolved against the site URL itself, with the site URL's path as the
+ * directory it's in. Absolute URLs are returned as they are. So are relative URLs when there is
  * no site URL to resolve them against.
  */
 function toAbsoluteUrl(tagName: string, value: string): string {
