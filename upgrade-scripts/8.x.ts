@@ -455,18 +455,17 @@ function hasCommonJsEcosystemConfig() {
 // in CedarJS 7, in any quote style, as used by `import`, `require()`,
 // `import()` and `vi.mock()`
 const ssrMiddlewareSpecifierRegex =
-  /(['"`])@cedarjs\/web\/(?:dist\/server\/)?middleware\1/g
+  /(['"`])@cedarjs\/web\/(?:dist\/server\/)?middleware\1/
 
 const ssrMiddlewareSourcePatterns = ['**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}']
 
 /**
- * Rewrites every `@cedarjs/web/middleware` and
- * `@cedarjs/web/dist/server/middleware` module specifier in web/src and
- * api/src to `@cedarjs/web/ssr-middleware`. Returns the files it changed,
- * relative to the project root
+ * Finds the files in web/src and api/src that have a
+ * `@cedarjs/web/middleware` or `@cedarjs/web/dist/server/middleware` module
+ * specifier. Returns their paths, relative to the project root
  */
-async function rewriteSsrMiddlewareImports() {
-  const rewrittenFiles: string[] = []
+async function findSsrMiddlewareImports() {
+  const files: string[] = []
 
   for (const srcDir of [projectPaths.web.src, projectPaths.api.src]) {
     if (!fs.existsSync(srcDir)) {
@@ -479,23 +478,16 @@ async function rewriteSsrMiddlewareImports() {
     })) {
       const filePath = path.join(srcDir, file)
       const code = await fs.promises.readFile(filePath, 'utf8')
-      const rewritten = code.replace(
-        ssrMiddlewareSpecifierRegex,
-        '$1@cedarjs/web/ssr-middleware$1',
-      )
 
-      if (rewritten === code) {
-        continue
+      if (ssrMiddlewareSpecifierRegex.test(code)) {
+        files.push(
+          path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
+        )
       }
-
-      await fs.promises.writeFile(filePath, rewritten)
-      rewrittenFiles.push(
-        path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
-      )
     }
   }
 
-  return rewrittenFiles.sort()
+  return files.sort()
 }
 
 async function main() {
@@ -503,11 +495,6 @@ async function main() {
   // upgrading. Checked once at the end so every problem gets reported in one
   // pass, rather than the user fixing one and rerunning to find the next
   let shouldAbort = false
-
-  // `cedar upgrade --force` carries on with the upgrade even when this script
-  // exits non-zero. The CLI passes the flag along as `--force true`
-  const forceIndex = process.argv.indexOf('--force')
-  const isForced = forceIndex !== -1 && process.argv[forceIndex + 1] === 'true'
 
   // `cedar upgrade` runs the CLI the project has installed. From 7.2.0 on, it
   // also sets Vite and Vitest to the versions the target release uses, which
@@ -775,21 +762,21 @@ async function main() {
     ])
   }
 
-  // The new import path only exists in the release being upgraded to, so
-  // files are left untouched when the upgrade is about to be aborted
-  if (!shouldAbort || isForced) {
-    const rewrittenFiles = await rewriteSsrMiddlewareImports()
+  const filesWithSsrMiddlewareImports = await findSsrMiddlewareImports()
 
-    if (rewrittenFiles.length > 0) {
-      info('Updated imports: @cedarjs/web/ssr-middleware', [
-        'The streaming SSR middleware classes and types (`Middleware`,\n' +
-          '`MiddlewareRequest`, `MiddlewareResponse`, ...) are imported from\n' +
-          '`@cedarjs/web/ssr-middleware`. `@cedarjs/web/middleware` is not an\n' +
-          'export of `@cedarjs/web`.',
-        'Updated the import path in:\n\n' +
-          rewrittenFiles.map((file) => `  ${file}`).join('\n'),
-      ])
-    }
+  if (filesWithSsrMiddlewareImports.length > 0) {
+    warn('New import path: @cedarjs/web/ssr-middleware', [
+      'Found imports of `@cedarjs/web/middleware` or\n' +
+        '`@cedarjs/web/dist/server/middleware` in:\n\n' +
+        filesWithSsrMiddlewareImports.map((file) => `  ${file}`).join('\n'),
+      'The streaming SSR middleware classes and types (`Middleware`,\n' +
+        '`MiddlewareRequest`, `MiddlewareResponse`, ...) are exported from\n' +
+        '`@cedarjs/web/ssr-middleware`. The two paths above are not exports\n' +
+        'of `@cedarjs/web`.',
+      'After upgrading, change the import path in those files to\n' +
+        '`@cedarjs/web/ssr-middleware`. The path only resolves once the\n' +
+        'upgrade has installed the new version of `@cedarjs/web`.',
+    ])
   }
 
   if (shouldAbort) {

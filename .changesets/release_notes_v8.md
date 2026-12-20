@@ -493,5 +493,5 @@ import type { Middleware } from '@cedarjs/web/ssr-middleware'
 ```
 
 `@cedarjs/web/middleware` and `@cedarjs/web/dist/server/middleware` are not
-exports of `@cedarjs/web`. The upgrade script rewrites imports of both to
-`@cedarjs/web/ssr-middleware` in `web/src` and `api/src`.
+exports of `@cedarjs/web`. The upgrade script lists the files in `web/src` and
+`api/src` that import either of them.
