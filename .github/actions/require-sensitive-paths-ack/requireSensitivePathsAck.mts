@@ -1,5 +1,3 @@
-// @ts-check
-
 /**
  * Required check: fails when a PR from a fork changes files that affect CI,
  * releases, installed dependencies or the instructions coding agents read,
@@ -92,34 +90,52 @@ const SENSITIVE_PACKAGE_JSON_FIELDS = [
   'bin',
 ]
 
-/**
- * @typedef {Object} Env
- * @property {string} GITHUB_EVENT_PATH - Path to the event webhook payload
- *   file on the runner.
- * @property {string} GITHUB_TOKEN - GitHub token for API requests.
- * @property {string} GITHUB_REPOSITORY - The owner and repository name.
- * @property {string} GITHUB_STEP_SUMMARY - Path to the job summary file.
- */
+interface Env {
+  /** Path to the event webhook payload file on the runner */
+  GITHUB_EVENT_PATH: string
+  /** GitHub token for API requests */
+  GITHUB_TOKEN: string
+  /** The owner and repository name */
+  GITHUB_REPOSITORY: string
+  /** Path to the job summary file */
+  GITHUB_STEP_SUMMARY: string
+}
+
+interface ChangedFile {
+  filename: string
+  status: string
+  previous_filename?: string
+}
+
+interface Finding {
+  path: string
+  reason: string
+}
+
+interface PullRequestEvent {
+  action: string
+  pull_request: { number: number; updated_at: string }
+}
+
+interface PullRequest {
+  changed_files: number
+  labels: { name: string }[]
+  // head.repo is null when the fork has been deleted
+  head: { sha: string; repo: { full_name: string } | null }
+  base: { sha: string; repo: { full_name: string } }
+}
+
+interface IssueEvent {
+  event: string
+  created_at: string
+  label?: { name: string }
+}
 
 /**
- * @typedef {Object} ChangedFile
- * @property {string} filename
- * @property {string} status
- * @property {string} [previous_filename]
+ * @returns The reason the path is sensitive, or undefined if it is not
+ *   sensitive on its path alone.
  */
-
-/**
- * @typedef {Object} Finding
- * @property {string} path
- * @property {string} reason
- */
-
-/**
- * @param {string} path
- * @returns {string | undefined} The reason the path is sensitive, or
- *   undefined if it is not sensitive on its path alone.
- */
-export function getSensitivePathReason(path) {
+export function getSensitivePathReason(path: string): string | undefined {
   const directory = SENSITIVE_DIRECTORIES.find((dir) => path.startsWith(dir))
 
   if (directory) {
@@ -135,22 +151,20 @@ export function getSensitivePathReason(path) {
   return undefined
 }
 
-/**
- * @param {string} path
- */
-export function isPackageJson(path) {
+export function isPackageJson(path: string) {
   return path.split('/').at(-1) === 'package.json'
 }
 
 /**
- * @param {string | undefined} baseContent - Undefined when the file doesn't
- *   exist on the base side.
- * @param {string | undefined} headContent - Undefined when the file doesn't
- *   exist on the head side.
- * @returns {string | undefined} The reason the change is sensitive, or
- *   undefined if no sensitive field differs.
+ * @param baseContent - Undefined when the file doesn't exist on the base side.
+ * @param headContent - Undefined when the file doesn't exist on the head side.
+ * @returns The reason the change is sensitive, or undefined if no sensitive
+ *   field differs.
  */
-export function getPackageJsonChangeReason(baseContent, headContent) {
+export function getPackageJsonChangeReason(
+  baseContent: string | undefined,
+  headContent: string | undefined,
+): string | undefined {
   if (baseContent === undefined) {
     return 'new package.json'
   }
@@ -159,10 +173,8 @@ export function getPackageJsonChangeReason(baseContent, headContent) {
     return 'package.json deleted'
   }
 
-  /** @type {unknown} */
-  let base
-  /** @type {unknown} */
-  let head
+  let base: unknown
+  let head: unknown
 
   try {
     base = JSON.parse(baseContent)
@@ -186,22 +198,16 @@ export function getPackageJsonChangeReason(baseContent, headContent) {
   return undefined
 }
 
-/**
- * @param {unknown} value
- * @returns {value is Record<string, unknown>}
- */
-function isRecord(value) {
+function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
 /**
  * JSON.stringify with object keys sorted, so that reordering the keys of an
  * object doesn't count as a change.
- * @param {unknown} value
- * @returns {string | undefined}
  */
-function stableStringify(value) {
-  return JSON.stringify(value, (_key, nested) => {
+function stableStringify(value: unknown): string | undefined {
+  return JSON.stringify(value, (_key, nested: unknown) => {
     if (!isRecord(nested)) {
       return nested
     }
@@ -213,11 +219,13 @@ function stableStringify(value) {
 }
 
 /**
- * @param {Env} env
- * @param {string} apiPath - Path below https://api.github.com/repos/<repo>/
- * @param {{ method?: string, accept?: string }} [options]
+ * @param apiPath - Path below https://api.github.com/repos/<repo>/
  */
-function githubFetch(env, apiPath, options = {}) {
+function githubFetch(
+  env: Env,
+  apiPath: string,
+  options: { method?: string; accept?: string } = {},
+) {
   return fetch(
     `https://api.github.com/repos/${env.GITHUB_REPOSITORY}/${apiPath}`,
     {
@@ -231,12 +239,10 @@ function githubFetch(env, apiPath, options = {}) {
 }
 
 /**
- * @template T
- * @param {Env} env
- * @param {string} apiPath
- * @returns {Promise<T>}
+ * The response body is untyped JSON from the GitHub API. `T` documents the
+ * fields the caller reads from the endpoint it calls.
  */
-async function githubJson(env, apiPath) {
+async function githubJson<T>(env: Env, apiPath: string): Promise<T> {
   const response = await githubFetch(env, apiPath)
 
   if (!response.ok) {
@@ -249,19 +255,14 @@ async function githubJson(env, apiPath) {
 }
 
 /**
- * @template T
- * @param {Env} env
- * @param {string} apiPath - Without pagination query parameters
- * @returns {Promise<T[]>}
+ * @param apiPath - Without pagination query parameters
  */
-async function githubJsonAllPages(env, apiPath) {
+async function githubJsonAllPages<T>(env: Env, apiPath: string): Promise<T[]> {
   const separator = apiPath.includes('?') ? '&' : '?'
-  /** @type {T[]} */
-  const items = []
+  const items: T[] = []
 
   for (let page = 1; ; page++) {
-    /** @type {T[]} */
-    const pageItems = await githubJson(
+    const pageItems = await githubJson<T[]>(
       env,
       `${apiPath}${separator}per_page=100&page=${page}`,
     )
@@ -275,13 +276,13 @@ async function githubJsonAllPages(env, apiPath) {
 }
 
 /**
- * @param {Env} env
- * @param {string} path
- * @param {string} ref
- * @returns {Promise<string | undefined>} Undefined when the file doesn't
- *   exist at that ref.
+ * @returns Undefined when the file doesn't exist at that ref.
  */
-async function fetchFileContent(env, path, ref) {
+async function fetchFileContent(
+  env: Env,
+  path: string,
+  ref: string,
+): Promise<string | undefined> {
   const encodedPath = path.split('/').map(encodeURIComponent).join('/')
   const response = await githubFetch(
     env,
@@ -302,22 +303,18 @@ async function fetchFileContent(env, path, ref) {
   return response.text()
 }
 
-/**
- * @param {Env} env
- * @param {ChangedFile[]} files
- * @param {string} mergeBaseSha
- * @param {string} headSha
- * @returns {Promise<Finding[]>}
- */
-async function findSensitiveChanges(env, files, mergeBaseSha, headSha) {
-  /** @type {Finding[]} */
-  const findings = []
+async function findSensitiveChanges(
+  env: Env,
+  files: ChangedFile[],
+  mergeBaseSha: string,
+  headSha: string,
+): Promise<Finding[]> {
+  const findings: Finding[] = []
 
   for (const file of files) {
     // A rename touches two paths, and either one can be sensitive
     const paths = [file.filename, file.previous_filename].filter(
-      /** @returns {path is string} */
-      (path) => Boolean(path),
+      (path): path is string => Boolean(path),
     )
 
     for (const path of paths) {
@@ -348,14 +345,17 @@ async function findSensitiveChanges(env, files, mergeBaseSha, headSha) {
 }
 
 /**
- * @param {Env} env
- * @param {number} prNumber
- * @returns {Promise<string | undefined>} Server-side time the acknowledgement
- *   label was most recently added, or undefined if it never was.
+ * @returns Server-side time the acknowledgement label was most recently
+ *   added, or undefined if it never was.
  */
-async function fetchAckLabelTime(env, prNumber) {
-  /** @type {Array<{ event: string, created_at: string, label?: { name: string } }>} */
-  const events = await githubJsonAllPages(env, `issues/${prNumber}/events`)
+async function fetchAckLabelTime(
+  env: Env,
+  prNumber: number,
+): Promise<string | undefined> {
+  const events = await githubJsonAllPages<IssueEvent>(
+    env,
+    `issues/${prNumber}/events`,
+  )
 
   return events
     .filter(
@@ -366,19 +366,14 @@ async function fetchAckLabelTime(env, prNumber) {
     .at(-1)
 }
 
-/**
- * @param {Env} env
- * @param {string} text
- */
-function writeSummary(env, text) {
+function writeSummary(env: Env, text: string) {
   if (env.GITHUB_STEP_SUMMARY) {
     fs.appendFileSync(env.GITHUB_STEP_SUMMARY, text + '\n')
   }
 }
 
 async function main() {
-  /** @type {Env} */
-  const env = {
+  const env: Env = {
     GITHUB_EVENT_PATH: process.env.GITHUB_EVENT_PATH || '',
     GITHUB_TOKEN: process.env.GITHUB_TOKEN || '',
     GITHUB_REPOSITORY: process.env.GITHUB_REPOSITORY || '',
@@ -389,35 +384,23 @@ async function main() {
     throw new Error('GITHUB_TOKEN is not set. Cannot fetch PR details.')
   }
 
-  /**
-   * @type {{
-   *   action: string,
-   *   pull_request: { number: number, updated_at: string },
-   * }}
-   */
-  const event = JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf-8'))
+  // JSON.parse returns `any`. The runner writes this file for
+  // pull_request_target events, which always have these fields.
+  const event: PullRequestEvent = JSON.parse(
+    fs.readFileSync(env.GITHUB_EVENT_PATH, 'utf-8'),
+  )
   const prNumber = event.pull_request.number
 
   // The event payload is a snapshot from when the workflow was triggered, so
   // labels and the head commit are read from the API instead.
-  /**
-   * @type {{
-   *   changed_files: number,
-   *   labels: Array<{ name: string }>,
-   *   head: { sha: string, repo: { full_name: string } | null },
-   *   base: { sha: string, repo: { full_name: string } },
-   * }}
-   */
-  const pullRequest = await githubJson(env, `pulls/${prNumber}`)
+  const pullRequest = await githubJson<PullRequest>(env, `pulls/${prNumber}`)
 
-  // head.repo is null when the fork has been deleted
   if (pullRequest.head.repo?.full_name === pullRequest.base.repo.full_name) {
     console.log('The PR branch lives in this repository. Nothing to check.')
     return
   }
 
-  /** @type {Finding[]} */
-  let findings
+  let findings: Finding[]
 
   if (pullRequest.changed_files > MAX_LISTED_FILES) {
     findings = [
@@ -427,14 +410,17 @@ async function main() {
       },
     ]
   } else {
-    /** @type {ChangedFile[]} */
-    const files = await githubJsonAllPages(env, `pulls/${prNumber}/files`)
+    const files = await githubJsonAllPages<ChangedFile>(
+      env,
+      `pulls/${prNumber}/files`,
+    )
 
     // The PR's diff is relative to the merge base, so package.json files are
     // compared against that commit and not against the tip of the base
     // branch, which can contain unrelated changes.
-    /** @type {{ merge_base_commit: { sha: string } }} */
-    const comparison = await githubJson(
+    const comparison = await githubJson<{
+      merge_base_commit: { sha: string }
+    }>(
       env,
       `compare/${pullRequest.base.sha}...${pullRequest.head.sha}?per_page=1`,
     )
@@ -524,7 +510,7 @@ if (
   process.argv[1] &&
   import.meta.filename === fs.realpathSync(process.argv[1])
 ) {
-  main().catch((error) => {
+  main().catch((error: unknown) => {
     console.error(error instanceof Error ? error.message : String(error))
     process.exitCode = 1
   })

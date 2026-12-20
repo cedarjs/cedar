@@ -3,7 +3,7 @@ name: 🛡️ Require sensitive paths acknowledgement
 # Fails for PRs from forks that change files affecting CI, releases, installed
 # dependencies or the instructions coding agents read, until a maintainer adds
 # the `sensitive-paths-ok` label. The list of paths lives in
-# .github/actions/require-sensitive-paths-ack/requireSensitivePathsAck.mjs.
+# .github/actions/require-sensitive-paths-ack/requireSensitivePathsAck.mts.
 #
 # pull_request_target is used for two reasons:
 #   1. The workflow definition and the action come from the base branch. Under

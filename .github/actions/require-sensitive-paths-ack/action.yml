@@ -11,7 +11,7 @@ runs:
   steps:
     - name: Check for sensitive paths
       shell: bash
-      run: node ${{ github.action_path }}/requireSensitivePathsAck.mjs
+      run: node ${{ github.action_path }}/requireSensitivePathsAck.mts
       env:
         GITHUB_TOKEN: ${{ inputs.github-token }}
         GITHUB_EVENT_PATH: ${{ github.event_path }}
