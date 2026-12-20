@@ -41,7 +41,7 @@
     "@cedarjs/context": "workspace:*",
     "@envelop/core": "catalog:",
     "@envelop/disable-introspection": "10.0.2",
-    "@envelop/filter-operation-type": "10.0.1",
+    "@envelop/filter-operation-type": "10.0.2",
     "@envelop/on-resolve": "8.0.1",
     "@escape.tech/graphql-armor": "3.2.1",
     "@graphql-hive/logger": "1.2.0",
