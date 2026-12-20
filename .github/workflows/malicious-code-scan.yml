@@ -26,10 +26,9 @@ concurrency:
 permissions: {}
 
 env:
+  # renovate: datasource=github-releases depName=opengrep/opengrep
   OPENGREP_VERSION: v2.2.0
-  # sha256 of the opengrep_linux_x86 release asset for OPENGREP_VERSION
-  OPENGREP_SHA256: c5c4eaa125fb86348107e90faedee4fb8dfcd69b02eede3d035a7dd798e73a74
-  # Commit of https://github.com/apiiro/malicious-code-ruleset
+  # renovate: datasource=git-refs depName=apiiro/malicious-code-ruleset branch=main
   RULESET_SHA: f2cb7e0e7a3849248593bc46c64d6670269c3d94
 
 jobs:
@@ -50,13 +49,32 @@ jobs:
       # Both downloads go to the runner's temp directory. Files inside the
       # workspace would be scanned as if the PR had added them, and the
       # ruleset's own test files are full of matches.
+      - name: 🔏 Install cosign
+        uses: sigstore/cosign-installer@881c63bd87e38389154debd8331404ce7ca8a3ab # v4.1.4
+
+      # Opengrep signs its release binaries with Sigstore. The signature
+      # proves that the binary was built by the release workflow in the
+      # opengrep/opengrep repository, for any version.
       - name: ⬇️ Install Opengrep
+        env:
+          RELEASE_URL: https://github.com/opengrep/opengrep/releases/download/${{ env.OPENGREP_VERSION }}
         run: |
-          curl --fail --silent --show-error --location \
-            --output "$RUNNER_TEMP/opengrep" \
-            "https://github.com/opengrep/opengrep/releases/download/$OPENGREP_VERSION/opengrep_linux_x86"
-          echo "$OPENGREP_SHA256  $RUNNER_TEMP/opengrep" | sha256sum --check
-          chmod +x "$RUNNER_TEMP/opengrep"
+          cd "$RUNNER_TEMP"
+
+          for file in opengrep opengrep.cert opengrep.sig; do
+            curl --fail --silent --show-error --location \
+              --output "$file" \
+              "$RELEASE_URL/${file/opengrep/opengrep_linux_x86}"
+          done
+
+          cosign verify-blob \
+            --certificate opengrep.cert \
+            --signature opengrep.sig \
+            --certificate-identity 'https://github.com/opengrep/opengrep/.github/workflows/rolling-release.yml@refs/heads/main' \
+            --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' \
+            opengrep
+
+          chmod +x opengrep
 
       - name: ⬇️ Fetch the ruleset
         run: |
