@@ -16,6 +16,7 @@ import * as webServerCLIConfig from '@cedarjs/web-server'
 import { getPaths, getConfig } from '../lib/index.js'
 import { serverFileExists } from '../lib/project.js'
 
+import { createSpaFallback } from './serveUdSpaFallback.js'
 import { webSsrServerHandler } from './serveWebHandler.js'
 
 /**
@@ -220,8 +221,9 @@ export const builder = async (yargs: Argv) => {
           // 1. staticMiddleware: serve files from web/dist/ (SPA assets)
           // 2. apiProxy: forward API-prefixed requests to UD Fetchable on API
           //    port
-          // 3. spaFallback: serve the unprerendered SPA shell for client-side
-          //    routing
+          // 3. spaFallback: respond with 404 for missing files in /assets/, and
+          //    serve the unprerendered SPA shell for client-side routing for
+          //    everything else
           const { staticMiddleware } = await import('srvx/static')
           const apiUrl = getConfig().web.apiUrl
           const webDist = getPaths().web.dist
@@ -285,10 +287,7 @@ export const builder = async (yargs: Argv) => {
                   duplex: 'half',
                 })
               },
-              () => {
-                const headers = { 'Content-Type': 'text/html' }
-                return new Response(spaHtml, { headers })
-              },
+              createSpaFallback(spaHtml),
             ],
             port: webPort,
             hostname: webHost,
