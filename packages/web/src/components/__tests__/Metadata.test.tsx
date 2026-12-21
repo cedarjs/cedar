@@ -697,6 +697,18 @@ describe('Metadata', () => {
       expect(html).toContain('<meta property="og:see_also" content="/other">')
     })
 
+    it('percent-encodes the path of the page in `og:url`', () => {
+      vi.stubGlobal('location', { pathname: '/recipes/räksmörgås med ägg?' })
+
+      const html = renderToHead(<Metadata og />)
+
+      vi.unstubAllGlobals()
+
+      expect(html).toContain(
+        '<meta property="og:url" content="https://example.com/recipes/r%C3%A4ksm%C3%B6rg%C3%A5s%20med%20%C3%A4gg%3F">',
+      )
+    })
+
     it('adds `og:url` for the current page, without query string and hash', () => {
       const html = renderToHead(<Metadata title="Pancakes" og />)
 

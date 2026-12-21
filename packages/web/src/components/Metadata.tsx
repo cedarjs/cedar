@@ -131,7 +131,13 @@ function getPageUrl(): string | undefined {
     return undefined
   }
 
-  return siteUrl + (pathname.startsWith('/') ? pathname : '/' + pathname)
+  // During prerendering the path has route parameters in it as they were
+  // given, for example with spaces. Setting `pathname` percent-encodes it,
+  // which gives the same URL as the already encoded path of the browser.
+  const url = new URL(siteUrl)
+  url.pathname = pathname
+
+  return url.href
 }
 
 /**
