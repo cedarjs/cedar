@@ -451,6 +451,40 @@ function hasCommonJsEcosystemConfig() {
   return /\bmodule\.exports\b/.test(fs.readFileSync(configPath, 'utf8'))
 }
 
+/**
+ * Finds the use of `@clerk/clerk-react` on the web side: whether
+ * web/package.json declares it, and which files in web/src mention it
+ */
+async function findClerkReactV5() {
+  const webPkgJsonPath = path.join(projectPaths.web.base, 'package.json')
+  const webPkg = fs.existsSync(webPkgJsonPath)
+    ? JSON.parse(fs.readFileSync(webPkgJsonPath, 'utf8'))
+    : {}
+  const isDeclared = Boolean(
+    webPkg.dependencies?.['@clerk/clerk-react'] ??
+    webPkg.devDependencies?.['@clerk/clerk-react'],
+  )
+  const files: string[] = []
+
+  if (fs.existsSync(projectPaths.web.src)) {
+    for await (const file of fs.promises.glob(webSrcPatterns, {
+      cwd: projectPaths.web.src,
+      exclude,
+    })) {
+      const filePath = path.join(projectPaths.web.src, file)
+      const content = await fs.promises.readFile(filePath, 'utf8')
+
+      if (/['"]@clerk\/clerk-react(?:\/[^'"]*)?['"]/.test(content)) {
+        files.push(
+          path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
+        )
+      }
+    }
+  }
+
+  return { isDeclared, files: files.sort() }
+}
+
 async function main() {
   // Set by any check that has found something the user must fix before
   // upgrading. Checked once at the end so every problem gets reported in one
@@ -639,6 +673,30 @@ async function main() {
         '    git mv ecosystem.config.js ecosystem.config.cjs',
       'Processes pm2 is already running keep running. Deploys without\n' +
         '`--first-run` restart them by name and do not read the file.',
+    ])
+  }
+
+  const clerkReactV5 = await findClerkReactV5()
+
+  if (clerkReactV5.isDeclared || clerkReactV5.files.length > 0) {
+    warn('Replace @clerk/clerk-react with @clerk/react', [
+      "Cedar's Clerk integration works with @clerk/react v6, from Clerk's\n" +
+        'Core 3 release. Clerk has deprecated @clerk/clerk-react, and refuses\n' +
+        'sign-in with it for newly created Clerk applications.',
+      '1. Replace the package:\n\n' +
+        '    yarn workspace web remove @clerk/clerk-react\n' +
+        '    yarn workspace web add @clerk/react@^6',
+      '2. Import from `@clerk/react` instead of `@clerk/clerk-react`' +
+        (clerkReactV5.files.length > 0
+          ? ' in:\n\n' +
+            clerkReactV5.files.map((file) => `    ${file}`).join('\n')
+          : '.'),
+      "3. If you use more of Clerk's SDK than the generated web/src/auth.tsx\n" +
+        "does, run Clerk's codemod for the other changes. It replaces\n" +
+        '`SignedIn`, `SignedOut` and `Protect` with `Show`, for example:\n\n' +
+        '    yarn dlx @clerk/upgrade',
+      'See https://clerk.com/docs/guides/development/upgrading/upgrade-guides/core-3\n' +
+        'for all the changes in Core 3.',
     ])
   }
 

@@ -478,3 +478,42 @@ git mv ecosystem.config.js ecosystem.config.cjs
 Processes pm2 is already running keep running. Deploys without `--first-run`
 restart them by name and don't read the file. The upgrade script reports an
 `ecosystem.config.js` that uses `module.exports`.
+
+## Clerk Core 3
+
+Cedar's Clerk integration uses Clerk's Core 3 packages: `@clerk/react` v6 on
+the web side and `@clerk/backend` v3 on the api side. Clerk has deprecated
+`@clerk/clerk-react`, and refuses sign-in with it for newly created Clerk
+applications.
+
+### Upgrading
+
+If your project uses Clerk, replace `@clerk/clerk-react` on the web side:
+
+```bash
+yarn workspace web remove @clerk/clerk-react
+yarn workspace web add @clerk/react@^6
+```
+
+Then change the import in `web/src/auth.tsx`, and everywhere else you import
+from `@clerk/clerk-react`:
+
+```diff
+- import { ClerkProvider, useUser } from '@clerk/clerk-react'
++ import { ClerkProvider, useUser } from '@clerk/react'
+```
+
+The rest of the generated `web/src/auth.tsx` stays the same. If you use more
+of Clerk's SDK, run Clerk's codemod with `yarn dlx @clerk/upgrade`. It
+replaces `SignedIn`, `SignedOut` and `Protect` with `Show`, for example. See
+Clerk's
+[Core 3 upgrade guide](https://clerk.com/docs/guides/development/upgrading/upgrade-guides/core-3)
+for all the changes. The upgrade script reports projects that use
+`@clerk/clerk-react`.
+
+The api side needs no code changes. `CLERK_JWT_KEY` works with RSA keys of any
+size, including the 3072-bit keys new Clerk applications get. The auth decoder
+only accepts Clerk's session tokens and tokens created from a JWT template. It
+rejects other tokens Clerk issues, like OAuth access tokens and OIDC ID
+tokens. If your tests sign their own session tokens, add
+`cat: 'cl_B7d4PD111AAA'` to the token header.

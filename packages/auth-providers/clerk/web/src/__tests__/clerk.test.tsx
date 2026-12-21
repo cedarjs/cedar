@@ -3,7 +3,7 @@ import type {
   UserResource,
   EmailAddressResource,
   ActiveSessionResource,
-} from '@clerk/types'
+} from '@clerk/react/types'
 import { renderHook, act } from '@testing-library/react'
 import { vi, expect, describe, it, beforeAll, beforeEach } from 'vitest'
 
