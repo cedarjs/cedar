@@ -188,6 +188,15 @@ describe('Supabase Decoder', () => {
       },
     )
 
+    // The middleware relies on the name of this error
+    test('throws a retryable error if the JWKS cannot be fetched', async () => {
+      fetchMock.mockRejectedValueOnce(new TypeError('fetch failed'))
+
+      await expect(
+        authDecoder(signEs256(), 'supabase', bearerRequest),
+      ).rejects.toMatchObject({ name: 'AuthRetryableFetchError' })
+    })
+
     test('rejects tokens signed by another key', async () => {
       const otherKey = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' })
       const token = signEs256({}, otherKey.privateKey)
