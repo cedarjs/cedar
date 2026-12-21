@@ -464,7 +464,7 @@ async function rebuildTestProject() {
 
   await tuiTask({
     step: 3,
-    title: 'Updating ports in cedar.toml (or redwood.toml)...',
+    title: 'Updating ports and site URL in cedar.toml (or redwood.toml)...',
     task: () => {
       // We do this, to make it easier to run multiple test projects in parallel
       // But on different ports. If API_DEV_PORT or WEB_DEV_PORT aren't supplied,
@@ -484,6 +484,13 @@ async function rebuildTestProject() {
       newConfigToml = newConfigToml.replace(
         /\port = 8911/,
         'port = "${API_DEV_PORT:8911}"',
+      )
+
+      // With a site URL `<Metadata>` renders absolute URLs, which the
+      // prerender smoke tests check
+      newConfigToml = newConfigToml.replace(
+        /^( *)apiUrl = .*$/m,
+        '$&\n$1siteUrl = "https://example.com"',
       )
 
       fs.writeFileSync(tomlPath, newConfigToml)

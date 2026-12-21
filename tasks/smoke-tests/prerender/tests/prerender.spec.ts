@@ -215,6 +215,16 @@ test('Check that meta-tags are rendering the correct dynamic data', async () => 
 
   const ogTitle = pageWithoutJs.locator('meta[property="og:title"]')
   await expect(ogTitle).toHaveAttribute('content', 'Post 1')
+
+  // The origin comes from `siteUrl` in the test project's cedar.toml
+  const ogUrl = pageWithoutJs.locator('meta[property="og:url"]')
+  await expect(ogUrl).toHaveAttribute(
+    'content',
+    'https://example.com/blog-post/1',
+  )
+
+  const twitterCard = pageWithoutJs.locator('meta[property="twitter:card"]')
+  await expect(twitterCard).toHaveAttribute('content', 'summary')
 })
 
 test('Check that you can navigate from home page to specific blog post', async () => {
