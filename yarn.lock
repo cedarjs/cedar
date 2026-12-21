@@ -4016,7 +4016,7 @@ __metadata:
     vite-plugin-graphql-tag: "npm:0.1.1"
     vite-tsconfig-paths: "npm:^6.1.1"
     vitest: "npm:4.1.11"
-    ws: "npm:8.22.0"
+    ws: "npm:8.23.4"
     yargs-parser: "npm:21.1.1"
   peerDependencies:
     "@cedarjs/auth": 7.3.1
@@ -26681,7 +26681,7 @@ __metadata:
     typescript: "npm:5.9.3"
     typescript-eslint: "npm:8.71.1"
     vitest: "npm:4.1.11"
-    ws: "npm:8.22.0"
+    ws: "npm:8.23.4"
     yargs: "npm:17.7.3"
     zx: "npm:8.8.5"
   dependenciesMeta:
@@ -30003,9 +30003,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ws@npm:8.22.0, ws@npm:^8.18.3, ws@npm:^8.19.0, ws@npm:^8.2.3":
-  version: 8.22.0
-  resolution: "ws@npm:8.22.0"
+"ws@npm:8.23.4, ws@npm:^8.18.3, ws@npm:^8.19.0, ws@npm:^8.2.3":
+  version: 8.23.4
+  resolution: "ws@npm:8.23.4"
   peerDependencies:
     bufferutil: ^4.0.1
     utf-8-validate: ">=5.0.2"
@@ -30014,7 +30014,7 @@ __metadata:
       optional: true
     utf-8-validate:
       optional: true
-  checksum: 10c0/7304d14ef38898dd366a528a85e2da389c4eebf30f4ce8a007bd2dce6025f9b619cefe44fe2354f0bad0ec541b1c9a4da06a3f3e046ab56f01fd52d5784ecfb2
+  checksum: 10c0/81233c045521475503b5d7a36d60103bdafbdbb9640ef2c6413e1f11002cc0c88271ddfe0a0df1370e4d8d2021cffeaf25bab16c01eb4b7946f1b1ab0f31b836
   languageName: node
   linkType: hard
 
