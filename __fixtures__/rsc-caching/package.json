@@ -7,8 +7,8 @@
     ]
   },
   "devDependencies": {
-    "@cedarjs/core": "7.2.1",
-    "@cedarjs/project-config": "7.2.1"
+    "@cedarjs/core": "7.3.0",
+    "@cedarjs/project-config": "7.3.0"
   },
   "eslintConfig": {
     "extends": "@cedarjs/eslint-config",
