@@ -186,9 +186,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@apollo/client@npm:4.3.11, @apollo/client@npm:^4.0.0":
-  version: 4.3.11
-  resolution: "@apollo/client@npm:4.3.11"
+"@apollo/client@npm:4.3.12, @apollo/client@npm:^4.0.0":
+  version: 4.3.12
+  resolution: "@apollo/client@npm:4.3.12"
   dependencies:
     "@graphql-typed-document-node/core": "npm:^3.1.1"
     "@wry/caches": "npm:^1.0.0"
@@ -213,7 +213,7 @@ __metadata:
       optional: true
     subscriptions-transport-ws:
       optional: true
-  checksum: 10c0/c7f95743b76ba5f7ff551a1304c4a535d70e0e677c97707219a92a2dbb379fdb98ec7f28c81ffa9d91a175377ea7772a850e5fed0fbea39be64d576068a6164a
+  checksum: 10c0/b8e219426ffb45c1a6217304e6c5d6f26a9af671ce9a907c5debdeeb88d92af7f41d6f5c2858263587f1fe34ad489f7bcfaa6827fad227b0f6b872bf3328739a
   languageName: node
   linkType: hard
 
@@ -4010,7 +4010,7 @@ __metadata:
     vitest: "catalog:"
     zx: "catalog:"
   peerDependencies:
-    "@apollo/client": 4.3.11
+    "@apollo/client": 4.3.12
     "@cedarjs/auth": "workspace:*"
     "@cedarjs/router": "workspace:*"
     "@cedarjs/web": "workspace:*"
@@ -4141,7 +4141,7 @@ __metadata:
     vitest: "catalog:"
     zx: "catalog:"
   peerDependencies:
-    "@apollo/client": 4.3.11
+    "@apollo/client": 4.3.12
     "@aws-sdk/client-s3": ^3.0.0
     "@aws-sdk/s3-request-presigner": ^3.0.0
     "@cedarjs/web": "workspace:*"
