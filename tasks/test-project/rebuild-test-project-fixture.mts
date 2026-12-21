@@ -17,6 +17,7 @@ import { webTasks } from './tui-tasks.mts'
 import { isAwaitable, isTuiError } from './typing.mts'
 import type { PackageManager, TuiTaskDef } from './typing.mts'
 import {
+  addSiteUrl,
   getExecaOptions as utilGetExecaOptions,
   ExecaError,
   exec,
@@ -486,14 +487,9 @@ async function rebuildTestProject() {
         'port = "${API_DEV_PORT:8911}"',
       )
 
-      // With a site URL `<Metadata>` renders absolute URLs, which the
-      // prerender smoke tests check
-      newConfigToml = newConfigToml.replace(
-        /^( *)apiUrl = .*$/m,
-        '$&\n$1siteUrl = "https://example.com"',
-      )
-
       fs.writeFileSync(tomlPath, newConfigToml)
+
+      addSiteUrl(OUTPUT_PROJECT_PATH)
     },
   })
 
