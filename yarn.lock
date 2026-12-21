@@ -3726,7 +3726,7 @@ __metadata:
   dependencies:
     "@cedarjs/framework-tools": "workspace:*"
     "@cedarjs/mailer-core": "workspace:*"
-    "@react-email/render": "npm:2.3.1"
+    "@react-email/render": "npm:2.3.2"
     react: "catalog:"
     react-dom: "catalog:"
     typescript: "catalog:"
@@ -10529,9 +10529,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@react-email/render@npm:2.3.1":
-  version: 2.3.1
-  resolution: "@react-email/render@npm:2.3.1"
+"@react-email/render@npm:2.3.2":
+  version: 2.3.2
+  resolution: "@react-email/render@npm:2.3.2"
   dependencies:
     entities: "npm:^4.5.0"
     html-to-text: "npm:^10.0.1"
@@ -10540,7 +10540,7 @@ __metadata:
   peerDependencies:
     react: ^18.0 || ^19.0 || ^19.0.0-rc
     react-dom: ^18.0 || ^19.0 || ^19.0.0-rc
-  checksum: 10c0/56a20be47a1df4f6a3ff31d786f1316639ffc5486706add438c04409a987c718a81e2572327a7770d50bf23927e2cbef37e8d88e16c9be00bfaf08af1628a49d
+  checksum: 10c0/a90e55293d93d07b679feeebe2b3c90c60eb386f1740e3ca26e2af21754ba31a94666e6d5f5669cef5548f3d4cd6d978c0b00030cc45c5d408bb572231718d8e
   languageName: node
   linkType: hard
 
