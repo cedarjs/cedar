@@ -3846,7 +3846,7 @@ __metadata:
   dependencies:
     "@cedarjs/framework-tools": "workspace:*"
     "@envelop/core": "catalog:"
-    "@envelop/live-query": "npm:11.0.1"
+    "@envelop/live-query": "npm:11.0.2"
     "@envelop/testing": "npm:11.0.2"
     "@envelop/types": "catalog:"
     "@graphql-tools/schema": "catalog:"
@@ -4823,9 +4823,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@envelop/live-query@npm:11.0.1":
-  version: 11.0.1
-  resolution: "@envelop/live-query@npm:11.0.1"
+"@envelop/live-query@npm:11.0.2":
+  version: 11.0.2
+  resolution: "@envelop/live-query@npm:11.0.2"
   dependencies:
     "@graphql-tools/utils": "npm:^13.0.0"
     "@n1ru4l/graphql-live-query": "npm:^0.10.0"
@@ -4833,9 +4833,9 @@ __metadata:
     "@n1ru4l/in-memory-live-query-store": "npm:^0.11.0"
     tslib: "npm:^2.5.0"
   peerDependencies:
-    "@envelop/core": ^6.0.1
+    "@envelop/core": ^6.0.2
     graphql: ^16.0.0 || ^17.0.0
-  checksum: 10c0/94be1fc19f96241e118ff911c0aed97bae9e35f560fce9e1f1bbad875ee968c08f72e7b56720671095b005f87b1b447df4b3e93547bfc39306a65febd1581875
+  checksum: 10c0/bc57408ae6aafea4aed7afeccd192060d4abbe3c3447a668d29c4ed8f706037b0f4b3aa15ce8363526f20b5d382aa2b631e9d118202777b254c74958eb63737c
   languageName: node
   linkType: hard
 
