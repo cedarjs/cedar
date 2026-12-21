@@ -29,6 +29,7 @@ const URL_TAGS = new Set([
 ])
 
 let hasWarnedAboutRelativeUrl = false
+let hasWarnedAboutSiteUrl = false
 
 function isAbsoluteUrl(value: string) {
   try {
@@ -39,9 +40,26 @@ function isAbsoluteUrl(value: string) {
 }
 
 /**
- * The app's public URL, as configured by `siteUrl` in the `[web]` section of
- * cedar.toml, without a trailing slash. `undefined` when it isn't set, or
- * isn't an absolute http(s) URL.
+ * The origin of a site URL, like `https://example.com`. `undefined` when the
+ * value isn't an http(s) origin: a URL with a path, a query string or a hash
+ * is not an origin.
+ */
+function toOrigin(siteUrl: string): string | undefined {
+  try {
+    const url = new URL(siteUrl)
+    const isHttp = url.protocol === 'http:' || url.protocol === 'https:'
+
+    // `href` of a URL that is only an origin is that origin and a slash
+    return isHttp && url.href === url.origin + '/' ? url.origin : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * The app's public origin, as configured by `siteUrl` in the `[web]` section
+ * of cedar.toml. `undefined` when `siteUrl` isn't set, or isn't an http(s)
+ * origin.
  */
 function getSiteUrl(): string | undefined {
   const configured: unknown = RWJS_ENV.CEDAR_SITE_URL
@@ -50,25 +68,27 @@ function getSiteUrl(): string | undefined {
     return undefined
   }
 
-  try {
-    const url = new URL(configured.trim())
+  const origin = toOrigin(configured.trim())
 
-    if (url.protocol !== 'http:' && url.protocol !== 'https:') {
-      return undefined
-    }
-
-    return url.origin + url.pathname.replace(/\/+$/, '')
-  } catch {
-    return undefined
+  if (
+    !origin &&
+    process.env.NODE_ENV === 'development' &&
+    !hasWarnedAboutSiteUrl
+  ) {
+    hasWarnedAboutSiteUrl = true
+    console.warn(
+      `<Metadata> ignores the \`siteUrl\` "${configured}" from cedar.toml. ` +
+        'It has to be an origin like `https://example.com`, without a path.',
+    )
   }
+
+  return origin
 }
 
 /**
- * Turns a relative URL into an absolute one. A URL that starts with a `/` is
- * resolved against the origin of the site URL. Any other relative URL is
- * resolved against the site URL itself, with the site URL's path as the
- * directory it's in. Absolute URLs are returned as they are. So are relative URLs when there is
- * no site URL to resolve them against.
+ * Turns a relative URL into an absolute one by resolving it against the site
+ * URL. Absolute URLs are returned as they are. So are relative URLs when
+ * there is no site URL to resolve them against.
  */
 function toAbsoluteUrl(tagName: string, value: string): string {
   if (isAbsoluteUrl(value)) {
@@ -83,8 +103,8 @@ function toAbsoluteUrl(tagName: string, value: string): string {
       console.warn(
         `<Metadata> got the relative URL "${value}" for ${tagName}. Link ` +
           'previews need an absolute URL. Set `siteUrl` in the `[web]` ' +
-          'section of cedar.toml to have relative URLs turned into ' +
-          'absolute ones.',
+          'section of cedar.toml to an origin like `https://example.com` ' +
+          'to have relative URLs turned into absolute ones.',
       )
     }
 
@@ -111,13 +131,7 @@ function getPageUrl(): string | undefined {
     return undefined
   }
 
-  // The router matches routes against the full path of the URL, in the
-  // browser and during prerendering alike. So the page's path always starts
-  // at the origin of the site URL.
-  return (
-    new URL(siteUrl).origin +
-    (pathname.startsWith('/') ? pathname : '/' + pathname)
-  )
+  return siteUrl + (pathname.startsWith('/') ? pathname : '/' + pathname)
 }
 
 /**

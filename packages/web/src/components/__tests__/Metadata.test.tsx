@@ -559,8 +559,19 @@ describe('Metadata', () => {
       expect(html).not.toContain('og:url')
     })
 
-    it('ignores a site URL that is not an absolute http(s) URL', () => {
-      for (const siteUrl of ['example.com', '/app', 'ftp://example.com', '']) {
+    it('ignores a site URL that is not an http(s) origin', () => {
+      const invalidSiteUrls = [
+        'example.com',
+        '/app',
+        'ftp://example.com',
+        '',
+        'https://example.com/app',
+        'https://example.com/app/',
+        'https://example.com/?a=1',
+        'https://example.com/#top',
+      ]
+
+      for (const siteUrl of invalidSiteUrls) {
         globalThis.RWJS_ENV.CEDAR_SITE_URL = siteUrl
 
         const html = renderToHead(
@@ -574,6 +585,21 @@ describe('Metadata', () => {
       }
 
       delete globalThis.RWJS_ENV.CEDAR_SITE_URL
+    })
+
+    it('warns about a site URL with a path in development', () => {
+      vi.stubEnv('NODE_ENV', 'development')
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+      globalThis.RWJS_ENV.CEDAR_SITE_URL = 'https://example.com/app'
+
+      renderToHead(<Metadata og />)
+      renderToHead(<Metadata og />)
+
+      delete globalThis.RWJS_ENV.CEDAR_SITE_URL
+
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn.mock.calls[0][0]).toContain('https://example.com/app')
+      expect(warn.mock.calls[0][0]).toContain('without a path')
     })
 
     it('warns about a relative URL in development', () => {
@@ -669,28 +695,6 @@ describe('Metadata', () => {
       const html = renderToHead(<Metadata og={{ see_also: '/other' }} />)
 
       expect(html).toContain('<meta property="og:see_also" content="/other">')
-    })
-
-    it('resolves URLs like a browser does for a site URL with a path', () => {
-      globalThis.RWJS_ENV.CEDAR_SITE_URL = 'https://example.com/app/'
-      window.history.pushState({}, '', '/app/recipes/pancakes')
-
-      const html = renderToHead(
-        <Metadata og={{ image: '/images/cover.jpg', video: 'intro.mp4' }} />,
-      )
-
-      globalThis.RWJS_ENV.CEDAR_SITE_URL = 'https://example.com/'
-      window.history.pushState({}, '', '/recipes/pancakes?ref=home#top')
-
-      expect(html).toContain(
-        '<meta property="og:image" content="https://example.com/images/cover.jpg">',
-      )
-      expect(html).toContain(
-        '<meta property="og:video" content="https://example.com/app/intro.mp4">',
-      )
-      expect(html).toContain(
-        '<meta property="og:url" content="https://example.com/app/recipes/pancakes">',
-      )
     })
 
     it('adds `og:url` for the current page, without query string and hash', () => {

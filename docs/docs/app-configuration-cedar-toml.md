@@ -44,14 +44,14 @@ For certain options, instead of having to configure build tools directly, there'
 
 ### Setting the Site URL
 
-`siteUrl` is the public URL of your app, like `https://example.com`. Cedar uses it where a relative URL isn't enough: [`<Metadata>`](seo-head.md#absolute-urls-and-siteurl) turns relative URLs in Open Graph tags into absolute ones with it, and adds an `og:url` tag for the current page.
+`siteUrl` is the public URL of your app, like `https://example.com`. It's used by [`<Metadata>`](seo-head.md#absolute-urls-and-siteurl), which turns relative URLs in Open Graph tags into absolute ones with it, and adds an `og:url` tag for the current page.
 
 ```toml title="cedar.toml"
 [web]
   siteUrl = "${SITE_URL:https://example.com}"
 ```
 
-With an [environment variable](#using-environment-variables-in-cedartoml) like in the example above, staging and production can each have their own URL. The value has to be an absolute `http://` or `https://` URL. Cedar apps are served from the root of their domain, so this is normally just the origin, without a path.
+With an [environment variable](#using-environment-variables-in-cedartoml) like in the example above, staging and production can each have their own URL. The value has to be an `http://` or `https://` origin, without a path. Cedar apps are served from the root of their domain.
 
 ### Customizing the GraphQL Endpoint
 

@@ -49,9 +49,9 @@ interface BrowserTargetConfig {
    */
   apiGraphQLUrl?: string
   /**
-   * Optional: The public URL of the app, like `https://example.com`. It's used
-   * to turn relative URLs into absolute ones where an absolute URL is
-   * required, for example in the Open Graph tags `<Metadata>` renders.
+   * Optional: The public URL of the app. An origin without a path, like
+   * `https://example.com`. `<Metadata>` uses it to turn relative URLs in Open
+   * Graph tags into absolute ones, and for the default `og:url` tag.
    */
   siteUrl?: string
 

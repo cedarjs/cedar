@@ -288,7 +288,7 @@ Set [`siteUrl`](app-configuration-cedar-toml.md#setting-the-site-url) in `cedar.
 <meta property="og:image" content="https://example.com/images/cover.jpg" />
 ```
 
-This applies to `og:url`, `og:image`, `og:video` and `og:audio` (including their `url` and `secure_url` properties), and to `twitter:image`. A URL that starts with `/` is relative to the root of your domain, and any other relative URL is relative to `siteUrl`. URLs that are already absolute are left as they are. That makes it easy to point at an image served by one of your api functions:
+This applies to `og:url`, `og:image`, `og:video` and `og:audio` (including their `url` and `secure_url` properties), and to `twitter:image`. URLs that are already absolute are left as they are. That makes it easy to point at an image served by one of your api functions:
 
 ```jsx
 <Metadata og={{ image: `${globalThis.RWJS_API_URL}/recipePhoto?slug=${recipe.slug}` }} />
@@ -296,7 +296,7 @@ This applies to `og:url`, `og:image`, `og:video` and `og:audio` (including their
 <meta property="og:image" content="https://example.com/.api/functions/recipePhoto?slug=pancakes" />
 ```
 
-With a `siteUrl`, defining _any_ `og` prop also generates an `og:url` for the current page. It's the origin of the `siteUrl` followed by the path of the page, without query string and hash:
+With a `siteUrl`, defining _any_ `og` prop also generates an `og:url` for the current page. It's the `siteUrl` followed by the path of the page, without query string and hash:
 
 ```jsx
 // on /recipes/pancakes
@@ -313,7 +313,7 @@ Set `og.url` yourself to use another URL, or set it to `null` to leave the tag o
 
 The `og:url` for the current page is generated in the browser and when [prerendering](prerender.md). Pages rendered with streaming SSR don't get one on the server, so set `og.url` yourself there.
 
-Without a `siteUrl` relative URLs are left as they are and no `og:url` is generated. In development `<Metadata>` logs a warning to the console when it comes across a relative URL it can't make absolute.
+Without a `siteUrl` relative URLs are left as they are and no `og:url` is generated. The same goes for a `siteUrl` that isn't an origin, like one with a path. In development `<Metadata>` logs a warning to the console when it comes across a relative URL it can't make absolute, or a `siteUrl` it can't use.
 
 :::info[Image width and height]
 
