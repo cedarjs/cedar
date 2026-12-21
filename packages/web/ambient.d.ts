@@ -22,7 +22,7 @@ declare global {
     /** URL or absolute path to serverless functions */
     RWJS_API_URL: string
     /** The public URL of the app, from `siteUrl` in cedar.toml */
-    RWJS_SITE_URL?: string
+    CEDAR_SITE_URL?: string
     RWJS_EXP_STREAMING_SSR: boolean
     RWJS_EXP_RSC: boolean
 
@@ -43,8 +43,6 @@ declare global {
   var RWJS_API_GRAPHQL_URL: string
   /** URL or absolute path to serverless functions */
   var RWJS_API_URL: string
-  /** The public URL of the app, from `siteUrl` in cedar.toml */
-  var RWJS_SITE_URL: string | undefined
   /** Path to Redwood app source used by Development Error page to resolve source code paths */
   var RWJS_SRC_ROOT: string
   /** Flag for experimental Streaming and SSR support */

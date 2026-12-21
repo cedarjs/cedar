@@ -11,7 +11,7 @@ export function getEnvVarDefinitions() {
       RWJS_API_GRAPHQL_URL:
         rwConfig.web.apiGraphQLUrl ?? rwConfig.web.apiUrl + '/graphql',
       RWJS_API_URL: rwConfig.web.apiUrl,
-      RWJS_SITE_URL: rwConfig.web.siteUrl,
+      CEDAR_SITE_URL: rwConfig.web.siteUrl,
       __REDWOOD__APP_TITLE: rwConfig.web.title || path.basename(rwPaths.base),
       RWJS_EXP_STREAMING_SSR: rwConfig.experimental.streamingSsr?.enabled,
       RWJS_EXP_RSC: rwConfig.experimental?.rsc?.enabled,

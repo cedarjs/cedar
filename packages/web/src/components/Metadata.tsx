@@ -44,7 +44,7 @@ function isAbsoluteUrl(value: string) {
  * isn't an absolute http(s) URL.
  */
 function getSiteUrl(): string | undefined {
-  const configured: unknown = RWJS_ENV.RWJS_SITE_URL
+  const configured: unknown = RWJS_ENV.CEDAR_SITE_URL
 
   if (typeof configured !== 'string' || !configured.trim()) {
     return undefined

@@ -561,7 +561,7 @@ describe('Metadata', () => {
 
     it('ignores a site URL that is not an absolute http(s) URL', () => {
       for (const siteUrl of ['example.com', '/app', 'ftp://example.com', '']) {
-        globalThis.RWJS_ENV.RWJS_SITE_URL = siteUrl
+        globalThis.RWJS_ENV.CEDAR_SITE_URL = siteUrl
 
         const html = renderToHead(
           <Metadata og={{ image: '/images/cover.jpg' }} />,
@@ -573,7 +573,7 @@ describe('Metadata', () => {
         expect(html).not.toContain('og:url')
       }
 
-      delete globalThis.RWJS_ENV.RWJS_SITE_URL
+      delete globalThis.RWJS_ENV.CEDAR_SITE_URL
     })
 
     it('warns about a relative URL in development', () => {
@@ -591,11 +591,11 @@ describe('Metadata', () => {
 
   describe('with a site URL', () => {
     beforeAll(() => {
-      globalThis.RWJS_ENV.RWJS_SITE_URL = 'https://example.com/'
+      globalThis.RWJS_ENV.CEDAR_SITE_URL = 'https://example.com/'
       window.history.pushState({}, '', '/recipes/pancakes?ref=home#top')
 
       return () => {
-        delete globalThis.RWJS_ENV.RWJS_SITE_URL
+        delete globalThis.RWJS_ENV.CEDAR_SITE_URL
         window.history.pushState({}, '', '/')
       }
     })
@@ -672,14 +672,14 @@ describe('Metadata', () => {
     })
 
     it('resolves URLs like a browser does for a site URL with a path', () => {
-      globalThis.RWJS_ENV.RWJS_SITE_URL = 'https://example.com/app/'
+      globalThis.RWJS_ENV.CEDAR_SITE_URL = 'https://example.com/app/'
       window.history.pushState({}, '', '/app/recipes/pancakes')
 
       const html = renderToHead(
         <Metadata og={{ image: '/images/cover.jpg', video: 'intro.mp4' }} />,
       )
 
-      globalThis.RWJS_ENV.RWJS_SITE_URL = 'https://example.com/'
+      globalThis.RWJS_ENV.CEDAR_SITE_URL = 'https://example.com/'
       window.history.pushState({}, '', '/recipes/pancakes?ref=home#top')
 
       expect(html).toContain(

@@ -12,7 +12,7 @@ declare global {
     /** URL or absolute path to serverless functions */
     RWJS_API_URL: string
     /** The public URL of the app, from `siteUrl` in cedar.toml */
-    RWJS_SITE_URL?: string
+    CEDAR_SITE_URL?: string
     RWJS_EXP_STREAMING_SSR: boolean
     RWJS_EXP_RSC: boolean
     RWJS_EXP_SSR_GRAPHQL_ENDPOINT: string
