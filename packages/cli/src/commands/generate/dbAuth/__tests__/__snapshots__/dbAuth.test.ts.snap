@@ -2293,7 +2293,9 @@ const LoginPage = ({ type }) => {
     </div>
   )
 
-  const PasswordForm = () => (
+  // Called as a function, not rendered as a component. A component defined in
+  // here is a new one on every render, which would clear the form's fields.
+  const renderPasswordForm = () => (
     <Form onSubmit={onSubmit} className="rw-form-wrapper">
       <Label
         name="email"
@@ -2360,7 +2362,7 @@ const LoginPage = ({ type }) => {
         return <RegisterWebAuthnPrompt />
       }
     } else {
-      return <PasswordForm />
+      return renderPasswordForm()
     }
   }
 
@@ -2911,7 +2913,9 @@ const LoginPage = ({ type }) => {
     </div>
   )
 
-  const PasswordForm = () => (
+  // Called as a function, not rendered as a component. A component defined in
+  // here is a new one on every render, which would clear the form's fields.
+  const renderPasswordForm = () => (
     <Form onSubmit={onSubmit} className="rw-form-wrapper">
       <Label
         name="email"
@@ -2978,7 +2982,7 @@ const LoginPage = ({ type }) => {
         return <RegisterWebAuthnPrompt />
       }
     } else {
-      return <PasswordForm />
+      return renderPasswordForm()
     }
   }
 

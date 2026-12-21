@@ -91,6 +91,8 @@ export const useReauthenticate = <TUser>(
           currentUser,
           isAuthenticated: !!currentUser,
           loading: false,
+          hasError: false,
+          error: undefined,
           client: authImplementation.client,
         }))
       }
