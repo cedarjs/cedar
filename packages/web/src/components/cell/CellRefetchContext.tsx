@@ -34,6 +34,10 @@ export type UseCellRefetchResult = [
     /**
      * `true` while a refetch started by this hook's `refetch` is in flight.
      * Refetches started elsewhere don't affect it.
+     *
+     * React holds back state updates made inside a transition, and this is one
+     * of them. Use `isPending` from `useTransition` when calling `refetch` in
+     * `startTransition`.
      */
     refetching: boolean
   },

@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useTransition } from 'react'
 
 import {
   ApolloClient,
@@ -265,43 +265,113 @@ describe.each([
   })
 })
 
-describe('useCellRefetch', () => {
-  test('keeps `refetching` true until the page has its new data', async () => {
+/**
+ * Clicks the button, and returns every state that's visible to the user from
+ * then on, until the button is enabled next to the new status
+ */
+async function clickAndRecordStates() {
+  const states: string[] = []
+
+  const record = () => {
+    const button = screen.getByText<HTMLButtonElement>('Cancel order')
+    const status = screen.getByText(/^Status: /)
+    // A streaming Cell that suspends keeps `Success` in the DOM, but hides it
+    const state =
+      status.style.display === 'none'
+        ? 'Loading'
+        : `${status.textContent}, ${button.disabled ? 'busy' : 'ready'}`
+
+    if (states.at(-1) !== state) {
+      states.push(state)
+    }
+  }
+
+  const observer = new MutationObserver(record)
+  observer.observe(document.body, {
+    attributes: true,
+    characterData: true,
+    childList: true,
+    subtree: true,
+  })
+
+  fireEvent.click(screen.getByText('Cancel order'))
+  await vi.waitFor(() => {
+    expect(states.at(-1)).toBe('Status: cancelled, ready')
+  })
+  observer.disconnect()
+
+  return states
+}
+
+describe('the button that refetches', () => {
+  test('is busy until a query Cell has its new data', async () => {
     const OrderCell = createCell({ QUERY: FIND_ORDER, Success: OrderPage })
 
     await renderWithClient(<OrderCell id={1} />)
     await screen.findByText('Status: open')
 
-    // Every state the page is in after a DOM change
-    const states: string[] = []
-    const record = () => {
-      const button = screen.getByRole<HTMLButtonElement>('button')
-      const status = screen.getByText(/^Status: /).textContent
-      const state = `${status}, ${button.disabled ? 'busy' : 'ready'}`
+    const states = await clickAndRecordStates()
 
-      if (states.at(-1) !== state) {
-        states.push(state)
-      }
-    }
-    const observer = new MutationObserver(record)
-    observer.observe(document.body, {
-      attributes: true,
-      characterData: true,
-      childList: true,
-      subtree: true,
-    })
-
-    fireEvent.click(screen.getByRole('button'))
-    await screen.findByText('Status: cancelled')
-    await vi.waitFor(() => expect(screen.getByRole('button')).toBeEnabled())
-    record()
-    observer.disconnect()
-
-    expect(states).not.toContain('Status: open, ready')
     expect(states[0]).toBe('Status: open, busy')
-    expect(states.at(-1)).toBe('Status: cancelled, ready')
+    expect(states).not.toContain('Status: open, ready')
   })
 
+  test('is busy or hidden until a streaming Cell has its new data', async () => {
+    const OrderCell = createSuspendingCell({
+      QUERY: FIND_ORDER,
+      Loading: () => <>Loading...</>,
+      Success: OrderPage,
+    })
+
+    await renderWithClient(<OrderCell id={1} />)
+    await screen.findByText('Status: open')
+
+    const states = await clickAndRecordStates()
+
+    expect(states[0]).toBe('Status: open, busy')
+    expect(states).toContain('Loading')
+    expect(states).not.toContain('Status: open, ready')
+  })
+
+  test('is busy with `isPending` when a streaming Cell refetches in a transition', async () => {
+    const TransitionButton = () => {
+      const [refetch] = useCellRefetch()
+      const [isPending, startTransition] = useTransition()
+      const [cancelOrder, { loading }] = useMutation(CANCEL_ORDER, {
+        onCompleted: () => startTransition(refetch),
+      })
+
+      return (
+        <button disabled={loading || isPending} onClick={() => cancelOrder()}>
+          Cancel order
+        </button>
+      )
+    }
+
+    const OrderCell = createSuspendingCell({
+      QUERY: FIND_ORDER,
+      Loading: () => <>Loading...</>,
+      Success: ({ order }: OrderProps) => (
+        <>
+          <StatusCell order={order} />
+          <TransitionButton />
+        </>
+      ),
+    })
+
+    await renderWithClient(<OrderCell id={1} />)
+    await screen.findByText('Status: open')
+
+    const states = await clickAndRecordStates()
+
+    expect(states[0]).toBe('Status: open, busy')
+    // The transition keeps the current page visible
+    expect(states).not.toContain('Loading')
+    expect(states).not.toContain('Status: open, ready')
+  })
+})
+
+describe('useCellRefetch', () => {
   test('keeps `refetching` true until all overlapping calls are done', async () => {
     const finish: (() => void)[] = []
     const cellRefetch = () =>

@@ -746,6 +746,11 @@ A few things to know about `useCellRefetch`:
 - `refetching` is only `true` for refetches started by the same
   `useCellRefetch()` call. To show that the Cell is fetching for any reason, use
   the `updating` prop in the Cell's `Success`.
+- With streaming SSR, a Cell renders `Loading` while it refetches. To keep the
+  current page visible, refetch in a transition, with
+  `onCompleted: () => startTransition(refetch)`, and use `isPending` from
+  React's `useTransition` in place of `refetching`. React holds back state
+  updates made inside a transition, so `refetching` doesn't turn `true` in time.
 - A field whose value is new in every response, like a signed URL, changes on
   every refetch, which makes an `<img>` or `<iframe>` that uses it load again.
   If that's a problem, keep the first value for each `id` in the component that
