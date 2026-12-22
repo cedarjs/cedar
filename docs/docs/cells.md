@@ -629,13 +629,14 @@ A few things to know about fragment Cells:
 
 ### Unique ids
 
-The GraphQL client's cache keeps one object per type and `id`, for the whole
-app. If two different objects have the same type and the same `id`, the one that
-was fetched last overwrites the other, and Cells show the wrong data. There's no
-warning when this happens.
+By default, the GraphQL client's cache keeps one object per type and `id`, for
+the whole app. If two different objects have the same type and the same `id`,
+the one that was fetched last overwrites the other, and Cells show the wrong
+data. There's no warning when this happens.
 
-Ids from the database are unique already. The ones to look out for are ids that
-a service makes up, for something that isn't a record of its own:
+An `id` that is a table's primary key on its own is unique already. The ones to
+look out for are ids that a service makes up, for something that isn't a record
+of its own:
 
 ```js title="api/src/services/albums/albums.js"
 export const Album = {
