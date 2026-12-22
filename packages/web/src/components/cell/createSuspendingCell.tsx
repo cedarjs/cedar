@@ -175,6 +175,16 @@ export function createSuspendingCell<
 
     const client = useApolloClient()
 
+    // Apollo Client disposes a query reference as soon as nothing retains it,
+    // and disposing it aborts its requests. `useReadQuery` only retains it while
+    // `SuspendingSuccess` is mounted, so the Cell also has to retain it for
+    // `refetch` to work when called from `Failure`.
+    // Apollo Client exposes this only through its internal API
+    const activeQueryRef =
+      skipped || !queryRef ? undefined : unwrapQueryRef(queryRef)
+
+    React.useEffect(() => activeQueryRef?.retain(), [activeQueryRef])
+
     // Like the non-suspending Cell, a skipped Cell renders nothing.
     //
     // `queryRef` is undefined while the query has never run, and passing that
