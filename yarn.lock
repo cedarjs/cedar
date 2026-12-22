@@ -4239,7 +4239,7 @@ __metadata:
     "@vitejs/plugin-react": "npm:4.7.0"
     "@whatwg-node/fetch": "catalog:"
     "@whatwg-node/server": "npm:0.13.3"
-    acorn: "npm:8.19.0"
+    acorn: "npm:8.19.2"
     acorn-loose: "npm:8.5.2"
     ansis: "catalog:"
     busboy: "npm:1.6.0"
@@ -13838,12 +13838,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"acorn@npm:8.19.0, acorn@npm:^8.11.0, acorn@npm:^8.12.1, acorn@npm:^8.14.1, acorn@npm:^8.15.0, acorn@npm:^8.16.0, acorn@npm:^8.6.0, acorn@npm:^8.9.0":
-  version: 8.19.0
-  resolution: "acorn@npm:8.19.0"
+"acorn@npm:8.19.2, acorn@npm:^8.11.0, acorn@npm:^8.12.1, acorn@npm:^8.14.1, acorn@npm:^8.15.0, acorn@npm:^8.16.0, acorn@npm:^8.6.0, acorn@npm:^8.9.0":
+  version: 8.19.2
+  resolution: "acorn@npm:8.19.2"
   bin:
     acorn: bin/acorn
-  checksum: 10c0/21007e0ca638dd13d44a0ad26856b7a885cc6c4319cd2bc71694bc8ec3f0606c23ecd12b157e167f909d9d2b2d68d5b50fe3f54211b1aab7c3451a7c801fe62e
+  checksum: 10c0/516a1ece96b716c478762da1a65d89cd0ad4e9bd38626ca01bfad8f13b39d709d3fe709172cade7a6a64e025ffd12d14d17427bb44055d8680222e4738d51d76
   languageName: node
   linkType: hard
 
