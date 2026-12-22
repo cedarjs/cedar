@@ -41,7 +41,7 @@
   "scripts": {
     "build": "node ./build.ts",
     "build:pack": "yarn pack -o cedarjs-vite.tgz",
-    "build:types": "tsc --build --verbose ./tsconfig.build.json",
+    "build:types": "tsc -p ./tsconfig.build.json",
     "check:attw": "yarn cedar-fwtools-attw --exclude-entrypoints ./bins/cedar-vite-build.mjs",
     "check:package": "concurrently npm:check:attw yarn:publint",
     "test": "vitest run",

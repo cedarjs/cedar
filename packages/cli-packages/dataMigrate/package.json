@@ -19,7 +19,7 @@
   "scripts": {
     "build": "node ./build.mts",
     "build:pack": "yarn pack -o cedarjs-cli-data-migrate.tgz",
-    "build:types": "tsc --build --verbose ./tsconfig.build.json",
+    "build:types": "tsc -p ./tsconfig.build.json",
     "test": "yarn test:unit && yarn test:dist",
     "test:dist": "vitest run ./dist.test.ts",
     "test:unit": "vitest run src"

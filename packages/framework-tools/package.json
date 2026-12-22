@@ -28,7 +28,7 @@
   ],
   "scripts": {
     "build": "node ./build.ts && run build:types",
-    "build:types": "tsc --build --verbose"
+    "build:types": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@arethetypeswrong/cli": "catalog:",

@@ -26,7 +26,7 @@
   "scripts": {
     "build": "yarn build:types",
     "build:pack": "yarn pack -o cedarjs-eslint-config.tgz",
-    "build:types": "tsc --build --verbose"
+    "build:types": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@cedarjs/eslint-plugin": "workspace:*",

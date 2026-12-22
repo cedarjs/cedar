@@ -19,7 +19,7 @@
   "scripts": {
     "build": "node ./build.mts && run build:types",
     "build:pack": "yarn pack -o cedarjs-server-store.tgz",
-    "build:types": "tsc --build --verbose"
+    "build:types": "tsc -p tsconfig.json"
   },
   "dependencies": {
     "@cedarjs/auth": "workspace:*",
