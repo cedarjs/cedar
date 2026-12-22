@@ -66,6 +66,7 @@ const ForgotPasswordPage = () => {
                       name="username"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={usernameRef}
                       validation={{
                         required: {

@@ -130,6 +130,99 @@ describe('dbAuth', () => {
     ).toMatchSnapshot()
   })
 
+  describe('username and password fields', () => {
+    const variants = [
+      { variant: 'default', options: { webauthn: false, oauth: false } },
+      { variant: 'WebAuthn', options: { webauthn: true, oauth: false } },
+      { variant: 'OAuth', options: { webauthn: false, oauth: true } },
+    ]
+
+    async function generatePages(options: dbAuth.DbAuthFilesOptions) {
+      const files = await dbAuth.files({ typescript: true, ...options })
+      const getPage = (name: string) =>
+        files[
+          path.normalize(`/path/to/project/web/src/pages/${name}/${name}.tsx`)
+        ]
+
+      return {
+        login: getPage('LoginPage'),
+        signup: getPage('SignupPage'),
+        forgotPassword: getPage('ForgotPasswordPage'),
+      }
+    }
+
+    // Returns the opening tag of the field with the given name
+    function getField(page: string, name: string) {
+      return page.match(new RegExp(`<\\w+Field\\s+name="${name}"[^>]*>`))?.[0]
+    }
+
+    it.each(variants)(
+      'uses an email field for an email label ($variant)',
+      async ({ options }) => {
+        const pages = await generatePages({
+          ...options,
+          usernameLabel: 'Email',
+        })
+
+        for (const page of Object.values(pages)) {
+          const field = getField(page, 'email')
+          expect(field).toMatch(/^<EmailField\s/)
+          expect(field).toContain('autoComplete="username"')
+          expect(page).not.toContain('TextField')
+        }
+      },
+    )
+
+    it.each(variants)(
+      'uses a text field for a non-email label ($variant)',
+      async ({ options }) => {
+        const pages = await generatePages({
+          ...options,
+          usernameLabel: 'Nickname',
+        })
+
+        for (const page of Object.values(pages)) {
+          const field = getField(page, 'nickname')
+          expect(field).toMatch(/^<TextField\s/)
+          expect(field).toContain('autoComplete="username"')
+          expect(page).not.toContain('EmailField')
+        }
+      },
+    )
+
+    it.each(variants)(
+      'asks for the current password on login and a new one on signup ($variant)',
+      async ({ options }) => {
+        const { login, signup } = await generatePages(options)
+
+        expect(getField(login, 'password')).toContain(
+          'autoComplete="current-password"',
+        )
+        expect(getField(signup, 'password')).toContain(
+          'autoComplete="new-password"',
+        )
+      },
+    )
+
+    it.each(['email', 'E-mail', 'Email address', 'emailAddress'])(
+      'treats "%s" as an email label',
+      async (usernameLabel) => {
+        const { login } = await generatePages({ usernameLabel })
+
+        expect(login).toContain('<EmailField')
+      },
+    )
+
+    it.each(['Username or email', 'Email or username', 'Email/phone'])(
+      'does not treat "%s" as an email label',
+      async (usernameLabel) => {
+        const { login } = await generatePages({ usernameLabel })
+
+        expect(login).not.toContain('EmailField')
+      },
+    )
+  })
+
   it('creates a scaffold CSS file', async () => {
     expect(await dbAuth.files({})).toHaveProperty([
       path.normalize('/path/to/project/web/src/scaffold.css'),

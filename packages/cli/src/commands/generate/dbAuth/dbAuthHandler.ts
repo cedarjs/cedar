@@ -55,6 +55,17 @@ function pascalCase(str: string) {
   return camelCased.charAt(0).toUpperCase() + camelCased.slice(1)
 }
 
+/**
+ * Matches labels that mean "email" and nothing else, like "Email", "E-mail" and
+ * "Email address". Browsers don't submit an `<EmailField>` that isn't a valid
+ * email address, so a label like "Username or email" must not match
+ */
+function isEmailLabel(label: string) {
+  const letters = label.toLowerCase().replace(/[^a-z]/g, '')
+
+  return letters === 'email' || letters === 'emailaddress'
+}
+
 export interface DbAuthFilesOptions {
   typescript?: boolean
   skipChange?: boolean
@@ -153,6 +164,9 @@ export const files = async ({
     usernameLowerCase: usernameLabel.toLowerCase(),
     usernameCamelCase: camelCase(usernameLabel),
     usernameTitleCase: titleCase(usernameLabel),
+    usernameFieldComponent: isEmailLabel(usernameLabel)
+      ? 'EmailField'
+      : 'TextField',
     passwordLowerCase: passwordLabel.toLowerCase(),
     passwordCamelCase: camelCase(passwordLabel),
     passwordTitleCase: titleCase(passwordLabel),
