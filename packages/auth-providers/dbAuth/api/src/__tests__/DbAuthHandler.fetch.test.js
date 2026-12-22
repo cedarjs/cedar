@@ -1090,6 +1090,209 @@ describe('dbAuth', () => {
     })
   })
 
+  describe('auth method source', () => {
+    const mockAuthMethods = (dbAuth) => {
+      DbAuthHandler.METHODS.forEach((method) => {
+        dbAuth[method] = vi.fn(() => [method, new Headers()])
+      })
+
+      return dbAuth
+    }
+
+    // Creates a handler for a Fetch API request, with every auth method mocked
+    const createHandler = ({ httpMethod, query = {}, body }) => {
+      const search = new URLSearchParams(query)
+      const request = new Request(`http://localhost:8910/_rw_mw?${search}`, {
+        method: httpMethod,
+        body,
+      })
+
+      return mockAuthMethods(new DbAuthHandler(request, context, options))
+    }
+
+    const expectCalled = async (dbAuth, method) => {
+      const response = await dbAuth.invoke()
+
+      expect(response.statusCode).toEqual(200)
+      expect(response.body).toEqual(method)
+      DbAuthHandler.METHODS.forEach((name) => {
+        expect(dbAuth[name]).toHaveBeenCalledTimes(name === method ? 1 : 0)
+      })
+    }
+
+    const expectNotFound = async (dbAuth) => {
+      const response = await dbAuth.invoke()
+
+      expect(response.statusCode).toEqual(404)
+      DbAuthHandler.METHODS.forEach((name) => {
+        expect(dbAuth[name]).not.toHaveBeenCalled()
+      })
+    }
+
+    const verbs = Object.entries(DbAuthHandler.VERBS)
+    const getMethods = verbs.filter(([, v]) => v === 'GET').map(([m]) => m)
+    const postMethods = verbs.filter(([, v]) => v === 'POST').map(([m]) => m)
+
+    it('does not check a password when login is only in the query string', async () => {
+      await createDbUser()
+      const credentials = { username: 'rob@cedarjs.com', password: 'password' }
+      const login = (search, body) =>
+        new DbAuthHandler(
+          new Request(`http://localhost:8910/_rw_mw${search}`, {
+            method: 'POST',
+            body: JSON.stringify(body),
+          }),
+          context,
+          options,
+        ).invoke()
+
+      const inBody = await login('', { method: 'login', ...credentials })
+      const inQuery = await login('?method=login', credentials)
+
+      expect(inBody.statusCode).toEqual(200)
+      expect(inQuery.statusCode).toEqual(404)
+      expect(inQuery.headers['set-cookie']).toBeUndefined()
+    })
+
+    it.each(getMethods)('takes %s from the query string', async (method) => {
+      await expectCalled(
+        createHandler({ httpMethod: 'GET', query: { method } }),
+        method,
+      )
+    })
+
+    it.each(postMethods)('takes %s from the JSON body', async (method) => {
+      await expectCalled(
+        createHandler({ httpMethod: 'POST', body: JSON.stringify({ method }) }),
+        method,
+      )
+    })
+
+    it.each(postMethods)(
+      'returns a 404 for %s in the query string',
+      async (method) => {
+        const query = { method }
+
+        await expectNotFound(
+          createHandler({ httpMethod: 'POST', query, body: '{}' }),
+        )
+        await expectNotFound(createHandler({ httpMethod: 'POST', query }))
+        await expectNotFound(createHandler({ httpMethod: 'GET', query }))
+      },
+    )
+
+    it.each(getMethods)('returns a 404 for %s in a body', async (method) => {
+      const body = JSON.stringify({ method })
+
+      await expectNotFound(createHandler({ httpMethod: 'POST', body }))
+    })
+
+    it('ignores the query string of a POST request', async () => {
+      const body = JSON.stringify({ method: 'login' })
+
+      for (const method of ['logout', 'getToken', 'foobar']) {
+        await expectCalled(
+          createHandler({ httpMethod: 'POST', query: { method }, body }),
+          'login',
+        )
+      }
+
+      await expectNotFound(
+        createHandler({
+          httpMethod: 'POST',
+          query: { method: 'login' },
+          body: JSON.stringify({ method: 'getToken' }),
+        }),
+      )
+    })
+
+    it('returns a 404 for verbs other than GET and POST', async () => {
+      const query = { method: 'getToken' }
+      const body = JSON.stringify({ method: 'login' })
+
+      await expectNotFound(createHandler({ httpMethod: 'PUT', query, body }))
+      await expectNotFound(createHandler({ httpMethod: 'HEAD', query }))
+    })
+
+    it('accepts lowercase verbs, which Request normalizes', async () => {
+      await expectCalled(
+        createHandler({ httpMethod: 'get', query: { method: 'getToken' } }),
+        'getToken',
+      )
+      await expectCalled(
+        createHandler({
+          httpMethod: 'post',
+          body: JSON.stringify({ method: 'login' }),
+        }),
+        'login',
+      )
+    })
+
+    it.each(['', '{}', 'null', '[]', '["login"]', '"login"', '1', 'true'])(
+      'returns a 404 for a POST request with the body %j',
+      async (body) => {
+        await expectNotFound(
+          createHandler({
+            httpMethod: 'POST',
+            query: { method: 'login' },
+            body,
+          }),
+        )
+      },
+    )
+
+    it.each([null, 1, true, ['login'], { login: 'login' }])(
+      'returns a 404 when the method in the body is %j',
+      async (method) => {
+        await expectNotFound(
+          createHandler({
+            httpMethod: 'POST',
+            body: JSON.stringify({ method }),
+          }),
+        )
+      },
+    )
+
+    it('does not call an auth method when the body is not JSON', async () => {
+      const dbAuth = createHandler({
+        httpMethod: 'POST',
+        query: { method: 'login' },
+        body: 'method=login',
+      })
+
+      await expect(dbAuth.invoke()).rejects.toThrow(SyntaxError)
+      expect(dbAuth.login).not.toHaveBeenCalled()
+    })
+
+    it('does not decode a base64-encoded body', async () => {
+      const dbAuth = createHandler({
+        httpMethod: 'POST',
+        body: Buffer.from('{"method":"login"}').toString('base64'),
+      })
+
+      await expect(dbAuth.invoke()).rejects.toThrow(SyntaxError)
+      expect(dbAuth.login).not.toHaveBeenCalled()
+    })
+
+    it('returns a 404 for a repeated method in the query string', async () => {
+      for (const second of ['getToken', 'webAuthnAuthOptions', 'login', '']) {
+        await expectNotFound(
+          createHandler({
+            httpMethod: 'GET',
+            query: [
+              ['method', 'getToken'],
+              ['method', second],
+            ],
+          }),
+        )
+      }
+    })
+
+    it('returns a 404 when there is no query string', async () => {
+      await expectNotFound(createHandler({ httpMethod: 'GET' }))
+    })
+  })
+
   describe('forgotPassword', () => {
     it('throws default error when not enabled', async () => {
       const body = JSON.stringify({
@@ -3712,24 +3915,22 @@ describe('dbAuth', () => {
 
   describe('getAuthMethod', () => {
     it('gets methodName out of the query string', async () => {
-      const req = new Request('http://localhost:8910/_rw_mw?method=logout', {
-        method: 'POST',
-        body: '',
+      const req = new Request('http://localhost:8910/_rw_mw?method=getToken', {
+        method: 'GET',
         headers: {},
       })
       const dbAuth = new DbAuthHandler(req, context, options)
       await dbAuth.init()
 
-      expect(await dbAuth._getAuthMethod()).toEqual('logout')
+      expect(await dbAuth._getAuthMethod()).toEqual('getToken')
     })
 
     it('gets methodName out of a JSON body', async () => {
-      req = {
-        path: '/.redwood/functions/auth',
-        queryStringParameters: {},
+      const req = new Request('http://localhost:8910/_rw_mw', {
+        method: 'POST',
         body: '{"method":"signup"}',
         headers: {},
-      }
+      })
       const dbAuth = new DbAuthHandler(req, context, options)
       await dbAuth.init()
 
