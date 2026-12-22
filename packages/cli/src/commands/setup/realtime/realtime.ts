@@ -6,7 +6,7 @@ export const command = 'realtime'
 export const description = 'Setup RedwoodJS Realtime'
 
 export function builder(yargs: Argv) {
-  yargs
+  return yargs
     .option('includeExamples', {
       alias: ['e', 'examples'],
       default: undefined,
@@ -40,7 +40,6 @@ export async function handler(options: {
     verbose: options.verbose,
   })
 
-  // @ts-expect-error - no types for JS files
   const { handler } = await import('./realtimeHandler.js')
   return handler(options)
 }

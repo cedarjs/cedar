@@ -34,7 +34,7 @@ export const command = 'upgrade'
 export const description = 'Upgrade all @cedarjs packages via interactive CLI'
 
 export const builder = (yargs: Argv) => {
-  yargs
+  return yargs
     .example(
       'cedar upgrade -t 0.20.1-canary.5',
       'Specify a version. URL for Version History:\n' +

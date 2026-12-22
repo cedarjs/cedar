@@ -403,6 +403,40 @@ function isMissingCedarPublicHoist() {
 }
 
 /**
+ * Returns the major and minor version of the CedarJS release the project is
+ * on: the installed `@cedarjs/core`, or the version the root package.json
+ * declares for it if it isn't installed. Returns `undefined` if neither gives
+ * a version, for example for a range like `latest`.
+ */
+function findCurrentCedarVersion() {
+  const installedPkgJsonPath = path.join(
+    projectPaths.base,
+    'node_modules',
+    '@cedarjs',
+    'core',
+    'package.json',
+  )
+  const rootPkgJsonPath = path.join(projectPaths.base, 'package.json')
+  let version: unknown
+
+  if (fs.existsSync(installedPkgJsonPath)) {
+    version = JSON.parse(fs.readFileSync(installedPkgJsonPath, 'utf8')).version
+  } else if (fs.existsSync(rootPkgJsonPath)) {
+    const pkg = JSON.parse(fs.readFileSync(rootPkgJsonPath, 'utf8'))
+    version =
+      pkg.devDependencies?.['@cedarjs/core'] ??
+      pkg.dependencies?.['@cedarjs/core']
+  }
+
+  const match =
+    typeof version === 'string' ? /(\d+)\.(\d+)\./.exec(version) : null
+
+  return match
+    ? { major: Number(match[1]), minor: Number(match[2]) }
+    : undefined
+}
+
+/**
  * Whether the project has a root `ecosystem.config.js` that exports its pm2
  * config with `module.exports`. Cedar projects are ES modules, so Node loads
  * that file as an ES module, where `module.exports` exports nothing.
@@ -417,11 +451,69 @@ function hasCommonJsEcosystemConfig() {
   return /\bmodule\.exports\b/.test(fs.readFileSync(configPath, 'utf8'))
 }
 
+/**
+ * Finds the use of `@clerk/clerk-react` on the web side: whether
+ * web/package.json declares it, and which files in web/src mention it
+ */
+async function findClerkReactV5() {
+  const webPkgJsonPath = path.join(projectPaths.web.base, 'package.json')
+  const webPkg = fs.existsSync(webPkgJsonPath)
+    ? JSON.parse(fs.readFileSync(webPkgJsonPath, 'utf8'))
+    : {}
+  const isDeclared = Boolean(
+    webPkg.dependencies?.['@clerk/clerk-react'] ??
+    webPkg.devDependencies?.['@clerk/clerk-react'],
+  )
+  const files: string[] = []
+
+  if (fs.existsSync(projectPaths.web.src)) {
+    for await (const file of fs.promises.glob(webSrcPatterns, {
+      cwd: projectPaths.web.src,
+      exclude,
+    })) {
+      const filePath = path.join(projectPaths.web.src, file)
+      const content = await fs.promises.readFile(filePath, 'utf8')
+
+      if (/['"]@clerk\/clerk-react(?:\/[^'"]*)?['"]/.test(content)) {
+        files.push(
+          path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
+        )
+      }
+    }
+  }
+
+  return { isDeclared, files: files.sort() }
+}
+
 async function main() {
   // Set by any check that has found something the user must fix before
   // upgrading. Checked once at the end so every problem gets reported in one
   // pass, rather than the user fixing one and rerunning to find the next
   let shouldAbort = false
+
+  // `cedar upgrade` runs the CLI the project has installed. From 7.2.0 on, it
+  // also sets Vite and Vitest to the versions the target release uses, which
+  // Cedar 8 needs because it moves to a new Vitest major. Older CLIs leave
+  // them on the old versions, and the project's tests stop running.
+  const currentVersion = findCurrentCedarVersion()
+
+  if (
+    currentVersion &&
+    (currentVersion.major < 7 ||
+      (currentVersion.major === 7 && currentVersion.minor < 2))
+  ) {
+    shouldAbort = true
+
+    fail('Upgrade to CedarJS 7.2 first', [
+      `Your project is on CedarJS ${currentVersion.major}.` +
+        `${currentVersion.minor}. Upgrading to this release needs the\n` +
+        'upgrade command from CedarJS 7.2 or later, which also updates Vite\n' +
+        'and Vitest to the versions CedarJS uses. Without it, your tests stop\n' +
+        'running after the upgrade.',
+      'Upgrade to 7.2 first, then run this upgrade again:\n\n' +
+        '    yarn cedar upgrade -t 7.2.0',
+    ])
+  }
 
   const missingPrismaPackages = findMissingPrismaPackages()
 
@@ -581,6 +673,30 @@ async function main() {
         '    git mv ecosystem.config.js ecosystem.config.cjs',
       'Processes pm2 is already running keep running. Deploys without\n' +
         '`--first-run` restart them by name and do not read the file.',
+    ])
+  }
+
+  const clerkReactV5 = await findClerkReactV5()
+
+  if (clerkReactV5.isDeclared || clerkReactV5.files.length > 0) {
+    warn('Replace @clerk/clerk-react with @clerk/react', [
+      "Cedar's Clerk integration works with @clerk/react v6, from Clerk's\n" +
+        'Core 3 release. Clerk has deprecated @clerk/clerk-react, and refuses\n' +
+        'sign-in with it for newly created Clerk applications.',
+      '1. Replace the package:\n\n' +
+        '    yarn workspace web remove @clerk/clerk-react\n' +
+        '    yarn workspace web add @clerk/react@^6',
+      '2. Import from `@clerk/react` instead of `@clerk/clerk-react`' +
+        (clerkReactV5.files.length > 0
+          ? ' in:\n\n' +
+            clerkReactV5.files.map((file) => `    ${file}`).join('\n')
+          : '.'),
+      "3. If you use more of Clerk's SDK than the generated web/src/auth.tsx\n" +
+        "does, run Clerk's codemod for the other changes. It replaces\n" +
+        '`SignedIn`, `SignedOut` and `Protect` with `Show`, for example:\n\n' +
+        '    yarn dlx @clerk/upgrade',
+      'See https://clerk.com/docs/guides/development/upgrading/upgrade-guides/core-3\n' +
+        'for all the changes in Core 3.',
     ])
   }
 

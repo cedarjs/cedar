@@ -22,7 +22,7 @@ export const handler = async ({
   verbose,
 }: {
   force: boolean
-  verbose: boolean
+  verbose?: boolean
 }) => {
   const rwPaths = getPaths()
   const configTomlPath = getConfigPath()
@@ -443,7 +443,7 @@ export const handler = async ({
       },
     ],
     {
-      rendererOptions: { collapseSubtasks: false, persistentOutput: true },
+      rendererOptions: { collapseSubtasks: false },
       renderer: verbose ? 'verbose' : 'default',
     },
   )

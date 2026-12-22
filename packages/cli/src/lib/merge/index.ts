@@ -174,13 +174,13 @@ function prune(path: NodePath) {
     case 'ObjectProperty':
     case 'VariableDeclarator':
       return path.parentPath.remove()
+    case 'Program':
+    case 'ArrayExpression':
+      return path.remove()
     default:
       console.log(
         `Warning: default prune strategy for ${path.parentPath?.type}`,
       )
-    // eslint-disable-next-line no-fallthrough
-    case 'Program':
-    case 'ArrayExpression':
       return path.remove()
   }
 }

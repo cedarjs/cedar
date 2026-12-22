@@ -713,7 +713,7 @@ describe('Custom auth provider', () => {
       },
     })
 
-    test('settles auth state and passes the rejection on', async () => {
+    test('leaves auth state as it is and passes the rejection on', async () => {
       const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider })
 
       await waitFor(() => expect(result.current.loading).toBe(false))
@@ -742,6 +742,103 @@ describe('Custom auth provider', () => {
       expect(result.current.isAuthenticated).toBe(true)
       expect(result.current.currentUser).toEqual(CURRENT_USER_DATA)
     })
+  })
+
+  describe('while the login call is pending', () => {
+    let resolveLogin: (value: boolean) => void = () => {}
+    const pendingLogin = vi.fn()
+    const { AuthProvider, useAuth } = createCustomTestAuth({
+      ...mockedTestAuthClient,
+      login: pendingLogin,
+    })
+
+    beforeEach(() => {
+      pendingLogin.mockImplementation(
+        () =>
+          new Promise<boolean>((resolve) => {
+            resolveLogin = resolve
+          }),
+      )
+    })
+
+    test('loading stays false for a signed out user', async () => {
+      const loadingStates: boolean[] = []
+      const { result } = renderHook(
+        () => {
+          const auth = useAuth()
+          loadingStates.push(auth.loading)
+          return auth
+        },
+        { wrapper: AuthProvider },
+      )
+
+      await waitFor(() => expect(result.current.loading).toBe(false))
+      loadingStates.length = 0
+
+      let loginPromise: Promise<unknown> | undefined
+      await act(async () => {
+        loginPromise = result.current.logIn()
+      })
+
+      expect(pendingLogin).toHaveBeenCalledTimes(1)
+      expect(result.current.loading).toBe(false)
+
+      pretendWeLoggedIn()
+      await act(async () => {
+        resolveLogin(true)
+        await loginPromise
+      })
+
+      expect(result.current.isAuthenticated).toBe(true)
+      expect(loadingStates).not.toContain(true)
+    })
+
+    test('a signed in user stays signed in until the new user is known', async () => {
+      pretendWeLoggedIn()
+      const previousUser = CURRENT_USER_DATA
+
+      const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider })
+
+      await waitFor(() => expect(result.current.isAuthenticated).toBe(true))
+
+      let loginPromise: Promise<unknown> | undefined
+      await act(async () => {
+        loginPromise = result.current.logIn()
+      })
+
+      expect(result.current.loading).toBe(false)
+      expect(result.current.isAuthenticated).toBe(true)
+      expect(result.current.currentUser).toEqual(previousUser)
+
+      CURRENT_USER_DATA = { name: 'Rambo', email: 'rambo@example.net' }
+      await act(async () => {
+        resolveLogin(true)
+        await loginPromise
+      })
+
+      expect(result.current.isAuthenticated).toBe(true)
+      expect(result.current.currentUser).toEqual(CURRENT_USER_DATA)
+    })
+  })
+
+  test('a successful login clears an earlier error', async () => {
+    pretendWeLoggedIn()
+    mockedTestAuthClient.getUserMetadata.mockRejectedValueOnce(
+      new Error('Session expired'),
+    )
+
+    const { result } = renderHook(() => useAuth(), { wrapper: AuthProvider })
+
+    await waitFor(() => expect(result.current.hasError).toBe(true))
+    expect(result.current.error?.message).toBe('Session expired')
+
+    await act(async () => {
+      await result.current.logIn()
+    })
+
+    expect(result.current.isAuthenticated).toBe(true)
+    expect(result.current.hasError).toBe(false)
+    expect(result.current.error).toBeUndefined()
   })
 
   test("getToken doesn't fail if client throws an error", async () => {

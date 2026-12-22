@@ -327,6 +327,34 @@ describe('getConfig', () => {
     )
   })
 
+  it('has no site URL by default', () => {
+    vol.fromJSON({ 'cedar.toml': '' }, '/cedar-app')
+
+    expect(getConfig().web.siteUrl).toBeUndefined()
+  })
+
+  it('reads the site URL, with environment variable interpolation', () => {
+    vol.fromJSON(
+      {
+        'cedar.toml': `
+          [web]
+            siteUrl = "\${SITE_URL:https://example.com}"
+          `,
+      },
+      '/cedar-app',
+    )
+
+    expect(getConfig().web.siteUrl).toBe('https://example.com')
+
+    process.env.SITE_URL = 'https://staging.example.com'
+
+    try {
+      expect(getConfig().web.siteUrl).toBe('https://staging.example.com')
+    } finally {
+      delete process.env.SITE_URL
+    }
+  })
+
   it('interpolates environment variables correctly', () => {
     process.env.API_URL = '/bazinga'
     process.env.APP_ENV = 'staging'

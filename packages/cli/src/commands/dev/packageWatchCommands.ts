@@ -4,7 +4,6 @@ import path from 'node:path'
 import { colors as c } from '@cedarjs/cli-helpers/colors'
 import { getConfig, importStatementPath } from '@cedarjs/project-config'
 
-// @ts-expect-error - Types not available for JS files
 import { getPaths } from '../../lib/index.js'
 
 interface WatchPackageCommand {

@@ -7,7 +7,7 @@ import type {
   MiddlewareResponse,
 } from '@cedarjs/web/middleware'
 
-import { clearAuthState } from './util.js'
+import { clearAuthState, isRetryableFetchError } from './util.js'
 
 export interface SupabaseAuthMiddlewareOptions {
   getCurrentUser: GetCurrentUser
@@ -79,7 +79,16 @@ const initSupabaseAuthMiddleware = ({
       })
     } catch (e) {
       console.error('Error in Supabase Auth Middleware', e)
-      clearAuthState(req, res)
+
+      if (isRetryableFetchError(e)) {
+        // Supabase couldn't be reached, which says nothing about whether the
+        // session is valid. This request is unauthenticated, but the cookies are
+        // kept so that the next one can succeed
+        req.serverAuthState.clear()
+      } else {
+        clearAuthState(req, res)
+      }
+
       return res
     }
 

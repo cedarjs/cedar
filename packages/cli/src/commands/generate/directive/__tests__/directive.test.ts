@@ -7,9 +7,7 @@ import path from 'path'
 import { test, expect } from 'vitest'
 import yargs from 'yargs/yargs'
 
-// @ts-expect-error - importing js
 import * as directive from '../directive.js'
-// @ts-expect-error - importing js
 import * as directiveHandler from '../directiveHandler.js'
 
 test('creates a JavaScript validator directive', async () => {

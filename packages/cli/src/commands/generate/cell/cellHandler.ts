@@ -7,7 +7,6 @@ import { isPlural, singularize } from '@cedarjs/utils/cedarPluralize'
 import { nameVariants, transformTSToJSMap } from '../../../lib/index.js'
 import { isWordPluralizable } from '../../../lib/pluralHelpers.js'
 import { addFunctionToRollback } from '../../../lib/rollback.js'
-// @ts-expect-error - No types for JS files
 import { getSchema } from '../../../lib/schemaHelpers.js'
 import { forcePluralizeWord, removeGeneratorName } from '../helpers.js'
 import {
@@ -52,7 +51,6 @@ export const files = async ({
   let idName: string | undefined = 'id'
   let idType: string | undefined
   let mockIdValues: (number | string)[] = [42, 43, 44]
-  let model = null
   let templateNameSuffix = ''
   let typeName = cellName
   // Create a unique operation name.
@@ -83,7 +81,12 @@ export const files = async ({
   if (!fragment) {
     try {
       // todo should pull from graphql schema rather than prisma!
-      model = await getSchema(pascalcase(singularize(cellName)))
+      const model = await getSchema(pascalcase(singularize(cellName)))
+
+      if (!model || !('fields' in model)) {
+        throw new Error(`No schema definition found for \`${cellName}\``)
+      }
+
       idName = getIdName(model)
       idType = getIdType(model)
       typeName = model.name

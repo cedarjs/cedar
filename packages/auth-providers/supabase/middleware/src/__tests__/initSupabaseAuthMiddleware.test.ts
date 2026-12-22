@@ -358,4 +358,33 @@ describe('initSupabaseAuthMiddleware()', () => {
 
     vi.resetAllMocks()
   })
+
+  it('keeps the cookies when Supabase cannot be reached', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockReturnValue()
+
+    const error = new Error('fetch failed')
+    error.name = 'AuthRetryableFetchError'
+    vi.mocked(authDecoder).mockRejectedValueOnce(error)
+
+    const cookie =
+      'auth-provider=supabase;sb-example-auth-token=dummy_access_token'
+    const [middleware] = initSupabaseAuthMiddleware(options)
+    const req = new MiddlewareRequest(
+      new Request('http://localhost:8911/authenticated-request', {
+        headers: { cookie },
+      }),
+    )
+    const res = new MiddlewareResponse()
+
+    await middleware(req, res)
+
+    expect(req.serverAuthState.get()).toEqual({
+      ...unauthenticatedServerAuthState,
+      cookieHeader: cookie,
+    })
+    expect(res.cookies.getWithOptions('auth-provider')).toBeUndefined()
+    expect(res.cookies.getWithOptions('sb-example-auth-token')).toBeUndefined()
+
+    consoleError.mockRestore()
+  })
 })

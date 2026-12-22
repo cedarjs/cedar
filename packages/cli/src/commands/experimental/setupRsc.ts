@@ -8,10 +8,10 @@ export const command = 'setup-rsc'
 
 export const description = 'Enable React Server Components (RSC)'
 
-export const EXPERIMENTAL_TOPIC_ID = 5081
+export const EXPERIMENTAL_TOPIC_ID = '5081'
 
 export const builder = (yargs: Argv) => {
-  yargs
+  return yargs
     .option('force', {
       alias: 'f',
       default: false,

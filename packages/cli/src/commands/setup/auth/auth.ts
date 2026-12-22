@@ -34,7 +34,7 @@ export async function builder(yargs: Argv) {
       'auth0',
       'Set up auth for Auth0',
       (yargs: Argv) => standardAuthBuilder(yargs),
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth auth0',
           force: args.force,
@@ -49,7 +49,7 @@ export async function builder(yargs: Argv) {
       ['azure-active-directory', 'azureActiveDirectory'],
       'Set up auth for Azure Active Directory',
       (yargs: Argv) => standardAuthBuilder(yargs),
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth azure-active-directory',
           force: args.force,
@@ -66,7 +66,7 @@ export async function builder(yargs: Argv) {
       'clerk',
       'Set up auth for Clerk',
       (yargs: Argv) => standardAuthBuilder(yargs),
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth clerk',
           force: args.force,
@@ -81,7 +81,7 @@ export async function builder(yargs: Argv) {
       'custom',
       'Set up a custom auth provider',
       (yargs: Argv) => standardAuthBuilder(yargs),
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth custom',
           force: args.force,
@@ -116,12 +116,13 @@ export async function builder(yargs: Argv) {
             type: 'boolean',
           })
       },
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth dbAuth',
           force: args.force,
           verbose: args.verbose,
-          webauthn: args.webauthn,
+          // `--webauthn` defaults to `null`, which isn't a telemetry value
+          webauthn: args.webauthn ?? undefined,
         })
         const handler = await getAuthSetupHandler('@cedarjs/auth-dbauth-setup')
         console.log()
@@ -132,7 +133,7 @@ export async function builder(yargs: Argv) {
       'firebase',
       'Set up auth for Firebase',
       (yargs: Argv) => standardAuthBuilder(yargs),
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth firebase',
           force: args.force,
@@ -149,7 +150,7 @@ export async function builder(yargs: Argv) {
       'netlify',
       'Set up auth for Netlify',
       (yargs: Argv) => standardAuthBuilder(yargs),
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth netlify',
           force: args.force,
@@ -164,7 +165,7 @@ export async function builder(yargs: Argv) {
       'supabase',
       'Set up auth for Supabase',
       (yargs: Argv) => standardAuthBuilder(yargs),
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth supabase',
           force: args.force,
@@ -181,7 +182,7 @@ export async function builder(yargs: Argv) {
       'supertokens',
       'Set up auth for SuperTokens',
       (yargs: Argv) => standardAuthBuilder(yargs),
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth supertokens',
           force: args.force,
@@ -194,11 +195,13 @@ export async function builder(yargs: Argv) {
         handler(args)
       },
     )
+
+  return yargs
 }
 
 function directToCustomAuthCommand(
   provider: string,
-): [string, boolean, () => void, () => void] {
+): [string, false, () => void, () => void] {
   // cmd, description, builder, handler
   return [
     provider,
@@ -347,3 +350,8 @@ function isInstalled(module: string): boolean {
     return false
   }
 }
+
+// The yargs types require every command module to export a handler. The
+// subcommands registered in `builder` do the work, so this handler does
+// nothing.
+export const handler = () => {}

@@ -37,6 +37,10 @@ export function cedarVitestApiConfigPlugin(): Plugin {
           // true } }` as a workaround. Vitest 4 removed `poolOptions` and
           // supports `fileParallelism` in project configs.
           fileParallelism: false,
+          // Resets the test database once per run
+          globalSetup: [
+            path.join(import.meta.dirname, 'vitest-api.global-setup.js'),
+          ],
           setupFiles: [path.join(import.meta.dirname, 'vitest-api.setup.js')],
         },
       }

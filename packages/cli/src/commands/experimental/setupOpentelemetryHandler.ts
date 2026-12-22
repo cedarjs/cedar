@@ -102,9 +102,11 @@ export const handler = async ({
     {
       title: 'Notice: GraphQL function update...',
       enabled: () => {
-        return fs.existsSync(
-          resolveFile(path.join(getPaths().api.functions, 'graphql')),
+        const graphqlFunction = resolveFile(
+          path.join(getPaths().api.functions, 'graphql'),
         )
+
+        return graphqlFunction !== null && fs.existsSync(graphqlFunction)
       },
       task: (_ctx: unknown, task: { output: string }) => {
         task.output = [
@@ -125,9 +127,9 @@ export const handler = async ({
     {
       title: 'Notice: GraphQL function update (server file)...',
       enabled: () => {
-        return fs.existsSync(
-          resolveFile(path.join(getPaths().api.src, 'server')),
-        )
+        const serverFile = resolveFile(path.join(getPaths().api.src, 'server'))
+
+        return serverFile !== null && fs.existsSync(serverFile)
       },
       task: (_ctx: unknown, task: { output: string }) => {
         task.output = [
@@ -224,16 +226,9 @@ export const handler = async ({
     [
       {
         title: 'Confirmation',
-        task: async (
-          _ctx: unknown,
-          task: {
-            prompt: (adapter: unknown) => {
-              run: (opts: Record<string, unknown>) => Promise<boolean>
-            }
-          },
-        ) => {
+        task: async (_ctx, task) => {
           const prompt = task.prompt(ListrEnquirerPromptAdapter)
-          const confirmation = await prompt.run({
+          const confirmation = await prompt.run<boolean>({
             type: 'Confirm',
             message: 'OpenTelemetry support is experimental. Continue?',
           })
@@ -252,7 +247,7 @@ export const handler = async ({
       },
     ],
     {
-      rendererOptions: { collapseSubtasks: false, persistentOutput: true },
+      rendererOptions: { collapseSubtasks: false },
       renderer: verbose ? 'verbose' : 'default',
     },
   )

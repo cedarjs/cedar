@@ -4,6 +4,7 @@ import fs from 'node:fs'
 import type * as NodeFs from 'node:fs'
 import path from 'path'
 
+import { Listr } from 'listr2'
 import { vol } from 'memfs'
 import { vi, test, describe, beforeEach, afterEach, expect } from 'vitest'
 
@@ -16,6 +17,15 @@ import { files } from '../../../generate/scaffold/scaffoldHandler.js'
 import { getYargsDefaults as getDefaults } from '../../../generate/yargsCommandHelpers.js'
 import { customOrDefaultTemplatePath } from '../../../generate/yargsHandlerHelpers.js'
 import { tasks } from '../scaffoldHandler.js'
+
+/**
+ * Runs one task of a task list on its own, with the silent renderer.
+ */
+function runTask(taskList: Listr, index: number) {
+  return new Listr([taskList.tasks[index].task], {
+    silentRendererCondition: true,
+  }).run()
+}
 
 vi.mock('node:fs', async () => ({ default: (await import('memfs')).fs }))
 vi.mock('execa')
@@ -114,9 +124,8 @@ describe('rw destroy scaffold', () => {
         tests: false,
         nestScaffoldByModel: true,
       })
-      t.options.renderer = 'silent'
 
-      return t.tasks[0].run().then(async () => {
+      return runTask(t, 0).then(async () => {
         const generatedFiles = Object.keys(
           await files({
             ...getDefaultArgs(getDefaults()),
@@ -166,9 +175,8 @@ describe('rw destroy scaffold', () => {
           tests: false,
           nestScaffoldByModel: true,
         })
-        t.options.renderer = 'silent'
 
-        return t.tasks[0].run().then(async () => {
+        return runTask(t, 0).then(async () => {
           const generatedFiles = Object.keys(
             await files({
               ...getDefaultArgs(getDefaults()),
@@ -193,9 +201,8 @@ describe('rw destroy scaffold', () => {
           tests: false,
           nestScaffoldByModel: true,
         })
-        t.options.renderer = 'silent'
 
-        await t.tasks[0].run()
+        await runTask(t, 0)
 
         const deletedFiles = unlinkSpy.mock.calls.map((call) => String(call[0]))
         expect(
@@ -212,9 +219,8 @@ describe('rw destroy scaffold', () => {
         tests: false,
         nestScaffoldByModel: true,
       })
-      t.options.renderer = 'silent'
 
-      return t.tasks[1].run().then(() => {
+      return runTask(t, 1).then(() => {
         const routes = fs.readFileSync(getPaths().web.routes, 'utf-8')
         expect(routes).toEqual(
           [
@@ -234,9 +240,8 @@ describe('rw destroy scaffold', () => {
         tests: false,
         nestScaffoldByModel: true,
       })
-      t.options.renderer = 'silent'
 
-      await t.tasks[0].run()
+      await runTask(t, 0)
 
       expect(unlinkSpy).toHaveBeenCalledWith(
         path.join(
@@ -286,11 +291,10 @@ describe('rw destroy scaffold', () => {
         tests: false,
         nestScaffoldByModel: true,
       })
-      t.options.renderer = 'silent'
 
       // Cleaning up routes and removing the layout import
-      await t.tasks[1].run()
-      await t.tasks[3].run()
+      await runTask(t, 1)
+      await runTask(t, 3)
 
       expect(fs.readFileSync(getPaths().web.routes, 'utf-8')).toEqual(
         [
@@ -328,10 +332,9 @@ describe('rw destroy scaffold', () => {
         tests: false,
         nestScaffoldByModel: true,
       })
-      t.options.renderer = 'silent'
 
       // Removing the Set import
-      await t.tasks[2].run()
+      await runTask(t, 2)
 
       expect(fs.readFileSync(getPaths().web.routes, 'utf-8')).toContain(
         "import { Router, Route, PrivateSet } from '@cedarjs/router'",
@@ -357,10 +360,9 @@ describe('rw destroy scaffold', () => {
         tests: false,
         nestScaffoldByModel: true,
       })
-      t.options.renderer = 'silent'
 
       // Removing the Set import
-      await t.tasks[2].run()
+      await runTask(t, 2)
 
       expect(fs.readFileSync(getPaths().web.routes, 'utf-8')).toContain(
         [
@@ -388,10 +390,9 @@ describe('rw destroy scaffold', () => {
         tests: false,
         nestScaffoldByModel: true,
       })
-      t.options.renderer = 'silent'
 
       // Removing the Set import
-      await t.tasks[2].run()
+      await runTask(t, 2)
 
       expect(fs.readFileSync(getPaths().web.routes, 'utf-8')).toEqual(
         [
@@ -419,10 +420,9 @@ describe('rw destroy scaffold', () => {
         tests: false,
         nestScaffoldByModel: true,
       })
-      t.options.renderer = 'silent'
 
       // Removing the Set import
-      await t.tasks[2].run()
+      await runTask(t, 2)
 
       expect(fs.readFileSync(getPaths().web.routes, 'utf-8')).toEqual(
         [
@@ -453,10 +453,9 @@ describe('rw destroy scaffold', () => {
         tests: false,
         nestScaffoldByModel: true,
       })
-      t.options.renderer = 'silent'
 
       // Removing the Set import
-      await t.tasks[2].run()
+      await runTask(t, 2)
 
       expect(fs.readFileSync(getPaths().web.routes, 'utf-8')).toEqual(routes)
     })
@@ -474,10 +473,9 @@ describe('rw destroy scaffold', () => {
         tests: false,
         nestScaffoldByModel: true,
       })
-      t.options.renderer = 'silent'
 
       // Removing the Set import
-      await t.tasks[2].run()
+      await runTask(t, 2)
 
       expect(fs.readFileSync(getPaths().web.routes, 'utf-8')).toEqual(routes)
     })
@@ -497,10 +495,9 @@ describe('rw destroy scaffold', () => {
         tests: false,
         nestScaffoldByModel: true,
       })
-      t.options.renderer = 'silent'
 
       // Removing the Set import
-      await t.tasks[2].run()
+      await runTask(t, 2)
 
       expect(fs.readFileSync(getPaths().web.routes, 'utf-8')).toEqual(
         [
@@ -541,10 +538,9 @@ describe('rw destroy scaffold', () => {
         tests: false,
         nestScaffoldByModel: true,
       })
-      t.options.renderer = 'silent'
 
       // Cleaning up routes
-      await t.tasks[1].run()
+      await runTask(t, 1)
 
       const routes = fs.readFileSync(getPaths().web.routes, 'utf-8')
       expect(routes).toContain('<PrivateSet unauthenticated="home">')
@@ -568,10 +564,9 @@ describe('rw destroy scaffold', () => {
         tests: false,
         nestScaffoldByModel: true,
       })
-      t.options.renderer = 'silent'
 
       // Removing the layout import
-      await t.tasks[3].run()
+      await runTask(t, 3)
 
       expect(fs.readFileSync(getPaths().web.routes, 'utf-8')).toEqual(
         [
@@ -622,9 +617,8 @@ describe('rw destroy scaffold', () => {
         tests: false,
         nestScaffoldByModel: true,
       })
-      t.options.renderer = 'silent'
 
-      return t.tasks[0].run().then(async () => {
+      return runTask(t, 0).then(async () => {
         const generatedFiles = Object.keys(
           await files({
             ...getDefaultArgs(getDefaults()),
@@ -674,9 +668,8 @@ describe('rw destroy scaffold', () => {
           tests: false,
           nestScaffoldByModel: true,
         })
-        t.options.renderer = 'silent'
 
-        return t.tasks[0].run().then(async () => {
+        return runTask(t, 0).then(async () => {
           const generatedFiles = Object.keys(
             await files({
               ...getDefaultArgs(getDefaults()),
@@ -702,9 +695,8 @@ describe('rw destroy scaffold', () => {
         tests: false,
         nestScaffoldByModel: true,
       })
-      t.options.renderer = 'silent'
 
-      return t.tasks[1].run().then(() => {
+      return runTask(t, 1).then(() => {
         const routes = fs.readFileSync(getPaths().web.routes, 'utf-8')
         expect(routes).toEqual(
           [

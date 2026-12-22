@@ -7,7 +7,7 @@ export const description =
 export const builder = (yargs: Argv) => {
   // Disable yargs parsing of commands and options because it's forwarded
   // to cedar-jobs
-  yargs
+  return yargs
     .strictOptions(false)
     .strictCommands(false)
     .strict(false)

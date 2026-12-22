@@ -83,13 +83,13 @@ describe('dbAuth', () => {
   })
 
   it('creates a login page', async () => {
-    expect(await dbAuth.files(true, false)).toHaveProperty([
+    expect(await dbAuth.files({})).toHaveProperty([
       path.normalize('/path/to/project/web/src/pages/LoginPage/LoginPage.jsx'),
     ])
   })
 
   it('creates a signup page', async () => {
-    expect(await dbAuth.files(true, false)).toHaveProperty([
+    expect(await dbAuth.files({})).toHaveProperty([
       path.normalize(
         '/path/to/project/web/src/pages/SignupPage/SignupPage.jsx',
       ),
@@ -131,7 +131,7 @@ describe('dbAuth', () => {
   })
 
   it('creates a scaffold CSS file', async () => {
-    expect(await dbAuth.files(true, false)).toHaveProperty([
+    expect(await dbAuth.files({})).toHaveProperty([
       path.normalize('/path/to/project/web/src/scaffold.css'),
     ])
   })
@@ -139,7 +139,9 @@ describe('dbAuth', () => {
   describe('handler', () => {
     describe('process.exit behavior', () => {
       beforeEach(() => {
-        vi.spyOn(process, 'exit').mockImplementation(() => {})
+        // The mock returns instead of exiting, so the test keeps running.
+        // `never` is the return type of `process.exit`
+        vi.spyOn(process, 'exit').mockImplementation(() => undefined as never)
         vi.spyOn(console, 'info').mockImplementation(() => {})
       })
 
@@ -261,7 +263,7 @@ describe('dbAuth', () => {
       expect(correctPrompt).toBe(true)
 
       // Verify that the final log message is not the webauthn one
-      expect(mockConsoleLog.mock.calls.at(-1)[0]).toMatch(
+      expect(mockConsoleLog.mock.calls.at(-1)?.[0]).toMatch(
         /Look in LoginPage, Sign/,
       )
       mockConsoleLog.mockRestore()
@@ -289,7 +291,7 @@ describe('dbAuth', () => {
       })
 
       // Verify that the final log message is the webauthn one
-      expect(mockConsoleLog.mock.calls.at(-1)[0]).toMatch(
+      expect(mockConsoleLog.mock.calls.at(-1)?.[0]).toMatch(
         /In LoginPage, look for the `REDIRECT`/,
       )
       mockConsoleLog.mockRestore()

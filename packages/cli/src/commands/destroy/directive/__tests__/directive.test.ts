@@ -20,8 +20,10 @@ import type * as Lib from '../../../../lib/index.js'
 import { files } from '../../../generate/directive/directiveHandler.js'
 import { tasks } from '../directiveHandler.js'
 
-beforeEach(() => {
-  vol.fromJSON(files({ name: 'require-admin', type: 'validator', tests: true }))
+beforeEach(async () => {
+  vol.fromJSON(
+    await files({ name: 'require-admin', type: 'validator', tests: true }),
+  )
   vi.spyOn(console, 'info').mockImplementation(() => {})
   vi.spyOn(console, 'log').mockImplementation(() => {})
 })
@@ -40,11 +42,10 @@ test('destroys directive files', async () => {
       files({ ...args, type: 'validator' }),
     name: 'require-admin',
   })
-  t.options.renderer = 'silent'
 
-  return t.run().then(() => {
+  return t.run().then(async () => {
     const generatedFiles = Object.keys(
-      files({ name: 'require-admin', type: 'validator', tests: true }),
+      await files({ name: 'require-admin', type: 'validator', tests: true }),
     )
     expect(generatedFiles.length).toEqual(unlinkSpy.mock.calls.length)
     generatedFiles.forEach((f) => expect(unlinkSpy).toHaveBeenCalledWith(f))
