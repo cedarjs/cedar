@@ -43,7 +43,7 @@ export interface OAuthTransactionData {
 
 /**
  * Encodes transaction data for the cookie value. Reuses `encryptSession`
- * (AES-256-CBC keyed by `SESSION_SECRET`, same as the dbAuth session cookie)
+ * (AES-256-GCM keyed by `SESSION_SECRET`, same as the dbAuth session cookie)
  * for the encryption, but not `decryptSession`'s `data;csrf` string
  * convention — the payload is wrapped in a base64url string first so it can
  * never collide with the `;` that convention splits on.

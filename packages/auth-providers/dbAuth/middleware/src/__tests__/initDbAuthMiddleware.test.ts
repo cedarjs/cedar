@@ -273,6 +273,39 @@ describe('dbAuthMiddleware', () => {
       expect(res).toHaveProperty('status', 200)
     })
 
+    it('does not write the auth request or response to the console', async () => {
+      const consoleSpies = [
+        vi.spyOn(console, 'log').mockImplementation(() => {}),
+        vi.spyOn(console, 'info').mockImplementation(() => {}),
+        vi.spyOn(console, 'debug').mockImplementation(() => {}),
+      ]
+
+      const req = new MWRequest(
+        new Request('http://localhost:8911/middleware/dbauth/auth', {
+          method: 'POST',
+          body: JSON.stringify({ method: 'login' }),
+        }),
+      )
+
+      const [middleware] = initDbAuthMiddleware({
+        cookieName: 'session_8911',
+        getCurrentUser: async () => ({}),
+        dbAuthHandler: async () => ({
+          body: JSON.stringify({ id: 2 }),
+          headers: { 'set-cookie': 'session_8911=some-encrypted-cookie' },
+          statusCode: 200,
+        }),
+      })
+
+      const res = await middleware(req, MiddlewareResponse.next())
+
+      const consoleCalls = consoleSpies.flatMap((spy) => spy.mock.calls)
+      consoleSpies.forEach((spy) => spy.mockRestore())
+
+      expect(res).toHaveProperty('status', 200)
+      expect(consoleCalls).toEqual([])
+    })
+
     it('handles a logout request', async () => {
       const request = new Request(
         'http://localhost:8911/middleware/dbauth/auth?method=logout',
@@ -403,8 +436,7 @@ describe('dbAuthMiddleware', () => {
     })
 
     it('handles a getToken request', async () => {
-      const cookieHeader =
-        'session=ko6iXKV11DSjb6kFJ4iwcf1FEqa5wPpbL1sdtKiV51Y=|cQaYkOPG/r3ILxWiFiz90w=='
+      const cookieHeader = 'session=session-value'
 
       const request = new Request(
         'http://localhost:8911/middleware/dbauth/auth?method=getToken',
