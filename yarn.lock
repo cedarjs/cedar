@@ -3137,7 +3137,7 @@ __metadata:
     "@cedarjs/telemetry": "workspace:*"
     "@types/yargs": "catalog:"
     execa: "catalog:"
-    storybook: "npm:8.6.19"
+    storybook: "npm:8.6.20"
     storybook-framework-cedarjs: "workspace:*"
     termi-link: "catalog:"
     typescript: "catalog:"
@@ -11244,9 +11244,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@storybook/addon-actions@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/addon-actions@npm:8.6.19"
+"@storybook/addon-actions@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/addon-actions@npm:8.6.20"
   dependencies:
     "@storybook/global": "npm:^5.0.0"
     "@types/uuid": "npm:^9.0.1"
@@ -11254,176 +11254,176 @@ __metadata:
     polished: "npm:^4.2.2"
     uuid: "npm:^9.0.0"
   peerDependencies:
-    storybook: ^8.6.19
-  checksum: 10c0/dcc6f554358984be99d09f4881239f1bed0f54445eb79560e7650c3fe2c07d04f9be44fedf4c7e246d43dfce74ae38ac1e0d84b1ad18582a9cdae35a2b1965b0
+    storybook: ^8.6.20
+  checksum: 10c0/8736915a222b494bf1dcc17e79c498f25b0dcbe269246adb8e00eb6a82a24b08310b8477f8f11c298e58ada5e6b298b7e1ac667e9b66cd5c2a594602729c2122
   languageName: node
   linkType: hard
 
-"@storybook/addon-backgrounds@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/addon-backgrounds@npm:8.6.19"
+"@storybook/addon-backgrounds@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/addon-backgrounds@npm:8.6.20"
   dependencies:
     "@storybook/global": "npm:^5.0.0"
     memoizerific: "npm:^1.11.3"
     ts-dedent: "npm:^2.0.0"
   peerDependencies:
-    storybook: ^8.6.19
-  checksum: 10c0/5df656b2646ef3c65b217cd5659373e469714856344e25d65f33c553ff23ceecdc0c5bc2cbca83cf4bb13490be6ff36e5701144381e915b1f769bb8a42cbf205
+    storybook: ^8.6.20
+  checksum: 10c0/eb8b1d59166ceaf8a04129ad2080ae28534b366957fdaef9b85834c17ef9e1ec75d25abc02bacdfbb741b7ac955614d9a88e7f3b294b21349e70504122a890eb
   languageName: node
   linkType: hard
 
-"@storybook/addon-controls@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/addon-controls@npm:8.6.19"
+"@storybook/addon-controls@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/addon-controls@npm:8.6.20"
   dependencies:
     "@storybook/global": "npm:^5.0.0"
     dequal: "npm:^2.0.2"
     ts-dedent: "npm:^2.0.0"
   peerDependencies:
-    storybook: ^8.6.19
-  checksum: 10c0/d6f4936b7ec707cb6f99fb40f58d95ca6d4ac0aa7d141a55f7ed4cc776f97ed9175f48764e3a369593c13962d5405672643e2604e8826bce1dd28e3659e37081
+    storybook: ^8.6.20
+  checksum: 10c0/5f27772c21ab0e947cf6e61b3791ef4978bbea051528fecfa3df42f1a3df7addc146202b536c8f5c08219dced636f3ab33bec9e7c8ce36840e49a5896a3e02c5
   languageName: node
   linkType: hard
 
-"@storybook/addon-docs@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/addon-docs@npm:8.6.19"
+"@storybook/addon-docs@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/addon-docs@npm:8.6.20"
   dependencies:
     "@mdx-js/react": "npm:^3.0.0"
-    "@storybook/blocks": "npm:8.6.19"
-    "@storybook/csf-plugin": "npm:8.6.19"
-    "@storybook/react-dom-shim": "npm:8.6.19"
+    "@storybook/blocks": "npm:8.6.20"
+    "@storybook/csf-plugin": "npm:8.6.20"
+    "@storybook/react-dom-shim": "npm:8.6.20"
     react: "npm:^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0"
     react-dom: "npm:^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0"
     ts-dedent: "npm:^2.0.0"
   peerDependencies:
-    storybook: ^8.6.19
-  checksum: 10c0/2e9d8c1e5116f96d8a73b14b535b1dbd0cabbaec1e36c7e20d4a786b5cc7b63fbf395a0a957cc0553646266ca5733391ac9a07bb2f472ae6ecee3aaaadefcbdb
+    storybook: ^8.6.20
+  checksum: 10c0/4cef52105293736caf895590430ba4c4fa382095489068751a8d9c26fd72f313b4afd38b726cc01d1b63c162b0a6d0c1a49d55523d441ff42a96319f59680e3a
   languageName: node
   linkType: hard
 
-"@storybook/addon-essentials@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/addon-essentials@npm:8.6.19"
+"@storybook/addon-essentials@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/addon-essentials@npm:8.6.20"
   dependencies:
-    "@storybook/addon-actions": "npm:8.6.19"
-    "@storybook/addon-backgrounds": "npm:8.6.19"
-    "@storybook/addon-controls": "npm:8.6.19"
-    "@storybook/addon-docs": "npm:8.6.19"
-    "@storybook/addon-highlight": "npm:8.6.19"
-    "@storybook/addon-measure": "npm:8.6.19"
-    "@storybook/addon-outline": "npm:8.6.19"
-    "@storybook/addon-toolbars": "npm:8.6.19"
-    "@storybook/addon-viewport": "npm:8.6.19"
+    "@storybook/addon-actions": "npm:8.6.20"
+    "@storybook/addon-backgrounds": "npm:8.6.20"
+    "@storybook/addon-controls": "npm:8.6.20"
+    "@storybook/addon-docs": "npm:8.6.20"
+    "@storybook/addon-highlight": "npm:8.6.20"
+    "@storybook/addon-measure": "npm:8.6.20"
+    "@storybook/addon-outline": "npm:8.6.20"
+    "@storybook/addon-toolbars": "npm:8.6.20"
+    "@storybook/addon-viewport": "npm:8.6.20"
     ts-dedent: "npm:^2.0.0"
   peerDependencies:
-    storybook: ^8.6.19
-  checksum: 10c0/50939c9565f3da0d040f050228c3a5c2a0e937968eba881127b5cc4216b0b63eb7137afe22afcb07f6d1deff24e738bc374084f102d1d4740126f6a9c7f31877
+    storybook: ^8.6.20
+  checksum: 10c0/7ccedd77b2c49731d746d396c0c46ae0089b946c0eb9eb0b9fc22f6c57a6fb278dbdbdcd07488a0d3c7c67e078daebc7cfefedbd0b6c7b9d55bb6e58bf728222
   languageName: node
   linkType: hard
 
-"@storybook/addon-highlight@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/addon-highlight@npm:8.6.19"
+"@storybook/addon-highlight@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/addon-highlight@npm:8.6.20"
   dependencies:
     "@storybook/global": "npm:^5.0.0"
   peerDependencies:
-    storybook: ^8.6.19
-  checksum: 10c0/2b426fead099f385c72d90cb65ed30740d97ab94fc9472d9b3b92830414e1c1df3c8f5f491c5fa4de86f0913f9e41f8ca5e788b404aa10f025f6bc20dc1ebd0a
+    storybook: ^8.6.20
+  checksum: 10c0/44d89ab444f1b1081e0ed04da02064b7e9e321b20190ea22ed0ba3d39c02e9fc8e1ea9e3d4fa4bbfa76c0fece3af6de0d4fbe4e7ece5357ef57053c495994ae3
   languageName: node
   linkType: hard
 
-"@storybook/addon-measure@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/addon-measure@npm:8.6.19"
+"@storybook/addon-measure@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/addon-measure@npm:8.6.20"
   dependencies:
     "@storybook/global": "npm:^5.0.0"
     tiny-invariant: "npm:^1.3.1"
   peerDependencies:
-    storybook: ^8.6.19
-  checksum: 10c0/f1666452cf3e27daa59ac2c4d4076c219016f9563ba9ab244ddd60722f1703d68874f6decda61fd9ed484e915592715c088b3cf2b4bd459467dec35f4aa7600b
+    storybook: ^8.6.20
+  checksum: 10c0/d2866c26bbca269e033db906d90a78aa73a1dfd0f607cd8d91f0354924e164bc46ceada4eb414b3f913fd97f3bd25ee8a0f3ef9c96d0762531a6d095bc90c499
   languageName: node
   linkType: hard
 
-"@storybook/addon-outline@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/addon-outline@npm:8.6.19"
+"@storybook/addon-outline@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/addon-outline@npm:8.6.20"
   dependencies:
     "@storybook/global": "npm:^5.0.0"
     ts-dedent: "npm:^2.0.0"
   peerDependencies:
-    storybook: ^8.6.19
-  checksum: 10c0/7eb7d58e85a8a7f1e29827498dfbd5add3744412f08f00c4fda706de3577dfa1114c430c35ff2cfa0a2f7b0de34a999f953ecdc06e6f12065f62e050d57b5f5d
+    storybook: ^8.6.20
+  checksum: 10c0/e6d820798e22fff93c01eef810a888d9fdf3b9823c0669d458f10a05ca9efc51f35b341ea5d765c41d4ab80751943ed97df3bbcc66f0c93fb35a26f975a76b1b
   languageName: node
   linkType: hard
 
-"@storybook/addon-toolbars@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/addon-toolbars@npm:8.6.19"
+"@storybook/addon-toolbars@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/addon-toolbars@npm:8.6.20"
   peerDependencies:
-    storybook: ^8.6.19
-  checksum: 10c0/bb3c111a4247780010e8cc3cfb426ff12e8a535745c3fb1d859f709a16571e008ffe690547be51e1adf58bc7dddc857a02448f53d37ebaddf7c0cf8e7cb78ae2
+    storybook: ^8.6.20
+  checksum: 10c0/1d0d7b7467aa412517047b6a4baf8554ed9cb86991e9f3752e3c76365ff26c881e6e4c9017a5326492970b318b85e2d7ece6778ee34e56a9658e511b081b3838
   languageName: node
   linkType: hard
 
-"@storybook/addon-viewport@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/addon-viewport@npm:8.6.19"
+"@storybook/addon-viewport@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/addon-viewport@npm:8.6.20"
   dependencies:
     memoizerific: "npm:^1.11.3"
   peerDependencies:
-    storybook: ^8.6.19
-  checksum: 10c0/d00983701adcbb24048e7191581352e6b112087628962e454000ab61fd7d5f08274673278767c5f34e388ec27908221e0ddedf3729eaa89be2b50db100a50676
+    storybook: ^8.6.20
+  checksum: 10c0/02101475f31b415abb64f4fd4cfa35de316eca6a4ae2e007e9863b7690c71a03209e2d2f157a9ff8deaac383cf88cc2d896883b925fb59494480dee4e173efd1
   languageName: node
   linkType: hard
 
-"@storybook/blocks@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/blocks@npm:8.6.19"
+"@storybook/blocks@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/blocks@npm:8.6.20"
   dependencies:
     "@storybook/icons": "npm:^1.2.12"
     ts-dedent: "npm:^2.0.0"
   peerDependencies:
     react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
     react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0
-    storybook: ^8.6.19
+    storybook: ^8.6.20
   peerDependenciesMeta:
     react:
       optional: true
     react-dom:
       optional: true
-  checksum: 10c0/22abc6642e4bc99f611d5b151607af3bacc184cb17e635269cc791f0a4debd59262c6a65cb70d58c0abe6352dc9a11728a8b96a2cd5679470b0fb52f76e0333b
+  checksum: 10c0/c5a552da37a160b2ff46d1ed69340151c44d6830ea0bd08ee48c2211a8a34bcc4ed174c1687df4334097446b0786e4cefba00944e59929e1fb926c7af18bfd68
   languageName: node
   linkType: hard
 
-"@storybook/builder-vite@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/builder-vite@npm:8.6.19"
+"@storybook/builder-vite@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/builder-vite@npm:8.6.20"
   dependencies:
-    "@storybook/csf-plugin": "npm:8.6.19"
+    "@storybook/csf-plugin": "npm:8.6.20"
     browser-assert: "npm:^1.2.1"
     ts-dedent: "npm:^2.0.0"
   peerDependencies:
-    storybook: ^8.6.19
+    storybook: ^8.6.20
     vite: ^4.0.0 || ^5.0.0 || ^6.0.0
-  checksum: 10c0/5b9c54cc603b25b68d885ed26c1293fa59917b2f9b78cf6a32adb9ffc51f29258bb260d319705d352858f7d144268be1d80168e236dc0e25c8e8cd28e518140b
+  checksum: 10c0/fc276952379747c79cbed1b86a9f9e6e125db5584b1995165887379d38905b168c2aa3b7ec21b58ab3e7fbeeac28d818e23b130f133dbbb430ba8363cb4b983d
   languageName: node
   linkType: hard
 
-"@storybook/components@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/components@npm:8.6.19"
+"@storybook/components@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/components@npm:8.6.20"
   peerDependencies:
     storybook: ^8.2.0 || ^8.3.0-0 || ^8.4.0-0 || ^8.5.0-0 || ^8.6.0-0
-  checksum: 10c0/fc3434207cc2e4cc00051b76441a3005a9b258a5d82b147e2e4e4d175e97e6e87d327409e9c426b9d9c55e2f0a07ba1fdc0e62fb8e3b1ee3a0519bbfe5efe6ac
+  checksum: 10c0/3a3929bab57ed7565bbe4b121978816ad9bc19497803de8837802243c2980ee8e2481efb658ed36333c7693c2bc99ac125a4e9494431334e966e266d27929d11
   languageName: node
   linkType: hard
 
-"@storybook/core@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/core@npm:8.6.19"
+"@storybook/core@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/core@npm:8.6.20"
   dependencies:
-    "@storybook/theming": "npm:8.6.19"
+    "@storybook/theming": "npm:8.6.20"
     better-opn: "npm:^3.0.2"
     browser-assert: "npm:^1.2.1"
     esbuild: "npm:^0.18.0 || ^0.19.0 || ^0.20.0 || ^0.21.0 || ^0.22.0 || ^0.23.0 || ^0.24.0 || ^0.25.0"
@@ -11439,18 +11439,18 @@ __metadata:
   peerDependenciesMeta:
     prettier:
       optional: true
-  checksum: 10c0/e856f5576168dd4eda986d672fa8ae4d24f5d5bb60f7c0e70fea47ca5207b3e60ab0c7f69fc0821ac1ce65478564ffa68c9d4f3ea340c53e12c7f471f455abef
+  checksum: 10c0/710adb2ba170f406856a97a7bfba423493b1b2ed5411bfd2d14499bf09e29453acc77fc605542b8864080993629e9833c4244e65c7a672ff1a0f422157fc2a71
   languageName: node
   linkType: hard
 
-"@storybook/csf-plugin@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/csf-plugin@npm:8.6.19"
+"@storybook/csf-plugin@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/csf-plugin@npm:8.6.20"
   dependencies:
     unplugin: "npm:^1.3.1"
   peerDependencies:
-    storybook: ^8.6.19
-  checksum: 10c0/edf6efbab100611f8bd1a87cd4229f62dd21e10268bda59d1e4485ec7bbef6b3a2491a4324fcc2074d4013d8aeba48bd241ac98c3abd7fb7f0b0663f2f52a583
+    storybook: ^8.6.20
+  checksum: 10c0/8a1be1a483c6edc8b124e4c6c41bc8b5f68d225d4b2114f36a0b61af4c7b36c3a7d7e0a39665471d4d748f3bc24f8e1b10fdd8c20950aa924b2ddd1a21c5e256
   languageName: node
   linkType: hard
 
@@ -11471,75 +11471,75 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@storybook/manager-api@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/manager-api@npm:8.6.19"
+"@storybook/manager-api@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/manager-api@npm:8.6.20"
   peerDependencies:
     storybook: ^8.2.0 || ^8.3.0-0 || ^8.4.0-0 || ^8.5.0-0 || ^8.6.0-0
-  checksum: 10c0/40e957a9a20a9f920f17bf505c5a6fa73f36a262318c78ca52d99362052714b900598d14dc64ce4f5efe615e2f1fa4570b64c73dbe83372128c572e9a17d0b89
+  checksum: 10c0/1384a77637acd8644edc6a020d5a57737dc2370e18f5c416f1e6aa32b17c70f54eebc813c384bb31594c3344dbc9f7969ae98da49ae8b08a7fa60b200589dd0d
   languageName: node
   linkType: hard
 
-"@storybook/preview-api@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/preview-api@npm:8.6.19"
+"@storybook/preview-api@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/preview-api@npm:8.6.20"
   peerDependencies:
     storybook: ^8.2.0 || ^8.3.0-0 || ^8.4.0-0 || ^8.5.0-0 || ^8.6.0-0
-  checksum: 10c0/98eec8a9cd561b290941b83b0005128e8bb0adf2b71264d978d1480b7dbf49691400f2dd50c005a8384d06f87b34ead14e38f70bade058648bf19ecc9ba0566b
+  checksum: 10c0/f5be7709cb41f4d20a139f5ff7ddb36192676fdd2cf96ade59d623a047f9ad82981a7b9af52f103ca4defd1b2b02066f59456b2eb367218460c6a07e27bfb69d
   languageName: node
   linkType: hard
 
-"@storybook/react-dom-shim@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/react-dom-shim@npm:8.6.19"
+"@storybook/react-dom-shim@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/react-dom-shim@npm:8.6.20"
   peerDependencies:
     react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0-beta
     react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0-beta
-    storybook: ^8.6.19
-  checksum: 10c0/be7a013026dbec49770b95ac2129a32a31c5592236dc5e64c2d3241fc27a7a46fe304f30658057777acab572893cac66faa66d130c42e320e1bc8eb9a6e34b54
+    storybook: ^8.6.20
+  checksum: 10c0/b595c243f8c9080d38d58a248c5dac1748c7a49568a63bf37bb488ff51ecf485a95634f419f0fc53903f7b07a30ac191bc140eefa5301724d12c2b81e0b61519
   languageName: node
   linkType: hard
 
-"@storybook/react@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/react@npm:8.6.19"
+"@storybook/react@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/react@npm:8.6.20"
   dependencies:
-    "@storybook/components": "npm:8.6.19"
+    "@storybook/components": "npm:8.6.20"
     "@storybook/global": "npm:^5.0.0"
-    "@storybook/manager-api": "npm:8.6.19"
-    "@storybook/preview-api": "npm:8.6.19"
-    "@storybook/react-dom-shim": "npm:8.6.19"
-    "@storybook/theming": "npm:8.6.19"
+    "@storybook/manager-api": "npm:8.6.20"
+    "@storybook/preview-api": "npm:8.6.20"
+    "@storybook/react-dom-shim": "npm:8.6.20"
+    "@storybook/theming": "npm:8.6.20"
   peerDependencies:
-    "@storybook/test": 8.6.19
+    "@storybook/test": 8.6.20
     react: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0-beta
     react-dom: ^16.8.0 || ^17.0.0 || ^18.0.0 || ^19.0.0-beta
-    storybook: ^8.6.19
+    storybook: ^8.6.20
     typescript: ">= 4.2.x"
   peerDependenciesMeta:
     "@storybook/test":
       optional: true
     typescript:
       optional: true
-  checksum: 10c0/fe96062accb61c8d9cdd802e3444562de4f5f3370ca9921233408bb1bb8993a94159d9f3bef9f174047db4a1cbc5f8697c9d8ab0567c8259192e1fa783965697
+  checksum: 10c0/3562c2a60f46963011895f105603572029c5f49b64adaf8da2cc3aac791b48e6e7e494e7b35f4782a0c77780d1e9d667ece33fb415f262258bdbcb14579feb3a
   languageName: node
   linkType: hard
 
-"@storybook/theming@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/theming@npm:8.6.19"
+"@storybook/theming@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/theming@npm:8.6.20"
   peerDependencies:
     storybook: ^8.2.0 || ^8.3.0-0 || ^8.4.0-0 || ^8.5.0-0 || ^8.6.0-0
-  checksum: 10c0/97831821ffbb7c044e30fc14b87afcc97f4df51952fe204cfbfd79c3ca947da8139a5fba6d800119a0f3c93049ecf86343bb5f679af656429958eaf90e092122
+  checksum: 10c0/aef0cc591695ffdc1e4a699bc1393057890d31e967622b9221a92dcbb09dc21a6c260c5ebc4016278d1950359b5901edc340f0b55f5f117a339e0634b021bba0
   languageName: node
   linkType: hard
 
-"@storybook/types@npm:8.6.19":
-  version: 8.6.19
-  resolution: "@storybook/types@npm:8.6.19"
+"@storybook/types@npm:8.6.20":
+  version: 8.6.20
+  resolution: "@storybook/types@npm:8.6.20"
   peerDependencies:
     storybook: ^8.2.0 || ^8.3.0-0 || ^8.4.0-0 || ^8.5.0-0 || ^8.6.0-0
-  checksum: 10c0/e37af87df41b02e5f3141d3f289b51a7668684589bd5236d8191316c5178da513b4cc9e1d0aaeef0bb858dd08b6189d845d39c2f7ee59352e5439f9f6dea459c
+  checksum: 10c0/d821d289381fb6265d34f8c9923bd3c1617bb001fd06557a3a069a53a4dd3089e87802702ae6851f3e9e8f18bbc8c036987f55edd680e44f6a9cf02314527f52
   languageName: node
   linkType: hard
 
@@ -27661,10 +27661,10 @@ __metadata:
   dependencies:
     "@cedarjs/testing": "workspace:*"
     "@rollup/pluginutils": "npm:5.6.1"
-    "@storybook/addon-essentials": "npm:8.6.19"
-    "@storybook/builder-vite": "npm:8.6.19"
-    "@storybook/react": "npm:8.6.19"
-    "@storybook/types": "npm:8.6.19"
+    "@storybook/addon-essentials": "npm:8.6.20"
+    "@storybook/builder-vite": "npm:8.6.20"
+    "@storybook/react": "npm:8.6.20"
+    "@storybook/types": "npm:8.6.20"
     "@types/node": "catalog:"
     empathic: "npm:2.1.0"
     magic-string: "catalog:"
@@ -27679,15 +27679,15 @@ __metadata:
     "@cedarjs/router": "workspace:*"
     react: 19.3.1
     react-dom: 19.3.1
-    storybook: 8.6.19
+    storybook: 8.6.20
   languageName: unknown
   linkType: soft
 
-"storybook@npm:8.6.19":
-  version: 8.6.19
-  resolution: "storybook@npm:8.6.19"
+"storybook@npm:8.6.20":
+  version: 8.6.20
+  resolution: "storybook@npm:8.6.20"
   dependencies:
-    "@storybook/core": "npm:8.6.19"
+    "@storybook/core": "npm:8.6.20"
   peerDependencies:
     prettier: ^2 || ^3
   peerDependenciesMeta:
@@ -27697,7 +27697,7 @@ __metadata:
     getstorybook: ./bin/index.cjs
     sb: ./bin/index.cjs
     storybook: ./bin/index.cjs
-  checksum: 10c0/55a7bb5222726089a2d0d316a5dcdcc21c3a762227c06960561297d50f16f6f6cf4200f5d78d705e169ce58339f5a2ab5272d765968fa81687b3bab94cdef502
+  checksum: 10c0/361eeddc89a510e7321e64e019964ab940b9c6fbb7553a9d8a0f06785797856bc55717a8cfbf1f1f858eaa6d51473540d5268b5f92f6ddd40fce474e889f3a98
   languageName: node
   linkType: hard
 
