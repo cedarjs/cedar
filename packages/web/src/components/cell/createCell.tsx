@@ -9,6 +9,7 @@ import { getOperationName } from '../../graphql.js'
 
 import { useCellCacheContext } from './CellCacheContext.js'
 import { CellOperationVariablesProvider } from './CellOperationVariablesContext.js'
+import { CellRefetchProvider } from './CellRefetchContext.js'
 import type { CreateCellProps, DataObject } from './cellTypes.js'
 import { createFragmentCell } from './createFragmentCell.js'
 import { createSuspendingCell } from './createSuspendingCell.js'
@@ -234,7 +235,13 @@ function createNonSuspendingCell<
         }
 
         // See the long comment around line 200 about why we cast to `any` here
-        return <Failure {...(failureProps as any)} />
+        const element = <Failure {...(failureProps as any)} />
+
+        return (
+          <CellRefetchProvider refetch={queryResult.refetch}>
+            {element}
+          </CellRefetchProvider>
+        )
       } else {
         // Apollo Client types errors as `ErrorLike`, but at runtime they're
         // `Error` instances
@@ -255,9 +262,11 @@ function createNonSuspendingCell<
         const element = <Empty {...(emptyProps as any)} />
 
         return (
-          <CellOperationVariablesProvider variables={operationVariables}>
-            {element}
-          </CellOperationVariablesProvider>
+          <CellRefetchProvider refetch={queryResult.refetch}>
+            <CellOperationVariablesProvider variables={operationVariables}>
+              {element}
+            </CellOperationVariablesProvider>
+          </CellRefetchProvider>
         )
       } else {
         const successProps = {
@@ -271,16 +280,24 @@ function createNonSuspendingCell<
         const element = <Success {...(successProps as any)} />
 
         return (
-          <CellOperationVariablesProvider variables={operationVariables}>
-            {element}
-          </CellOperationVariablesProvider>
+          <CellRefetchProvider refetch={queryResult.refetch}>
+            <CellOperationVariablesProvider variables={operationVariables}>
+              {element}
+            </CellOperationVariablesProvider>
+          </CellRefetchProvider>
         )
       }
     } else if (loading) {
       const loadingProps = { ...props, queryResult }
 
       // See the long comment around line 200 about why we cast to `any` here
-      return <Loading {...(loadingProps as any)} />
+      const element = <Loading {...(loadingProps as any)} />
+
+      return (
+        <CellRefetchProvider refetch={queryResult.refetch}>
+          {element}
+        </CellRefetchProvider>
+      )
     } else {
       /**
        * There really shouldn't be an `else` here, but like any piece of software, GraphQL clients have bugs.
