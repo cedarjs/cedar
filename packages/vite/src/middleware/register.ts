@@ -3,13 +3,13 @@ import type Router from 'find-my-way'
 import type { ViteDevServer } from 'vite'
 
 import { getBuiltServerEntryFile } from '@cedarjs/project-config'
-import { MiddlewareResponse } from '@cedarjs/web/middleware'
+import { MiddlewareResponse } from '@cedarjs/web/ssr-middleware'
 import type {
   Middleware,
   MiddlewareClass,
   MiddlewareInvokeOptions,
   MiddlewareRequest,
-} from '@cedarjs/web/middleware'
+} from '@cedarjs/web/ssr-middleware'
 
 import type { EntryServer } from '../types.js'
 import { makeFilePath, ssrLoadEntryServer } from '../utils.js'

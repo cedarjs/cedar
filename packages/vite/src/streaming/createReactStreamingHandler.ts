@@ -18,8 +18,8 @@ import {
 } from '@cedarjs/project-config'
 import { matchPath } from '@cedarjs/router/util'
 import type { TagDescriptor } from '@cedarjs/web'
-import { MiddlewareResponse } from '@cedarjs/web/middleware'
-import type { Middleware } from '@cedarjs/web/middleware'
+import { MiddlewareResponse } from '@cedarjs/web/ssr-middleware'
+import type { Middleware } from '@cedarjs/web/ssr-middleware'
 
 import { invoke } from '../middleware/invokeMiddleware.js'
 import type { EntryServer } from '../types.js'

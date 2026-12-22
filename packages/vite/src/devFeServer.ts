@@ -18,7 +18,7 @@ import { getProjectRoutes } from '@cedarjs/internal/dist/routes.js'
 import type { Paths } from '@cedarjs/project-config'
 import { getConfig, getPaths } from '@cedarjs/project-config'
 import { createPerRequestMap, createServerStorage } from '@cedarjs/server-store'
-import type { Middleware } from '@cedarjs/web/middleware'
+import type { Middleware } from '@cedarjs/web/ssr-middleware'
 
 import { registerFwGlobalsAndShims } from './lib/registerFwGlobalsAndShims.js'
 import { invoke } from './middleware/invokeMiddleware.js'

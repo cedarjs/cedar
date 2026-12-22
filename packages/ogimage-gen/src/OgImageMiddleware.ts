@@ -14,7 +14,7 @@ import type {
   MiddlewareInvokeOptions,
   MiddlewareRequest,
   MiddlewareResponse,
-} from '@cedarjs/web/middleware' with { 'resolution-mode': 'import' }
+} from '@cedarjs/web/ssr-middleware' with { 'resolution-mode': 'import' }
 
 import { getRoutesList } from './getRoutesList.js'
 import { OGIMAGE_DEFAULTS } from './hooks.js'

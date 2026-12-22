@@ -485,6 +485,45 @@ async function findClerkReactV5() {
   return { isDeclared, files: files.sort() }
 }
 
+// The module specifiers that resolve to the streaming SSR middleware module
+// in CedarJS 7, in any quote style, as used by `import`, `require()`,
+// `import()` and `vi.mock()`
+const ssrMiddlewareSpecifierRegex =
+  /(['"`])@cedarjs\/web\/(?:dist\/server\/)?middleware\1/
+
+const ssrMiddlewareSourcePatterns = ['**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}']
+
+/**
+ * Finds the files in web/src and api/src that have a
+ * `@cedarjs/web/middleware` or `@cedarjs/web/dist/server/middleware` module
+ * specifier. Returns their paths, relative to the project root
+ */
+async function findSsrMiddlewareImports() {
+  const files: string[] = []
+
+  for (const srcDir of [projectPaths.web.src, projectPaths.api.src]) {
+    if (!fs.existsSync(srcDir)) {
+      continue
+    }
+
+    for await (const file of fs.promises.glob(ssrMiddlewareSourcePatterns, {
+      cwd: srcDir,
+      exclude,
+    })) {
+      const filePath = path.join(srcDir, file)
+      const code = await fs.promises.readFile(filePath, 'utf8')
+
+      if (ssrMiddlewareSpecifierRegex.test(code)) {
+        files.push(
+          path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
+        )
+      }
+    }
+  }
+
+  return files.sort()
+}
+
 async function main() {
   // Set by any check that has found something the user must fix before
   // upgrading. Checked once at the end so every problem gets reported in one
@@ -778,6 +817,23 @@ async function main() {
         'package), so nothing breaks if you keep the old name. Renaming it\n' +
         'to CedarUser keeps your project in sync with the current Cedar\n' +
         'templates.',
+    ])
+  }
+
+  const filesWithSsrMiddlewareImports = await findSsrMiddlewareImports()
+
+  if (filesWithSsrMiddlewareImports.length > 0) {
+    warn('New import path: @cedarjs/web/ssr-middleware', [
+      'Found imports of `@cedarjs/web/middleware` or\n' +
+        '`@cedarjs/web/dist/server/middleware` in:\n\n' +
+        filesWithSsrMiddlewareImports.map((file) => `  ${file}`).join('\n'),
+      'The streaming SSR middleware classes and types (`Middleware`,\n' +
+        '`MiddlewareRequest`, `MiddlewareResponse`, ...) are exported from\n' +
+        '`@cedarjs/web/ssr-middleware`. The two paths above are not exports\n' +
+        'of `@cedarjs/web`.',
+      'After upgrading, change the import path in those files to\n' +
+        '`@cedarjs/web/ssr-middleware`. The path only resolves once the\n' +
+        'upgrade has installed the new version of `@cedarjs/web`.',
     ])
   }
 

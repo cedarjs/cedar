@@ -558,3 +558,20 @@ only accepts Clerk's session tokens and tokens created from a JWT template. It
 rejects other tokens Clerk issues, like OAuth access tokens and OIDC ID
 tokens. If your tests sign their own session tokens, add
 `cat: 'cl_B7d4PD111AAA'` to the token header.
+
+## Streaming SSR middleware is imported from `@cedarjs/web/ssr-middleware`
+
+The classes and types for middleware registered with `registerMiddleware()` in
+`entry.server.tsx` (`Middleware`, `MiddlewareClass`, `MiddlewareRequest`,
+`MiddlewareResponse`, `MiddlewareInvokeOptions`, ...) are exported from
+`@cedarjs/web/ssr-middleware`. This middleware only runs with experimental
+streaming SSR, and the export name says so.
+
+```ts
+import { MiddlewareResponse } from '@cedarjs/web/ssr-middleware'
+import type { Middleware } from '@cedarjs/web/ssr-middleware'
+```
+
+`@cedarjs/web/middleware` and `@cedarjs/web/dist/server/middleware` are not
+exports of `@cedarjs/web`. The upgrade script lists the files in `web/src` and
+`api/src` that import either of them.
