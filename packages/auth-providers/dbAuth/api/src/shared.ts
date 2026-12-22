@@ -69,26 +69,26 @@ const eventGraphiQLHeadersCookie = (event: APIGatewayProxyEvent | Request) => {
   }
 }
 
-// decrypts session text using old CryptoJS algorithm (using node:crypto library)
-const legacyDecryptSession = (encryptedText: string) => {
-  const cypher = Buffer.from(encryptedText, 'base64')
-  const salt = cypher.slice(8, 16)
-  const password = Buffer.concat([
-    Buffer.from(process.env.SESSION_SECRET as string, 'binary'),
-    salt,
-  ])
-  const md5Hashes = []
-  let digest = password
-  for (let i = 0; i < 3; i++) {
-    md5Hashes[i] = crypto.createHash('md5').update(digest).digest()
-    digest = Buffer.concat([md5Hashes[i], password])
-  }
-  const key = Buffer.concat([md5Hashes[0], md5Hashes[1]])
-  const iv = md5Hashes[2]
-  const contents = cypher.slice(16)
-  const decipher = crypto.createDecipheriv('aes-256-cbc', key, iv)
+const SESSION_CIPHER = 'aes-256-gcm'
+const SESSION_IV_LENGTH = 12
+const SESSION_AUTH_TAG_LENGTH = 16
+const MIN_SESSION_SECRET_LENGTH = 32
 
-  return decipher.update(contents) + decipher.final('utf-8')
+// The key is derived specifically for this cipher and purpose, so that
+// `SESSION_SECRET` itself is never used directly as an encryption key
+const getSessionKey = () => {
+  const secret = process.env.SESSION_SECRET
+
+  if (!secret || secret.length < MIN_SESSION_SECRET_LENGTH) {
+    throw new Error(
+      `SESSION_SECRET must be at least ${MIN_SESSION_SECRET_LENGTH} ` +
+        'characters long. Use `yarn cedar g secret` to create one.',
+    )
+  }
+
+  return Buffer.from(
+    crypto.hkdfSync('sha256', secret, '', 'cedarjs-dbauth-session-gcm', 32),
+  )
 }
 
 // Extracts the session cookie from an event, handling both
@@ -97,42 +97,47 @@ export const extractCookie = (event: APIGatewayProxyEvent | Request) => {
   return eventGraphiQLHeadersCookie(event) || getEventHeader(event, 'Cookie')
 }
 
-// whether this encrypted session was made with the old CryptoJS algorithm
-export const isLegacySession = (text: string | undefined) => {
-  if (!text) {
-    return false
-  }
-
-  const [_encryptedText, iv] = text.split('|')
-  return !iv
-}
-
-// decrypts the session cookie and returns an array: [data, csrf]
+/**
+ * Decrypts a value created by `encryptSession` and returns an array:
+ * `[data, csrf]`
+ *
+ * The contents of a session decide who the user is, so a session is only
+ * accepted if its authentication tag proves that it was created with this
+ * app's `SESSION_SECRET` and hasn't been modified. Don't add a fallback for
+ * unauthenticated formats (like AES-CBC). It'd let users forge sessions for
+ * other users.
+ */
 export const decryptSession = (text: string | null) => {
   if (!text || text.trim() === '') {
     return []
   }
 
-  let decoded
-  // if cookie contains a pipe then it was encrypted using the `node:crypto`
-  // algorithm (first element is the encrypted data, second is the initialization vector)
-  // otherwise fall back to using the older CryptoJS algorithm
-  const [encryptedText, iv] = text.split('|')
-
   try {
-    if (iv) {
-      // decrypt using the `node:crypto` algorithm
-      const decipher = crypto.createDecipheriv(
-        'aes-256-cbc',
-        (process.env.SESSION_SECRET as string).substring(0, 32),
-        Buffer.from(iv, 'base64'),
-      )
-      decoded =
-        decipher.update(encryptedText, 'base64', 'utf-8') +
-        decipher.final('utf-8')
-    } else {
-      decoded = legacyDecryptSession(text)
+    const parts = text.split('|')
+
+    if (parts.length !== 3) {
+      throw new Error('Unknown session format')
     }
+
+    const [encryptedData, iv, authTag] = parts.map((part) =>
+      Buffer.from(part, 'base64'),
+    )
+
+    // Specifying `authTagLength` makes node reject truncated tags, which would
+    // be easier to forge
+    const decipher = crypto.createDecipheriv(
+      SESSION_CIPHER,
+      getSessionKey(),
+      iv,
+      { authTagLength: SESSION_AUTH_TAG_LENGTH },
+    )
+    decipher.setAuthTag(authTag)
+
+    // `final()` throws if the authentication tag doesn't match
+    const decoded = Buffer.concat([
+      decipher.update(encryptedData),
+      decipher.final(),
+    ]).toString('utf-8')
 
     const [data, csrf] = decoded.split(';')
     const json = JSON.parse(data)
@@ -143,17 +148,24 @@ export const decryptSession = (text: string | null) => {
   }
 }
 
+/**
+ * Encrypts and authenticates session data with AES-256-GCM, using a key derived
+ * from `SESSION_SECRET`. Returns `<encrypted data>|<iv>|<authentication tag>`,
+ * with each part base64 encoded.
+ */
 export const encryptSession = (dataString: string) => {
-  const iv = crypto.randomBytes(16)
-  const cipher = crypto.createCipheriv(
-    'aes-256-cbc',
-    (process.env.SESSION_SECRET as string).substring(0, 32),
-    iv,
-  )
-  let encryptedData = cipher.update(dataString, 'utf-8', 'base64')
-  encryptedData += cipher.final('base64')
+  const iv = crypto.randomBytes(SESSION_IV_LENGTH)
+  const cipher = crypto.createCipheriv(SESSION_CIPHER, getSessionKey(), iv, {
+    authTagLength: SESSION_AUTH_TAG_LENGTH,
+  })
+  const encryptedData = Buffer.concat([
+    cipher.update(dataString, 'utf-8'),
+    cipher.final(),
+  ])
 
-  return `${encryptedData}|${iv.toString('base64')}`
+  return [encryptedData, iv, cipher.getAuthTag()]
+    .map((part) => part.toString('base64'))
+    .join('|')
 }
 
 // returns the actual value of the session cookie

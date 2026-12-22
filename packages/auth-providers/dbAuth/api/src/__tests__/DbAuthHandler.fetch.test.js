@@ -1,4 +1,3 @@
-import crypto from 'node:crypto'
 import path from 'node:path'
 
 vi.mock('@simplewebauthn/server', async (importOriginal) => {
@@ -26,7 +25,7 @@ import {
 
 import { DbAuthHandler } from '../DbAuthHandler'
 import * as dbAuthError from '../errors'
-import { hashToken } from '../shared'
+import { encryptSession, hashToken } from '../shared'
 
 // mock prisma db client
 const DbMock = class {
@@ -164,16 +163,7 @@ const expectLoggedInResponse = (response) => {
 }
 
 const encryptToCookie = (data) => {
-  const iv = crypto.randomBytes(16)
-  const cipher = crypto.createCipheriv(
-    'aes-256-cbc',
-    SESSION_SECRET.substring(0, 32),
-    iv,
-  )
-  let encryptedSession = cipher.update(data, 'utf-8', 'base64')
-  encryptedSession += cipher.final('base64')
-
-  return `session=${encryptedSession}|${iv.toString('base64')}`
+  return `session=${encryptSession(data)}`
 }
 
 let req, context, options
@@ -631,8 +621,7 @@ describe('dbAuth', () => {
     it('sets session variables to valid session data', async () => {
       req = {
         headers: {
-          cookie:
-            'session=ko6iXKV11DSjb6kFJ4iwcf1FEqa5wPpbL1sdtKiV51Y=|cQaYkOPG/r3ILxWiFiz90w==',
+          cookie: encryptToCookie(JSON.stringify({ foo: 'bar' }) + ';abcd'),
         },
       }
       const dbAuth = new DbAuthHandler(req, context, options)
@@ -678,8 +667,7 @@ describe('dbAuth', () => {
       const fetchEvent = new Request('http://localhost:8910/_rw_mw', {
         method: 'PUT', // wrong verb
         headers: new Headers({
-          cookie:
-            'session=ko6iXKV11DSjb6kFJ4iwcf1FEqa5wPpbL1sdtKiV51Y=|cQaYkOPG/r3ILxWiFiz90w==',
+          cookie: encryptToCookie(JSON.stringify({ foo: 'bar' }) + ';abcd'),
         }),
         body: JSON.stringify({ method: 'logout' }),
       })
@@ -695,8 +683,7 @@ describe('dbAuth', () => {
       const fetchEvent = new Request('http://localhost:8910/_rw_mw', {
         method: 'POST',
         headers: new Headers({
-          cookie:
-            'session=ko6iXKV11DSjb6kFJ4iwcf1FEqa5wPpbL1sdtKiV51Y=|cQaYkOPG/r3ILxWiFiz90w==',
+          cookie: encryptToCookie(JSON.stringify({ foo: 'bar' }) + ';abcd'),
         }),
         body: JSON.stringify({ method: 'foobar' }),
       })
@@ -711,8 +698,7 @@ describe('dbAuth', () => {
       const fetchEvent = new Request('http://localhost:8910/_rw_mw', {
         method: 'POST',
         headers: new Headers({
-          cookie:
-            'session=ko6iXKV11DSjb6kFJ4iwcf1FEqa5wPpbL1sdtKiV51Y=|cQaYkOPG/r3ILxWiFiz90w==',
+          cookie: encryptToCookie(JSON.stringify({ foo: 'bar' }) + ';abcd'),
         }),
         body: JSON.stringify({ method: 'logout' }),
       })
@@ -759,8 +745,7 @@ describe('dbAuth', () => {
         method: 'POST',
         body: JSON.stringify({ method: 'logout' }),
         headers: {
-          cookie:
-            'session=ko6iXKV11DSjb6kFJ4iwcf1FEqa5wPpbL1sdtKiV51Y=|cQaYkOPG/r3ILxWiFiz90w==',
+          cookie: encryptToCookie(JSON.stringify({ foo: 'bar' }) + ';abcd'),
         },
       })
 
@@ -779,16 +764,19 @@ describe('dbAuth', () => {
     })
 
     describe('origin validation', () => {
-      const SESSION_COOKIE_HEADER = {
-        cookie:
-          'session=ko6iXKV11DSjb6kFJ4iwcf1FEqa5wPpbL1sdtKiV51Y=|cQaYkOPG/r3ILxWiFiz90w==',
-      }
+      let sessionCookieHeader
+
+      beforeEach(() => {
+        sessionCookieHeader = {
+          cookie: encryptToCookie(JSON.stringify({ foo: 'bar' }) + ';abcd'),
+        }
+      })
 
       it('allows a POST request with no Origin header', async () => {
         const fetchEvent = new Request('http://api.example.com/_rw_mw', {
           method: 'POST',
           body: JSON.stringify({ method: 'logout' }),
-          headers: SESSION_COOKIE_HEADER,
+          headers: sessionCookieHeader,
         })
 
         const dbAuth = new DbAuthHandler(fetchEvent, context, options)
@@ -805,7 +793,7 @@ describe('dbAuth', () => {
           method: 'POST',
           body: JSON.stringify({ method: 'logout' }),
           headers: {
-            ...SESSION_COOKIE_HEADER,
+            ...sessionCookieHeader,
             origin: 'http://api.example.com',
           },
         })
@@ -824,7 +812,7 @@ describe('dbAuth', () => {
           method: 'POST',
           body: JSON.stringify({ method: 'logout' }),
           headers: {
-            ...SESSION_COOKIE_HEADER,
+            ...sessionCookieHeader,
             origin: 'https://trusted.example.com',
           },
         })
@@ -846,7 +834,7 @@ describe('dbAuth', () => {
           method: 'POST',
           body: JSON.stringify({ method: 'logout' }),
           headers: {
-            ...SESSION_COOKIE_HEADER,
+            ...sessionCookieHeader,
             origin: 'https://trusted.example.com',
           },
         })
@@ -871,7 +859,7 @@ describe('dbAuth', () => {
           method: 'POST',
           body: JSON.stringify({ method: 'logout' }),
           headers: {
-            ...SESSION_COOKIE_HEADER,
+            ...sessionCookieHeader,
             origin: 'https://www.myRedwoodWebSide.com',
           },
         })
@@ -896,7 +884,7 @@ describe('dbAuth', () => {
           method: 'POST',
           body: JSON.stringify({ method: 'logout' }),
           headers: {
-            ...SESSION_COOKIE_HEADER,
+            ...sessionCookieHeader,
             origin: 'https://evil.example.com',
           },
         })
@@ -921,7 +909,7 @@ describe('dbAuth', () => {
           method: 'POST',
           body: JSON.stringify({ method: 'logout' }),
           headers: {
-            ...SESSION_COOKIE_HEADER,
+            ...sessionCookieHeader,
             origin: 'https://evil.example.com',
           },
         })
@@ -944,7 +932,7 @@ describe('dbAuth', () => {
           {
             method: 'GET',
             headers: {
-              ...SESSION_COOKIE_HEADER,
+              ...sessionCookieHeader,
               origin: 'https://evil.example.com',
             },
           },
@@ -971,7 +959,7 @@ describe('dbAuth', () => {
             method: 'POST',
             body: JSON.stringify({ method: 'logout' }),
             headers: {
-              ...SESSION_COOKIE_HEADER,
+              ...sessionCookieHeader,
               origin: 'http://127.0.0.1:8910',
               'x-forwarded-host': '127.0.0.1:8910',
               'x-forwarded-proto': 'http',
@@ -992,7 +980,7 @@ describe('dbAuth', () => {
             method: 'POST',
             body: JSON.stringify({ method: 'logout' }),
             headers: {
-              ...SESSION_COOKIE_HEADER,
+              ...sessionCookieHeader,
               origin: 'http://127.0.0.1:8910',
             },
           })
@@ -1011,7 +999,7 @@ describe('dbAuth', () => {
             method: 'POST',
             body: JSON.stringify({ method: 'logout' }),
             headers: {
-              ...SESSION_COOKIE_HEADER,
+              ...sessionCookieHeader,
               origin: 'http://a.example',
               'x-forwarded-host': 'a.example, b.internal',
               'x-forwarded-proto': 'http',
@@ -1037,7 +1025,7 @@ describe('dbAuth', () => {
               method: 'POST',
               body: JSON.stringify({ method: 'logout' }),
               headers: {
-                ...SESSION_COOKIE_HEADER,
+                ...sessionCookieHeader,
                 origin: 'https://app.example.com',
                 'x-forwarded-host': 'app.example.com',
               },
@@ -1060,7 +1048,7 @@ describe('dbAuth', () => {
               method: 'POST',
               body: JSON.stringify({ method: 'logout' }),
               headers: {
-                ...SESSION_COOKIE_HEADER,
+                ...sessionCookieHeader,
                 origin: 'http://app.example.com',
                 'x-forwarded-host': 'app.example.com',
               },
@@ -1080,7 +1068,7 @@ describe('dbAuth', () => {
               method: 'POST',
               body: JSON.stringify({ method: 'logout' }),
               headers: {
-                ...SESSION_COOKIE_HEADER,
+                ...sessionCookieHeader,
                 origin: 'http://app.example.com',
                 'x-forwarded-host': 'app.example.com',
               },
@@ -2429,23 +2417,23 @@ describe('dbAuth', () => {
       expect(response[0]).toEqual('{"error":"User not found"}')
     })
 
-    it('re-encrypts the session cookie if using the legacy algorithm', async () => {
+    it('logs the user out if the session is not authenticated', async () => {
       await createDbUser({ id: 7 })
-      req = {
-        headers: {
-          // legacy session with { id: 7 } for userID
-          cookie: 'session=U2FsdGVkX1+s7seQJnVgGgInxuXm13l8VvzA3Mg2fYg=',
-        },
-      }
       process.env.SESSION_SECRET =
         'QKxN2vFSHAf94XYynK8LUALfDuDSdFowG6evfkFX8uszh4YZqhTiqEdshrhWbwbw'
+      const req = new Request('http://localhost:8910/_rw_mw?method=getToken', {
+        method: 'GET',
+        headers: {
+          // CryptoJS encrypted session with { id: 7 }
+          cookie: 'session=U2FsdGVkX1+s7seQJnVgGgInxuXm13l8VvzA3Mg2fYg=',
+        },
+      })
 
       const dbAuth = new DbAuthHandler(req, context, options)
-      await dbAuth.init()
-      const [userId, headers] = await dbAuth.getToken()
+      const response = await dbAuth.invoke()
 
-      expect(userId).toEqual(7)
-      expect(headers.get('set-cookie')).toMatch(SET_SESSION_REGEX)
+      expect(response.body).toEqual('')
+      expect(response.headers['set-cookie']).toContain(LOGOUT_COOKIE)
 
       // set session back to default
       process.env.SESSION_SECRET = SESSION_SECRET
@@ -3142,7 +3130,7 @@ describe('dbAuth', () => {
       // characters that would be returned by the encrypt function
       expect(cookieString).toMatch(SET_SESSION_REGEX)
       // and we can check that it's a certain number of characters
-      expect(cookieString.split(';')[0].length).toEqual(77)
+      expect(cookieString.split(';')[0].length).toEqual(74)
     })
   })
 
