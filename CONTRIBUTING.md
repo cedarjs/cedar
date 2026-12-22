@@ -123,26 +123,27 @@ Navigate to your Cedar Project and run the following, replacing `~/cedar` to mat
 
 ```terminal
 cd cedar-project
-CFW_PATH=~/cedar yarn cfw project:sync
+CFW_PATH=~/cedar yarn cfw project:tarsync
 ```
 
 Where `~/cedar` is the path to your local copy of the Cedar Framework. Once provided to `cfw`, it'll remember it and you shouldn't have to provide it again unless you move it.
 
-As `project:sync` starts up, it'll start logging to the console. In order, it:
+`project:tarsync` does the following, in order:
 
-1. cleans and builds the framework
-2. copies the framework's dependencies to your project
-3. runs `yarn install` in your project
-4. copies over the framework's packages to your project
-5. waits for changes
+1. builds the framework and packs every package into a tarball
+2. copies the tarballs to a `tarballs` directory in your project
+3. points your project's dependencies at the tarballs
+4. runs your project's package manager's install command
 
-Step two is the only explicit change you'll see to your project. You'll see that a ton of packages have been added to your project's root `package.json`:
+That's one sync. Run the command again when you've made more changes to the framework, or keep it running and have it sync on every change by adding `--watch`:
 
-![image](https://user-images.githubusercontent.com/32992335/130699570-6ceb91a6-58aa-4cbf-a080-9cee6f26aaf2.png)
+```terminal
+yarn cfw project:tarsync --watch
+```
 
-This is all the packages in the Cedar Framework. It's a lot! But don't worry, this'll be cleaned up when you exit the `yarn cfw project:sync` command.
+Step three changes files in your project. With Yarn it adds a `resolutions` entry for every Cedar package to your project's root `package.json`. With npm it adds `overrides` there and also updates the workspaces' `package.json` files. With pnpm it adds `overrides` to `pnpm-workspace.yaml` and a few dependencies to the `api` and `web` `package.json` files. To go back to the published packages, undo the changes to your `package.json` files, `pnpm-workspace.yaml` and lockfile, delete the `tarballs` directory, and install again.
 
-Congratulations, you're all setup! Any changes you make in the Cedar Framework should be reflected in your Cedar Project.
+Congratulations, you're all setup! Your Cedar Project now runs your local copy of the Cedar Framework.
 
 ### Testing the CLI in Your Project
 
@@ -187,7 +188,7 @@ This generates a functional test project and links it with the Cedar Framework c
 
 > Note: if you make changes to the framework, you will need to sync your changes to the test project. You can either:
 >
-> - Run `yarn cfw project:sync` in the terminal, or
+> - Run `yarn cfw project:tarsync` in the terminal, or
 > - Use the **"Sync Framework Changes"** task directly from the Ona dashboard
 
 [![Open in Ona](https://gitpod.io/button/open-in-gitpod.svg)](https://gitpod.io/#https://github.com/cedarjs/cedar)
