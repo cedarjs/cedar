@@ -149,53 +149,9 @@ export function getFrameworkPackagesBins(
 }
 
 /**
- * Determine base package directory for any filename in it's path.
- *
- * @param {string} filePath
- * @returns {string} The package.json path
- **/
-export function resolvePackageJsonPathFromFilePath(filePath) {
-  const packageJsonPath = findUp('package.json', path.dirname(filePath))
-
-  const frameworkPackageJsonPaths = getFrameworkPackageJsonPaths()
-
-  if (frameworkPackageJsonPaths.includes(packageJsonPath)) {
-    return packageJsonPath
-  }
-
-  // There's some directories that have their own package.json, but aren't published to npm,
-  // like @cedarjs/web/apollo. We want the path to @cedarjs/web's package.json, not @cedarjs/web/apollo's.
-  return findUp('package.json', path.resolve(filePath, '../../'))
-}
-
-/**
  * @param {string} packageJsonPath
  * @returns {string} The package name if it has one
  */
 export function getPackageName(packageJsonPath) {
   return JSON.parse(fs.readFileSync(packageJsonPath, 'utf8')).name
-}
-
-/**
- * Find a file by walking up parent directories. Taken from @cedarjs/project-config.
- *
- * @param {string} file The file to find.
- * @param {string} startingDirectory The directory to start searching from.
- * @returns {string | null} The path to the file, or null if it can't be found.
- */
-export function findUp(file, startingDirectory = process.cwd()) {
-  const possibleFilepath = path.join(startingDirectory, file)
-
-  if (fs.existsSync(possibleFilepath)) {
-    return possibleFilepath
-  }
-
-  const parentDirectory = path.dirname(startingDirectory)
-
-  // If we've reached the root directory, there's no file to be found.
-  if (parentDirectory === startingDirectory) {
-    return null
-  }
-
-  return findUp(file, parentDirectory)
 }

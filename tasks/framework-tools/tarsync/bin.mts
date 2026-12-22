@@ -52,6 +52,10 @@ async function main() {
       try {
         const relativePath = path.relative(FRAMEWORK_PATH, thisTrigger)
         await tarsync({ projectPath, verbose }, `File change: ${relativePath}`)
+      } catch {
+        // `tarsync` has already printed the error. Keep watching, so that saving
+        // a fix triggers a new sync.
+        console.error('[tarsync] Sync failed. Waiting for changes...')
       } finally {
         running = false
       }
