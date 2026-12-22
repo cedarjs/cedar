@@ -7,8 +7,5 @@
     "moduleResolution": "node16"
   },
   "include": ["."],
-  "references": [
-    { "path": "../../../auth/tsconfig.build.json" },
-    { "path": "../../../vite/tsconfig.build.json" }
-  ]
+  "references": [{ "path": "../../../auth/tsconfig.build.json" }]
 }
