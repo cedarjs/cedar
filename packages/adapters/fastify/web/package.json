@@ -1,6 +1,6 @@
 {
   "name": "@cedarjs/fastify-web",
-  "version": "7.3.0",
+  "version": "7.3.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cedarjs/cedar.git",
@@ -22,8 +22,8 @@
     "test:watch": "vitest watch"
   },
   "dependencies": {
-    "@cedarjs/api": "7.3.0",
-    "@cedarjs/project-config": "7.3.0",
+    "@cedarjs/api": "7.3.1",
+    "@cedarjs/project-config": "7.3.1",
     "@fastify/compress": "9.4.2",
     "@fastify/http-proxy": "11.7.2",
     "@fastify/static": "10.1.12",
@@ -31,7 +31,7 @@
     "fast-glob": "3.3.3"
   },
   "devDependencies": {
-    "@cedarjs/framework-tools": "7.3.0",
+    "@cedarjs/framework-tools": "7.3.1",
     "fastify": "5.12.10",
     "typescript": "5.9.3",
     "vitest": "4.1.11"

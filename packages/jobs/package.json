@@ -1,6 +1,6 @@
 {
   "name": "@cedarjs/jobs",
-  "version": "7.3.0",
+  "version": "7.3.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cedarjs/cedar.git",
@@ -37,12 +37,12 @@
     "test:watch": "vitest"
   },
   "dependencies": {
-    "@cedarjs/cli-helpers": "7.3.0",
-    "@cedarjs/project-config": "7.3.0",
+    "@cedarjs/cli-helpers": "7.3.1",
+    "@cedarjs/project-config": "7.3.1",
     "cron-parser": "5.10.1"
   },
   "devDependencies": {
-    "@cedarjs/framework-tools": "7.3.0",
+    "@cedarjs/framework-tools": "7.3.1",
     "@prisma/client": "7.10.1",
     "concurrently": "9.2.5",
     "publint": "0.3.24",

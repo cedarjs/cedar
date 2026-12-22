@@ -1,6 +1,6 @@
 {
   "name": "@cedarjs/graphql-server",
-  "version": "7.3.0",
+  "version": "7.3.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cedarjs/cedar.git",
@@ -38,8 +38,8 @@
     "test:watch": "yarn test --watch"
   },
   "dependencies": {
-    "@cedarjs/api": "7.3.0",
-    "@cedarjs/context": "7.3.0",
+    "@cedarjs/api": "7.3.1",
+    "@cedarjs/context": "7.3.1",
     "@envelop/core": "5.6.1",
     "@envelop/disable-introspection": "6.0.0",
     "@envelop/filter-operation-type": "6.0.0",
@@ -59,8 +59,8 @@
     "uuid": "11.1.1"
   },
   "devDependencies": {
-    "@cedarjs/framework-tools": "7.3.0",
-    "@cedarjs/realtime": "7.3.0",
+    "@cedarjs/framework-tools": "7.3.1",
+    "@cedarjs/realtime": "7.3.1",
     "@envelop/types": "5.2.2",
     "@escape.tech/graphql-armor-types": "0.7.1",
     "@types/aws-lambda": "8.10.163",
