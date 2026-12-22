@@ -140,25 +140,19 @@ exports[`dbAuth > handler > produces the correct files with custom password set 
 "import { useEffect, useRef } from 'react'
 
 import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.username)
@@ -172,6 +166,14 @@ const ForgotPasswordPage = () => {
       toast.success('A link to reset your secret was sent to ' + response.email)
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -241,25 +243,19 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const LoginPage = () => {
-  const { isAuthenticated, logIn } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, logIn } = useAuth()
 
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await logIn({
@@ -274,6 +270,14 @@ const LoginPage = () => {
     } else {
       toast.success('Welcome back!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -371,22 +375,21 @@ exports[`dbAuth > handler > produces the correct files with custom password set 
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -404,7 +407,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const secretRef = useRef(null)
   useEffect(() => {
     secretRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -419,6 +422,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -495,26 +506,20 @@ import {
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on username box on page load
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -530,6 +535,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -618,25 +631,19 @@ exports[`dbAuth > handler > produces the correct files with custom password set 
 "import { useEffect, useRef } from 'react'
 
 import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.username)
@@ -650,6 +657,14 @@ const ForgotPasswordPage = () => {
       toast.success('A link to reset your secret was sent to ' + response.email)
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -719,25 +734,19 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const LoginPage = () => {
-  const { isAuthenticated, logIn } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, logIn } = useAuth()
 
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await logIn({
@@ -752,6 +761,14 @@ const LoginPage = () => {
     } else {
       toast.success('Welcome back!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -849,22 +866,21 @@ exports[`dbAuth > handler > produces the correct files with custom password set 
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -882,7 +898,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const secretRef = useRef(null)
   useEffect(() => {
     secretRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -897,6 +913,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -973,26 +997,20 @@ import {
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on username box on page load
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -1008,6 +1026,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -1096,25 +1122,19 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 "import { useEffect, useRef } from 'react'
 
 import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.email)
@@ -1128,6 +1148,14 @@ const ForgotPasswordPage = () => {
       toast.success('A link to reset your secret was sent to ' + response.email)
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -1197,25 +1225,19 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const LoginPage = () => {
-  const { isAuthenticated, logIn } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, logIn } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await logIn({
@@ -1230,6 +1252,14 @@ const LoginPage = () => {
     } else {
       toast.success('Welcome back!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -1327,22 +1357,21 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -1360,7 +1389,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const secretRef = useRef(null)
   useEffect(() => {
     secretRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -1375,6 +1404,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -1451,26 +1488,20 @@ import {
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on email box on page load
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -1486,6 +1517,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -1574,25 +1613,19 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 "import { useEffect, useRef } from 'react'
 
 import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.email)
@@ -1606,6 +1639,14 @@ const ForgotPasswordPage = () => {
       toast.success('A link to reset your secret was sent to ' + response.email)
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -1675,25 +1716,19 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const LoginPage = () => {
-  const { isAuthenticated, logIn } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, logIn } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await logIn({
@@ -1708,6 +1743,14 @@ const LoginPage = () => {
     } else {
       toast.success('Welcome back!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -1805,22 +1848,21 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -1838,7 +1880,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const secretRef = useRef(null)
   useEffect(() => {
     secretRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -1853,6 +1895,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -1929,26 +1979,20 @@ import {
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on email box on page load
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -1964,6 +2008,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -2052,25 +2104,19 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 "import { useEffect, useRef } from 'react'
 
 import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.email)
@@ -2084,6 +2130,14 @@ const ForgotPasswordPage = () => {
       toast.success('A link to reset your secret was sent to ' + response.email)
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -2153,7 +2207,7 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
@@ -2174,13 +2228,6 @@ const LoginPage = ({ type }) => {
   const [showWebAuthn, setShowWebAuthn] = useState(
     !!webAuthn?.isEnabled() && type !== 'password'
   )
-
-  // should redirect right after login or wait to show the webAuthn prompts?
-  useEffect(() => {
-    if (isAuthenticated && (!shouldShowWebAuthn || webAuthn?.isEnabled())) {
-      navigate(REDIRECT)
-    }
-  }, [isAuthenticated, shouldShowWebAuthn])
 
   // if WebAuthn is enabled, show the prompt as soon as the page loads
   useEffect(() => {
@@ -2394,6 +2441,11 @@ const LoginPage = ({ type }) => {
     return null
   }
 
+  // should redirect right after login or wait to show the webAuthn prompts?
+  if (isAuthenticated && (!shouldShowWebAuthn || webAuthn?.isEnabled())) {
+    return <Redirect to={REDIRECT} options={{ replace: true }} />
+  }
+
   return (
     <>
       <Metadata title="Login" />
@@ -2425,22 +2477,21 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -2458,7 +2509,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const secretRef = useRef(null)
   useEffect(() => {
     secretRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -2473,6 +2524,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -2549,26 +2608,20 @@ import {
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on email box on page load
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -2584,6 +2637,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -2672,25 +2733,19 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 "import { useEffect, useRef } from 'react'
 
 import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.email)
@@ -2704,6 +2759,14 @@ const ForgotPasswordPage = () => {
       toast.success('A link to reset your secret was sent to ' + response.email)
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -2773,7 +2836,7 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
@@ -2794,13 +2857,6 @@ const LoginPage = ({ type }) => {
   const [showWebAuthn, setShowWebAuthn] = useState(
     !!webAuthn?.isEnabled() && type !== 'password'
   )
-
-  // should redirect right after login or wait to show the webAuthn prompts?
-  useEffect(() => {
-    if (isAuthenticated && (!shouldShowWebAuthn || webAuthn?.isEnabled())) {
-      navigate(REDIRECT)
-    }
-  }, [isAuthenticated, shouldShowWebAuthn])
 
   // if WebAuthn is enabled, show the prompt as soon as the page loads
   useEffect(() => {
@@ -3014,6 +3070,11 @@ const LoginPage = ({ type }) => {
     return null
   }
 
+  // should redirect right after login or wait to show the webAuthn prompts?
+  if (isAuthenticated && (!shouldShowWebAuthn || webAuthn?.isEnabled())) {
+    return <Redirect to={REDIRECT} options={{ replace: true }} />
+  }
+
   return (
     <>
       <Metadata title="Login" />
@@ -3045,22 +3106,21 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -3078,7 +3138,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const secretRef = useRef(null)
   useEffect(() => {
     secretRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -3093,6 +3153,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -3169,26 +3237,20 @@ import {
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on email box on page load
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -3204,6 +3266,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -3292,25 +3362,19 @@ exports[`dbAuth > handler > produces the correct files with custom username set 
 "import { useEffect, useRef } from 'react'
 
 import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.email)
@@ -3326,6 +3390,14 @@ const ForgotPasswordPage = () => {
       )
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -3397,25 +3469,19 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const LoginPage = () => {
-  const { isAuthenticated, logIn } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, logIn } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await logIn({
@@ -3430,6 +3496,14 @@ const LoginPage = () => {
     } else {
       toast.success('Welcome back!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -3527,22 +3601,21 @@ exports[`dbAuth > handler > produces the correct files with custom username set 
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -3560,7 +3633,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const passwordRef = useRef(null)
   useEffect(() => {
     passwordRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -3575,6 +3648,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -3653,26 +3734,20 @@ import {
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on email box on page load
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -3688,6 +3763,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -3776,25 +3859,19 @@ exports[`dbAuth > handler > produces the correct files with custom username set 
 "import { useEffect, useRef } from 'react'
 
 import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.email)
@@ -3810,6 +3887,14 @@ const ForgotPasswordPage = () => {
       )
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -3881,25 +3966,19 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const LoginPage = () => {
-  const { isAuthenticated, logIn } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, logIn } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await logIn({
@@ -3914,6 +3993,14 @@ const LoginPage = () => {
     } else {
       toast.success('Welcome back!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -4011,22 +4098,21 @@ exports[`dbAuth > handler > produces the correct files with custom username set 
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -4044,7 +4130,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const passwordRef = useRef(null)
   useEffect(() => {
     passwordRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -4059,6 +4145,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -4137,26 +4231,20 @@ import {
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on email box on page load
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -4172,6 +4260,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -4260,25 +4356,19 @@ exports[`dbAuth > handler > produces the correct files with default labels 1`] =
 "import { useEffect, useRef } from 'react'
 
 import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.username)
@@ -4294,6 +4384,14 @@ const ForgotPasswordPage = () => {
       )
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -4365,25 +4463,19 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const LoginPage = () => {
-  const { isAuthenticated, logIn } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, logIn } = useAuth()
 
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await logIn({
@@ -4398,6 +4490,14 @@ const LoginPage = () => {
     } else {
       toast.success('Welcome back!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -4495,22 +4595,21 @@ exports[`dbAuth > handler > produces the correct files with default labels 3`] =
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -4528,7 +4627,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const passwordRef = useRef(null)
   useEffect(() => {
     passwordRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -4543,6 +4642,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -4746,26 +4853,20 @@ import {
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on username box on page load
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -4781,6 +4882,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -4876,7 +4985,7 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
@@ -4885,13 +4994,7 @@ import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
 import { useAuth } from 'src/auth'
 
 const LoginPage = () => {
-  const { isAuthenticated, logIn } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, logIn } = useAuth()
 
   // Surface an error that the OAuth provider redirect sent back, e.g.
   // after the user cancels the provider's consent screen.
@@ -4906,7 +5009,7 @@ const LoginPage = () => {
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await logIn({
@@ -4921,6 +5024,14 @@ const LoginPage = () => {
     } else {
       toast.success('Welcome back!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -5047,7 +5158,7 @@ import {
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
@@ -5056,19 +5167,13 @@ import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on username box on page load
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -5084,6 +5189,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
