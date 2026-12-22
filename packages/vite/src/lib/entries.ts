@@ -41,3 +41,14 @@ export async function getEntriesFromDist(): Promise<Record<string, string>> {
   const { serverEntries } = await import(makeFilePath(entriesDist))
   return serverEntries
 }
+
+/**
+ * Returns the built files that contain server actions, relative to
+ * `web/dist/rsc`. Empty if the build output doesn't list any, which means no
+ * server actions can be called.
+ */
+export async function getServerActionFilesFromDist(): Promise<string[]> {
+  const entriesDist = getPaths().web.distRscEntries
+  const { serverActionFiles } = await import(makeFilePath(entriesDist))
+  return serverActionFiles ?? []
+}
