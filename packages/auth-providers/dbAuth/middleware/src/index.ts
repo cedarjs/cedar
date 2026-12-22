@@ -84,9 +84,6 @@ export const initDbAuthMiddleware = ({
   dbAuthUrl = '/middleware/dbauth',
 }: DbAuthMiddlewareOptions): [Middleware, '*'] => {
   const mw: Middleware = async (req, res = MiddlewareResponse.next()) => {
-    console.log('dbAuthUrl', dbAuthUrl)
-    console.log('req.url', req.url)
-
     // Handoff redirect-flow OAuth requests (authorize/callback/unlink) to
     // the OAuth handler. This is opt-in: apps that don't configure
     // `oauthHandler` never take this branch, so their requests fall through
@@ -135,7 +132,6 @@ export const initDbAuthMiddleware = ({
         }
       } else {
         const output = await dbAuthHandler(req)
-        console.log('output', output)
         return toMiddlewareResponse(output)
       }
     }
