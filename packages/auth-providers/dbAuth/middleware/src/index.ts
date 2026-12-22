@@ -30,9 +30,6 @@ export const initDbAuthMiddleware = ({
   dbAuthUrl = '/middleware/dbauth',
 }: DbAuthMiddlewareOptions): [Middleware, '*'] => {
   const mw: Middleware = async (req, res = MiddlewareResponse.next()) => {
-    console.log('dbAuthUrl', dbAuthUrl)
-    console.log('req.url', req.url)
-
     // Handoff POST and some GET requests to the dbAuthHandler. The url is
     // configurable on the dbAuth client side.
     // This is where we handle login, logout, and signup, etc., no need to
@@ -56,7 +53,6 @@ export const initDbAuthMiddleware = ({
         }
       } else {
         const output = await dbAuthHandler(req)
-        console.log('output', output)
         const finalHeaders = new Headers()
 
         Object.entries(output.headers).forEach(([key, value]) => {
