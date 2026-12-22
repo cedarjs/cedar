@@ -10,9 +10,9 @@ import {
   getSession,
   generateCookieName,
   hashPassword,
-  isLegacySession,
   legacyHashPassword,
   decryptSession,
+  encryptSession,
   dbAuthSession,
   webAuthnSession,
   extractHashingOptions,
@@ -23,19 +23,6 @@ const FIXTURE_PATH = path.resolve(
   '../../../../../../__fixtures__/example-todo-main',
 )
 const SESSION_SECRET = '540d03ebb00b441f8f7442cbc39958ad'
-
-const encrypt = (data) => {
-  const iv = crypto.randomBytes(16)
-  const cipher = crypto.createCipheriv(
-    'aes-256-cbc',
-    SESSION_SECRET.substring(0, 32),
-    iv,
-  )
-  let encryptedSession = cipher.update(data, 'utf-8', 'base64')
-  encryptedSession += cipher.final('base64')
-
-  return `${encryptedSession}|${iv.toString('base64')}`
-}
 
 function dummyEvent(cookie?: string) {
   return {
@@ -95,22 +82,6 @@ describe('generateCookieName()', () => {
   })
 })
 
-describe('isLegacySession()', () => {
-  it('returns `true` if the session cookie appears to be encrypted with CryptoJS', () => {
-    expect(
-      isLegacySession('U2FsdGVkX1+s7seQJnVgGgInxuXm13l8VvzA3Mg2fYg='),
-    ).toEqual(true)
-  })
-
-  it('returns `false` if the session cookie appears to be encrypted with node:crypto', () => {
-    expect(
-      isLegacySession(
-        'ko6iXKV11DSjb6kFJ4iwcf1FEqa5wPpbL1sdtKiV51Y=|cQaYkOPG/r3ILxWiFiz90w==',
-      ),
-    ).toEqual(false)
-  })
-})
-
 describe('decryptSession()', () => {
   beforeEach(() => {
     process.env.SESSION_SECRET = SESSION_SECRET
@@ -134,19 +105,54 @@ describe('decryptSession()', () => {
   it('returns an array with contents of encrypted cookie parts', () => {
     const first = { foo: 'bar' }
     const second = 'abcd'
-    const text = encrypt(JSON.stringify(first) + ';' + second)
+    const text = encryptSession(JSON.stringify(first) + ';' + second)
 
     expect(decryptSession(text)).toEqual([first, second])
   })
 
-  it('decrypts a session cookie that was created with the legacy CryptoJS algorithm', () => {
+  it('throws an error for a session created with the CryptoJS algorithm', () => {
     process.env.SESSION_SECRET =
       'QKxN2vFSHAf94XYynK8LUALfDuDSdFowG6evfkFX8uszh4YZqhTiqEdshrhWbwbw'
-    const [json] = decryptSession(
-      'U2FsdGVkX1+s7seQJnVgGgInxuXm13l8VvzA3Mg2fYg=',
-    )
 
-    expect(json).toEqual({ id: 7 })
+    // Decrypts to `{ id: 7 }`, but has no authentication tag
+    expect(() =>
+      decryptSession('U2FsdGVkX1+s7seQJnVgGgInxuXm13l8VvzA3Mg2fYg='),
+    ).toThrow(error.SessionDecryptionError)
+  })
+
+  it('throws an error if the session was created with another secret', () => {
+    const text = encryptSession(JSON.stringify({ foo: 'bar' }) + ';abcd')
+    process.env.SESSION_SECRET = SESSION_SECRET.split('').reverse().join('')
+
+    expect(() => decryptSession(text)).toThrow(error.SessionDecryptionError)
+  })
+
+  it('throws an error if the authentication tag is truncated or missing', () => {
+    const text = encryptSession(JSON.stringify({ foo: 'bar' }) + ';abcd')
+    const [encryptedData, iv, authTag] = text.split('|')
+    const shortTag = Buffer.from(authTag, 'base64')
+      .subarray(0, 4)
+      .toString('base64')
+
+    for (const parts of [
+      [encryptedData, iv, shortTag],
+      [encryptedData, iv, ''],
+      [encryptedData, iv],
+    ]) {
+      expect(() => decryptSession(parts.join('|'))).toThrow(
+        error.SessionDecryptionError,
+      )
+    }
+  })
+})
+
+describe('encryptSession()', () => {
+  it('throws an error if SESSION_SECRET is too short', () => {
+    process.env.SESSION_SECRET = 'too-short'
+
+    expect(() => encryptSession('{}')).toThrow(/at least 32 characters/)
+
+    process.env.SESSION_SECRET = SESSION_SECRET
   })
 })
 
@@ -162,7 +168,7 @@ describe('dbAuthSession()', () => {
   it('return session given event', () => {
     const first = { foo: 'bar' }
     const second = 'abcd'
-    const text = encrypt(JSON.stringify(first) + ';' + second)
+    const text = encryptSession(JSON.stringify(first) + ';' + second)
     const event = dummyEvent(`session_8911=${text}`)
 
     expect(dbAuthSession(event, 'session_%port%')).toEqual(first)
@@ -255,7 +261,7 @@ describe('session cookie extraction', () => {
   let event
 
   const encryptToCookie = (data) => {
-    return `session=${encrypt(data)}`
+    return `session=${encryptSession(data)}`
   }
 
   beforeEach(() => {
