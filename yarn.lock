@@ -186,9 +186,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@apollo/client@npm:4.3.11, @apollo/client@npm:^4.0.0":
-  version: 4.3.11
-  resolution: "@apollo/client@npm:4.3.11"
+"@apollo/client@npm:4.3.12, @apollo/client@npm:^4.0.0":
+  version: 4.3.12
+  resolution: "@apollo/client@npm:4.3.12"
   dependencies:
     "@graphql-typed-document-node/core": "npm:^3.1.1"
     "@wry/caches": "npm:^1.0.0"
@@ -213,7 +213,7 @@ __metadata:
       optional: true
     subscriptions-transport-ws:
       optional: true
-  checksum: 10c0/c7f95743b76ba5f7ff551a1304c4a535d70e0e677c97707219a92a2dbb379fdb98ec7f28c81ffa9d91a175377ea7772a850e5fed0fbea39be64d576068a6164a
+  checksum: 10c0/b8e219426ffb45c1a6217304e6c5d6f26a9af671ce9a907c5debdeeb88d92af7f41d6f5c2858263587f1fe34ad489f7bcfaa6827fad227b0f6b872bf3328739a
   languageName: node
   linkType: hard
 
@@ -856,20 +856,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@babel/generator@npm:7.29.20":
-  version: 7.29.20
-  resolution: "@babel/generator@npm:7.29.20"
-  dependencies:
-    "@babel/parser": "npm:^7.29.20"
-    "@babel/types": "npm:^7.29.20"
-    "@jridgewell/gen-mapping": "npm:^0.3.12"
-    "@jridgewell/trace-mapping": "npm:^0.3.28"
-    jsesc: "npm:^3.0.2"
-  checksum: 10c0/6ca0c32f8c2f54d9f9569ca97b3ce49f7131508a1cd57f908a78cf2c2212f7317f155a23b0323cedb6125eeeb1f59d7925b4ddff45a65f99f5bd267956d71e09
-  languageName: node
-  linkType: hard
-
-"@babel/generator@npm:^7.18.13, @babel/generator@npm:^7.29.20, @babel/generator@npm:^7.29.21, @babel/generator@npm:^7.7.2":
+"@babel/generator@npm:7.29.21, @babel/generator@npm:^7.18.13, @babel/generator@npm:^7.29.20, @babel/generator@npm:^7.29.21, @babel/generator@npm:^7.7.2":
   version: 7.29.21
   resolution: "@babel/generator@npm:7.29.21"
   dependencies:
@@ -1149,18 +1136,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@babel/parser@npm:7.29.20":
-  version: 7.29.20
-  resolution: "@babel/parser@npm:7.29.20"
-  dependencies:
-    "@babel/types": "npm:^7.29.20"
-  bin:
-    parser: bin/babel-parser.js
-  checksum: 10c0/b5674dab62d492f9abc8dc39d077f51178642f6f90cbdbbec6069a99759d1f75936f5a6c5372bbf23a9dec6e84e3372a9e307c2233965d51ee0a5ed195e32131
-  languageName: node
-  linkType: hard
-
-"@babel/parser@npm:^7.1.0, @babel/parser@npm:^7.1.6, @babel/parser@npm:^7.14.7, @babel/parser@npm:^7.20.7, @babel/parser@npm:^7.24.7, @babel/parser@npm:^7.29.17, @babel/parser@npm:^7.29.20, @babel/parser@npm:^7.29.21, @babel/parser@npm:^7.29.3, @babel/parser@npm:^7.3.2":
+"@babel/parser@npm:7.29.21, @babel/parser@npm:^7.1.0, @babel/parser@npm:^7.1.6, @babel/parser@npm:^7.14.7, @babel/parser@npm:^7.20.7, @babel/parser@npm:^7.24.7, @babel/parser@npm:^7.29.17, @babel/parser@npm:^7.29.20, @babel/parser@npm:^7.29.21, @babel/parser@npm:^7.29.3, @babel/parser@npm:^7.3.2":
   version: 7.29.21
   resolution: "@babel/parser@npm:7.29.21"
   dependencies:
@@ -3513,7 +3489,7 @@ __metadata:
     "@envelop/core": "catalog:"
     "@envelop/disable-introspection": "npm:10.0.2"
     "@envelop/filter-operation-type": "npm:10.0.2"
-    "@envelop/on-resolve": "npm:8.0.1"
+    "@envelop/on-resolve": "npm:8.0.2"
     "@envelop/types": "catalog:"
     "@escape.tech/graphql-armor": "npm:3.2.1"
     "@escape.tech/graphql-armor-types": "npm:0.7.1"
@@ -3726,7 +3702,7 @@ __metadata:
   dependencies:
     "@cedarjs/framework-tools": "workspace:*"
     "@cedarjs/mailer-core": "workspace:*"
-    "@react-email/render": "npm:2.3.1"
+    "@react-email/render": "npm:2.3.2"
     react: "catalog:"
     react-dom: "catalog:"
     typescript: "catalog:"
@@ -3846,7 +3822,7 @@ __metadata:
   dependencies:
     "@cedarjs/framework-tools": "workspace:*"
     "@envelop/core": "catalog:"
-    "@envelop/live-query": "npm:11.0.1"
+    "@envelop/live-query": "npm:11.0.2"
     "@envelop/testing": "npm:11.0.2"
     "@envelop/types": "catalog:"
     "@graphql-tools/schema": "catalog:"
@@ -4034,7 +4010,7 @@ __metadata:
     vitest: "catalog:"
     zx: "catalog:"
   peerDependencies:
-    "@apollo/client": 4.3.11
+    "@apollo/client": 4.3.12
     "@cedarjs/auth": "workspace:*"
     "@cedarjs/router": "workspace:*"
     "@cedarjs/web": "workspace:*"
@@ -4165,7 +4141,7 @@ __metadata:
     vitest: "catalog:"
     zx: "catalog:"
   peerDependencies:
-    "@apollo/client": 4.3.11
+    "@apollo/client": 4.3.12
     "@aws-sdk/client-s3": ^3.0.0
     "@aws-sdk/s3-request-presigner": ^3.0.0
     "@cedarjs/web": "workspace:*"
@@ -4823,9 +4799,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@envelop/live-query@npm:11.0.1":
-  version: 11.0.1
-  resolution: "@envelop/live-query@npm:11.0.1"
+"@envelop/live-query@npm:11.0.2":
+  version: 11.0.2
+  resolution: "@envelop/live-query@npm:11.0.2"
   dependencies:
     "@graphql-tools/utils": "npm:^13.0.0"
     "@n1ru4l/graphql-live-query": "npm:^0.10.0"
@@ -4833,21 +4809,21 @@ __metadata:
     "@n1ru4l/in-memory-live-query-store": "npm:^0.11.0"
     tslib: "npm:^2.5.0"
   peerDependencies:
-    "@envelop/core": ^6.0.1
+    "@envelop/core": ^6.0.2
     graphql: ^16.0.0 || ^17.0.0
-  checksum: 10c0/94be1fc19f96241e118ff911c0aed97bae9e35f560fce9e1f1bbad875ee968c08f72e7b56720671095b005f87b1b447df4b3e93547bfc39306a65febd1581875
+  checksum: 10c0/bc57408ae6aafea4aed7afeccd192060d4abbe3c3447a668d29c4ed8f706037b0f4b3aa15ce8363526f20b5d382aa2b631e9d118202777b254c74958eb63737c
   languageName: node
   linkType: hard
 
-"@envelop/on-resolve@npm:8.0.1":
-  version: 8.0.1
-  resolution: "@envelop/on-resolve@npm:8.0.1"
+"@envelop/on-resolve@npm:8.0.2":
+  version: 8.0.2
+  resolution: "@envelop/on-resolve@npm:8.0.2"
   dependencies:
     "@whatwg-node/promise-helpers": "npm:^2.0.2"
   peerDependencies:
-    "@envelop/core": ^6.0.1
+    "@envelop/core": ^6.0.2
     graphql: ^16.0.0 || ^17.0.0
-  checksum: 10c0/395c1c6718714ec28018387c3a0f6f2df011c080fd74a6ce27c8ecf7a509c8feaa9084c1ec56b5f8fe81aaf85e2de90402ae13ea89ae767adb62cffc41c40764
+  checksum: 10c0/c20dfebbe1803b76303a61065f6a1b3e19e3290479feba0b4fd145f43ca5c8d252c2121384edc51b2356adb18460678a41c958f7241d43e7292df06dc9703738
   languageName: node
   linkType: hard
 
@@ -10529,9 +10505,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@react-email/render@npm:2.3.1":
-  version: 2.3.1
-  resolution: "@react-email/render@npm:2.3.1"
+"@react-email/render@npm:2.3.2":
+  version: 2.3.2
+  resolution: "@react-email/render@npm:2.3.2"
   dependencies:
     entities: "npm:^4.5.0"
     html-to-text: "npm:^10.0.1"
@@ -10540,7 +10516,7 @@ __metadata:
   peerDependencies:
     react: ^18.0 || ^19.0 || ^19.0.0-rc
     react-dom: ^18.0 || ^19.0 || ^19.0.0-rc
-  checksum: 10c0/56a20be47a1df4f6a3ff31d786f1316639ffc5486706add438c04409a987c718a81e2572327a7770d50bf23927e2cbef37e8d88e16c9be00bfaf08af1628a49d
+  checksum: 10c0/a90e55293d93d07b679feeebe2b3c90c60eb386f1740e3ca26e2af21754ba31a94666e6d5f5669cef5548f3d4cd6d978c0b00030cc45c5d408bb572231718d8e
   languageName: node
   linkType: hard
 
@@ -10725,19 +10701,19 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@rollup/pluginutils@npm:5.6.0, @rollup/pluginutils@npm:^5.0.1, @rollup/pluginutils@npm:^5.1.3, @rollup/pluginutils@npm:^5.5.1":
-  version: 5.6.0
-  resolution: "@rollup/pluginutils@npm:5.6.0"
+"@rollup/pluginutils@npm:5.6.1, @rollup/pluginutils@npm:^5.0.1, @rollup/pluginutils@npm:^5.1.3, @rollup/pluginutils@npm:^5.5.1":
+  version: 5.6.1
+  resolution: "@rollup/pluginutils@npm:5.6.1"
   dependencies:
     "@types/estree": "npm:^1.0.0"
     estree-walker: "npm:^2.0.2"
-    picomatch: "npm:^4.0.2"
+    picomatch: "npm:^4.0.4"
   peerDependencies:
     rollup: ^1.20.0||^2.0.0||^3.0.0||^4.0.0||^5.0.0
   peerDependenciesMeta:
     rollup:
       optional: true
-  checksum: 10c0/8aaae7132412432406b77c752859db2511481640c5f162e452d120af9dde8da9a4ce3216d8e2bc7880582f1a4a8be04baa82ba73b37522b93ed50dd6180f1897
+  checksum: 10c0/5318bfe265d0dfb403437e7734fde74f9a4ca70703f0dabfe1088e57de3ae38d5971f75afd318e48dcc1cdd012c80c69fdc94cf9ab937d4aa3c7df070b9e4198
   languageName: node
   linkType: hard
 
@@ -27649,7 +27625,7 @@ __metadata:
   resolution: "storybook-framework-cedarjs@workspace:packages/storybook"
   dependencies:
     "@cedarjs/testing": "workspace:*"
-    "@rollup/pluginutils": "npm:5.6.0"
+    "@rollup/pluginutils": "npm:5.6.1"
     "@storybook/addon-essentials": "npm:8.6.19"
     "@storybook/builder-vite": "npm:8.6.19"
     "@storybook/react": "npm:8.6.19"
@@ -29924,9 +29900,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"ws@npm:8.23.3, ws@npm:^8.18.3, ws@npm:^8.2.3, ws@npm:^8.21.0, ws@npm:^8.21.3":
-  version: 8.23.3
-  resolution: "ws@npm:8.23.3"
+"ws@npm:8.23.4, ws@npm:^8.18.3, ws@npm:^8.2.3, ws@npm:^8.21.0, ws@npm:^8.21.3":
+  version: 8.23.4
+  resolution: "ws@npm:8.23.4"
   peerDependencies:
     bufferutil: ^4.0.1
     utf-8-validate: ">=5.0.2"
@@ -29935,7 +29911,7 @@ __metadata:
       optional: true
     utf-8-validate:
       optional: true
-  checksum: 10c0/ca3dae11b6a6d2f053b094c5bf3d5ecf870b6ffb871229a0e7222a52859e0e6fc67724e45c357ada3dc8a08bddcee85b38d7551be56df28516926adb4a6e1d75
+  checksum: 10c0/81233c045521475503b5d7a36d60103bdafbdbb9640ef2c6413e1f11002cc0c88271ddfe0a0df1370e4d8d2021cffeaf25bab16c01eb4b7946f1b1ab0f31b836
   languageName: node
   linkType: hard
 
