@@ -40,6 +40,7 @@ export const buildRscClientAndServer = async ({
     ssrBuildOutput,
     serverBuildOutput,
     clientEntryFiles,
+    serverEntryFiles,
   )
 
   // Make RW specific env vars, like RWJS_ENV, available to server components
