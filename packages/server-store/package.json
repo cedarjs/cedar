@@ -1,6 +1,6 @@
 {
   "name": "@cedarjs/server-store",
-  "version": "7.3.0",
+  "version": "7.3.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cedarjs/cedar.git",
@@ -22,13 +22,13 @@
     "build:types": "tsc --build --verbose"
   },
   "dependencies": {
-    "@cedarjs/auth": "7.3.0",
-    "@cedarjs/cookie-jar": "7.3.0",
+    "@cedarjs/auth": "7.3.1",
+    "@cedarjs/cookie-jar": "7.3.1",
     "esbuild": "0.28.2",
     "fast-glob": "3.3.3"
   },
   "devDependencies": {
-    "@cedarjs/framework-tools": "7.3.0",
+    "@cedarjs/framework-tools": "7.3.1",
     "typescript": "5.9.3"
   },
   "engines": {
