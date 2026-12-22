@@ -13,6 +13,7 @@ import { unwrapQueryRef } from '@apollo/client/react/internal'
 import type { FallbackProps } from './CellErrorBoundary.js'
 import { CellErrorBoundary } from './CellErrorBoundary.js'
 import { CellOperationVariablesProvider } from './CellOperationVariablesContext.js'
+import { CellRefetchProvider } from './CellRefetchContext.js'
 import type {
   CellBeforeQueryResult,
   CreateCellProps,
@@ -209,7 +210,7 @@ export function createSuspendingCell<
 
       const queryResultWithErrorReset = {
         ...suspenseQueryResult,
-        refetch: (variables: Partial<OperationVariables> | undefined) => {
+        refetch: (variables?: Partial<OperationVariables>) => {
           resetErrorBoundary()
           return suspenseQueryResult.refetch?.(variables)
         },
@@ -227,7 +228,15 @@ export function createSuspendingCell<
         queryResult: queryResultWithErrorReset,
       }
 
-      return <Failure {...(failureProps as any)} />
+      const failureElement = <Failure {...(failureProps as any)} />
+
+      // Refetching from `Failure` also has to reset the error boundary, so it
+      // gets its own `refetch`
+      return (
+        <CellRefetchProvider refetch={queryResultWithErrorReset.refetch}>
+          {failureElement}
+        </CellRefetchProvider>
+      )
     }
 
     const wrapInSuspenseIfLoadingPresent = (
@@ -252,16 +261,18 @@ export function createSuspendingCell<
     }
 
     return (
-      <CellErrorBoundary renderFallback={FailureComponent}>
-        {wrapInSuspenseIfLoadingPresent(
-          <SuspendingSuccess
-            userProps={props}
-            queryRef={queryRef}
-            suspenseQueryResult={suspenseQueryResult}
-          />,
-          Loading,
-        )}
-      </CellErrorBoundary>
+      <CellRefetchProvider refetch={suspenseQueryResult.refetch}>
+        <CellErrorBoundary renderFallback={FailureComponent}>
+          {wrapInSuspenseIfLoadingPresent(
+            <SuspendingSuccess
+              userProps={props}
+              queryRef={queryRef}
+              suspenseQueryResult={suspenseQueryResult}
+            />,
+            Loading,
+          )}
+        </CellErrorBoundary>
+      </CellRefetchProvider>
     )
   }
 }

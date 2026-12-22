@@ -626,6 +626,139 @@ A few things to know about fragment Cells:
   `posts { author { ...AuthorCellFragment } }` can render one
   `<AuthorCell user={post.author} />` per post, still with a single request.
 
+## Refetching a Cell From a Component Below It
+
+A mutation in one part of a page often changes what other parts of the page
+show. When the mutation's response doesn't include all the changed fields, the
+Cell that fetched the page's data has to run its query again.
+
+`useCellRefetch` gives any component rendered below a Cell a function that does
+that. In this example a page's query Cell renders a few fragment Cells, and a
+button in one of them refreshes the whole page:
+
+<Tabs groupId="js-ts">
+<TabItem value="js" label="JavaScript">
+
+```jsx title="web/src/components/OrderActionsCell/OrderActionsCell.jsx"
+import { useCellRefetch, useMutation } from '@cedarjs/web'
+
+export const FRAGMENT = gql`
+  fragment OrderActionsCellFragment on Order {
+    id
+  }
+`
+
+const CANCEL_ORDER = gql`
+  mutation CancelOrderMutation($id: Int!) {
+    cancelOrder(id: $id) {
+      id
+    }
+  }
+`
+
+export const Success = ({ order }) => {
+  const [refetch, { refetching }] = useCellRefetch()
+  const [cancelOrder, { loading }] = useMutation(CANCEL_ORDER, {
+    onCompleted: refetch,
+  })
+
+  return (
+    <button
+      disabled={loading || refetching}
+      onClick={() => cancelOrder({ variables: { id: order.id } })}
+    >
+      Cancel order
+    </button>
+  )
+}
+```
+
+</TabItem>
+<TabItem value="ts" label="TypeScript">
+
+```tsx title="web/src/components/OrderActionsCell/OrderActionsCell.tsx"
+import type {
+  CancelOrderMutation,
+  CancelOrderMutationVariables,
+  OrderActionsCellFragment,
+} from 'types/graphql'
+
+import { useCellRefetch, useMutation } from '@cedarjs/web'
+import type { TypedDocumentNode } from '@cedarjs/web'
+
+export const FRAGMENT = gql`
+  fragment OrderActionsCellFragment on Order {
+    id
+  }
+`
+
+const CANCEL_ORDER: TypedDocumentNode<
+  CancelOrderMutation,
+  CancelOrderMutationVariables
+> = gql`
+  mutation CancelOrderMutation($id: Int!) {
+    cancelOrder(id: $id) {
+      id
+    }
+  }
+`
+
+interface SuccessProps {
+  order: OrderActionsCellFragment
+}
+
+export const Success = ({ order }: SuccessProps) => {
+  const [refetch, { refetching }] = useCellRefetch()
+  const [cancelOrder, { loading }] = useMutation(CANCEL_ORDER, {
+    onCompleted: refetch,
+  })
+
+  return (
+    <button
+      disabled={loading || refetching}
+      onClick={() => cancelOrder({ variables: { id: order.id } })}
+    >
+      Cancel order
+    </button>
+  )
+}
+```
+
+</TabItem>
+</Tabs>
+
+`loading || refetching` is `true` from the click until the page has its new
+data, so the button can't be clicked again while the page shows old data.
+
+A few things to know about `useCellRefetch`:
+
+- It refetches the nearest Cell with a `QUERY` above the component. Fragment
+  Cells don't have a query of their own, so they're passed over. It works in the
+  Cell's own `Success`, `Empty`, `Failure` and `Loading` too, and in components
+  that aren't Cells, like a dialog or a table row.
+- `refetch` runs the Cell's whole query, with the variables it already has. It
+  ignores any arguments. If the query is expensive, consider returning the
+  changed fields from the mutation instead, so that the cache is updated without
+  a refetch.
+- `refetch` returns a promise that resolves when the refetch is done. It never
+  rejects. If the refetch fails, the Cell renders `Failure`, like it does when
+  its first request fails.
+- `refetching` is only `true` for refetches started by the same
+  `useCellRefetch()` call. To show that the Cell is fetching for any reason, use
+  the `updating` prop in the Cell's `Success`.
+- A field whose value is new in every response, like a signed URL, changes on
+  every refetch, which makes an `<img>` or `<iframe>` that uses it load again.
+  If that's a problem, keep the first value for each `id` in the component that
+  renders it.
+- If there's no Cell with a `QUERY` above the component, `refetch` does nothing,
+  and logs a warning in development. That means tests and stories can render
+  `Success` by itself without any extra setup.
+
+`useCellRefetch` only reaches Cells above the component. To refetch a query that
+lives somewhere else, like in a layout or in a child Cell, use the
+[`refetchQueries`](https://www.apollographql.com/docs/react/data/mutations#refetching-queries)
+option of `useMutation`.
+
 ## Importing a Cell
 
 Import a Cell by its directory, not by the Cell file inside it:
