@@ -575,3 +575,40 @@ import type { Middleware } from '@cedarjs/web/ssr-middleware'
 `@cedarjs/web/middleware` and `@cedarjs/web/dist/server/middleware` are not
 exports of `@cedarjs/web`. The upgrade script lists the files in `web/src` and
 `api/src` that import either of them.
+
+## dbAuth only registers discoverable WebAuthn credentials
+
+When a user registers a device with dbAuth's WebAuthn support, dbAuth requires
+a discoverable credential (`residentKey: 'required'`), also known as a passkey.
+A login can then start without knowing who the user is, so you can add a "Sign
+in with a passkey" button that also works in browsers where the user has never
+logged in:
+
+```tsx
+const { client: webAuthn, reauthenticate } = useAuth()
+
+await webAuthn?.authenticate({ discoverable: true })
+await reauthenticate()
+```
+
+See
+[Signing In with a Passkey](https://cedarjs.com/docs/auth/dbauth#signing-in-with-a-passkey)
+in the dbAuth docs.
+
+### Upgrading
+
+There's nothing to change in your code, and no schema change.
+
+- **Registering** fails on authenticators that can't store a discoverable
+  credential, for example some security keys, or keys that are full. Those users
+  can use another device, or log in some other way. TouchID, FaceID, Windows
+  Hello and password managers support discoverable credentials.
+- **Credentials that are already registered** work like before with
+  `webAuthn.authenticate()`, which is what the generated login page calls.
+  Credentials that aren't discoverable, typically on security keys, can't be used
+  with `discoverable: true` until the user registers the key again.
+- **The user handle is checked.** Authenticators store the user's id when a
+  credential is registered, and usually return it on login. dbAuth rejects the
+  login if it isn't the id of the user that owns the credential. If you have
+  changed the ids of existing users, they have to log in some other way and register
+  again.

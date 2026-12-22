@@ -1,5 +1,6 @@
 import { vi, beforeEach, describe, it, expect } from 'vitest'
 
+import { createDbAuthClient } from '../dbAuth.js'
 import WebAuthnClient from '../webAuthn.js'
 
 globalThis.RWJS_API_URL = '/.redwood/functions'
@@ -131,6 +132,47 @@ describe('webAuthn', () => {
       expect.stringMatching(/"method":"webAuthnAuthenticate"/),
     )
     expect(mockOpen).toHaveBeenCalledTimes(2)
+  })
+
+  it('sends the default login without the discoverable option', async () => {
+    const webAuthnClient = new WebAuthnClient()
+    await webAuthnClient.authenticate()
+
+    expect(mockOpen.mock.calls[0][1]).not.toMatch('discoverable')
+    expect(mockSend).not.toBeCalledWith(expect.stringMatching(/discoverable/))
+  })
+
+  it('tells the api side when any passkey can be used', async () => {
+    const webAuthnClient = new WebAuthnClient()
+    await webAuthnClient.authenticate({ discoverable: true })
+
+    expect(mockOpen).toBeCalledWith(
+      'GET',
+      `${globalThis.RWJS_API_URL}/auth?method=webAuthnAuthOptions&discoverable=true`,
+      false,
+    )
+    expect(mockSend).toHaveBeenLastCalledWith(
+      JSON.stringify({ method: 'webAuthnAuthenticate', discoverable: true }),
+    )
+  })
+
+  it('makes the dbAuth client fetch a new token after a login', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => new Response(''))
+    const webAuthnClient = new WebAuthnClient()
+    const dbAuthClient = createDbAuthClient({
+      webAuthn: webAuthnClient,
+      middleware: false,
+    })
+
+    expect(await dbAuthClient.getToken()).toBeNull()
+
+    fetchMock.mockImplementation(async () => new Response('token'))
+    await webAuthnClient.authenticate({ discoverable: true })
+
+    expect(await dbAuthClient.getToken()).toBe('token')
+    fetchMock.mockRestore()
   })
 
   it('uses default rwjs api url when calling register()', async () => {

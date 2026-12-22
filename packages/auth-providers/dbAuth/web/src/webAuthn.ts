@@ -35,8 +35,21 @@ class WebAuthnNoAuthenticatorError extends WebAuthnAuthenticationError {
   }
 }
 
+export interface AuthenticateOptions {
+  /**
+   * Let the user pick any of the passkeys they have for this site, without
+   * the server knowing who they are beforehand. It works in browsers where
+   * the user has never logged in, for example with a synced passkey.
+   *
+   * By default, the user is identified by the `webAuthn` cookie, or by their
+   * session, and can only use credentials that belong to them.
+   */
+  discoverable?: boolean
+}
+
 export default class WebAuthnClient {
   authApiUrl = ''
+  private onAuthenticated: (() => void) | undefined
 
   private getAuthApiUrl() {
     return this.authApiUrl || `${RWJS_API_URL}/auth`
@@ -46,6 +59,11 @@ export default class WebAuthnClient {
     if (authApiUrl) {
       this.authApiUrl = authApiUrl
     }
+  }
+
+  /** Sets a function to call when `authenticate()` has logged the user in */
+  setOnAuthenticated(onAuthenticated: () => void) {
+    this.onAuthenticated = onAuthenticated
   }
 
   async isSupported() {
@@ -61,17 +79,16 @@ export default class WebAuthnClient {
     return !!/\bwebAuthn\b/.test(document.cookie)
   }
 
-  private async authenticationOptions() {
+  private async authenticationOptions(discoverable: boolean) {
+    const query = discoverable
+      ? 'method=webAuthnAuthOptions&discoverable=true'
+      : 'method=webAuthnAuthOptions'
     let options
 
     try {
       const xhr = new XMLHttpRequest()
       xhr.withCredentials = true
-      xhr.open(
-        'GET',
-        `${this.getAuthApiUrl()}?method=webAuthnAuthOptions`,
-        false,
-      )
+      xhr.open('GET', `${this.getAuthApiUrl()}?${query}`, false)
       xhr.setRequestHeader('content-type', 'application/json')
       xhr.send(null)
 
@@ -97,8 +114,8 @@ export default class WebAuthnClient {
     return options
   }
 
-  async authenticate() {
-    const authOptions = await this.authenticationOptions()
+  async authenticate({ discoverable = false }: AuthenticateOptions = {}) {
+    const authOptions = await this.authenticationOptions(discoverable)
     const { startAuthentication } = await import('@simplewebauthn/browser')
 
     try {
@@ -113,6 +130,7 @@ export default class WebAuthnClient {
       xhr.send(
         JSON.stringify({
           method: 'webAuthnAuthenticate',
+          ...(discoverable && { discoverable }),
           ...browserResponse,
         }),
       )
@@ -138,6 +156,8 @@ export default class WebAuthnClient {
         )
       }
     }
+
+    this.onAuthenticated?.()
 
     return true
   }

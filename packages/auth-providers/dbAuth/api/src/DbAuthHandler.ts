@@ -21,6 +21,11 @@ import {
 
 import * as DbAuthError from './errors.js'
 import {
+  decodeLoginChallenge,
+  encodeLoginChallenge,
+  LOGIN_CHALLENGE_COOKIE_NAME,
+} from './loginChallenge.js'
+import {
   isProxiedRequest,
   isRequestOriginTrusted,
   requiresOriginValidation,
@@ -339,7 +344,11 @@ type Params = AuthenticationResponseJSON &
     [key: string]: any
   } & {
     transports?: string // used by webAuthN for something
+    // `webAuthnAuthenticate`: the login was started without knowing the user
+    discoverable?: boolean
   }
+
+type AuthenticationInfo = VerifiedAuthenticationResponse['authenticationInfo']
 
 type DbAuthSession<T = unknown> = Record<string, T>
 type CorsHeaders = Record<string, string>
@@ -987,14 +996,91 @@ export class DbAuthHandler<
   }
 
   // browser submits WebAuthn credentials
+  //
+  // There are two flows, and each of them has its own source for the expected
+  // challenge. An assertion is only valid in the flow that issued its
+  // challenge, and there is no fallback from one source to the other
   async webAuthnAuthenticate(): Promise<AuthMethodOutput> {
-    const { verifyAuthenticationResponse } =
-      await import('@simplewebauthn/server')
+    if (this.normalizedRequest.jsonBody?.discoverable === true) {
+      return this._authenticateDiscoverable()
+    }
+
+    const { credential, user } = await this._findAssertionOwner()
+
+    let authenticationInfo: AuthenticationInfo
+    try {
+      // The challenge was saved on the user that `webAuthnAuthOptions`
+      // identified, so a credential that belongs to anyone else fails here
+      authenticationInfo = await this._verifyAssertion({
+        credential,
+        user,
+        expectedChallenge: user[this.options.authFields.challenge as string],
+        requireUserHandle: false,
+      })
+    } finally {
+      // whether it worked or errored, clear the challenge in the user record
+      // and user can get a new one next time they try to authenticate
+      await this._saveChallenge(user[this.options.authFields.id], null)
+    }
+
+    return this._assertionLoginResponse(credential, user, authenticationInfo)
+  }
+
+  // Completes a login that was started by `_discoverableAuthOptions`. The
+  // credential decides who the user is
+  async _authenticateDiscoverable(): Promise<AuthMethodOutput> {
+    // Sent whether it works or fails, so that the browser starts every attempt
+    // with a new challenge. The server doesn't keep track of used challenges, so
+    // a copy of the cookie can be replayed, together with the assertion that was
+    // made for it, until the challenge expires. Only a credential with a
+    // signature counter is protected from that, and synced passkeys usually
+    // don't have one
+    const clearChallengeCookie = this._loginChallengeCookie('', 'now')
+
+    try {
+      const expectedChallenge = decodeLoginChallenge(
+        getSession(this.cookie, LOGIN_CHALLENGE_COOKIE_NAME),
+      )
+
+      if (!expectedChallenge) {
+        throw new DbAuthError.WebAuthnError(
+          'The passkey login has expired, please try again',
+        )
+      }
+
+      const { credential, user } = await this._findAssertionOwner()
+
+      const authenticationInfo = await this._verifyAssertion({
+        credential,
+        user,
+        expectedChallenge,
+        requireUserHandle: true,
+      })
+
+      const [body, headers] = await this._assertionLoginResponse(
+        credential,
+        user,
+        authenticationInfo,
+      )
+      headers.append('set-cookie', clearChallengeCookie)
+
+      return [body, headers]
+    } catch (e) {
+      return [
+        { error: e instanceof Error ? e.message : String(e) },
+        new Headers([['set-cookie', clearChallengeCookie]]),
+        { statusCode: 400 },
+      ]
+    }
+  }
+
+  // finds the credential in the request, and the user it belongs to
+  async _findAssertionOwner() {
     const webAuthnOptions = this.options.webAuthn
 
     const { rawId } = this.normalizedRequest.jsonBody || {}
 
-    if (!rawId) {
+    if (typeof rawId !== 'string' || !rawId) {
       throw new DbAuthError.WebAuthnError('Missing Id in request')
     }
 
@@ -1003,7 +1089,7 @@ export class DbAuthHandler<
     }
 
     const credential = await this.dbCredentialAccessor.findFirst({
-      where: { id: rawId },
+      where: { [webAuthnOptions.credentialFields.id]: rawId },
     })
 
     if (!credential) {
@@ -1017,11 +1103,36 @@ export class DbAuthHandler<
       },
     })
 
+    if (!user) {
+      throw new DbAuthError.WebAuthnError('Credentials not found')
+    }
+
+    return { credential, user }
+  }
+
+  // Verifies the assertion in the request, and throws if it isn't valid
+  async _verifyAssertion({
+    credential,
+    user,
+    expectedChallenge,
+    requireUserHandle,
+  }: {
+    credential: Record<string, any>
+    user: Record<string, any>
+    expectedChallenge: string
+    requireUserHandle: boolean
+  }): Promise<AuthenticationInfo> {
+    const { verifyAuthenticationResponse } =
+      await import('@simplewebauthn/server')
+
+    // `_findAssertionOwner` has already checked that WebAuthn is enabled
+    const webAuthnOptions = this.options.webAuthn as WebAuthnFlowOptions
+
     let verification: VerifiedAuthenticationResponse
     try {
       const opts: VerifyAuthenticationResponseOpts = {
         response: this.normalizedRequest?.jsonBody, // by this point jsonBody has been validated
-        expectedChallenge: user[this.options.authFields.challenge as string],
+        expectedChallenge,
         expectedOrigin: webAuthnOptions.origin,
         expectedRPID: webAuthnOptions.domain,
         credential: {
@@ -1042,10 +1153,6 @@ export class DbAuthHandler<
       throw new DbAuthError.WebAuthnError(
         e instanceof Error ? e.message : String(e),
       )
-    } finally {
-      // whether it worked or errored, clear the challenge in the user record
-      // and user can get a new one next time they try to authenticate
-      await this._saveChallenge(user[this.options.authFields.id], null)
     }
 
     const { verified, authenticationInfo } = verification
@@ -1059,15 +1166,62 @@ export class DbAuthHandler<
       throw new DbAuthError.WebAuthnError('Authentication failed')
     }
 
+    this._verifyUserHandle(user, requireUserHandle)
+
+    return authenticationInfo
+  }
+
+  // The user handle is the id that `webAuthnRegOptions` gave the authenticator.
+  // When the login didn't identify the user beforehand, WebAuthn requires the
+  // authenticator to return it. When it did, the user handle is optional, but
+  // it has to be right if it's there.
+  // https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion
+  _verifyUserHandle(user: Record<string, any>, required: boolean) {
+    const userHandle: unknown =
+      this.normalizedRequest.jsonBody?.response?.userHandle
+
+    if (!userHandle) {
+      if (required) {
+        throw new DbAuthError.WebAuthnError(
+          'The response from the passkey has no user handle',
+        )
+      }
+
+      return
+    }
+
+    if (
+      typeof userHandle !== 'string' ||
+      !Buffer.from(userHandle, 'base64url').equals(this._userHandle(user))
+    ) {
+      throw new DbAuthError.WebAuthnError(
+        "The user handle doesn't match the owner of the passkey",
+      )
+    }
+  }
+
+  // Authenticators store these bytes with the passkey. If they change, users
+  // can't log in with the passkeys they have already registered
+  _userHandle(user: Record<string, any>) {
+    return new TextEncoder().encode(String(user[this.options.authFields.id]))
+  }
+
+  // Logs the user in after `_verifyAssertion` has verified the assertion
+  async _assertionLoginResponse(
+    credential: Record<string, any>,
+    user: Record<string, any>,
+    authenticationInfo: AuthenticationInfo,
+  ): Promise<[boolean, Headers]> {
+    // `_findAssertionOwner` has already checked that WebAuthn is enabled
+    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
+
     // update counter in credentials
     await this.dbCredentialAccessor.update({
       where: {
-        [webAuthnOptions.credentialFields.id]:
-          credential[webAuthnOptions.credentialFields.id],
+        [credentialFields.id]: credential[credentialFields.id],
       },
       data: {
-        [webAuthnOptions.credentialFields.counter]:
-          authenticationInfo.newCounter,
+        [credentialFields.counter]: authenticationInfo.newCounter,
       },
     })
 
@@ -1077,10 +1231,13 @@ export class DbAuthHandler<
     // Now add the webAuthN cookies
     headers.append(
       'set-cookie',
-      this._webAuthnCookie(rawId, this.webAuthnExpiresDate),
+      this._webAuthnCookie(
+        credential[credentialFields.id],
+        this.webAuthnExpiresDate,
+      ),
     )
 
-    return [verified, headers]
+    return [true, headers]
   }
 
   // get options for a WebAuthn authentication
@@ -1093,6 +1250,10 @@ export class DbAuthHandler<
     }
 
     const webAuthnOptions = this.options.webAuthn
+
+    if (this.normalizedRequest.query?.discoverable === 'true') {
+      return this._discoverableAuthOptions(webAuthnOptions)
+    }
 
     const credentialId = webAuthnSession(this.event)
 
@@ -1149,11 +1310,49 @@ export class DbAuthHandler<
     return [authOptions]
   }
 
+  // Get options for a login where the user picks any of the passkeys they have
+  // for this site. Nothing is looked up in the database, so the response is the
+  // same whether or not the visitor has an account
+  async _discoverableAuthOptions(
+    webAuthnOptions: WebAuthnFlowOptions,
+  ): Promise<AuthMethodOutput> {
+    const { generateAuthenticationOptions } =
+      await import('@simplewebauthn/server')
+
+    const timeout = webAuthnOptions.timeout || 60000
+
+    const authOptions = await generateAuthenticationOptions({
+      timeout,
+      userVerification: 'required',
+      rpID: webAuthnOptions.domain,
+    })
+
+    const maxAge = Math.ceil(timeout / 1000)
+    const expiresAt = new Date(Date.now() + maxAge * 1000)
+    const challengeCookie = [
+      this._loginChallengeCookie(
+        encodeLoginChallenge(authOptions.challenge, expiresAt),
+        expiresAt.toUTCString(),
+      ),
+      // `Expires` is compared to the visitor's clock, which can be wrong by
+      // more than the short time this cookie lives. `Max-Age` isn't, and it
+      // takes precedence
+      `Max-Age=${maxAge}`,
+    ].join(';')
+
+    return [
+      authOptions,
+      new Headers([
+        ['cache-control', 'no-store'],
+        ['set-cookie', challengeCookie],
+      ]),
+    ]
+  }
+
   // get options for WebAuthn registration
   async webAuthnRegOptions(): Promise<AuthMethodOutput> {
     const { generateRegistrationOptions } =
       await import('@simplewebauthn/server')
-    const { isoUint8Array } = await import('@simplewebauthn/server/helpers')
 
     if (!this.options?.webAuthn?.enabled) {
       throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
@@ -1165,15 +1364,16 @@ export class DbAuthHandler<
     const options: GenerateRegistrationOptionsOpts = {
       rpName: webAuthnOptions.name,
       rpID: webAuthnOptions.domain,
-      userID: isoUint8Array.fromUTF8String(
-        String(user[this.options.authFields.id]),
-      ),
+      userID: this._userHandle(user),
       userName: user[this.options.authFields.username],
       userDisplayName: user[this.options.authFields.username],
       timeout: webAuthnOptions?.timeout || 60000,
       excludeCredentials: [],
       authenticatorSelection: {
         userVerification: 'required',
+        // Only a discoverable credential can be used for a login that starts
+        // without knowing the user
+        residentKey: 'required',
       },
       // Support the two most common algorithms: ES256, and RS256
       supportedAlgorithmIDs: [-7, -257],
@@ -1371,6 +1571,16 @@ export class DbAuthHandler<
         expires,
         options: { HttpOnly: false },
       }),
+    ].join(';')
+  }
+
+  // Returns the string for the set-cookie header with the login challenge. It
+  // uses the attributes the app has configured, both to set and to clear the
+  // cookie, but the cookie can never be read by scripts
+  _loginChallengeCookie(value: string, expires: string) {
+    return [
+      `${LOGIN_CHALLENGE_COOKIE_NAME}=${value}`,
+      ...this._cookieAttributes({ expires, options: { HttpOnly: true } }),
     ].join(';')
   }
 

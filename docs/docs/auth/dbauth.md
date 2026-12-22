@@ -568,6 +568,8 @@ A similar process takes place when authenticating:
 3. The web side receives the options from the server and a browser API call is made. The browser first checks to see if the list of devices from the server includes the current device. If so, it prompts the user to scan their fingerprint/face (if the device is not in the list, the user will directed back to username/password signup)
 4. The ID, public key, user details and a signature are sent to the server and checked to make sure the signature contains the expected data encrypted with the public key. If so, the regular login cookie is set (the same as if the user had used username/password login)
 
+Users can also log in with a passkey in a browser that doesn't have the cookie. See [Signing In with a Passkey](#signing-in-with-a-passkey).
+
 In both cases, actual scanning and matching of devices is handled by the operating system: all we care about is that we are given a credential ID and a public key back from the device.
 
 ### Browser Support
@@ -727,14 +729,14 @@ export const handler = async (event, context) => {
 ```
 
 - `credentialModelAccessor` specifies the name of the accessor that you call to access the model you created to store credentials. If your model name is `UserCredential` then this field would be `userCredential` as that's how Prisma's naming conventions work.
-- `authFields.challenge` specifies the name of the field in the user model that will hold the WebAuthn challenge string. This string is generated automatically whenever a WebAuthn registration or authentication request starts and is one more verification that the browser request came from this user. A user can only have one WebAuthn request/response cycle going at a time, meaning that they can't open a desktop browser, get the TouchID prompt, then switch to iOS Safari to use FaceID, then return to the desktop to scan their fingerprint. The most recent WebAuthn request will clobber any previous one that's in progress.
+- `authFields.challenge` specifies the name of the field in the user model that will hold the WebAuthn challenge string. This string is generated automatically whenever a WebAuthn registration or authentication request starts and is one more verification that the browser request came from this user. A user can only have one WebAuthn request/response cycle going at a time, meaning that they can't open a desktop browser, get the TouchID prompt, then switch to iOS Safari to use FaceID, then return to the desktop to scan their fingerprint. The most recent WebAuthn request will clobber any previous one that's in progress. Logins that let the user [pick any passkey](#signing-in-with-a-passkey) don't use this field. They keep the challenge in an encrypted cookie.
 - `webAuthn.enabled` is a boolean, denoting whether the server should respond to webAuthn requests. If you decide to stop using WebAuthn, you'll want to turn it off here as well as update the LoginPage to stop prompting.
 - `webAuthn.expires` is the number of seconds that a user will be allowed to keep using their fingerprint/face scan to re-authenticate into your site. Once this value expires, the user _must_ use their username/password to authenticate the next time, and then WebAuthn will be re-enabled (again, for this length of time). For security, you may want to log users out of your app after an hour of inactivity, but allow them to easily use their fingerprint/face to re-authenticate for the next two weeks (this is similar to login on macOS where your TouchID session expires after a couple of days of inactivity). In this example you would set `login.expires` to `60 * 60` and `webAuthn.expires` to `60 * 60 * 24 * 14`.
 - `webAuthn.name` is the name of the app that will show in some browser's prompts to use the device
 - `webAuthn.domain` is the name of domain making the request. This is just the domain part of the URL, ex: `app.server.com`, or in development mode `localhost`
 - `webAuthn.origin` is the domain _including_ the protocol and port that the request is coming from, ex: [https://app.server.com](https://app.server.com) In development mode, this would be `http://localhost:8910`
 - `webAuthn.type`: the type of device that's allowed to be used (see [next section below](#webauthn-type-option))
-- `webAuthn.timeout`: how long to wait for a device to be used in milliseconds (defaults to 60 seconds)
+- `webAuthn.timeout`: how long to wait for a device to be used in milliseconds (defaults to 60 seconds). It's also how long the server accepts a login that lets the user [pick any passkey](#signing-in-with-a-passkey)
 - `webAuthn.credentialFields`: lists the expected field names that dbAuth uses internally mapped to what they're actually called in your model. This includes 5 fields total: `id`, `userId`, `publicKey`, `transports`, `counter`.
 
 ### WebAuthn `type` Option
@@ -744,6 +746,8 @@ The config option `webAuthn.type` can be set to `any`, `platform` or `cross-plat
 - `platform` means to _only_ allow embedded devices (TouchID, FaceID, Windows Hello) to be used
 - `cross-platform` means to _only_ allow third party devices (like a Yubikey USB fingerprint reader)
 - `any` means to allow both platform and cross-platform devices
+
+Whatever the type is, dbAuth only registers [discoverable credentials](https://web.dev/articles/webauthn-discoverable-credentials), also known as passkeys. TouchID, FaceID, Windows Hello and password managers support them. Some security keys don't, or have no room for more of them, and then registering fails.
 
 In some browsers this can lead to a pretty drastic UX difference. For example, here is the interface in Chrome on macOS with the included TouchID sensor on a Macbook Pro:
 
@@ -868,7 +872,57 @@ const { isAuthenticated, client, logIn } = useAuth()
 - `client.isSupported()`: returns a Promise which resolves to a boolean—whether or not WebAuthn is supported in the current browser browser
 - `client.isEnabled()`: returns a boolean for whether the user currently has a `webAuthn` cookie, which means this device has been registered already and can be used for login
 - `client.register()`: returns a Promise which gets options from the server, presents the prompt to scan your fingerprint/face, and then sends the result up to the server. It will either resolve successfully with an object `{ verified: true }` or throw an error. This function is used when the user has not registered this device yet (`client.isEnabled()` returns `false`).
-- `client.authenticate()`: returns a Promise which gets options from the server, presents the prompt to scan the user's fingerprint/face, and then sends the result up to the server. It will either resolve successfully with an object `{ verified: true }` or throw an error. This should be used when the user has already registered this device (`client.isEnabled()` returns `true`)
+- `client.authenticate()`: returns a Promise which gets options from the server, presents the prompt to scan the user's fingerprint/face, and then sends the result up to the server. It will either resolve successfully with `true` or throw an error. This should be used when the user has already registered this device (`client.isEnabled()` returns `true`)
+- `client.authenticate({ discoverable: true })`: the same, but the user can pick any passkey they have for your site, and `client.isEnabled()` doesn't have to be `true`. See the next section
+
+### Signing In with a Passkey
+
+`client.authenticate()` needs to know who the user is, from the `webAuthn` cookie or from their session. With `discoverable: true` it doesn't. The browser shows the passkeys the user has for your site, and the one they pick decides who they are logged in as. This works in a browser where they have never logged in before, for example when their passkey is synced through iCloud Keychain, Google Password Manager or 1Password.
+
+Call it from a button, and then call `reauthenticate()` to update `useAuth()`:
+
+```tsx title="web/src/components/PasskeyButton/PasskeyButton.tsx"
+import { useState } from 'react'
+
+import { useAuth } from 'src/auth'
+
+const PasskeyButton = () => {
+  const { client: webAuthn, reauthenticate } = useAuth()
+  const [failed, setFailed] = useState(false)
+
+  const onClick = async () => {
+    setFailed(false)
+
+    try {
+      await webAuthn?.authenticate({ discoverable: true })
+      await reauthenticate()
+    } catch {
+      // The user canceled, has no passkey for this site, or the login failed
+      setFailed(true)
+    }
+  }
+
+  return (
+    <>
+      <button type="button" onClick={onClick}>
+        Sign in with a passkey
+      </button>
+      {failed && <p role="alert">Could not sign in with a passkey</p>}
+    </>
+  )
+}
+
+export default PasskeyButton
+```
+
+The generated `LoginPage` redirects when `isAuthenticated` becomes `true`, so you can render the button there.
+
+A few things to know:
+
+- Users have to register a passkey first, which they do while logged in, with `client.register()`.
+- A credential that isn't discoverable can't be used here, because the browser can't find it. That can be the case for security keys registered with Cedar v7 or earlier. They still work with `client.authenticate()`. To use such a key here, the user has to register it again.
+- Like all WebAuthn logins, it doesn't call `login.handler()`. If you use that function to stop some users from logging in, also check for that in `getCurrentUser()`.
+- The challenge that the passkey signs is stored in an encrypted, `HttpOnly` cookie named `passkey-login-challenge`. It has the attributes you configure in [`cookie`](#cookie-config), and it's valid for `webAuthn.timeout`.
 
 ## OAuth
 

@@ -100,6 +100,11 @@ export function createDbAuthClient({
     cachedToken = null
   }
 
+  // The WebAuthn client makes its own requests. Without this, a passkey login
+  // right after the page has loaded would look like it failed, because the
+  // cached token says that nobody is logged in
+  webAuthn?.setOnAuthenticated(resetTokenCache)
+
   const changePassword = async (attributes: ChangePasswordAttributes) => {
     const response = await resetAndFetch(getDbAuthUrl(), {
       credentials,

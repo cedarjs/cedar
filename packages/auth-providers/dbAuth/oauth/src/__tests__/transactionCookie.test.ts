@@ -1,4 +1,7 @@
+import type { Context } from 'aws-lambda'
 import { describe, it, expect, beforeEach } from 'vitest'
+
+import { DbAuthHandler } from '@cedarjs/auth-dbauth-api'
 
 import {
   clearTransactionCookieString,
@@ -63,6 +66,84 @@ describe('encodeTransactionCookie() / decodeTransactionCookie()', () => {
     process.env.SESSION_SECRET = 'a-completely-different-secret-value'
 
     expect(decodeTransactionCookie(encoded)).toBeNull()
+  })
+})
+
+// Both cookies are encrypted with the same key
+describe('the transaction cookie and the passkey login challenge cookie', () => {
+  const invokeDbAuth = (request: Request) => {
+    return new DbAuthHandler(
+      request,
+      // The handler doesn't use the context
+      {} as Context,
+      {
+        db: { user: {}, userCredential: {} },
+        authModelAccessor: 'user',
+        credentialModelAccessor: 'userCredential',
+        authFields: {
+          id: 'id',
+          username: 'email',
+          hashedPassword: 'hashedPassword',
+          salt: 'salt',
+          resetToken: 'resetToken',
+          resetTokenExpiresAt: 'resetTokenExpiresAt',
+          challenge: 'webAuthnChallenge',
+        },
+        login: { handler: (user) => user, expires: 60 },
+        signup: { enabled: false },
+        forgotPassword: { enabled: false },
+        resetPassword: { enabled: false },
+        changePassword: { enabled: false },
+        webAuthn: {
+          enabled: true,
+          expires: 60,
+          name: 'Test',
+          domain: 'localhost',
+          origin: 'http://localhost:8910',
+          type: 'any',
+          credentialFields: {
+            id: 'id',
+            userId: 'userId',
+            publicKey: 'publicKey',
+            transports: 'transports',
+            counter: 'counter',
+          },
+        },
+      },
+    ).invoke()
+  }
+
+  it('does not accept a login challenge as a transaction', async () => {
+    const { headers } = await invokeDbAuth(
+      new Request(
+        'http://localhost:8910/auth?method=webAuthnAuthOptions&discoverable=true',
+      ),
+    )
+    const [cookie] = headers['set-cookie']
+    const value = cookie.split(';')[0].split('=').slice(1).join('=')
+
+    expect(cookie).toMatch(/^passkey-login-challenge=.+/)
+    expect(decodeTransactionCookie(value)).toBeNull()
+  })
+
+  it('does not accept a transaction as a login challenge', async () => {
+    const response = await invokeDbAuth(
+      new Request('http://localhost:8910/auth', {
+        method: 'POST',
+        headers: {
+          origin: 'http://localhost:8910',
+          cookie: `passkey-login-challenge=${encodeTransactionCookie(sampleData)}`,
+        },
+        body: JSON.stringify({
+          method: 'webAuthnAuthenticate',
+          discoverable: true,
+          rawId: 'credential-id',
+        }),
+      }),
+    )
+
+    expect(response.statusCode).toBe(400)
+    expect(response.body).toMatch('The passkey login has expired')
   })
 })
 
