@@ -136,6 +136,10 @@ async function execCommandAsync(
 // packages at the same time, or a release overlapping a canary run — and it
 // clears within seconds, so it's retried the same as the others.
 //
+// `TLOG_CREATE_ENTRY_ERROR` means npm couldn't record the provenance signature
+// in the transparency log. That happens before the package is uploaded, and
+// every `npm publish` signs anew, so another attempt creates its own entry.
+//
 // Status codes are only matched on npm's own error lines (`npm error code
 // E409`, `npm error 503 Service Unavailable - PUT ...`), never as a bare
 // number: the error message starts with the failed command, and a canary
@@ -143,7 +147,7 @@ async function execCommandAsync(
 // turn that version's "not published yet" 404 into a retried, and then
 // thrown, "transient" error.
 const TRANSIENT_NPM_ERROR_PATTERN =
-  /npm (?:error|ERR!) code E(?:429|409|5\d\d)\b|npm (?:error|ERR!) (?:429|409|5\d\d) |too many requests|ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN/i
+  /npm (?:error|ERR!) code (?:E(?:429|409|5\d\d)|TLOG_CREATE_ENTRY_ERROR)\b|npm (?:error|ERR!) (?:429|409|5\d\d) |too many requests|ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN/i
 
 async function withRetry<T>(
   fn: () => Promise<T>,
