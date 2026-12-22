@@ -1,6 +1,6 @@
 {
   "name": "@cedarjs/tenancy",
-  "version": "7.2.1",
+  "version": "7.3.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cedarjs/cedar.git",
@@ -75,7 +75,7 @@
     "zx": "catalog:"
   },
   "peerDependencies": {
-    "@apollo/client": "4.3.11",
+    "@apollo/client": "4.3.12",
     "@cedarjs/auth": "workspace:*",
     "@cedarjs/router": "workspace:*",
     "@cedarjs/web": "workspace:*",

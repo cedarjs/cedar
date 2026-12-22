@@ -44,6 +44,18 @@ CLERK_PUBLISHABLE_KEY="..."
 CLERK_SECRET_KEY="..."
 ```
 
+The api side uses the secret key to fetch the public key that Clerk's session tokens are verified with.
+To verify tokens without a request to Clerk, set `CLERK_JWT_KEY` to the PEM public key instead.
+You'll find it under "Show JWT public key" on the "API keys" page in Clerk's dashboard:
+
+```bash title=".env"
+CLERK_JWT_KEY="-----BEGIN PUBLIC KEY-----
+...
+-----END PUBLIC KEY-----"
+```
+
+When both are set, `CLERK_JWT_KEY` is used.
+
 Lastly, in your project's `cedar.toml` file, include `CLERK_PUBLISHABLE_KEY` in the list of env vars that should be available to the web side:
 
 ```toml title="cedar.toml"
@@ -107,12 +119,43 @@ export const getCurrentUser = async (
 }
 ```
 
+The api side accepts Clerk's session tokens and tokens created from a [JWT template](https://clerk.com/docs/guides/sessions/jwt-templates).
+Other tokens Clerk issues, like OAuth access tokens and OIDC ID tokens, are rejected.
+
 ## Avoiding feature duplication
 
-Cedar's Clerk integration is based on [Clerk's React SDK](https://clerk.dev/docs/reference/clerk-react/installation).
+Cedar's Clerk integration is based on [Clerk's React SDK](https://clerk.com/docs/reference/react/overview), `@clerk/react`.
 This means that there's some duplication between the features in the SDK and the ones in `@cedarjs/auth-clerk-web`.
-For example, the SDK ha a `SignedOut` component that redirects a user away from a private page—very much like wrapping a route with Cedar's `Private` component.
+For example, the SDK has a `Show` component that only renders its children for users who are signed in, or who have a certain role—much like wrapping a route with Cedar's `PrivateSet` component.
 We recommend you use Cedar's way of doing things as much as possible since it's much more likely to get along with the rest of the framework.
+
+## Upgrading from `@clerk/clerk-react`
+
+`@cedarjs/auth-clerk-web` works with `@clerk/react` v6, which is part of Clerk's Core 3 release.
+Clerk has deprecated `@clerk/clerk-react`, and refuses sign-in with it for newly created Clerk applications.
+If your project has `@clerk/clerk-react` in `web/package.json`, replace it:
+
+```bash
+yarn workspace web remove @clerk/clerk-react
+yarn workspace web add @clerk/react@^6
+```
+
+Then change the import in `web/src/auth.tsx`, and everywhere else you import from `@clerk/clerk-react`:
+
+```diff title="web/src/auth.tsx"
+- import { ClerkProvider, useUser } from '@clerk/clerk-react'
++ import { ClerkProvider, useUser } from '@clerk/react'
+```
+
+The rest of the generated `web/src/auth.tsx` stays the same.
+If you use more of Clerk's SDK in your app, Clerk's codemod handles the import changes and most of the other changes for you.
+For example, it replaces `SignedIn`, `SignedOut` and `Protect` with `Show`:
+
+```bash
+yarn dlx @clerk/upgrade
+```
+
+See Clerk's [Core 3 upgrade guide](https://clerk.com/docs/guides/development/upgrading/upgrade-guides/core-3) for all the changes.
 
 ## Deep dive: the `ClerkStatusUpdater` component
 
@@ -120,4 +163,4 @@ With Clerk, there's a bit more going on in the `web/src/auth.tsx` file than othe
 This is because Clerk is a bit unlike the other auth providers Cedar integrates with in that it puts an instance of its client SDK on the browser's `window` object.
 That means Cedar has to wait for it to be ready.
 With other providers, Cedar instantiates their client SDK in `web/src/auth.ts{x}`, then passes it to `createAuth`.
-With Clerk, instead Cedar uses Clerk components and hooks, like `ClerkLoaded` and `useUser`, to update Cedar's auth context with the client when it's ready.
+With Clerk, instead Cedar uses Clerk components and hooks, like `ClerkProvider` and `useUser`, to update Cedar's auth context with the client when it's ready.

@@ -210,7 +210,9 @@ export async function createServer(options: CreateServerOptions = {}) {
     // `PORT` rather than cedar.toml
     const address = server.addresses()[0]
 
-    if (address) {
+    // The address is a string when listening on a Unix socket or named pipe,
+    // so there's no port to record
+    if (address && typeof address !== 'string') {
       try {
         writeApiProcessMeta({
           port: address.port,

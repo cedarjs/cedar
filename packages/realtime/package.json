@@ -1,6 +1,6 @@
 {
   "name": "@cedarjs/realtime",
-  "version": "7.2.1",
+  "version": "7.3.0",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cedarjs/cedar.git",
@@ -27,7 +27,7 @@
     "test:watch": "vitest watch"
   },
   "dependencies": {
-    "@envelop/live-query": "11.0.1",
+    "@envelop/live-query": "11.0.2",
     "@graphql-tools/schema": "catalog:",
     "@graphql-tools/utils": "catalog:",
     "@graphql-yoga/plugin-defer-stream": "4.1.1",

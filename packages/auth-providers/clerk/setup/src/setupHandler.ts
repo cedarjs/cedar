@@ -18,10 +18,7 @@ export const handler = async ({ force: forceArg }: Args) => {
     forceArg,
     authDecoderImport: `import { clerkAuthDecoder as authDecoder } from '@cedarjs/auth-clerk-api'`,
     provider: 'clerk',
-    webPackages: [
-      '@clerk/clerk-react@^5',
-      `@cedarjs/auth-clerk-web@${version}`,
-    ],
+    webPackages: ['@clerk/react@^6', `@cedarjs/auth-clerk-web@${version}`],
     apiPackages: [`@cedarjs/auth-clerk-api@${version}`],
     notes: [
       "You'll need to add two env vars to your .env file:",

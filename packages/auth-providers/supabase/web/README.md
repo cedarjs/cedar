@@ -18,19 +18,32 @@ While Supabase creates your project, it thoughtfully shows your project's API ke
 We're looking for "Project URL" and "API key" (the `anon`, `public` one).
 Copy them into your project's `.env` file as `SUPABASE_URL` and `SUPABASE_KEY` respectively.
 
-There's one more we need, the "JWT Secret", that's not here.
-To get that one, click the cog icon ("Project Settings") near the bottom of the nav on the left.
-Then click "API", scroll down a bit, and you should see it—"JWT Secret" under "JWT Settings".
-Copy it into your project's `.env` file as `SUPABASE_JWT_SECRET`.
-All together now:
+That's all you need if your project signs access tokens with an asymmetric key (ES256 or RS256), which is the default for new Supabase projects.
+Cedar verifies those tokens with the public keys Supabase publishes at `<SUPABASE_URL>/auth/v1/.well-known/jwks.json`.
 
 ```bash title=".env"
 SUPABASE_URL="..."
 SUPABASE_KEY="..."
+```
+
+### Projects using the legacy JWT secret
+
+Projects that sign access tokens with the shared JWT secret (HS256) need one more env var.
+You can see which kind of key your project uses, and find the secret, in the [JWT settings](https://supabase.com/dashboard/project/_/settings/jwt) on your Supabase dashboard.
+Copy the secret into your project's `.env` file as `SUPABASE_JWT_SECRET`:
+
+```bash title=".env"
 SUPABASE_JWT_SECRET="..."
 ```
 
-Lastly, in your configuration file (`cedar.toml`), include `SUPABASE_URL` and `SUPABASE_KEY` in the list of env vars that should be available to the web side:
+This env var is a secret, so don't make it available to the web side.
+
+If you're migrating your project from the JWT secret to an asymmetric key, keep `SUPABASE_JWT_SECRET` set until all tokens signed with the secret have expired.
+Then remove it, so that Cedar rejects HS256 tokens.
+
+### Web side env vars
+
+In your configuration file (`cedar.toml`), include `SUPABASE_URL` and `SUPABASE_KEY` in the list of env vars that should be available to the web side:
 
 ```toml title="cedar.toml"
 [web]

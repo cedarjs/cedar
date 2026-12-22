@@ -600,6 +600,67 @@ describe('8.x: CommonJS ecosystem.config.js', () => {
   })
 })
 
+describe('8.x: @clerk/clerk-react', () => {
+  function run(files: Record<string, string>) {
+    const projectPath = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'cedar-8x-clerk-'),
+    )
+
+    fs.writeFileSync(path.join(projectPath, 'cedar.toml'), '')
+
+    for (const [file, content] of Object.entries(files)) {
+      const filePath = path.join(projectPath, file)
+      fs.mkdirSync(path.dirname(filePath), { recursive: true })
+      fs.writeFileSync(filePath, content)
+    }
+
+    try {
+      return runScriptIn(projectPath)
+    } finally {
+      fs.rmSync(projectPath, { recursive: true, force: true })
+    }
+  }
+
+  test('lists the files that import it, without aborting', () => {
+    const { status, stdout, stderr } = run({
+      'web/package.json': '{ "dependencies": { "@clerk/clerk-react": "^5" } }',
+      'web/src/auth.tsx':
+        "import { ClerkProvider, useUser } from '@clerk/clerk-react'\n",
+      'web/src/pages/HomePage/HomePage.tsx':
+        "import { SignedIn } from '@clerk/clerk-react'\n",
+      'web/src/pages/AboutPage/AboutPage.tsx':
+        "import { useAuth } from 'src/auth'\n",
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.match(stdout, /Replace @clerk\/clerk-react with @clerk\/react/)
+    assert.match(
+      stdout,
+      / {4}web\/src\/auth\.tsx\n {4}web\/src\/pages\/HomePage\/HomePage\.tsx\n/,
+    )
+    assert.doesNotMatch(stdout, /AboutPage/)
+  })
+
+  test('warns when only package.json has it', () => {
+    const { stdout } = run({
+      'web/package.json': '{ "dependencies": { "@clerk/clerk-react": "^5" } }',
+    })
+
+    assert.match(stdout, /Replace @clerk\/clerk-react with @clerk\/react/)
+  })
+
+  test('ignores projects that use @clerk/react', () => {
+    const { stdout } = run({
+      'web/package.json': '{ "dependencies": { "@clerk/react": "^6" } }',
+      'web/src/auth.tsx':
+        "import { ClerkProvider, useUser } from '@clerk/react'\n",
+    })
+
+    assert.doesNotMatch(stdout, /@clerk\/clerk-react/)
+  })
+})
+
 describe('8.x: @cedarjs/web/ssr-middleware imports', () => {
   function run(files: Record<string, string>) {
     const projectPath = fs.mkdtempSync(

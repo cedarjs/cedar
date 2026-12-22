@@ -48,6 +48,12 @@ interface BrowserTargetConfig {
    * Example: `./redwood/functions/graphql` or `https://api.redwoodjs.com/graphql`
    */
   apiGraphQLUrl?: string
+  /**
+   * Optional: The public URL of the app. An origin without a path, like
+   * `https://example.com`. `<Metadata>` uses it to turn relative URLs in Open
+   * Graph tags into absolute ones, and for the default `og:url` tag.
+   */
+  siteUrl?: string
 
   fastRefresh: boolean
   a11y: boolean

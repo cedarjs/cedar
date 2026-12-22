@@ -1388,7 +1388,13 @@ Does anyone else find it confusing that the software itself is called a "databas
 
 :::
 
-When you start your test suite you may notice some output from Prisma talking about migrating the database. Cedar will automatically run `yarn cedar prisma db push` against your test database to make sure it's up-to-date. This happens once at the start of a test run. In watch mode, Cedar runs it again before a rerun if your Prisma schema changed in the meantime. Cedar empties the tables of all your Prisma models before and after every api test file that uses the database, so data one file leaves behind never reaches the next.
+When you start your test suite you may notice some output from Prisma talking about migrating the database. Cedar will automatically run `yarn cedar prisma db push` against your test database to make sure it's up-to-date. This happens at the start of a test run, and only if your Prisma schema changed since the last time Cedar did it. In watch mode, the same check happens before each rerun.
+
+Skipping `db push` never leaves old data behind: Cedar empties the tables of all your Prisma models before and after every api test file that uses the database.
+
+If your test database ends up out of sync with your schema anyway (for example because it was changed or recreated outside of Cedar), run `yarn cedar test api --db-push` to sync it regardless. In watch mode `--db-push` applies when the run starts, and reruns go back to checking for schema changes. `--no-db-push` does the opposite: Cedar leaves the test database alone, and doesn't empty its tables around a test file either.
+
+Cedar remembers the schema it last pushed in your project's `.cedar` directory, so each checkout of your project keeps its own record. Give every checkout (git worktree, second clone) its own test database. If two checkouts with different schemas share one, a checkout can't tell that the other one changed the database, and you need `--db-push` whenever you switch between them.
 
 :::warning[What if I have custom migration SQL?]
 
