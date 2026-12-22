@@ -212,17 +212,20 @@ async function execCommandAsync(
   }
 }
 
-// Rate limiting, 409 conflicts, and other transient/network errors, as
-// opposed to a definitive rejection like "cannot publish over previously
-// published version", which retrying won't fix. A 409 means another write to the same package is already in
-// progress — e.g. this release overlapping a canary run — and it clears
-// within seconds, so it's retried the same as the others. Anchored on npm's
-// own error lines (`npm error code E429`, `npm error 503 Service
-// Unavailable - PUT ...`, `npm error code E409`) rather than any bare
-// 3-digit number, which would also match digits in file paths and
-// timestamps.
+// Rate limiting, 409 conflicts, failed provenance signing, and other
+// transient/network errors, as opposed to a definitive rejection like "cannot
+// publish over previously published version", which retrying won't fix. A 409
+// means another write to the same package is already in progress — e.g. this
+// release overlapping a canary run — and it clears within seconds, so it's
+// retried the same as the others. `TLOG_CREATE_ENTRY_ERROR` means npm couldn't
+// record the provenance signature in the transparency log. That happens before
+// the package is uploaded, and every `npm publish` signs anew, so another
+// attempt creates its own entry. Status codes are anchored on npm's own error
+// lines (`npm error code E429`, `npm error 503 Service Unavailable - PUT ...`,
+// `npm error code E409`) rather than any bare 3-digit number, which would also
+// match digits in file paths and timestamps.
 const TRANSIENT_NPM_ERROR_PATTERN =
-  /npm (?:error|ERR!) code E(?:429|409|5\d\d)\b|npm (?:error|ERR!) (?:429|409|5\d\d) |ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN|socket hang up/i
+  /npm (?:error|ERR!) code (?:E(?:429|409|5\d\d)|TLOG_CREATE_ENTRY_ERROR)\b|npm (?:error|ERR!) (?:429|409|5\d\d) |ETIMEDOUT|ECONNRESET|ENOTFOUND|EAI_AGAIN|socket hang up/i
 
 async function withRetry<T>(
   fn: () => Promise<T>,
