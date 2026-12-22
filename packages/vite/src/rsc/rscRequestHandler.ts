@@ -33,6 +33,7 @@ export async function createRscRequestHandler(
   // This is mounted at /rw-rsc, so will have /rw-rsc stripped from req.url
 
   const { renderRscToStream } = await import('./rscRenderer.js')
+  const { resolveServerAction } = await import('./rscServerActions.js')
   const { sendRscFlightToStudio } = await import('./rscStudioHandlers.js')
 
   // TODO (RSC): Switch from Express to Web compatible Request and Response
@@ -87,6 +88,28 @@ export async function createRscRequestHandler(
       return next()
     }
 
+    const handleError = (err: unknown) => {
+      console.log('handleError() err', err)
+
+      if (hasStatusCode(err)) {
+        res.statusCode = err.statusCode
+      } else {
+        console.info('Cannot render RSC', err)
+        res.statusCode = 500
+      }
+
+      // Getting a warning on GitHub about this
+      // https://github.com/cedarjs/cedar/security/code-scanning/211
+      // Handle according to TODO below
+      res.end(String(err))
+      // TODO (RSC): When we have `yarn cedar dev` support we should do this:
+      // if (options.command === 'dev') {
+      //   res.end(String(err))
+      // } else {
+      //   res.end()
+      // }
+    }
+
     const url = new URL(req.originalUrl || '', 'http://' + req.headers.host)
     let rscId: string | undefined
     let rsaId: string | undefined
@@ -106,34 +129,22 @@ export async function createRscRequestHandler(
         rscId = undefined
       }
 
+      if (rsaId) {
+        // Reject unknown actions before parsing the request body
+        try {
+          await resolveServerAction(rsaId)
+        } catch (e) {
+          handleError(e)
+          return
+        }
+      }
+
       args = await handleRsa(rsaId, req, args)
     }
 
     console.log('rscRequestHandler: args', args)
 
     if (rscId || rsaId) {
-      const handleError = (err: unknown) => {
-        console.log('handleError() err', err)
-
-        if (hasStatusCode(err)) {
-          res.statusCode = err.statusCode
-        } else {
-          console.info('Cannot render RSC', err)
-          res.statusCode = 500
-        }
-
-        // Getting a warning on GitHub about this
-        // https://github.com/cedarjs/cedar/security/code-scanning/211
-        // Handle according to TODO below
-        res.end(String(err))
-        // TODO (RSC): When we have `yarn cedar dev` support we should do this:
-        // if (options.command === 'dev') {
-        //   res.end(String(err))
-        // } else {
-        //   res.end()
-        // }
-      }
-
       try {
         const readable = await renderRscToStream({ rscId, rsaId, args })
 
