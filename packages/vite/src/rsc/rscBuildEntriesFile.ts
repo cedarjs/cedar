@@ -22,6 +22,7 @@ export async function rscBuildEntriesMappings(
   ssrBuildOutput: Awaited<ReturnType<typeof rscBuildClient>>,
   serverBuildOutput: Awaited<ReturnType<typeof rscBuildForServer>>,
   clientEntryFiles: Record<string, string>,
+  serverEntryFiles: Record<string, string>,
 ) {
   console.log('\n')
   console.log('6. rscBuildEntriesMapping')
@@ -117,5 +118,23 @@ export async function rscBuildEntriesMappings(
     rwPaths.web.distRscEntries,
     '// server component mapping (src -> dist/rsc)\n' +
       `export const serverEntries = ${JSON.stringify(serverEntries, undefined, 2)};\n\n`,
+  )
+
+  // The only modules the RSC request handler is allowed to call server actions
+  // in
+  const serverActionFiles = serverBuildOutput
+    .filter(
+      (item) =>
+        item.type === 'chunk' &&
+        item.isEntry &&
+        Object.hasOwn(serverEntryFiles, item.name),
+    )
+    .map((item) => item.fileName)
+
+  console.log('serverActionFiles', serverActionFiles)
+  await fs.appendFile(
+    rwPaths.web.distRscEntries,
+    '// files with server actions (dist/rsc)\n' +
+      `export const serverActionFiles = ${JSON.stringify(serverActionFiles, undefined, 2)};\n\n`,
   )
 }
