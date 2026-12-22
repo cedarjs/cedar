@@ -26,7 +26,7 @@
     "@cedarjs/project-config": "workspace:*",
     "@cedarjs/telemetry": "workspace:*",
     "execa": "catalog:",
-    "storybook": "8.6.19",
+    "storybook": "8.6.20",
     "storybook-framework-cedarjs": "workspace:*",
     "termi-link": "catalog:",
     "verkit": "catalog:",
