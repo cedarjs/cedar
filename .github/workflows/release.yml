@@ -63,6 +63,8 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+    outputs:
+      already-tagged: ${{ steps.check-tags.outputs.already-tagged }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         # Required because we use git tags to determine the version.
@@ -78,6 +80,7 @@ jobs:
           node-version: 24
 
       - name: 🏷 Check git tags
+        id: check-tags
         run: |
           CURRENT_TAG=$(git tag -l 'v*' | grep -E '^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$' | sort -V | tail -n 1)
 
@@ -88,18 +91,26 @@ jobs:
           echo
           echo "Current tag is $CURRENT_TAG"
           echo "Branch tag is $BRANCH_TAG"
+          echo
+
+          # The release tooling pushes the release branch together with the
+          # release's tag, so there's no RC to publish for that push.
+          if git rev-parse --quiet --verify "refs/tags/$BRANCH_TAG" > /dev/null; then
+            echo "$BRANCH_TAG is already tagged. Skipping the release candidate."
+            echo "already-tagged=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+
           echo "Comparing tags with \"yarn dlx semver-compare-cli $CURRENT_TAG lt $BRANCH_TAG\""
           echo
 
-          # See if the current tag is less than the branch's tag.
-          # If it is, we're good to keep going. (If it isn't, the release has
-          # already been tagged and this push is the release branch being
-          # pushed alongside the tag, so there's no RC to publish.)
+          # An RC has to be for a version that's newer than the current one
           yarn dlx semver-compare-cli $CURRENT_TAG lt $BRANCH_TAG
 
   release-candidate:
     name: 🏎 Publish Release Candidate
     needs: check-git-tags
+    if: needs.check-git-tags.outputs.already-tagged != 'true'
     runs-on: ubuntu-latest
     permissions:
       contents: read
