@@ -39,7 +39,6 @@ import {
   getSession,
   hashPassword,
   hashToken,
-  isLegacySession,
   legacyHashPassword,
   webAuthnSession,
 } from './shared.js'
@@ -701,15 +700,8 @@ export class DbAuthHandler<
   async getToken(): Promise<AuthMethodOutput> {
     try {
       const user = await this._getCurrentUser()
-      let headers = new Headers()
 
-      // if the session was encrypted with the old algorithm, re-encrypt it
-      // with the new one
-      if (isLegacySession(this.cookie)) {
-        headers = this._loginResponse(user)[1]
-      }
-
-      return [user[this.options.authFields.id], headers]
+      return [user[this.options.authFields.id], new Headers()]
     } catch (e: any) {
       if (e instanceof DbAuthError.NotLoggedInError) {
         return this._logoutResponse()

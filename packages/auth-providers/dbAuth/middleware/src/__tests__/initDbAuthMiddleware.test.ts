@@ -389,8 +389,7 @@ describe('dbAuthMiddleware', () => {
     })
 
     it('handles a getToken request', async () => {
-      const cookieHeader =
-        'session=ko6iXKV11DSjb6kFJ4iwcf1FEqa5wPpbL1sdtKiV51Y=|cQaYkOPG/r3ILxWiFiz90w=='
+      const cookieHeader = 'session=session-value'
 
       const request = new Request(
         'http://localhost:8911/middleware/dbauth/auth?method=getToken',

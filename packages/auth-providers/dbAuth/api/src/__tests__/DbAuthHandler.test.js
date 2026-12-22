@@ -1,4 +1,3 @@
-import crypto from 'node:crypto'
 import path from 'node:path'
 
 vi.mock('@simplewebauthn/server', async (importOriginal) => {
@@ -26,7 +25,7 @@ import {
 
 import { DbAuthHandler } from '../DbAuthHandler'
 import * as dbAuthError from '../errors'
-import { hashToken } from '../shared'
+import { encryptSession, hashToken } from '../shared'
 
 // mock prisma db client
 const DbMock = class {
@@ -164,16 +163,7 @@ const expectLoggedInResponse = (response) => {
 }
 
 const encryptToCookie = (data) => {
-  const iv = crypto.randomBytes(16)
-  const cipher = crypto.createCipheriv(
-    'aes-256-cbc',
-    SESSION_SECRET.substring(0, 32),
-    iv,
-  )
-  let encryptedSession = cipher.update(data, 'utf-8', 'base64')
-  encryptedSession += cipher.final('base64')
-
-  return `session=${encryptedSession}|${iv.toString('base64')}`
+  return `session=${encryptSession(data)}`
 }
 
 let event, context, options
@@ -684,8 +674,7 @@ describe('dbAuth', () => {
     it('sets session variables to valid session data', async () => {
       event = {
         headers: {
-          cookie:
-            'session=ko6iXKV11DSjb6kFJ4iwcf1FEqa5wPpbL1sdtKiV51Y=|cQaYkOPG/r3ILxWiFiz90w==',
+          cookie: encryptToCookie(JSON.stringify({ foo: 'bar' }) + ';abcd'),
         },
       }
       const dbAuth = new DbAuthHandler(event, context, options)
@@ -723,8 +712,9 @@ describe('dbAuth', () => {
     it('returns a 404 if using the wrong HTTP verb', async () => {
       event.body = JSON.stringify({ method: 'logout' })
       event.httpMethod = 'GET'
-      event.headers.cookie =
-        'session=ko6iXKV11DSjb6kFJ4iwcf1FEqa5wPpbL1sdtKiV51Y=|cQaYkOPG/r3ILxWiFiz90w=='
+      event.headers.cookie = encryptToCookie(
+        JSON.stringify({ foo: 'bar' }) + ';abcd',
+      )
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
       const response = await dbAuth.invoke()
@@ -735,8 +725,9 @@ describe('dbAuth', () => {
     it('returns a 404 for unsupported method name', async () => {
       event.body = JSON.stringify({ method: 'foobar' })
       event.httpMethod = 'POST'
-      event.headers.cookie =
-        'session=ko6iXKV11DSjb6kFJ4iwcf1FEqa5wPpbL1sdtKiV51Y=|cQaYkOPG/r3ILxWiFiz90w=='
+      event.headers.cookie = encryptToCookie(
+        JSON.stringify({ foo: 'bar' }) + ';abcd',
+      )
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
       const response = await dbAuth.invoke()
@@ -747,8 +738,9 @@ describe('dbAuth', () => {
     it('returns a 400 for any other errors', async () => {
       event.body = JSON.stringify({ method: 'logout' })
       event.httpMethod = 'POST'
-      event.headers.cookie =
-        'session=ko6iXKV11DSjb6kFJ4iwcf1FEqa5wPpbL1sdtKiV51Y=|cQaYkOPG/r3ILxWiFiz90w=='
+      event.headers.cookie = encryptToCookie(
+        JSON.stringify({ foo: 'bar' }) + ';abcd',
+      )
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
       dbAuth.logout = vi.fn(() => {
@@ -788,8 +780,9 @@ describe('dbAuth', () => {
     it('calls the appropriate auth function', async () => {
       event.body = JSON.stringify({ method: 'logout' })
       event.httpMethod = 'POST'
-      event.headers.cookie =
-        'session=ko6iXKV11DSjb6kFJ4iwcf1FEqa5wPpbL1sdtKiV51Y=|cQaYkOPG/r3ILxWiFiz90w=='
+      event.headers.cookie = encryptToCookie(
+        JSON.stringify({ foo: 'bar' }) + ';abcd',
+      )
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
       dbAuth.logout = vi.fn(() => ['body', new Headers([['foo', 'bar']])])
@@ -808,8 +801,9 @@ describe('dbAuth', () => {
       beforeEach(() => {
         event.body = JSON.stringify({ method: 'logout' })
         event.httpMethod = 'POST'
-        event.headers.cookie =
-          'session=ko6iXKV11DSjb6kFJ4iwcf1FEqa5wPpbL1sdtKiV51Y=|cQaYkOPG/r3ILxWiFiz90w=='
+        event.headers.cookie = encryptToCookie(
+          JSON.stringify({ foo: 'bar' }) + ';abcd',
+        )
       })
 
       it('allows a POST request with no Origin header', async () => {
@@ -2101,23 +2095,25 @@ describe('dbAuth', () => {
       expect(response[0]).toEqual('{"error":"User not found"}')
     })
 
-    it('re-encrypts the session cookie if using the legacy algorithm', async () => {
+    it('logs the user out if the session is not authenticated', async () => {
       await createDbUser({ id: 7 })
-      event = {
-        headers: {
-          // legacy session with { id: 7 } for userID
-          cookie: 'session=U2FsdGVkX1+s7seQJnVgGgInxuXm13l8VvzA3Mg2fYg=',
-        },
-      }
       process.env.SESSION_SECRET =
         'QKxN2vFSHAf94XYynK8LUALfDuDSdFowG6evfkFX8uszh4YZqhTiqEdshrhWbwbw'
 
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-      const [userId, headers] = await dbAuth.getToken()
+      event = {
+        httpMethod: 'GET',
+        queryStringParameters: { method: 'getToken' },
+        headers: {
+          // CryptoJS encrypted session with { id: 7 }
+          cookie: 'session=U2FsdGVkX1+s7seQJnVgGgInxuXm13l8VvzA3Mg2fYg=',
+        },
+      }
 
-      expect(userId).toEqual(7)
-      expect(headers.get('set-cookie')).toMatch(SET_SESSION_REGEX)
+      const dbAuth = new DbAuthHandler(event, context, options)
+      const response = await dbAuth.invoke()
+
+      expect(response.body).toEqual('')
+      expect(response.headers['set-cookie']).toContain(LOGOUT_COOKIE)
 
       // set session back to default
       process.env.SESSION_SECRET = SESSION_SECRET
@@ -2797,7 +2793,7 @@ describe('dbAuth', () => {
       // characters that would be returned by the encrypt function
       expect(cookieString).toMatch(SET_SESSION_REGEX)
       // and we can check that it's a certain number of characters
-      expect(cookieString.split(';')[0].length).toEqual(77)
+      expect(cookieString.split(';')[0].length).toEqual(74)
     })
   })
 
