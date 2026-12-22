@@ -16,7 +16,7 @@
   "scripts": {
     "build": "node ./build.mts",
     "build:pack": "yarn pack -o cedarjs-fastify-web.tgz",
-    "build:types": "tsc --build --verbose ./tsconfig.build.json",
+    "build:types": "tsc -p ./tsconfig.build.json",
     "test": "vitest run",
     "test:watch": "vitest watch"
   },

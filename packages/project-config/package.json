@@ -29,7 +29,7 @@
   "scripts": {
     "build": "node ./build.ts && run build:types",
     "build:pack": "yarn pack -o cedarjs-project-config.tgz",
-    "build:types": "tsc --build --verbose ./tsconfig.json",
+    "build:types": "tsc -p ./tsconfig.json",
     "build:watch": "nodemon --watch src --ext \"js,ts,tsx\" --ignore dist --exec \"yarn build\"",
     "check:attw": "yarn cedar-fwtools-attw",
     "check:package": "concurrently npm:check:attw yarn:publint",

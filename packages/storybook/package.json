@@ -44,7 +44,7 @@
   "scripts": {
     "build": "node ./build.ts && yarn build:types",
     "build:pack": "yarn pack -o storybook-framework-cedarjs.tgz",
-    "build:types": "tsc --build --verbose",
+    "build:types": "tsc -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest watch"
   },

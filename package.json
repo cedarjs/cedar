@@ -18,6 +18,7 @@
     "build:clean": "node ./tasks/clean-build.mts",
     "build:pack": "nx run-many -t build:pack",
     "build:test-project": "node ./tasks/test-project/test-project.mts",
+    "build:types:recursive": "cd \"$INIT_CWD\" && nx build:types",
     "build:watch": "nx run-many -t build:watch",
     "changesets": "node ./tasks/changesets/changesets.mts",
     "check": "cross-env yarn constraints && yarn dedupe --check",
