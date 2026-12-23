@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Form,
   Label,
-  TextField,
+  ${usernameFieldComponent},
   PasswordField,
   Submit,
   FieldError,
@@ -151,10 +151,11 @@ const LoginPage = ({ type }: { type?: string }) => {
       >
         ${usernameTitleCase}
       </Label>
-      <TextField
+      <${usernameFieldComponent}
         name="${usernameCamelCase}"
         className="rw-input"
         errorClassName="rw-input rw-input-error"
+        autoComplete="username"
         ref={${usernameCamelCase}Ref}
         autoFocus
         validation={{

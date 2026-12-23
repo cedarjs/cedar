@@ -633,6 +633,11 @@ and /change-password. Check the
 post-install instructions for one change you need to make to those pages: where
 to redirect the user to once their log in/sign up is successful.
 
+With a username label that means "email", like "Email", "E-mail" or "Email
+address", the username field is an `<EmailField>`, and browsers only submit the
+form when the value is a valid email address. With any other label it's a
+`<TextField>`.
+
 If you'd rather create your own, you might want to start from the generated
 pages anyway as they'll contain the other code you need to actually submit the
 log in credentials or sign up fields to the server for processing.
