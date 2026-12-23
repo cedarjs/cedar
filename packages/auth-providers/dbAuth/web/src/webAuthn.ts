@@ -1,3 +1,8 @@
+import type {
+  AuthenticationResponseJSON,
+  PublicKeyCredentialRequestOptionsJSON,
+} from '@simplewebauthn/browser'
+
 class WebAuthnRegistrationError extends Error {
   constructor(message: string) {
     super(message)
@@ -55,9 +60,23 @@ class WebAuthnNoAuthenticatorError extends WebAuthnAuthenticationError {
   }
 }
 
+/**
+ * The browser can't offer passkeys in its autofill, or it stopped before the
+ * user had picked one. Nobody has tried to log in, so there's nothing to tell
+ * the user. `cause` is the reason.
+ */
+class WebAuthnAutofillError extends Error {
+  constructor(cause: unknown) {
+    const message = cause instanceof Error ? cause.message : String(cause)
+    super(`Passkey autofill ended: ${message}`, { cause })
+    this.name = 'WebAuthnAutofillError'
+  }
+}
+
 export default class WebAuthnClient {
   authApiUrl = ''
   private onAuthenticated: (() => void) | undefined
+  private stopAutofill: (() => void) | undefined
 
   private getAuthApiUrl() {
     return this.authApiUrl || `${RWJS_API_URL}/auth`
@@ -125,13 +144,135 @@ export default class WebAuthnClient {
    * where they have never logged in, for example with a synced passkey.
    */
   async authenticate() {
+    this.stopAutofill?.()
+
     const authOptions = await this.authenticationOptions()
     const { startAuthentication } = await import('@simplewebauthn/browser')
 
+    return this.completeAuthentication(() =>
+      startAuthentication({ optionsJSON: authOptions }),
+    )
+  }
+
+  /**
+   * Lets the browser offer the user's passkeys in the autofill of an `<input>`
+   * that has `webauthn` last in its `autocomplete` attribute, and logs in with
+   * the one they pick. The input has to be on the page when this is called.
+   *
+   * The promise is pending until the user picks a passkey. It rejects with a
+   * `WebAuthnAutofillError` if that can't happen: when the browser doesn't
+   * support it, when `signal` is aborted, or when `authenticate()`,
+   * `register()` or this method is called.
+   */
+  async authenticateWithAutofill({ signal }: { signal?: AbortSignal } = {}) {
+    this.stopAutofill?.()
+
+    const controller = new AbortController()
+    const stop = () => controller.abort()
+    this.stopAutofill = stop
+    signal?.addEventListener('abort', stop)
+
+    if (signal?.aborted) {
+      stop()
+    }
+
+    let browserResponse: AuthenticationResponseJSON
+
     try {
-      const browserResponse = await startAuthentication({
-        optionsJSON: authOptions,
-      })
+      browserResponse = await this.waitForAutofill(controller.signal)
+    } catch (e) {
+      throw new WebAuthnAutofillError(e)
+    } finally {
+      signal?.removeEventListener('abort', stop)
+
+      if (this.stopAutofill === stop) {
+        this.stopAutofill = undefined
+      }
+    }
+
+    return this.completeAuthentication(async () => browserResponse)
+  }
+
+  // Resolves when the user has picked a passkey. The server only accepts the
+  // options for a limited time, so they are replaced with new ones for as long as
+  // the page is open
+  private async waitForAutofill(signal: AbortSignal) {
+    const {
+      browserSupportsWebAuthnAutofill,
+      startAuthentication,
+      WebAuthnAbortService,
+    } = await import('@simplewebauthn/browser')
+
+    if (!(await browserSupportsWebAuthnAutofill())) {
+      throw new Error("The browser doesn't support it")
+    }
+
+    while (!signal.aborted) {
+      const optionsJSON = await this.autofillOptions(signal)
+
+      let isDue = false
+      const cancel = () => WebAuthnAbortService.cancelCeremony()
+      // A page in the background waits until the user comes back to it
+      const refreshIfDue = () => {
+        if (isDue && !document.hidden) {
+          cancel()
+        }
+      }
+      // Leaves some time for a user who picks a passkey just before this
+      const timer = setTimeout(
+        () => {
+          isDue = true
+          refreshIfDue()
+        },
+        (optionsJSON.timeout ?? 60_000) * 0.8,
+      )
+      document.addEventListener('visibilitychange', refreshIfDue)
+      signal.addEventListener('abort', cancel)
+
+      try {
+        return await startAuthentication({
+          optionsJSON,
+          useBrowserAutofill: true,
+        })
+      } catch (e) {
+        if (!isDue) {
+          throw e
+        }
+      } finally {
+        clearTimeout(timer)
+        document.removeEventListener('visibilitychange', refreshIfDue)
+        signal.removeEventListener('abort', cancel)
+      }
+    }
+
+    throw signal.reason
+  }
+
+  private async autofillOptions(
+    signal: AbortSignal,
+  ): Promise<PublicKeyCredentialRequestOptionsJSON> {
+    // This runs when the page loads, so it can't block the page like the
+    // synchronous requests do
+    const response = await fetch(
+      `${this.getAuthApiUrl()}?method=webAuthnAuthOptions&autofill=true`,
+      { credentials: 'include', signal },
+    )
+    const options = await response.json()
+
+    if (!response.ok) {
+      const message = `Could not start passkey autofill: ${options.error}`
+      console.error(message)
+      throw new Error(message)
+    }
+
+    return options
+  }
+
+  private async completeAuthentication(
+    getBrowserResponse: () => Promise<AuthenticationResponseJSON>,
+  ) {
+    try {
+      const browserResponse = await getBrowserResponse()
 
       const xhr = new XMLHttpRequest()
       xhr.withCredentials = true
@@ -209,6 +350,8 @@ export default class WebAuthnClient {
   }
 
   async register() {
+    this.stopAutofill?.()
+
     const options = await this.registrationOptions()
     let regResponse
 

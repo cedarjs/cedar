@@ -54,6 +54,11 @@ import {
   legacyHashPassword,
 } from './shared.js'
 
+// How long a login can take, in milliseconds, when it's started for the browser's
+// autofill. It starts when the page loads, and then waits for the user to pick a
+// passkey, so it needs more time than a login that opens a prompt right away
+const AUTOFILL_TIMEOUT = 10 * 60 * 1000
+
 interface SignupFlowOptions<TUserAttributes = Record<string, unknown>> {
   /**
    * Allow users to sign up. Defaults to true.
@@ -1223,7 +1228,10 @@ export class DbAuthHandler<
 
   // Get options for a WebAuthn login. The user picks any of the passkeys they
   // have for this site. Nothing is looked up in the database, so the response is
-  // the same whether or not the visitor has an account
+  // the same whether or not the visitor has an account.
+  //
+  // With `autofill=true` in the query string the options are for passkeys in the
+  // browser's autofill
   async webAuthnAuthOptions(): Promise<AuthMethodOutput> {
     const { generateAuthenticationOptions } =
       await import('@simplewebauthn/server')
@@ -1233,7 +1241,11 @@ export class DbAuthHandler<
     }
 
     const webAuthnOptions = this.options.webAuthn
-    const timeout = webAuthnOptions.timeout || 60000
+    const promptTimeout = webAuthnOptions.timeout || 60000
+    const timeout =
+      this.normalizedRequest.query?.autofill === 'true'
+        ? Math.max(promptTimeout, AUTOFILL_TIMEOUT)
+        : promptTimeout
 
     const authOptions = await generateAuthenticationOptions({
       timeout,

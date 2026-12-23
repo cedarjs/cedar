@@ -60,7 +60,7 @@ export const handler = async (
     // If you want to prevent someone logging in for another reason (maybe they
     // didn't validate their email yet), throw an error and it will be returned
     // by the `logIn()` function from `useAuth()` in the form of:
-    // `{ message: 'Error message' }`
+    // `{ error: 'Error message' }`
     handler: (user) => {
       return user
     },

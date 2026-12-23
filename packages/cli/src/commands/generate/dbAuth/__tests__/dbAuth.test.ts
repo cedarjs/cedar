@@ -167,7 +167,7 @@ describe('dbAuth', () => {
         for (const page of Object.values(pages)) {
           const field = getField(page, 'email')
           expect(field).toMatch(/^<EmailField\s/)
-          expect(field).toContain('autoComplete="username"')
+          expect(field).toMatch(/autoComplete="username( webauthn)?"/)
           expect(page).not.toContain('TextField')
         }
       },
@@ -184,7 +184,7 @@ describe('dbAuth', () => {
         for (const page of Object.values(pages)) {
           const field = getField(page, 'nickname')
           expect(field).toMatch(/^<TextField\s/)
-          expect(field).toContain('autoComplete="username"')
+          expect(field).toMatch(/autoComplete="username( webauthn)?"/)
           expect(page).not.toContain('EmailField')
         }
       },
@@ -203,6 +203,19 @@ describe('dbAuth', () => {
         )
       },
     )
+
+    it('lets the browser offer passkeys only on the WebAuthn login page', async () => {
+      const passkeys = 'autoComplete="username webauthn"'
+      const { login, signup, forgotPassword } = await generatePages({
+        webauthn: true,
+      })
+      const { login: passwordLogin } = await generatePages({ webauthn: false })
+
+      expect(login).toContain(passkeys)
+      expect(signup).not.toContain(passkeys)
+      expect(forgotPassword).not.toContain(passkeys)
+      expect(passwordLogin).not.toContain(passkeys)
+    })
 
     it.each(['email', 'E-mail', 'Email address', 'emailAddress'])(
       'treats "%s" as an email label',

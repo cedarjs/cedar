@@ -589,9 +589,14 @@ const { logIn } = useAuth()
 const response = await logIn({ webAuthn: true })
 ```
 
-For this to work the browser has to be able to find the credential by itself.
-Such a credential is called discoverable, or a passkey, and it's the only kind
-that dbAuth registers (`residentKey: 'required'`).
+The generated page also lets the browser offer the user's passkeys in the
+autofill of the username field, next to their saved passwords. See
+[Passkeys in the Browser's Autofill](https://cedarjs.com/docs/auth/dbauth#passkeys-in-the-browsers-autofill)
+for how to add that to your own page.
+
+For passkey logins to work the browser has to be able to find the credential by
+itself. Such a credential is called discoverable, or a passkey, and it's the only
+kind that dbAuth registers (`residentKey: 'required'`).
 
 See
 [Signing In with a Passkey](https://cedarjs.com/docs/auth/dbauth#signing-in-with-a-passkey)
@@ -600,8 +605,9 @@ in the dbAuth docs.
 ### Upgrading
 
 There's nothing to change in your code, and no schema change. Login pages
-generated with earlier versions keep working. They don't have the button. Add it,
-or generate the page again, to let users log in with a passkey in a new browser.
+generated with earlier versions keep working. They don't have the button or
+the autofill. Add them, or generate the page again, to let users log in with a
+passkey in a new browser.
 
 - **Credentials that aren't discoverable can't be used to log in.** TouchID,
   FaceID, Windows Hello and password managers usually create discoverable

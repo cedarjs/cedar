@@ -216,10 +216,10 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       }
     }
 
-    getOptions() {
+    getOptions(query: Record<string, string> = {}) {
       return this.send({
         method: 'GET',
-        query: { method: 'webAuthnAuthOptions' },
+        query: { method: 'webAuthnAuthOptions', ...query },
       })
     }
 
@@ -414,6 +414,38 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         await browser.logIn(passkey.authenticate(authOptions.body)),
         EXPIRED,
       )
+    })
+
+    it('gives the user more time to pick a passkey in the autofill', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      const tenMinutes = 10 * 60 * 1000
+      const passkey = await registerPasskey()
+      const browser = new Browser()
+
+      const { body, setCookies } = await browser.getOptions({
+        autofill: 'true',
+      })
+      expect(body.timeout).toBe(tenMinutes)
+      expect(setCookies[0]).toMatch(/;Max-Age=600$/)
+
+      vi.setSystemTime(Date.now() + tenMinutes - 1000)
+      const attacker = new Browser()
+      browser.cookies.forEach((value, name) =>
+        attacker.cookies.set(name, value),
+      )
+      const assertion = passkey.authenticate(body)
+      expectLoggedIn(await browser.logIn(assertion), 1)
+
+      vi.setSystemTime(Date.now() + 1000)
+      expectRejected(await attacker.logIn(assertion), EXPIRED)
+    })
+
+    it('uses the configured timeout for autofill if it is longer', async () => {
+      options.webAuthn = { ...options.webAuthn!, timeout: 20 * 60 * 1000 }
+
+      const { body } = await new Browser().getOptions({ autofill: 'true' })
+
+      expect(body.timeout).toBe(20 * 60 * 1000)
     })
 
     it('rejects a modified challenge cookie', async () => {

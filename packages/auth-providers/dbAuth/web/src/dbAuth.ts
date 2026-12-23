@@ -16,6 +16,16 @@ export interface WebAuthnLoginAttributes {
   webAuthn: true
 }
 
+/**
+ * Log in with a passkey that the user picks in the browser's autofill. The login
+ * is pending until they do, and it rejects if that can't happen
+ */
+export interface WebAuthnAutofillLoginAttributes {
+  webAuthn: 'autofill'
+  /** Stops offering passkeys when it's aborted */
+  signal?: AbortSignal
+}
+
 export interface WebAuthnLoginResponse {
   /** A message that can be shown to the user */
   error?: string
@@ -203,7 +213,9 @@ export function createDbAuthClient({
     return cachedToken
   }
 
-  const webAuthnLogin = async (): Promise<WebAuthnLoginResponse> => {
+  const webAuthnLogin = async (
+    attributes: WebAuthnLoginAttributes | WebAuthnAutofillLoginAttributes,
+  ): Promise<WebAuthnLoginResponse> => {
     if (!webAuthn) {
       throw new Error(
         'To log in with a passkey you have to pass a `WebAuthnClient` as ' +
@@ -213,9 +225,19 @@ export function createDbAuthClient({
 
     // Errors are returned, like they are for a login with a password
     try {
-      await webAuthn.authenticate()
+      if (attributes.webAuthn === 'autofill') {
+        await webAuthn.authenticateWithAutofill({ signal: attributes.signal })
+      } else {
+        await webAuthn.authenticate()
+      }
+
       return {}
     } catch (e) {
+      // The user hasn't tried to log in, so there is no result to return
+      if (e instanceof Error && e.name === 'WebAuthnAutofillError') {
+        throw e
+      }
+
       return {
         error: e instanceof Error ? e.message : String(e),
         errorCode: getWebAuthnLoginErrorCode(e),
@@ -224,10 +246,13 @@ export function createDbAuthClient({
   }
 
   const login = async (
-    attributes: LoginAttributes | WebAuthnLoginAttributes,
+    attributes:
+      | LoginAttributes
+      | WebAuthnLoginAttributes
+      | WebAuthnAutofillLoginAttributes,
   ) => {
     if ('webAuthn' in attributes) {
-      return webAuthnLogin()
+      return webAuthnLogin(attributes)
     }
 
     const { username, password } = attributes

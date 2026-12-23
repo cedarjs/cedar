@@ -750,7 +750,7 @@ export const handler = async (event, context) => {
 - `webAuthn.domain` is the name of domain making the request. This is just the domain part of the URL, ex: `app.server.com`, or in development mode `localhost`
 - `webAuthn.origin` is the domain _including_ the protocol and port that the request is coming from, ex: [https://app.server.com](https://app.server.com) In development mode, this would be `http://localhost:8910`
 - `webAuthn.type`: the type of device that's allowed to be used (see [next section below](#webauthn-type-option))
-- `webAuthn.timeout`: how long to wait for a device to be used in milliseconds (defaults to 60 seconds). It's also how long the server accepts a [login](#signing-in-with-a-passkey) after it has started
+- `webAuthn.timeout`: how long to wait for a device to be used in milliseconds (defaults to 60 seconds). It's also how long the server accepts a [login](#signing-in-with-a-passkey) after it has started. Logins that use the browser's [autofill](#passkeys-in-the-browsers-autofill) get at least 10 minutes
 - `webAuthn.credentialFields`: lists the expected field names that dbAuth uses internally mapped to what they're actually called in your model. This includes 5 fields total: `id`, `userId`, `publicKey`, `transports`, `counter`.
 
 ### WebAuthn `type` Option
@@ -881,12 +881,13 @@ The `client` that we gave to the `AuthProvider` can be destructured from `useAut
 const { isAuthenticated, client, logIn } = useAuth()
 ```
 
-`client` gives you access to four functions for working with WebAuthn:
+`client` gives you access to five functions for working with WebAuthn:
 
 - `client.isSupported()`: returns a Promise which resolves to a boolean—whether or not WebAuthn is supported in the current browser browser
 - `client.isEnabled()`: returns a boolean for whether the user currently has a `webAuthn` cookie, which means they have registered or logged in with a passkey in this browser
 - `client.register()`: returns a Promise which gets options from the server, presents the prompt to scan your fingerprint/face, and then sends the result up to the server. It will either resolve successfully with an object `{ verified: true }` or throw an error. This function is used when the user has not registered this device yet (`client.isEnabled()` returns `false`).
 - `client.authenticate()`: returns a Promise which gets options from the server, presents the prompt to scan the user's fingerprint/face, and then sends the result up to the server. It will either resolve successfully with `true` or throw an error. The user can pick any passkey they have for your site, and `client.isEnabled()` doesn't have to be `true`. See the next section
+- `client.authenticateWithAutofill({ signal })`: like `client.authenticate()`, but the user picks the passkey in the browser's autofill. See [Passkeys in the Browser's Autofill](#passkeys-in-the-browsers-autofill)
 
 ### Signing In with a Passkey
 
@@ -935,7 +936,53 @@ A few things to know:
 - Users have to register a passkey first, which they do while logged in, with `client.register()`.
 - A credential that isn't discoverable can't be used, because the browser can't find it. That can be the case for security keys registered with Cedar v7 or earlier. Users with such a key have to log in some other way and register it again with `client.register()`.
 - [`login.handler()`](#loginhandler) is called before the user is logged in, like when they log in with a password. If it throws, `logIn({ webAuthn: true })` returns an `error` that includes the message, and `client.authenticate()` throws.
-- The challenge that the passkey signs is stored in an encrypted, `HttpOnly` cookie named `passkey-login-challenge`. It has the attributes you configure in [`cookie`](#cookie-config), and it's valid for `webAuthn.timeout`.
+- The challenge that the passkey signs is stored in an encrypted, `HttpOnly` cookie named `passkey-login-challenge`. It has the attributes you configure in [`cookie`](#cookie-config), and it's valid for `webAuthn.timeout`, or at least 10 minutes for a login that uses the browser's autofill. A browser has one such cookie, so the login that was started last is the one that works. If the user has the login page open in two tabs, the first try in the older tab can fail. The generated login page then starts over, so trying again works.
+
+### Passkeys in the Browser's Autofill
+
+Browsers can offer the user's passkeys together with their saved passwords when they click on the username field. The user doesn't have to know if they have a passkey for your site: if they do, it's in the list. The login page that `yarn cedar g dbAuth --webauthn` generates does this.
+
+To add it to your own login page:
+
+1. Set `autoComplete="username webauthn"` on the username field. `webauthn` has to be last.
+2. Call `logIn()` with `webAuthn: 'autofill'` when the field is on the page.
+
+```tsx title="web/src/pages/LoginPage/LoginPage.tsx"
+const { isAuthenticated, loading, logIn } = useAuth()
+const [passkeyFailures, setPasskeyFailures] = useState(0)
+
+useEffect(() => {
+  if (loading || isAuthenticated) {
+    return
+  }
+
+  const controller = new AbortController()
+
+  logIn({ webAuthn: 'autofill', signal: controller.signal }).then(
+    (response) => {
+      if (response.error) {
+        toast.error(response.error)
+        // Offer the passkeys again
+        setPasskeyFailures((failures) => failures + 1)
+      }
+    },
+    () => {
+      // The browser doesn't support this, or it was stopped
+    }
+  )
+
+  return () => controller.abort()
+}, [loading, isAuthenticated, logIn, passkeyFailures])
+```
+
+Nothing is shown until the user clicks on the field, so the promise is pending until they pick a passkey. When they do, it resolves with the same result as `logIn({ webAuthn: true })`.
+
+It rejects if the user can't pick a passkey, and you can usually ignore that. It happens when:
+
+- the browser doesn't support passkeys in autofill
+- `signal` is aborted
+- another passkey prompt is opened, by `logIn({ webAuthn: true })` or `client.register()`. If your page also has a passkey button, call `logIn({ webAuthn: 'autofill' })` again when the login with the button has failed
+- the user closes the fingerprint/face prompt, in some browsers
 
 ## OAuth
 
