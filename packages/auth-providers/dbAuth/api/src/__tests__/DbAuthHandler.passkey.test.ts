@@ -36,7 +36,7 @@ type Where = { where: DbRecord }
 class Table {
   records: DbRecord[] = []
 
-  private find({ where }: Where) {
+  #find({ where }: Where) {
     return this.records.filter((record) =>
       Object.entries(where).every(([key, value]) => record[key] === value),
     )
@@ -47,11 +47,11 @@ class Table {
     return data
   })
   update = vi.fn(async ({ where, data }: Where & { data: DbRecord }) => {
-    return Object.assign(this.find({ where })[0], data)
+    return Object.assign(this.#find({ where })[0], data)
   })
-  findFirst = vi.fn(async (args: Where) => this.find(args)[0] ?? null)
-  findUnique = vi.fn(async (args: Where) => this.find(args)[0] ?? null)
-  findMany = vi.fn(async (args: Where) => this.find(args))
+  findFirst = vi.fn(async (args: Where) => this.#find(args)[0] ?? null)
+  findUnique = vi.fn(async (args: Where) => this.#find(args)[0] ?? null)
+  findMany = vi.fn(async (args: Where) => this.#find(args))
 }
 
 let db: { user: Table; userCredential: Table }

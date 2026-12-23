@@ -2808,11 +2808,8 @@ describe('dbAuth', () => {
             '4EJvXudCemVXkW31AWUGUaKLPgdHEu0EpJjantR2FrY',
           ),
         },
-        body: '{"method":"webAuthnAuthenticate","id":"D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs","rawId":"D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs","response":{"authenticatorData":"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAA","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNEVKdlh1ZENlbVZYa1czMUFXVUdVYUtMUGdkSEV1MEVwSmphbnRSMkZyWSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZX0","signature":"MEYCIQCYlIvIr0BiYoF5GK5CX4XlpnwC5O0krNuusoeqguQFTwIhANiK9u-YKZ65eaiF_21bJWAyuDW0Zll3R0ob4oQ-KcNH","userHandle":"2"},"type":"public-key","clientExtensionResults":{}}',
+        body: '{"method":"webAuthnAuthenticate","id":"D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs","rawId":"D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs","response":{"authenticatorData":"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAA","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNEVKdlh1ZENlbVZYa1czMUFXVUdVYUtMUGdkSEV1MEVwSmphbnRSMkZyWSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZX0","signature":"MEYCIQCYlIvIr0BiYoF5GK5CX4XlpnwC5O0krNuusoeqguQFTwIhANiK9u-YKZ65eaiF_21bJWAyuDW0Zll3R0ob4oQ-KcNH","userHandle":"Mg"},"type":"public-key","clientExtensionResults":{}}',
       }
-      // The assertion was recorded with a version of `@simplewebauthn/browser`
-      // that didn't encode the user handle
-      event.body = event.body.replace('"userHandle":"2"', '"userHandle":"Mg"')
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
