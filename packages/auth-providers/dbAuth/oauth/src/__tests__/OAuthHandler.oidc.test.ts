@@ -16,6 +16,7 @@ import { createOidcStrategy } from '../oidc'
 import type { OAuthHandlerOptions } from '../types'
 
 import { DbMock } from './mockDb'
+import { lambdaContext, locationOf } from './testUtils'
 
 const SESSION_SECRET = '540d03ebb00b441f8f7442cbc39958ad'
 
@@ -77,12 +78,12 @@ async function runOidcFlow({
         body: null,
         isBase64Encoded: false,
       },
-      {} as any,
+      lambdaContext,
       handlerOptions,
     )
 
     const authorizeResponse = await authorizeHandler.invoke()
-    const authorizationUrl = (authorizeResponse.headers as any).location
+    const authorizationUrl = locationOf(authorizeResponse)
     const transactionSetCookie = (
       (authorizeResponse.headers['set-cookie'] as string[] | undefined) ?? []
     ).find((c) => c.startsWith('oauth-transaction='))!
@@ -108,7 +109,7 @@ async function runOidcFlow({
         body: null,
         isBase64Encoded: false,
       },
-      {} as any,
+      lambdaContext,
       handlerOptions,
     )
 
@@ -174,7 +175,7 @@ describe('OAuthHandler + createOidcStrategy against a real OIDC provider', () =>
       },
     })
 
-    expect((response.headers as any).location).toBe('/dashboard')
+    expect(locationOf(response)).toBe('/dashboard')
 
     const setCookies = (response.headers['set-cookie'] as string[]) ?? []
     const sessionCookie = setCookies.find((c) => c.startsWith('session='))
@@ -197,7 +198,7 @@ describe('OAuthHandler + createOidcStrategy against a real OIDC provider', () =>
       },
     })
 
-    expect((response.headers as any).location).toBe('/welcome')
+    expect(locationOf(response)).toBe('/welcome')
     expect(db.user.records).toHaveLength(1)
     expect(db.user.records[0].email).toBe('new-via-google@cedarjs.com')
     expect(db.oAuth.records).toHaveLength(1)
@@ -217,7 +218,7 @@ describe('OAuthHandler + createOidcStrategy against a real OIDC provider', () =>
       },
     })
 
-    expect((response.headers as any).location).toBe('/welcome')
+    expect(locationOf(response)).toBe('/welcome')
     expect(db.user.records).toHaveLength(1)
     // The signup handler in `baseOptions` reads `profile.email` -- an
     // unverified claim must come through as `undefined`, not the address

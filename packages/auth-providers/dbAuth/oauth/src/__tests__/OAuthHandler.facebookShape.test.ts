@@ -15,8 +15,6 @@ import {
 } from 'vitest'
 
 import { OAuthHandler } from '../OAuthHandler'
-import { createTransactionCookieString } from '../transactionCookie'
-import type { OAuthTransactionData } from '../transactionCookie'
 import type {
   OAuthAuthorizationContext,
   OAuthCallbackContext,
@@ -26,6 +24,7 @@ import type {
 } from '../types'
 
 import { DbMock } from './mockDb'
+import { lambdaContext, locationOf, transactionCookieHeader } from './testUtils'
 
 const SESSION_SECRET = '540d03ebb00b441f8f7442cbc39958ad'
 
@@ -139,22 +138,6 @@ function facebookLikeStrategy(credentials: {
   }
 }
 
-function transactionCookieHeader(
-  data: Partial<OAuthTransactionData> &
-    Pick<OAuthTransactionData, 'provider' | 'flow'>,
-): string {
-  const full: OAuthTransactionData = {
-    state: 'test-state',
-    codeVerifier: 'test-verifier',
-    createdAt: Date.now(),
-    ...data,
-  }
-  return createTransactionCookieString({
-    data: full,
-    expiresSeconds: 600,
-  }).split(';')[0]
-}
-
 function callbackEvent({
   provider,
   cookie,
@@ -170,10 +153,6 @@ function callbackEvent({
     body: null,
     isBase64Encoded: false,
   } as any
-}
-
-function locationOf(response: any): string {
-  return response.headers.location ?? response.headers.Location
 }
 
 function tokenAndProfileHandlers(profile: Record<string, unknown>) {
@@ -243,7 +222,7 @@ describe('Facebook-shaped custom strategy (OAuth2 + userinfo, no OIDC)', () => {
     })
     const handler = new OAuthHandler(
       callbackEvent({ provider: 'facebook', cookie }),
-      {} as any,
+      lambdaContext,
       baseOptions(db),
     )
 
@@ -285,7 +264,7 @@ describe('Facebook-shaped custom strategy (OAuth2 + userinfo, no OIDC)', () => {
     })
     const handler = new OAuthHandler(
       callbackEvent({ provider: 'facebook', cookie }),
-      {} as any,
+      lambdaContext,
       baseOptions(db),
     )
 

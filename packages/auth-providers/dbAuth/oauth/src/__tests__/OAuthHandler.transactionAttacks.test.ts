@@ -2,11 +2,17 @@ import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { describe, it, expect, beforeEach } from 'vitest'
 
 import { OAuthHandler } from '../OAuthHandler'
-import { createTransactionCookieString } from '../transactionCookie'
-import type { OAuthTransactionData } from '../transactionCookie'
 import type { OAuthHandlerOptions, OAuthStrategy } from '../types'
 
 import { DbMock } from './mockDb'
+import {
+  errorCodeOf,
+  lambdaContext,
+  locationOf,
+  setCookiesOf,
+  transactionCookieHeader,
+} from './testUtils'
+import type { OAuthResponse } from './testUtils'
 
 const SESSION_SECRET = '540d03ebb00b441f8f7442cbc39958ad'
 
@@ -23,22 +29,6 @@ function mockStrategy(providerUserId = 'known-id'): OAuthStrategy {
       new URL('https://provider.example.com/authorize'),
     handleCallback: async () => ({ providerUserId }),
   }
-}
-
-function transactionCookieHeader(
-  data: Partial<OAuthTransactionData> &
-    Pick<OAuthTransactionData, 'provider' | 'flow'>,
-): string {
-  const full: OAuthTransactionData = {
-    state: 'test-state',
-    codeVerifier: 'test-verifier',
-    createdAt: Date.now(),
-    ...data,
-  }
-  return createTransactionCookieString({
-    data: full,
-    expiresSeconds: 600,
-  }).split(';')[0]
 }
 
 function callbackEvent({
@@ -60,28 +50,7 @@ function callbackEvent({
   } as unknown as APIGatewayProxyEvent
 }
 
-function locationOf(response: any): string {
-  return response.headers.location ?? response.headers.Location
-}
-
-function errorCodeOf(response: any): string | null {
-  const location = locationOf(response)
-  if (!location) {
-    return null
-  }
-  return new URL(location, 'https://example.com').searchParams.get('error')
-}
-
-function setCookiesOf(response: any): string[] {
-  const value =
-    response.headers['set-cookie'] ?? response.multiValueHeaders?.['Set-Cookie']
-  if (!value) {
-    return []
-  }
-  return Array.isArray(value) ? value : [value]
-}
-
-function transactionCookieIsCleared(response: any): boolean {
+function transactionCookieIsCleared(response: OAuthResponse): boolean {
   return setCookiesOf(response).some((c) => c.startsWith('oauth-transaction=;'))
 }
 
@@ -123,7 +92,7 @@ describe('OAuthHandler callback: transaction cookie attacks', () => {
   it('redirects with invalid_state and clears the cookie when there is no transaction cookie at all', async () => {
     const handler = new OAuthHandler(
       callbackEvent({ provider: 'mock', query: { code: 'abc', state: 'xyz' } }),
-      {} as any,
+      lambdaContext,
       baseOptions(db),
     )
 
@@ -155,7 +124,7 @@ describe('OAuthHandler callback: transaction cookie attacks', () => {
         query: { code: 'abc', state: 'test-state' },
         cookie: tampered,
       }),
-      {} as any,
+      lambdaContext,
       baseOptions(db),
     )
 
@@ -178,7 +147,7 @@ describe('OAuthHandler callback: transaction cookie attacks', () => {
         query: { code: 'abc', state: 'attacker-supplied-state' },
         cookie,
       }),
-      {} as any,
+      lambdaContext,
       baseOptions(db),
     )
 
@@ -202,7 +171,7 @@ describe('OAuthHandler callback: transaction cookie attacks', () => {
         query: { code: 'abc', state: 'test-state' },
         cookie,
       }),
-      {} as any,
+      lambdaContext,
       baseOptions(db),
     )
 
@@ -233,7 +202,7 @@ describe('OAuthHandler callback: replay protection', () => {
 
     const firstHandler = new OAuthHandler(
       callbackEvent({ provider: 'mock', query, cookie }),
-      {} as any,
+      lambdaContext,
       options,
     )
     const firstResponse = await firstHandler.invoke()
@@ -251,7 +220,7 @@ describe('OAuthHandler callback: replay protection', () => {
     // cookie, the way a resent/duplicated request would arrive.
     const replayHandler = new OAuthHandler(
       callbackEvent({ provider: 'mock', query }),
-      {} as any,
+      lambdaContext,
       options,
     )
     const replayResponse = await replayHandler.invoke()
