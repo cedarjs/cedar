@@ -86,8 +86,13 @@ export function createDbAuthClient({
   }
 
   const resetAndFetch = async (...params: Parameters<typeof fetch>) => {
-    resetTokenCache()
-    return fetch(...params)
+    // A token that's fetched while this request is on its way is for the old
+    // auth state, so the cache has to be reset when the request is done
+    try {
+      return await fetch(...params)
+    } finally {
+      resetTokenCache()
+    }
   }
 
   const isTokenCacheExpired = () => {
@@ -130,7 +135,7 @@ export function createDbAuthClient({
     return response.json()
   }
 
-  const getToken = async () => {
+  const getToken = async (): Promise<string | null> => {
     // Middleware auth providers doesn't need a token
     if (middleware) {
       return null
@@ -143,23 +148,26 @@ export function createDbAuthClient({
     }
 
     if (isTokenCacheExpired()) {
-      const tokenPromise = fetch(`${getDbAuthUrl()}?method=getToken`, {
-        credentials,
-      })
+      const tokenPromise: Promise<string | null> = fetch(
+        `${getDbAuthUrl()}?method=getToken`,
+        {
+          credentials,
+        },
+      )
         .then((response) => response.text())
         .then((tokenText) => {
-          const token = tokenText.length === 0 ? null : tokenText
-
-          // Not true if the cache was reset while waiting for the response
-          if (getTokenPromise === tokenPromise) {
-            lastTokenCheckAt = new Date()
-            cachedToken = token
+          // The cache was reset while waiting for this response, so it's for
+          // the old auth state
+          if (getTokenPromise !== tokenPromise) {
+            return getToken()
           }
 
-          return token
+          lastTokenCheckAt = new Date()
+          cachedToken = tokenText.length === 0 ? null : tokenText
+          return cachedToken
         })
         .catch(() => {
-          return null
+          return getTokenPromise === tokenPromise ? null : getToken()
         })
         .finally(() => {
           if (getTokenPromise === tokenPromise) {

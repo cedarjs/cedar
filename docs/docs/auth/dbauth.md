@@ -563,12 +563,12 @@ A similar process takes place when authenticating:
 
 **Authentication**
 
-1. If the cookie from the previous process is present, the web side knows that the user has a registered device so a request is made to the server to get "authentication options"
-2. The server looks up user who's credential ID is in the cookie and gets a list of all of the devices they have registered in the past. This is included along with the domain and username
-3. The web side receives the options from the server and a browser API call is made. The browser first checks to see if the list of devices from the server includes the current device. If so, it prompts the user to scan their fingerprint/face (if the device is not in the list, the user will directed back to username/password signup)
-4. The ID, public key, user details and a signature are sent to the server and checked to make sure the signature contains the expected data encrypted with the public key. If so, the regular login cookie is set (the same as if the user had used username/password login)
+1. The web side asks the server for "authentication options". The generated LoginPage does this as soon as the page loads if the cookie from the previous process is present, because then the user has logged in with a device in this browser before
+2. The server responds with the options, which include a random challenge. The server doesn't know who the user is at this point. It also sets a short-lived, encrypted cookie with the challenge
+3. The web side receives the options from the server and a browser API call is made. The browser lets the user pick one of the passkeys they have for your site, and prompts them to scan their fingerprint/face
+4. The ID, user details and a signature are sent to the server. The server finds the user from the ID, and checks that the signature is for the challenge in the cookie and was made with the device's private key. If so, the regular login cookie is set (the same as if the user had used username/password login)
 
-Users can also log in with a passkey in a browser that doesn't have the cookie. See [Signing In with a Passkey](#signing-in-with-a-passkey).
+This also works in a browser that doesn't have the cookie. See [Signing In with a Passkey](#signing-in-with-a-passkey).
 
 In both cases, actual scanning and matching of devices is handled by the operating system: all we care about is that we are given a credential ID and a public key back from the device.
 

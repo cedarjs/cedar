@@ -2661,6 +2661,9 @@ describe('dbAuth', () => {
 
       const setCookie = [].concat(response?.headers?.['set-cookie'] ?? [])
 
+      expect(JSON.parse(response.body)).toEqual({
+        error: 'Authentication failed',
+      })
       expect(response.statusCode).toEqual(400)
       expect(setCookie.join('\n')).not.toMatch(/session=/)
       expect(setCookie.join('\n')).not.toMatch(/webAuthn=/)

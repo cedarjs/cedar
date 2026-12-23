@@ -172,31 +172,66 @@ describe('webAuthn', () => {
     fetchMock.mockRestore()
   })
 
-  it('does not reuse a token request that was sent before the login', async () => {
-    let respondToOldRequest = (_response: Response) => {}
-    const fetchMock = vi
-      .spyOn(globalThis, 'fetch')
-      .mockImplementationOnce(() => {
-        return new Promise((resolve) => {
-          respondToOldRequest = resolve
-        })
+  describe('a token request that was sent before the login', () => {
+    const startOldRequest = () => {
+      const oldRequest = Promise.withResolvers<Response>()
+      const fetchMock = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementationOnce(() => oldRequest.promise)
+        .mockImplementation(async () => new Response('token'))
+      const webAuthnClient = new WebAuthnClient()
+      const dbAuthClient = createDbAuthClient({
+        webAuthn: webAuthnClient,
+        middleware: false,
       })
-      .mockImplementation(async () => new Response('token'))
-    const webAuthnClient = new WebAuthnClient()
-    const dbAuthClient = createDbAuthClient({
-      webAuthn: webAuthnClient,
-      middleware: false,
+      const oldToken = dbAuthClient.getToken()
+
+      return { oldRequest, oldToken, fetchMock, webAuthnClient, dbAuthClient }
+    }
+
+    it('is not reused after the login', async () => {
+      const { oldRequest, oldToken, fetchMock, webAuthnClient, dbAuthClient } =
+        startOldRequest()
+
+      await webAuthnClient.authenticate()
+      expect(await dbAuthClient.getToken()).toBe('token')
+
+      // The late response says that nobody is logged in. Whoever asked for it
+      // gets the new token, and so does everyone after them
+      oldRequest.resolve(new Response(''))
+      expect(await oldToken).toBe('token')
+      expect(await dbAuthClient.getToken()).toBe('token')
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      fetchMock.mockRestore()
     })
 
-    const oldToken = dbAuthClient.getToken()
-    await webAuthnClient.authenticate()
-    expect(await dbAuthClient.getToken()).toBe('token')
+    it('gives the new token if it fails after the login', async () => {
+      const { oldRequest, oldToken, fetchMock, webAuthnClient } =
+        startOldRequest()
 
-    // The late response must not replace the new token
-    respondToOldRequest(new Response(''))
-    expect(await oldToken).toBeNull()
+      await webAuthnClient.authenticate()
+      oldRequest.reject(new Error('Network error'))
+
+      expect(await oldToken).toBe('token')
+      fetchMock.mockRestore()
+    })
+  })
+
+  it('does not cache a token that was fetched during a login', async () => {
+    const loginRequest = Promise.withResolvers<Response>()
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementationOnce(() => loginRequest.promise)
+      .mockImplementationOnce(async () => new Response(''))
+      .mockImplementation(async () => new Response('token'))
+    const dbAuthClient = createDbAuthClient({ middleware: false })
+
+    const login = dbAuthClient.login({ username: 'user', password: 'pass' })
+    expect(await dbAuthClient.getToken()).toBeNull()
+
+    loginRequest.resolve(new Response('{}'))
+    await login
     expect(await dbAuthClient.getToken()).toBe('token')
-    expect(fetchMock).toHaveBeenCalledTimes(2)
     fetchMock.mockRestore()
   })
 
