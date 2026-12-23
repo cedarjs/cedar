@@ -90,6 +90,16 @@ for (const { path, field } of signedOutPages) {
   test(`${path} focuses the form's first field for a signed-out user`, async ({
     page,
   }) => {
+    // The reset password page disables its field if the token isn't valid, and
+    // a disabled field can't have focus
+    await page.route(/\/auth$/, async (route) => {
+      if (route.request().postDataJSON()?.method === 'validateResetToken') {
+        await route.fulfill({ json: {} })
+      } else {
+        await route.continue()
+      }
+    })
+
     await page.goto(path)
 
     await expect(page.getByLabel(field)).toBeFocused()
