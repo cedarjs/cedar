@@ -878,43 +878,33 @@ const { isAuthenticated, client, logIn } = useAuth()
 
 `client.authenticate()` doesn't need to know who the user is. The browser shows the passkeys the user has for your site, and the one they pick decides who they are logged in as. This works in a browser where they have never logged in before, for example when their passkey is synced through iCloud Keychain, Google Password Manager or 1Password.
 
-Call it from a button, and then call `reauthenticate()` to update `useAuth()`:
+The login page that `yarn cedar g dbAuth --webauthn` generates has a "Sign in with a passkey" button. To add one to your own login page, call `logIn()` with `webAuthn: true`. It calls `client.authenticate()` for you and updates `useAuth()`. If the login fails, or the user cancels it, the result has an `error`:
 
 ```tsx title="web/src/components/PasskeyButton/PasskeyButton.tsx"
-import { useState } from 'react'
+import { toast } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const PasskeyButton = () => {
-  const { client: webAuthn, reauthenticate } = useAuth()
-  const [failed, setFailed] = useState(false)
+  const { logIn } = useAuth()
 
   const onClick = async () => {
-    setFailed(false)
+    const response = await logIn({ webAuthn: true })
 
-    try {
-      await webAuthn?.authenticate()
-      await reauthenticate()
-    } catch {
-      // The user canceled, has no passkey for this site, or the login failed
-      setFailed(true)
+    if (response.error) {
+      toast.error(response.error)
     }
   }
 
   return (
-    <>
-      <button type="button" onClick={onClick}>
-        Sign in with a passkey
-      </button>
-      {failed && <p role="alert">Could not sign in with a passkey</p>}
-    </>
+    <button type="button" onClick={onClick}>
+      Sign in with a passkey
+    </button>
   )
 }
 
 export default PasskeyButton
 ```
-
-The generated `LoginPage` redirects when `isAuthenticated` becomes `true`, so you can render the button there.
 
 A few things to know:
 

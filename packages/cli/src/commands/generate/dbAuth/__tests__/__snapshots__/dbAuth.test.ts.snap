@@ -2217,22 +2217,21 @@ const WELCOME_MESSAGE = 'Welcome back!'
 const REDIRECT = routes.home()
 
 const LoginPage = ({ type }) => {
-  const {
-    isAuthenticated,
-    client: webAuthn,
-    loading,
-    logIn,
-    reauthenticate,
-  } = useAuth()
+  const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
+  const [passkeysSupported, setPasskeysSupported] = useState(false)
   const [shouldShowWebAuthn, setShouldShowWebAuthn] = useState(false)
   const [showWebAuthn, setShowWebAuthn] = useState(
     !!webAuthn?.isEnabled() && type !== 'password'
   )
 
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
+
   // if WebAuthn is enabled, show the prompt as soon as the page loads
   useEffect(() => {
     if (!loading && !isAuthenticated && showWebAuthn) {
-      onAuthenticate()
+      onPasskeyLogIn()
     }
   }, [loading, isAuthenticated])
 
@@ -2269,23 +2268,15 @@ const LoginPage = ({ type }) => {
     }
   }
 
-  const onAuthenticate = async () => {
-    if (!webAuthn) {
-      return
-    }
+  const onPasskeyLogIn = async () => {
+    const response = await logIn({ webAuthn: true })
 
-    try {
-      await webAuthn.authenticate()
-      await reauthenticate()
+    if (response.error) {
+      toast.error(response.error)
+      // let the user log in some other way, or try again
+      setShowWebAuthn(false)
+    } else {
       toast.success(WELCOME_MESSAGE)
-      navigate(REDIRECT)
-    } catch (e) {
-      if (e instanceof Error && e.name === 'WebAuthnDeviceNotFoundError') {
-        toast.error('Device not found, log in with Email/Secret to continue')
-        setShowWebAuthn(false)
-      } else {
-        toast.error(e instanceof Error ? e.message : String(e))
-      }
     }
   }
 
@@ -2314,7 +2305,7 @@ const LoginPage = ({ type }) => {
         <h2>WebAuthn Login Enabled</h2>
         <p>Log in with your fingerprint, face or PIN</p>
         <div className="rw-button-group">
-          <button className="rw-button rw-button-blue" onClick={onAuthenticate}>
+          <button className="rw-button rw-button-blue" onClick={onPasskeyLogIn}>
             Open Authenticator
           </button>
         </div>
@@ -2409,7 +2400,22 @@ const LoginPage = ({ type }) => {
         return <RegisterWebAuthnPrompt />
       }
     } else {
-      return renderPasswordForm()
+      return (
+        <>
+          {renderPasswordForm()}
+          {passkeysSupported && (
+            <div className="rw-button-group">
+              <button
+                type="button"
+                className="rw-button"
+                onClick={onPasskeyLogIn}
+              >
+                Sign in with a passkey
+              </button>
+            </div>
+          )}
+        </>
+      )
     }
   }
 
@@ -2846,22 +2852,21 @@ const WELCOME_MESSAGE = 'Welcome back!'
 const REDIRECT = routes.home()
 
 const LoginPage = ({ type }) => {
-  const {
-    isAuthenticated,
-    client: webAuthn,
-    loading,
-    logIn,
-    reauthenticate,
-  } = useAuth()
+  const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
+  const [passkeysSupported, setPasskeysSupported] = useState(false)
   const [shouldShowWebAuthn, setShouldShowWebAuthn] = useState(false)
   const [showWebAuthn, setShowWebAuthn] = useState(
     !!webAuthn?.isEnabled() && type !== 'password'
   )
 
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
+
   // if WebAuthn is enabled, show the prompt as soon as the page loads
   useEffect(() => {
     if (!loading && !isAuthenticated && showWebAuthn) {
-      onAuthenticate()
+      onPasskeyLogIn()
     }
   }, [loading, isAuthenticated])
 
@@ -2898,23 +2903,15 @@ const LoginPage = ({ type }) => {
     }
   }
 
-  const onAuthenticate = async () => {
-    if (!webAuthn) {
-      return
-    }
+  const onPasskeyLogIn = async () => {
+    const response = await logIn({ webAuthn: true })
 
-    try {
-      await webAuthn.authenticate()
-      await reauthenticate()
+    if (response.error) {
+      toast.error(response.error)
+      // let the user log in some other way, or try again
+      setShowWebAuthn(false)
+    } else {
       toast.success(WELCOME_MESSAGE)
-      navigate(REDIRECT)
-    } catch (e) {
-      if (e instanceof Error && e.name === 'WebAuthnDeviceNotFoundError') {
-        toast.error('Device not found, log in with Email/Secret to continue')
-        setShowWebAuthn(false)
-      } else {
-        toast.error(e instanceof Error ? e.message : String(e))
-      }
     }
   }
 
@@ -2943,7 +2940,7 @@ const LoginPage = ({ type }) => {
         <h2>WebAuthn Login Enabled</h2>
         <p>Log in with your fingerprint, face or PIN</p>
         <div className="rw-button-group">
-          <button className="rw-button rw-button-blue" onClick={onAuthenticate}>
+          <button className="rw-button rw-button-blue" onClick={onPasskeyLogIn}>
             Open Authenticator
           </button>
         </div>
@@ -3038,7 +3035,22 @@ const LoginPage = ({ type }) => {
         return <RegisterWebAuthnPrompt />
       }
     } else {
-      return renderPasswordForm()
+      return (
+        <>
+          {renderPasswordForm()}
+          {passkeysSupported && (
+            <div className="rw-button-group">
+              <button
+                type="button"
+                className="rw-button"
+                onClick={onPasskeyLogIn}
+              >
+                Sign in with a passkey
+              </button>
+            </div>
+          )}
+        </>
+      )
     }
   }
 

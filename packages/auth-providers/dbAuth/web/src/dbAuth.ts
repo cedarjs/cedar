@@ -11,6 +11,11 @@ export interface LoginAttributes {
   password: string
 }
 
+/** Log in with a passkey. The user picks which one, so there's no username */
+export interface WebAuthnLoginAttributes {
+  webAuthn: true
+}
+
 export interface ResetPasswordAttributes {
   resetToken: string
   password: string
@@ -183,7 +188,31 @@ export function createDbAuthClient({
     return cachedToken
   }
 
-  const login = async ({ username, password }: LoginAttributes) => {
+  const webAuthnLogin = async () => {
+    if (!webAuthn) {
+      throw new Error(
+        'To log in with a passkey you have to pass a `WebAuthnClient` as ' +
+          '`webAuthn` to `createDbAuthClient()`',
+      )
+    }
+
+    // Errors are returned, like they are for a login with a password
+    try {
+      await webAuthn.authenticate()
+      return {}
+    } catch (e) {
+      return { error: e instanceof Error ? e.message : String(e) }
+    }
+  }
+
+  const login = async (
+    attributes: LoginAttributes | WebAuthnLoginAttributes,
+  ) => {
+    if ('webAuthn' in attributes) {
+      return webAuthnLogin()
+    }
+
+    const { username, password } = attributes
     const response = await resetAndFetch(getDbAuthUrl(), {
       credentials,
       method: 'POST',

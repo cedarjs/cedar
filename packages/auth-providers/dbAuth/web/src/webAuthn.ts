@@ -142,6 +142,11 @@ export default class WebAuthnClient {
       } else if (message.match(/Credentials not found/)) {
         // The user picked a passkey that the server doesn't have
         throw new WebAuthnDeviceNotFoundError()
+      } else if (e instanceof Error && e.name === 'NotAllowedError') {
+        // Browsers don't tell why, to protect the user's privacy
+        throw new WebAuthnAuthenticationError(
+          'The passkey login was canceled or timed out',
+        )
       } else {
         throw new WebAuthnAuthenticationError(
           `Error while authenticating: ${message}`,
