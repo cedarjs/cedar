@@ -1,6 +1,5 @@
 import type {
   AuthenticationResponseJSON,
-  GenerateAuthenticationOptionsOpts,
   GenerateRegistrationOptionsOpts,
   RegistrationResponseJSON,
   VerifiedAuthenticationResponse,
@@ -53,7 +52,6 @@ import {
   hashPassword,
   hashToken,
   legacyHashPassword,
-  webAuthnSession,
 } from './shared.js'
 
 interface SignupFlowOptions<TUserAttributes = Record<string, unknown>> {
@@ -344,8 +342,6 @@ type Params = AuthenticationResponseJSON &
     [key: string]: any
   } & {
     transports?: string // used by webAuthN for something
-    // `webAuthnAuthenticate`: the login was started without knowing the user
-    discoverable?: boolean
   }
 
 type AuthenticationInfo = VerifiedAuthenticationResponse['authenticationInfo']
@@ -995,40 +991,13 @@ export class DbAuthHandler<
     return [JSON.stringify(this._sanitizeUser(user)), this._deleteSessionHeader]
   }
 
-  // browser submits WebAuthn credentials
-  //
-  // There are two flows, and each of them has its own source for the expected
-  // challenge. An assertion is only valid in the flow that issued its
-  // challenge, and there is no fallback from one source to the other
+  // Completes a login that was started by `webAuthnAuthOptions`. The credential
+  // decides who the user is
   async webAuthnAuthenticate(): Promise<AuthMethodOutput> {
-    if (this.normalizedRequest.jsonBody?.discoverable === true) {
-      return this._authenticateDiscoverable()
+    if (!this.options.webAuthn?.enabled) {
+      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
     }
 
-    const { credential, user } = await this._findAssertionOwner()
-
-    let authenticationInfo: AuthenticationInfo
-    try {
-      // The challenge was saved on the user that `webAuthnAuthOptions`
-      // identified, so a credential that belongs to anyone else fails here
-      authenticationInfo = await this._verifyAssertion({
-        credential,
-        user,
-        expectedChallenge: user[this.options.authFields.challenge as string],
-        requireUserHandle: false,
-      })
-    } finally {
-      // whether it worked or errored, clear the challenge in the user record
-      // and user can get a new one next time they try to authenticate
-      await this._saveChallenge(user[this.options.authFields.id], null)
-    }
-
-    return this._assertionLoginResponse(credential, user, authenticationInfo)
-  }
-
-  // Completes a login that was started by `_discoverableAuthOptions`. The
-  // credential decides who the user is
-  async _authenticateDiscoverable(): Promise<AuthMethodOutput> {
     // Sent whether it works or fails, so that the browser starts every attempt
     // with a new challenge. The server doesn't keep track of used challenges, so
     // a copy of the cookie can be replayed, together with the assertion that was
@@ -1054,7 +1023,6 @@ export class DbAuthHandler<
         credential,
         user,
         expectedChallenge,
-        requireUserHandle: true,
       })
 
       const [body, headers] = await this._assertionLoginResponse(
@@ -1076,7 +1044,8 @@ export class DbAuthHandler<
 
   // finds the credential in the request, and the user it belongs to
   async _findAssertionOwner() {
-    const webAuthnOptions = this.options.webAuthn
+    // `webAuthnAuthenticate` has already checked that WebAuthn is enabled
+    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
 
     const { rawId } = this.normalizedRequest.jsonBody || {}
 
@@ -1084,12 +1053,8 @@ export class DbAuthHandler<
       throw new DbAuthError.WebAuthnError('Missing Id in request')
     }
 
-    if (!webAuthnOptions?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
-    }
-
     const credential = await this.dbCredentialAccessor.findFirst({
-      where: { [webAuthnOptions.credentialFields.id]: rawId },
+      where: { [credentialFields.id]: rawId },
     })
 
     if (!credential) {
@@ -1098,8 +1063,7 @@ export class DbAuthHandler<
 
     const user = await this.dbAccessor.findFirst({
       where: {
-        [this.options.authFields.id]:
-          credential[webAuthnOptions.credentialFields.userId],
+        [this.options.authFields.id]: credential[credentialFields.userId],
       },
     })
 
@@ -1115,17 +1079,15 @@ export class DbAuthHandler<
     credential,
     user,
     expectedChallenge,
-    requireUserHandle,
   }: {
     credential: Record<string, any>
     user: Record<string, any>
     expectedChallenge: string
-    requireUserHandle: boolean
   }): Promise<AuthenticationInfo> {
     const { verifyAuthenticationResponse } =
       await import('@simplewebauthn/server')
 
-    // `_findAssertionOwner` has already checked that WebAuthn is enabled
+    // `webAuthnAuthenticate` has already checked that WebAuthn is enabled
     const webAuthnOptions = this.options.webAuthn as WebAuthnFlowOptions
 
     let verification: VerifiedAuthenticationResponse
@@ -1166,28 +1128,23 @@ export class DbAuthHandler<
       throw new DbAuthError.WebAuthnError('Authentication failed')
     }
 
-    this._verifyUserHandle(user, requireUserHandle)
+    this._verifyUserHandle(user)
 
     return authenticationInfo
   }
 
   // The user handle is the id that `webAuthnRegOptions` gave the authenticator.
-  // When the login didn't identify the user beforehand, WebAuthn requires the
-  // authenticator to return it. When it did, the user handle is optional, but
-  // it has to be right if it's there.
+  // The server doesn't know who the user is when the login starts, and then
+  // WebAuthn requires the authenticator to return it.
   // https://www.w3.org/TR/webauthn-3/#sctn-verifying-assertion
-  _verifyUserHandle(user: Record<string, any>, required: boolean) {
+  _verifyUserHandle(user: Record<string, any>) {
     const userHandle: unknown =
       this.normalizedRequest.jsonBody?.response?.userHandle
 
     if (!userHandle) {
-      if (required) {
-        throw new DbAuthError.WebAuthnError(
-          'The response from the passkey has no user handle',
-        )
-      }
-
-      return
+      throw new DbAuthError.WebAuthnError(
+        'The response from the passkey has no user handle',
+      )
     }
 
     if (
@@ -1212,7 +1169,7 @@ export class DbAuthHandler<
     user: Record<string, any>,
     authenticationInfo: AuthenticationInfo,
   ): Promise<[boolean, Headers]> {
-    // `_findAssertionOwner` has already checked that WebAuthn is enabled
+    // `webAuthnAuthenticate` has already checked that WebAuthn is enabled
     const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
 
     // update counter in credentials
@@ -1240,7 +1197,9 @@ export class DbAuthHandler<
     return [true, headers]
   }
 
-  // get options for a WebAuthn authentication
+  // Get options for a WebAuthn login. The user picks any of the passkeys they
+  // have for this site. Nothing is looked up in the database, so the response is
+  // the same whether or not the visitor has an account
   async webAuthnAuthOptions(): Promise<AuthMethodOutput> {
     const { generateAuthenticationOptions } =
       await import('@simplewebauthn/server')
@@ -1250,75 +1209,6 @@ export class DbAuthHandler<
     }
 
     const webAuthnOptions = this.options.webAuthn
-
-    if (this.normalizedRequest.query?.discoverable === 'true') {
-      return this._discoverableAuthOptions(webAuthnOptions)
-    }
-
-    const credentialId = webAuthnSession(this.event)
-
-    let user
-
-    if (credentialId) {
-      const credential = await this.dbCredentialAccessor.findUnique({
-        where: { [webAuthnOptions.credentialFields.id]: credentialId },
-        include: { [this.options.authModelAccessor]: true },
-      })
-      user = credential[this.options.authModelAccessor]
-    } else {
-      // webauthn session not present, fallback to getting user from regular
-      // session cookie
-      user = await this._getCurrentUser()
-    }
-
-    // webauthn cookie has been tampered with or UserCredential has been deleted
-    // from the DB, remove their cookie so it doesn't happen again
-    if (!user) {
-      return [
-        { error: 'Log in with username and password to enable WebAuthn' },
-        new Headers([['set-cookie', this._webAuthnCookie('', 'now')]]),
-        { statusCode: 400 },
-      ]
-    }
-
-    const credentials = await this.dbCredentialAccessor.findMany({
-      where: {
-        [webAuthnOptions.credentialFields.userId]:
-          user[this.options.authFields.id],
-      },
-    })
-
-    const someOptions: GenerateAuthenticationOptionsOpts = {
-      timeout: webAuthnOptions.timeout || 60000,
-      allowCredentials: credentials.map((cred: Record<string, string>) => ({
-        id: cred[webAuthnOptions.credentialFields.id],
-        transports: cred[webAuthnOptions.credentialFields.transports]
-          ? JSON.parse(cred[webAuthnOptions.credentialFields.transports])
-          : DbAuthHandler.AVAILABLE_WEBAUTHN_TRANSPORTS,
-      })),
-      userVerification: 'required',
-      rpID: webAuthnOptions.domain,
-    }
-
-    const authOptions = await generateAuthenticationOptions(someOptions)
-
-    await this._saveChallenge(
-      user[this.options.authFields.id],
-      authOptions.challenge,
-    )
-
-    return [authOptions]
-  }
-
-  // Get options for a login where the user picks any of the passkeys they have
-  // for this site. Nothing is looked up in the database, so the response is the
-  // same whether or not the visitor has an account
-  async _discoverableAuthOptions(
-    webAuthnOptions: WebAuthnFlowOptions,
-  ): Promise<AuthMethodOutput> {
-    const { generateAuthenticationOptions } =
-      await import('@simplewebauthn/server')
-
     const timeout = webAuthnOptions.timeout || 60000
 
     const authOptions = await generateAuthenticationOptions({
@@ -1371,8 +1261,8 @@ export class DbAuthHandler<
       excludeCredentials: [],
       authenticatorSelection: {
         userVerification: 'required',
-        // Only a discoverable credential can be used for a login that starts
-        // without knowing the user
+        // Logins start without knowing the user, and only a discoverable
+        // credential can be used for that
         residentKey: 'required',
       },
       // Support the two most common algorithms: ES256, and RS256

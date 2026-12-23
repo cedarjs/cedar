@@ -115,9 +115,7 @@ describe('the transaction cookie and the passkey login challenge cookie', () => 
 
   it('does not accept a login challenge as a transaction', async () => {
     const { headers } = await invokeDbAuth(
-      new Request(
-        'http://localhost:8910/auth?method=webAuthnAuthOptions&discoverable=true',
-      ),
+      new Request('http://localhost:8910/auth?method=webAuthnAuthOptions'),
     )
     const [cookie] = headers['set-cookie']
     const value = cookie.split(';')[0].split('=').slice(1).join('=')
@@ -136,7 +134,6 @@ describe('the transaction cookie and the passkey login challenge cookie', () => 
         },
         body: JSON.stringify({
           method: 'webAuthnAuthenticate',
-          discoverable: true,
           rawId: 'credential-id',
         }),
       }),

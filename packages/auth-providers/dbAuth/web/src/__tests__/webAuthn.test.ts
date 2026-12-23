@@ -134,26 +134,23 @@ describe('webAuthn', () => {
     expect(mockOpen).toHaveBeenCalledTimes(2)
   })
 
-  it('sends the default login without the discoverable option', async () => {
-    const webAuthnClient = new WebAuthnClient()
-    await webAuthnClient.authenticate()
+  it('tells when the server does not have the passkey', async () => {
+    mockSend.mockImplementation((body) => {
+      if (body) {
+        xhrMock.status = 400
+        xhrMock.responseText = '{"error":"Credentials not found"}'
+      }
+    })
 
-    expect(mockOpen.mock.calls[0][1]).not.toMatch('discoverable')
-    expect(mockSend).not.toBeCalledWith(expect.stringMatching(/discoverable/))
-  })
-
-  it('tells the api side when any passkey can be used', async () => {
-    const webAuthnClient = new WebAuthnClient()
-    await webAuthnClient.authenticate({ discoverable: true })
-
-    expect(mockOpen).toBeCalledWith(
-      'GET',
-      `${globalThis.RWJS_API_URL}/auth?method=webAuthnAuthOptions&discoverable=true`,
-      false,
-    )
-    expect(mockSend).toHaveBeenLastCalledWith(
-      JSON.stringify({ method: 'webAuthnAuthenticate', discoverable: true }),
-    )
+    try {
+      await expect(new WebAuthnClient().authenticate()).rejects.toMatchObject({
+        name: 'WebAuthnDeviceNotFoundError',
+      })
+    } finally {
+      mockSend.mockReset()
+      xhrMock.status = 200
+      xhrMock.responseText = '{}'
+    }
   })
 
   it('makes the dbAuth client fetch a new token after a login', async () => {
@@ -169,9 +166,37 @@ describe('webAuthn', () => {
     expect(await dbAuthClient.getToken()).toBeNull()
 
     fetchMock.mockImplementation(async () => new Response('token'))
-    await webAuthnClient.authenticate({ discoverable: true })
+    await webAuthnClient.authenticate()
 
     expect(await dbAuthClient.getToken()).toBe('token')
+    fetchMock.mockRestore()
+  })
+
+  it('does not reuse a token request that was sent before the login', async () => {
+    let respondToOldRequest = (_response: Response) => {}
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementationOnce(() => {
+        return new Promise((resolve) => {
+          respondToOldRequest = resolve
+        })
+      })
+      .mockImplementation(async () => new Response('token'))
+    const webAuthnClient = new WebAuthnClient()
+    const dbAuthClient = createDbAuthClient({
+      webAuthn: webAuthnClient,
+      middleware: false,
+    })
+
+    const oldToken = dbAuthClient.getToken()
+    await webAuthnClient.authenticate()
+    expect(await dbAuthClient.getToken()).toBe('token')
+
+    // The late response must not replace the new token
+    respondToOldRequest(new Response(''))
+    expect(await oldToken).toBeNull()
+    expect(await dbAuthClient.getToken()).toBe('token')
+    expect(fetchMock).toHaveBeenCalledTimes(2)
     fetchMock.mockRestore()
   })
 

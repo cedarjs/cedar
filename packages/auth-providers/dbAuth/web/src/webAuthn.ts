@@ -35,18 +35,6 @@ class WebAuthnNoAuthenticatorError extends WebAuthnAuthenticationError {
   }
 }
 
-export interface AuthenticateOptions {
-  /**
-   * Let the user pick any of the passkeys they have for this site, without
-   * the server knowing who they are beforehand. It works in browsers where
-   * the user has never logged in, for example with a synced passkey.
-   *
-   * By default, the user is identified by the `webAuthn` cookie, or by their
-   * session, and can only use credentials that belong to them.
-   */
-  discoverable?: boolean
-}
-
 export default class WebAuthnClient {
   authApiUrl = ''
   private onAuthenticated: (() => void) | undefined
@@ -79,29 +67,26 @@ export default class WebAuthnClient {
     return !!/\bwebAuthn\b/.test(document.cookie)
   }
 
-  private async authenticationOptions(discoverable: boolean) {
-    const query = discoverable
-      ? 'method=webAuthnAuthOptions&discoverable=true'
-      : 'method=webAuthnAuthOptions'
+  private async authenticationOptions() {
     let options
 
     try {
       const xhr = new XMLHttpRequest()
       xhr.withCredentials = true
-      xhr.open('GET', `${this.getAuthApiUrl()}?${query}`, false)
+      xhr.open(
+        'GET',
+        `${this.getAuthApiUrl()}?method=webAuthnAuthOptions`,
+        false,
+      )
       xhr.setRequestHeader('content-type', 'application/json')
       xhr.send(null)
 
       options = JSON.parse(xhr.responseText)
 
       if (xhr.status !== 200) {
-        if (options.error?.match(/username and password/)) {
-          throw new WebAuthnDeviceNotFoundError()
-        } else {
-          throw new WebAuthnAuthenticationError(
-            `Could not start authentication: ${options.error}`,
-          )
-        }
+        throw new WebAuthnAuthenticationError(
+          `Could not start authentication: ${options.error}`,
+        )
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e)
@@ -114,8 +99,13 @@ export default class WebAuthnClient {
     return options
   }
 
-  async authenticate({ discoverable = false }: AuthenticateOptions = {}) {
-    const authOptions = await this.authenticationOptions(discoverable)
+  /**
+   * Logs in with any of the passkeys the user has for this site. The server
+   * doesn't have to know who the user is beforehand, so it works in browsers
+   * where they have never logged in, for example with a synced passkey.
+   */
+  async authenticate() {
+    const authOptions = await this.authenticationOptions()
     const { startAuthentication } = await import('@simplewebauthn/browser')
 
     try {
@@ -130,7 +120,6 @@ export default class WebAuthnClient {
       xhr.send(
         JSON.stringify({
           method: 'webAuthnAuthenticate',
-          ...(discoverable && { discoverable }),
           ...browserResponse,
         }),
       )
@@ -150,6 +139,9 @@ export default class WebAuthnClient {
         )
       ) {
         throw new WebAuthnNoAuthenticatorError()
+      } else if (message.match(/Credentials not found/)) {
+        // The user picked a passkey that the server doesn't have
+        throw new WebAuthnDeviceNotFoundError()
       } else {
         throw new WebAuthnAuthenticationError(
           `Error while authenticating: ${message}`,

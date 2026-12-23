@@ -98,6 +98,9 @@ export function createDbAuthClient({
   const resetTokenCache = () => {
     lastTokenCheckAt = new Date('1970-01-01T00:00:00')
     cachedToken = null
+    // A request that's already on its way was sent with the old cookies, so
+    // the next `getToken()` has to send a new one
+    getTokenPromise = null
   }
 
   // The WebAuthn client makes its own requests. Without this, a passkey login
@@ -140,23 +143,33 @@ export function createDbAuthClient({
     }
 
     if (isTokenCacheExpired()) {
-      getTokenPromise = fetch(`${getDbAuthUrl()}?method=getToken`, {
+      const tokenPromise = fetch(`${getDbAuthUrl()}?method=getToken`, {
         credentials,
       })
         .then((response) => response.text())
         .then((tokenText) => {
-          lastTokenCheckAt = new Date()
-          cachedToken = tokenText.length === 0 ? null : tokenText
-          return cachedToken
+          const token = tokenText.length === 0 ? null : tokenText
+
+          // Not true if the cache was reset while waiting for the response
+          if (getTokenPromise === tokenPromise) {
+            lastTokenCheckAt = new Date()
+            cachedToken = token
+          }
+
+          return token
         })
         .catch(() => {
           return null
         })
         .finally(() => {
-          getTokenPromise = null
+          if (getTokenPromise === tokenPromise) {
+            getTokenPromise = null
+          }
         })
 
-      return getTokenPromise
+      getTokenPromise = tokenPromise
+
+      return tokenPromise
     }
 
     return cachedToken

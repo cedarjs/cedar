@@ -25,14 +25,16 @@ const base64url = (data: string | Buffer) => {
  */
 export class SoftwarePasskey {
   readonly id = base64url(crypto.randomBytes(32))
-  readonly #keyPair = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' })
+  private readonly keyPair = crypto.generateKeyPairSync('ec', {
+    namedCurve: 'P-256',
+  })
   /** Synced passkeys don't count signatures, and always report 0 */
-  readonly #countsSignatures: boolean
-  #counter = 0
-  #userHandle: string | undefined
+  private readonly countsSignatures: boolean
+  private counter = 0
+  private userHandle: string | undefined
 
   constructor({ countsSignatures = false } = {}) {
-    this.#countsSignatures = countsSignatures
+    this.countsSignatures = countsSignatures
   }
 
   /** Like `startRegistration()` */
@@ -41,10 +43,10 @@ export class SoftwarePasskey {
     rp: { id?: string }
     user: { id: string }
   }) {
-    this.#userHandle = options.user.id
+    this.userHandle = options.user.id
 
     const authenticatorData = Buffer.concat([
-      this.#authenticatorData(options.rp.id ?? '', {
+      this.authenticatorData(options.rp.id ?? '', {
         flags:
           FLAG_USER_PRESENT |
           FLAG_USER_VERIFIED |
@@ -55,7 +57,7 @@ export class SoftwarePasskey {
       // The length of the credential id, as two bytes
       Buffer.from([0, 32]),
       Buffer.from(this.id, 'base64url'),
-      this.#cosePublicKey(),
+      this.cosePublicKey(),
     ])
 
     // CBOR for { fmt: 'none', attStmt: {}, authData: <authenticatorData> }
@@ -78,7 +80,7 @@ export class SoftwarePasskey {
       type: 'public-key',
       clientExtensionResults: {},
       response: {
-        clientDataJSON: this.#clientData('webauthn.create', options.challenge),
+        clientDataJSON: this.clientData('webauthn.create', options.challenge),
         attestationObject: base64url(attestationObject),
       },
     }
@@ -89,15 +91,15 @@ export class SoftwarePasskey {
     options: { challenge: string; rpId?: string },
     { origin, rpId, userVerified = true }: CeremonyOptions = {},
   ) {
-    if (this.#countsSignatures) {
-      this.#counter++
+    if (this.countsSignatures) {
+      this.counter++
     }
 
-    const authenticatorData = this.#authenticatorData(
+    const authenticatorData = this.authenticatorData(
       rpId ?? options.rpId ?? '',
       { flags: FLAG_USER_PRESENT | (userVerified ? FLAG_USER_VERIFIED : 0) },
     )
-    const clientDataJSON = this.#clientData(
+    const clientDataJSON = this.clientData(
       'webauthn.get',
       options.challenge,
       origin,
@@ -108,7 +110,7 @@ export class SoftwarePasskey {
         authenticatorData,
         sha256(Buffer.from(clientDataJSON, 'base64url')),
       ]),
-      this.#keyPair.privateKey,
+      this.keyPair.privateKey,
     )
 
     return {
@@ -120,12 +122,12 @@ export class SoftwarePasskey {
         authenticatorData: base64url(authenticatorData),
         clientDataJSON,
         signature: base64url(signature),
-        userHandle: this.#userHandle,
+        userHandle: this.userHandle,
       },
     }
   }
 
-  #clientData(
+  private clientData(
     type: string,
     challenge: string,
     origin = 'http://localhost:8910',
@@ -135,16 +137,16 @@ export class SoftwarePasskey {
     )
   }
 
-  #authenticatorData(rpId: string, { flags }: { flags: number }) {
+  private authenticatorData(rpId: string, { flags }: { flags: number }) {
     const counter = Buffer.alloc(4)
-    counter.writeUInt32BE(this.#counter)
+    counter.writeUInt32BE(this.counter)
 
     return Buffer.concat([sha256(rpId), Buffer.from([flags]), counter])
   }
 
   // CBOR for a COSE key: { 1: 2, 3: -7, -1: 1, -2: <x>, -3: <y> }
-  #cosePublicKey() {
-    const { x, y } = this.#keyPair.publicKey.export({ format: 'jwk' })
+  private cosePublicKey() {
+    const { x, y } = this.keyPair.publicKey.export({ format: 'jwk' })
 
     return Buffer.concat([
       Buffer.from([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01]),

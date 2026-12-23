@@ -576,20 +576,23 @@ import type { Middleware } from '@cedarjs/web/ssr-middleware'
 exports of `@cedarjs/web`. The upgrade script lists the files in `web/src` and
 `api/src` that import either of them.
 
-## dbAuth only registers discoverable WebAuthn credentials
+## dbAuth's WebAuthn logins use passkeys
 
-When a user registers a device with dbAuth's WebAuthn support, dbAuth requires
-a discoverable credential (`residentKey: 'required'`), also known as a passkey.
-A login can then start without knowing who the user is, so you can add a "Sign
-in with a passkey" button that also works in browsers where the user has never
-logged in:
+`webAuthn.authenticate()` logs in with any passkey the user has for your site,
+without knowing who they are beforehand. That means you can add a "Sign in with
+a passkey" button that also works in browsers where the user has never logged
+in:
 
 ```tsx
 const { client: webAuthn, reauthenticate } = useAuth()
 
-await webAuthn?.authenticate({ discoverable: true })
+await webAuthn?.authenticate()
 await reauthenticate()
 ```
+
+For this to work the browser has to be able to find the credential by itself.
+Such a credential is called discoverable, or a passkey, and it's the only kind
+that dbAuth registers (`residentKey: 'required'`).
 
 See
 [Signing In with a Passkey](https://cedarjs.com/docs/auth/dbauth#signing-in-with-a-passkey)
@@ -597,16 +600,26 @@ in the dbAuth docs.
 
 ### Upgrading
 
-There's nothing to change in your code, and no schema change.
+There's nothing to change in your code, and no schema change. Login pages
+generated with earlier versions keep working.
+
+- **Credentials that aren't discoverable can't be used to log in.** TouchID,
+  FaceID, Windows Hello and password managers usually create discoverable
+  credentials, so this is mostly about security keys. Nobody is locked out,
+  because a user must have logged in some other way to register the key. They
+  have to do that again, and then register the key once more.
+
+  The generated login page only offers to register a device when there is no
+  `webAuthn` cookie, and these users have one. They can clear the cookies for
+  your site, or you can call `webAuthn.register()` from a page for logged in
+  users.
 
 - **Registering** fails on authenticators that can't store a discoverable
   credential, for example some security keys, or keys that are full. Those users
-  can use another device, or log in some other way. TouchID, FaceID, Windows
-  Hello and password managers support discoverable credentials.
-- **Credentials that are already registered** work like before with
-  `webAuthn.authenticate()`, which is what the generated login page calls.
-  Credentials that aren't discoverable, typically on security keys, can't be used
-  with `discoverable: true` until the user registers the key again.
+  can use another device, or log in some other way.
+- **`webAuthn.expires`** only decides how long the browser keeps the `webAuthn`
+  cookie, which makes the generated login page open the passkey prompt when it
+  loads. Users can log in with their passkey after the cookie has expired.
 - **The user handle is checked.** Authenticators store the user's id when a
   credential is registered, and usually return it on login. dbAuth rejects the
   login if it isn't the id of the user that owns the credential. If you have

@@ -14,7 +14,6 @@ import {
 
 import { DbAuthHandler } from '../DbAuthHandler.js'
 import type { DbAuthHandlerOptions } from '../DbAuthHandler.js'
-import { encodeLoginChallenge } from '../loginChallenge.js'
 import {
   dbAuthSession,
   decryptSession,
@@ -37,7 +36,7 @@ type Where = { where: DbRecord }
 class Table {
   records: DbRecord[] = []
 
-  #find({ where }: Where) {
+  private find({ where }: Where) {
     return this.records.filter((record) =>
       Object.entries(where).every(([key, value]) => record[key] === value),
     )
@@ -48,33 +47,14 @@ class Table {
     return data
   })
   update = vi.fn(async ({ where, data }: Where & { data: DbRecord }) => {
-    return Object.assign(this.#find({ where })[0], data)
+    return Object.assign(this.find({ where })[0], data)
   })
-  findFirst = vi.fn(async (args: Where) => this.#find(args)[0] ?? null)
-  findUnique = vi.fn(async (args: Where) => this.#find(args)[0] ?? null)
-  findMany = vi.fn(async (args: Where) => this.#find(args))
+  findFirst = vi.fn(async (args: Where) => this.find(args)[0] ?? null)
+  findUnique = vi.fn(async (args: Where) => this.find(args)[0] ?? null)
+  findMany = vi.fn(async (args: Where) => this.find(args))
 }
 
-class CredentialTable extends Table {
-  users: Table
-
-  constructor(users: Table) {
-    super()
-    this.users = users
-  }
-
-  // `webAuthnAuthOptions` includes the user when it looks up a credential
-  findUnique = vi.fn(async ({ where }: Where) => {
-    const credential = await this.findFirst({ where })
-    const user = await this.users.findFirst({
-      where: { id: credential?.ownerId },
-    })
-
-    return credential && { ...credential, user }
-  })
-}
-
-let db: { user: Table; userCredential: CredentialTable }
+let db: { user: Table; userCredential: Table }
 let options: DbAuthHandlerOptions
 
 interface TestResponse {
@@ -142,8 +122,7 @@ afterAll(() => {
 })
 
 beforeEach(() => {
-  const user = new Table()
-  db = { user, userCredential: new CredentialTable(user) }
+  db = { user: new Table(), userCredential: new Table() }
 
   options = {
     db,
@@ -237,17 +216,17 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       }
     }
 
-    getOptions(query: Record<string, string> = { discoverable: 'true' }) {
+    getOptions() {
       return this.send({
         method: 'GET',
-        query: { method: 'webAuthnAuthOptions', ...query },
+        query: { method: 'webAuthnAuthOptions' },
       })
     }
 
-    logIn(assertion: object, extra: object = { discoverable: true }) {
+    logIn(assertion: object) {
       return this.send({
         method: 'POST',
-        body: { method: 'webAuthnAuthenticate', ...extra, ...assertion },
+        body: { method: 'webAuthnAuthenticate', ...assertion },
       })
     }
   }
@@ -317,7 +296,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
 
   const EXPIRED = 'The passkey login has expired, please try again'
 
-  describe('a login without knowing the user', () => {
+  describe('a passkey login', () => {
     it.each([1, 1234567, 'clx3v9k2j0000', '4f2d-ü'])(
       'logs in the user with id %j',
       async (userId) => {
@@ -400,6 +379,26 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       expectRejected(
         await new Browser().logIn(passkey.authenticate(authOptions.body)),
         EXPIRED,
+      )
+    })
+
+    it('does not accept the challenge that is saved on the user', async () => {
+      const passkey = await registerPasskey()
+      const browser = new Browser()
+      const authOptions = await browser.getOptions()
+      db.user.records[0].webAuthnChallenge = 'registration-challenge'
+
+      // Without a challenge cookie
+      const assertion = passkey.authenticate({
+        ...authOptions.body,
+        challenge: 'registration-challenge',
+      })
+      expectRejected(await new Browser().logIn(assertion), EXPIRED)
+
+      // With a valid cookie that has another challenge
+      expectRejected(
+        await browser.logIn(assertion),
+        'Unexpected authentication response challenge',
       )
     })
 
@@ -610,7 +609,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     })
 
     // The challenge is only stored in the cookie, so this is the limit of what
-    // the server can detect. See the comment in `_authenticateDiscoverable`
+    // the server can detect. See the comment in `webAuthnAuthenticate`
     it('accepts a replay from a synced passkey, but only until the challenge expires', async () => {
       vi.useFakeTimers({ toFake: ['Date'] })
       const passkey = await registerPasskey()
@@ -628,123 +627,6 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       attacker.cookies.set(CHALLENGE_COOKIE, capturedCookie)
       vi.advanceTimersByTime(1)
       expectRejected(await attacker.logIn(assertion), EXPIRED)
-    })
-  })
-
-  describe('a login where the server knows the user', () => {
-    const startKnownUserLogin = async (passkey: SoftwarePasskey) => {
-      const browser = new Browser()
-      browser.cookies.set('webAuthn', passkey.id)
-      const authOptions = await browser.getOptions({})
-      expect(authOptions.body.allowCredentials).toMatchObject([
-        { id: passkey.id },
-      ])
-      expect(authOptions.setCookies).toEqual([])
-
-      return { browser, authOptions }
-    }
-
-    it.each([1, 'clx3v9k2j0000'])(
-      'logs in the user with id %j, with and without a user handle',
-      async (userId) => {
-        const passkey = await registerPasskey(userId)
-
-        for (const override of [{}, { userHandle: undefined }]) {
-          const { browser, authOptions } = await startKnownUserLogin(passkey)
-          const assertion = passkey.authenticate(authOptions.body)
-          const response = await browser.logIn(
-            {
-              ...assertion,
-              response: { ...assertion.response, ...override },
-            },
-            {},
-          )
-
-          expectLoggedIn(response, userId)
-          expect(response.setCookies.map((c) => c.split('=')[0])).toEqual([
-            'auth-provider',
-            'session',
-            'webAuthn',
-          ])
-          expect(db.user.records[0].webAuthnChallenge).toBeNull()
-        }
-      },
-    )
-
-    it('rejects a user handle that is not the id of the owner', async () => {
-      const passkey = await registerPasskey()
-      const { browser, authOptions } = await startKnownUserLogin(passkey)
-      const assertion = passkey.authenticate(authOptions.body)
-      const userHandle = Buffer.from('2').toString('base64url')
-
-      const response = await browser.logIn(
-        { ...assertion, response: { ...assertion.response, userHandle } },
-        {},
-      )
-
-      expect(response.statusCode).toBe(400)
-      expect(response.body.error).toMatch('user handle')
-      expect(response.setCookies).toEqual([])
-      expect(db.user.records[0].webAuthnChallenge).toBeNull()
-    })
-
-    it("rejects another user's passkey", async () => {
-      const passkey = await registerPasskey(1)
-      const otherPasskey = await registerPasskey(2)
-      const { browser, authOptions } = await startKnownUserLogin(passkey)
-
-      const response = await browser.logIn(
-        otherPasskey.authenticate(authOptions.body),
-        {},
-      )
-
-      expect(response.statusCode).toBe(400)
-      expect(response.body.error).toMatch(
-        'Unexpected authentication response challenge',
-      )
-      expect(response.setCookies).toEqual([])
-    })
-
-    it('does not accept a challenge from the cookie', async () => {
-      const passkey = await registerPasskey()
-      const browser = new Browser()
-      const authOptions = await browser.getOptions()
-
-      const response = await browser.logIn(
-        passkey.authenticate(authOptions.body),
-        {},
-      )
-
-      expect(response.statusCode).toBe(400)
-      expect(response.body.error).toMatch(
-        'Unexpected authentication response challenge',
-      )
-      expect(response.setCookies).toEqual([])
-    })
-
-    it('has a challenge that a login without knowing the user does not accept', async () => {
-      const passkey = await registerPasskey()
-      const { browser, authOptions } = await startKnownUserLogin(passkey)
-      const assertion = passkey.authenticate(authOptions.body)
-
-      // Without a challenge cookie
-      expectRejected(await browser.logIn(assertion), EXPIRED)
-
-      // With a valid cookie that has another challenge
-      browser.cookies.set(
-        CHALLENGE_COOKIE,
-        encodeLoginChallenge('other', new Date(Date.now() + 30_000)),
-      )
-      expectRejected(
-        await browser.logIn(assertion),
-        'Unexpected authentication response challenge',
-      )
-
-      // The challenge on the user is left alone, so that login still works
-      expect(db.user.records[0].webAuthnChallenge).toBe(
-        authOptions.body.challenge,
-      )
-      expectLoggedIn(await browser.logIn(assertion, {}), 1)
     })
   })
 })
