@@ -4,7 +4,7 @@ import {
   getCurrentUserFromMiddleware,
 } from '@cedarjs/auth'
 
-import type { WebAuthnClientType } from './webAuthn.js'
+import type { WebAuthnClientType, WebAuthnLoginErrorCode } from './webAuthn.js'
 
 export interface LoginAttributes {
   username: string
@@ -14,6 +14,13 @@ export interface LoginAttributes {
 /** Log in with a passkey. The user picks which one, so there's no username */
 export interface WebAuthnLoginAttributes {
   webAuthn: true
+}
+
+export interface WebAuthnLoginResponse {
+  /** A message that can be shown to the user */
+  error?: string
+  /** Tells the reasons for a failed login apart. Set when `error` is */
+  errorCode?: WebAuthnLoginErrorCode
 }
 
 export interface ResetPasswordAttributes {
@@ -29,6 +36,14 @@ export interface ChangePasswordAttributes {
 export type SignupAttributes = Record<string, unknown> & LoginAttributes
 
 const TOKEN_CACHE_TIME = 5000
+
+// Checks the value and not the class, because importing the class would add the
+// WebAuthn client to the bundles of apps that don't use it
+function getWebAuthnLoginErrorCode(e: unknown): WebAuthnLoginErrorCode {
+  const code = e instanceof Error && 'code' in e ? e.code : undefined
+
+  return code === 'canceled' || code === 'passkey_not_found' ? code : 'failed'
+}
 
 // This is the middleware-edition auth function
 // Overrides the default getCurrentUser to fetch it from middleware instead
@@ -188,7 +203,7 @@ export function createDbAuthClient({
     return cachedToken
   }
 
-  const webAuthnLogin = async () => {
+  const webAuthnLogin = async (): Promise<WebAuthnLoginResponse> => {
     if (!webAuthn) {
       throw new Error(
         'To log in with a passkey you have to pass a `WebAuthnClient` as ' +
@@ -201,7 +216,10 @@ export function createDbAuthClient({
       await webAuthn.authenticate()
       return {}
     } catch (e) {
-      return { error: e instanceof Error ? e.message : String(e) }
+      return {
+        error: e instanceof Error ? e.message : String(e),
+        errorCode: getWebAuthnLoginErrorCode(e),
+      }
     }
   }
 

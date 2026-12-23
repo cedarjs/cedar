@@ -260,6 +260,21 @@ describe('webAuthn', () => {
 
     expect(await dbAuthClient.login({ webAuthn: true })).toEqual({
       error: 'The passkey login was canceled or timed out',
+      errorCode: 'canceled',
+    })
+
+    vi.mocked(startAuthentication).mockRejectedValueOnce(
+      new Error('Credentials not found'),
+    )
+    expect(await dbAuthClient.login({ webAuthn: true })).toEqual({
+      error: 'WebAuthn device not found',
+      errorCode: 'passkey_not_found',
+    })
+
+    vi.mocked(startAuthentication).mockRejectedValueOnce(new Error('Other'))
+    expect(await dbAuthClient.login({ webAuthn: true })).toEqual({
+      error: 'Error while authenticating: Other',
+      errorCode: 'failed',
     })
   })
 

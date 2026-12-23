@@ -906,6 +906,16 @@ const PasskeyButton = () => {
 export default PasskeyButton
 ```
 
+`error` is a message you can show to the user. To handle some failures differently, look at `errorCode`:
+
+| `errorCode`         | Why the login failed                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `canceled`          | The user closed the prompt, or it timed out. Browsers don't tell which, and they also give this error when there is no passkey to use |
+| `passkey_not_found` | The user picked a passkey that isn't in your database, for example one that has been deleted there                                    |
+| `failed`            | Anything else                                                                                                                         |
+
+For example, use `if (response.error && response.errorCode !== 'canceled')` to not show an error to users who changed their mind. If you call `client.authenticate()` yourself, the error it throws has the same value in `code`.
+
 A few things to know:
 
 - Users have to register a passkey first, which they do while logged in, with `client.register()`.
