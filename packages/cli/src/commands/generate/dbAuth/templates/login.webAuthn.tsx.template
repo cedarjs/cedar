@@ -72,6 +72,8 @@ const LoginPage = ({ type }: { type?: string }) => {
   }
 
   const onPasskeyLogIn = async () => {
+    // the user already has a passkey, so don't ask them to register one
+    setShouldShowWebAuthn(false)
     const response = await logIn({ webAuthn: true })
 
     if (response.error) {
