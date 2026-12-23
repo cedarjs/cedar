@@ -65,6 +65,18 @@ export const handler = async (
   event: APIGatewayProxyEvent,
   context: Context,
 ) => {
+  const loginOptions: DbAuthHandlerOptions['login'] = {
+    handler: (user) => {
+      return user
+    },
+    errors: {
+      usernameOrPasswordMissing: 'Both username and password are required',
+      usernameNotFound: 'Username ${username} not found',
+      incorrectPassword: 'Incorrect password for ${username}',
+    },
+    expires: 60 * 60 * 24 * 365 * 10,
+  }
+
   if (event.path?.includes(OAUTH_BASE_PATH)) {
     const oauthHandler = new OAuthHandler(event, context, {
       db,
@@ -104,6 +116,7 @@ export const handler = async (
         afterSignup: '/',
         error: '/login',
       },
+      login: loginOptions,
       signup: {
         handler: ({ profile }) => {
           return db.user.create({
@@ -145,18 +158,6 @@ export const handler = async (
       usernameNotFound: 'Username not found',
       usernameRequired: 'Username is required',
     },
-  }
-
-  const loginOptions: DbAuthHandlerOptions['login'] = {
-    handler: (user) => {
-      return user
-    },
-    errors: {
-      usernameOrPasswordMissing: 'Both username and password are required',
-      usernameNotFound: 'Username ${username} not found',
-      incorrectPassword: 'Incorrect password for ${username}',
-    },
-    expires: 60 * 60 * 24 * 365 * 10,
   }
 
   const resetPasswordOptions: DbAuthHandlerOptions['resetPassword'] = {

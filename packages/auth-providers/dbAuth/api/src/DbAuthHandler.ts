@@ -108,8 +108,9 @@ interface ForgotPasswordFlowOptions<TUser = UserType> {
 
 interface LoginFlowOptions<TUser = UserType> {
   /**
-   * Allow users to login. Defaults to true.
-   * Needs to be explicitly set to false to disable the flow
+   * Allow users to login with a username and password. Defaults to true.
+   * Needs to be explicitly set to false to disable the flow. Passkey logins are
+   * controlled by `webAuthn.enabled`
    */
   enabled?: boolean
   /**
@@ -118,6 +119,9 @@ interface LoginFlowOptions<TUser = UserType> {
    * function must return an object representing the user you want to be logged
    * in, containing at least an `id` field (whatever named field was provided
    * for `authFields.id`). For example: `return { id: user.id }`
+   *
+   * Called for both username/password logins and passkey logins. Pass the same
+   * function to `OAuthHandler` to also have it called for OAuth logins.
    */
   handler: (user: TUser) => any
   /**
@@ -858,15 +862,31 @@ export class DbAuthHandler<
 
     const { username, password } = this.normalizedRequest.jsonBody || {}
     const dbUser = await this._verifyUser(username, password)
-    const handlerUser = await (this.options.login as LoginFlowOptions).handler(
-      dbUser,
-    )
+    const handlerUser = await this._callLoginHandler(dbUser)
+
+    return this._loginResponse(handlerUser)
+  }
+
+  // Lets the app decide if a user that has proven who they are can log in.
+  // Returns the user to log in, and throws if they should be kept out
+  async _callLoginHandler(
+    user: Record<string, any>,
+  ): Promise<Record<string, any>> {
+    const { handler } = this.options.login as Partial<LoginFlowOptions>
+
+    // `_validateOptions` makes sure there is a handler, unless username/password
+    // logins are turned off. Then it's optional, and passkey logins still work
+    if (!handler) {
+      return user
+    }
+
+    const handlerUser = await handler(user)
 
     if (handlerUser?.[this.options.authFields.id] == null) {
       throw new DbAuthError.NoUserIdError()
     }
 
-    return this._loginResponse(handlerUser)
+    return handlerUser
   }
 
   logout(): AuthMethodOutput {
@@ -1172,7 +1192,9 @@ export class DbAuthHandler<
     // `webAuthnAuthenticate` has already checked that WebAuthn is enabled
     const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
 
-    // update counter in credentials
+    // The passkey has made a valid signature, so the counter is updated even if
+    // `login.handler()` then keeps the user out. That way the same assertion
+    // can't be used again if they're let in later
     await this.dbCredentialAccessor.update({
       where: {
         [credentialFields.id]: credential[credentialFields.id],
@@ -1182,8 +1204,10 @@ export class DbAuthHandler<
       },
     })
 
+    const handlerUser = await this._callLoginHandler(user)
+
     // get the regular `login` cookies
-    const [, headers] = this._loginResponse(user)
+    const [, headers] = this._loginResponse(handlerUser)
 
     // Now add the webAuthN cookies
     headers.append(

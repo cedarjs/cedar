@@ -9,6 +9,7 @@ export type OAuthErrorCode =
   | 'invalid_state'
   | 'provider_error'
   | 'unknown_identity'
+  | 'login_rejected'
   | 'email_in_use'
   | 'identity_in_use'
   | 'not_authenticated'
@@ -63,6 +64,13 @@ export class UnknownIdentityError extends OAuthError {
       `No account is linked to this ${provider} identity`,
     )
     this.name = 'UnknownIdentityError'
+  }
+}
+
+export class LoginRejectedError extends OAuthError {
+  constructor(message = '`login.handler()` did not let the user log in') {
+    super('login_rejected', message)
+    this.name = 'LoginRejectedError'
   }
 }
 

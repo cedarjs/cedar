@@ -20,6 +20,7 @@ import {
   EmailInUseError,
   FlowNotEnabledError,
   IdentityInUseError,
+  LoginRejectedError,
   NotAuthenticatedError,
   OAuthError,
   UnknownIdentityError,
@@ -43,7 +44,12 @@ import {
   isTransactionExpired,
 } from './transactionCookie.js'
 import type { OAuthTransactionData } from './transactionCookie.js'
-import type { OAuthHandlerOptions, OAuthUserInfo, UserType } from './types.js'
+import type {
+  OAuthHandlerOptions,
+  OAuthLoginOptions,
+  OAuthUserInfo,
+  UserType,
+} from './types.js'
 
 type HandlerResult = {
   body?: string
@@ -59,6 +65,12 @@ function appendQueryParams(
   return `${path}${separator}${new URLSearchParams(params).toString()}`
 }
 
+function getLoginHandler<TUser extends UserType>(
+  login: OAuthLoginOptions<TUser> | undefined,
+) {
+  return login && 'handler' in login ? login.handler : undefined
+}
+
 /**
  * Handles the redirect-based OAuth flow (`login`/`signup`/`link`/`unlink`)
  * for dbAuth, under its own base path (`/auth/oauth` by default) rather
@@ -69,9 +81,12 @@ function appendQueryParams(
  * both a Lambda-style event and a Fetch `Request` so it works from a
  * function handler and from `@cedarjs/auth-dbauth-middleware`.
  */
-export class OAuthHandler<TDb extends object = Record<string, unknown>> {
+export class OAuthHandler<
+  TDb extends object = Record<string, unknown>,
+  TUser extends UserType = UserType,
+> {
   event: Request | APIGatewayProxyEvent
-  options: OAuthHandlerOptions<TDb>
+  options: OAuthHandlerOptions<TDb, TUser>
   basePath: string
   corsContext: CorsContext | undefined
   createResponse: ReturnType<typeof getDbAuthResponseBuilder>
@@ -82,8 +97,17 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
   constructor(
     event: APIGatewayProxyEvent | Request,
     _context: LambdaContext,
-    options: OAuthHandlerOptions<TDb>,
+    options: OAuthHandlerOptions<TDb, TUser>,
   ) {
+    // The types require this too, but JavaScript apps don't have those. Without
+    // this check their users could get around `login.handler()`
+    if (options.login?.enabled !== false && !getLoginHandler(options.login)) {
+      throw new Error(
+        'OAuthHandler requires a login handler in order to log in a user. ' +
+          'Pass it the same `login` options as DbAuthHandler',
+      )
+    }
+
     this.event = event
     this.options = options
     this.basePath = options.basePath ?? '/auth/oauth'
@@ -369,7 +393,7 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
       throw new UnknownIdentityError(providerKey)
     }
 
-    return this._loginRedirect(user, this.options.redirects.afterLogin)
+    return this._loginExistingUser(user)
   }
 
   private async _handleSignup(
@@ -391,7 +415,7 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
         this.identities.userIdOf(existingIdentity),
       )
       if (user) {
-        return this._loginRedirect(user, this.options.redirects.afterLogin)
+        return this._loginExistingUser(user)
       }
     }
 
@@ -462,6 +486,40 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
     return { body: '', statusCode: 302, headers }
   }
 
+  /**
+   * Logs in a user who already has an account, if `login.handler()` lets them
+   * in. It has the same contract as when `DbAuthHandler` calls it: throwing
+   * keeps the user out, and the returned user is the one who is logged in.
+   */
+  private async _loginExistingUser(user: TUser): Promise<HandlerResult> {
+    const handler = getLoginHandler(this.options.login)
+    let handlerUser: UserType | null | undefined = user
+
+    if (handler) {
+      try {
+        handlerUser = await handler(user)
+      } catch (e) {
+        // Only the code is sent to the browser, so without this there would be
+        // no way to tell a user who is kept out from a bug in the handler
+        const message = e instanceof Error ? e.message : String(e)
+        console.error(
+          '[@cedarjs/auth-dbauth-oauth] login.handler() threw:',
+          message,
+        )
+        throw new LoginRejectedError()
+      }
+    }
+
+    if (handlerUser?.[this.options.authFields.id] == null) {
+      throw new Error(
+        'login.handler() must return an object with the user id field that ' +
+          'is set in `authFields.id`',
+      )
+    }
+
+    return this._loginRedirect(handlerUser, this.options.redirects.afterLogin)
+  }
+
   private _loginRedirect(user: UserType, redirectTo: string): HandlerResult {
     const expiresAt = createExpiresAtDate(this.options.sessionExpires)
     const [, headers] = createLoginResponse(user, {
@@ -474,7 +532,7 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
     return { body: '', statusCode: 302, headers }
   }
 
-  private async _findUserById(userId: unknown): Promise<UserType | null> {
+  private async _findUserById(userId: unknown): Promise<TUser | null> {
     const user = await this.userAccessor.findFirst({
       where: { [this.options.authFields.id]: userId },
     })

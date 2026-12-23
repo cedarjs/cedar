@@ -22,6 +22,7 @@ export type OAuthErrorCode =
   | 'invalid_state'
   | 'provider_error'
   | 'unknown_identity'
+  | 'login_rejected'
   | 'email_in_use'
   | 'identity_in_use'
   | 'not_authenticated'
@@ -36,6 +37,7 @@ const OAUTH_ERROR_CODES: readonly OAuthErrorCode[] = [
   'invalid_state',
   'provider_error',
   'unknown_identity',
+  'login_rejected',
   'email_in_use',
   'identity_in_use',
   'not_authenticated',
