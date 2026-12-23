@@ -169,7 +169,7 @@ The function is called every time an existing user logs in, whichever way they d
 | Login                                 | When `login.handler()` throws                                                                                                                                        |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Username and password                 | `logIn()` returns the message in `error`.                                                                                                                            |
-| [Passkey](#signing-in-with-a-passkey) | `client.authenticate()` throws an error that includes the message.                                                                                                   |
+| [Passkey](#signing-in-with-a-passkey) | `logIn({ webAuthn: true })` returns an `error` that includes the message.                                                                                            |
 | [OAuth](#oauth)                       | The browser is redirected to `redirects.error` with the [`login_rejected`](#error-codes) code. The message isn't sent to the browser, but it's logged on the server. |
 
 It isn't called for the automatic logins after a signup or a password reset. Use [`signup.handler()`](#signuphandler) and [`resetPassword.handler()`](#resetpasswordhandler) to control those. If you use `login.handler()` to keep someone out, make sure that `resetPassword.handler()` returns `false` for them, or they can get in by resetting their password.
@@ -892,49 +892,49 @@ const { isAuthenticated, client, logIn } = useAuth()
 
 `client.authenticate()` doesn't need to know who the user is. The browser shows the passkeys the user has for your site, and the one they pick decides who they are logged in as. This works in a browser where they have never logged in before, for example when their passkey is synced through iCloud Keychain, Google Password Manager or 1Password.
 
-Call it from a button, and then call `reauthenticate()` to update `useAuth()`:
+The login page that `yarn cedar g dbAuth --webauthn` generates has a "Sign in with a passkey" button. To add one to your own login page, call `logIn()` with `webAuthn: true`. It calls `client.authenticate()` for you and updates `useAuth()`. If the login fails, or the user cancels it, the result has an `error`:
 
 ```tsx title="web/src/components/PasskeyButton/PasskeyButton.tsx"
-import { useState } from 'react'
+import { toast } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const PasskeyButton = () => {
-  const { client: webAuthn, reauthenticate } = useAuth()
-  const [failed, setFailed] = useState(false)
+  const { logIn } = useAuth()
 
   const onClick = async () => {
-    setFailed(false)
+    const response = await logIn({ webAuthn: true })
 
-    try {
-      await webAuthn?.authenticate()
-      await reauthenticate()
-    } catch {
-      // The user canceled, has no passkey for this site, or the login failed
-      setFailed(true)
+    if (response.error) {
+      toast.error(response.error)
     }
   }
 
   return (
-    <>
-      <button type="button" onClick={onClick}>
-        Sign in with a passkey
-      </button>
-      {failed && <p role="alert">Could not sign in with a passkey</p>}
-    </>
+    <button type="button" onClick={onClick}>
+      Sign in with a passkey
+    </button>
   )
 }
 
 export default PasskeyButton
 ```
 
-The generated `LoginPage` redirects when `isAuthenticated` becomes `true`, so you can render the button there.
+`error` is a message you can show to the user. To handle some failures differently, look at `errorCode`:
+
+| `errorCode`         | Why the login failed                                                                                                                  |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `canceled`          | The user closed the prompt, or it timed out. Browsers don't tell which, and they also give this error when there is no passkey to use |
+| `passkey_not_found` | The user picked a passkey that isn't in your database, for example one that has been deleted there                                    |
+| `failed`            | Anything else                                                                                                                         |
+
+For example, use `if (response.error && response.errorCode !== 'canceled')` to not show an error to users who changed their mind. If you call `client.authenticate()` yourself, the error it throws has the same value in `code`.
 
 A few things to know:
 
 - Users have to register a passkey first, which they do while logged in, with `client.register()`.
 - A credential that isn't discoverable can't be used, because the browser can't find it. That can be the case for security keys registered with Cedar v7 or earlier. Users with such a key have to log in some other way and register it again with `client.register()`.
-- [`login.handler()`](#loginhandler) is called before the user is logged in, like when they log in with a password. If it throws, so does `client.authenticate()`.
+- [`login.handler()`](#loginhandler) is called before the user is logged in, like when they log in with a password. If it throws, `logIn({ webAuthn: true })` returns an `error` that includes the message, and `client.authenticate()` throws.
 - The challenge that the passkey signs is stored in an encrypted, `HttpOnly` cookie named `passkey-login-challenge`. It has the attributes you configure in [`cookie`](#cookie-config), and it's valid for `webAuthn.timeout`.
 
 ## OAuth

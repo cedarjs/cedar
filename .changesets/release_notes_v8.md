@@ -578,16 +578,15 @@ exports of `@cedarjs/web`. The upgrade script lists the files in `web/src` and
 
 ## dbAuth's WebAuthn logins use passkeys
 
-`webAuthn.authenticate()` logs in with any passkey the user has for your site,
-without knowing who they are beforehand. That means you can add a "Sign in with
-a passkey" button that also works in browsers where the user has never logged
-in:
+Users can log in with any passkey they have for your site, without typing a
+username. It also works in browsers where they have never logged in. The login
+page that `yarn cedar g dbAuth --webauthn` generates has a "Sign in with a
+passkey" button. You can add one to your own login page with `logIn()`:
 
 ```tsx
-const { client: webAuthn, reauthenticate } = useAuth()
+const { logIn } = useAuth()
 
-await webAuthn?.authenticate()
-await reauthenticate()
+const response = await logIn({ webAuthn: true })
 ```
 
 For this to work the browser has to be able to find the credential by itself.
@@ -601,7 +600,8 @@ in the dbAuth docs.
 ### Upgrading
 
 There's nothing to change in your code, and no schema change. Login pages
-generated with earlier versions keep working.
+generated with earlier versions keep working. They don't have the button. Add it,
+or generate the page again, to let users log in with a passkey in a new browser.
 
 - **Credentials that aren't discoverable can't be used to log in.** TouchID,
   FaceID, Windows Hello and password managers usually create discoverable
@@ -624,8 +624,8 @@ they are banned or haven't verified their email address. It's called when an
 existing user logs in with a username and password, with a passkey (WebAuthn),
 or with an OAuth provider.
 
-- When it throws for a **WebAuthn** login, `webAuthn.authenticate()` throws an
-  error that includes the message.
+- When it throws for a **WebAuthn** login, `logIn({ webAuthn: true })` returns an
+  `error` that includes the message, and `webAuthn.authenticate()` throws.
 - When it throws for an **OAuth** login, the browser is redirected to
   `redirects.error` with `?error=login_rejected`. `OAuthHandler` has a required
   `login` option. Pass it the same options as you pass to `DbAuthHandler`.

@@ -1,3 +1,4 @@
+import { startAuthentication } from '@simplewebauthn/browser'
 import { vi, beforeEach, describe, it, expect } from 'vitest'
 
 import { createDbAuthClient } from '../dbAuth.js'
@@ -9,7 +10,7 @@ vi.mock('@simplewebauthn/browser', () => {
   return {
     platformAuthenticatorIsAvailable: () => {},
     startRegistration: () => {},
-    startAuthentication: () => {},
+    startAuthentication: vi.fn(),
   }
 })
 
@@ -233,6 +234,54 @@ describe('webAuthn', () => {
     await login
     expect(await dbAuthClient.getToken()).toBe('token')
     fetchMock.mockRestore()
+  })
+
+  it('is used by login({ webAuthn: true })', async () => {
+    const dbAuthClient = createDbAuthClient({
+      webAuthn: new WebAuthnClient(),
+      middleware: false,
+    })
+
+    expect(await dbAuthClient.login({ webAuthn: true })).toEqual({})
+    expect(mockSend).toHaveBeenLastCalledWith(
+      JSON.stringify({ method: 'webAuthnAuthenticate' }),
+    )
+  })
+
+  it('makes login({ webAuthn: true }) return errors', async () => {
+    const webAuthnClient = new WebAuthnClient()
+    const dbAuthClient = createDbAuthClient({
+      webAuthn: webAuthnClient,
+      middleware: false,
+    })
+    const canceled = new Error('See: https://www.w3.org/TR/webauthn-2/')
+    canceled.name = 'NotAllowedError'
+    vi.mocked(startAuthentication).mockRejectedValueOnce(canceled)
+
+    expect(await dbAuthClient.login({ webAuthn: true })).toEqual({
+      error: 'The passkey login was canceled or timed out',
+      errorCode: 'canceled',
+    })
+
+    vi.mocked(startAuthentication).mockRejectedValueOnce(
+      new Error('Credentials not found'),
+    )
+    expect(await dbAuthClient.login({ webAuthn: true })).toEqual({
+      error: 'WebAuthn device not found',
+      errorCode: 'passkey_not_found',
+    })
+
+    vi.mocked(startAuthentication).mockRejectedValueOnce(new Error('Other'))
+    expect(await dbAuthClient.login({ webAuthn: true })).toEqual({
+      error: 'Error while authenticating: Other',
+      errorCode: 'failed',
+    })
+  })
+
+  it('has to be set up for login({ webAuthn: true })', async () => {
+    await expect(
+      createDbAuthClient({ middleware: false }).login({ webAuthn: true }),
+    ).rejects.toThrow('createDbAuthClient()')
   })
 
   it('uses default rwjs api url when calling register()', async () => {

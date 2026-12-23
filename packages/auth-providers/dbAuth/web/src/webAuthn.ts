@@ -5,7 +5,18 @@ class WebAuthnRegistrationError extends Error {
   }
 }
 
+/**
+ * Why a passkey login failed:
+ * - `canceled`: the user closed the prompt, or it timed out. Browsers don't
+ *   tell which, and they also give this error when there is no passkey to use
+ * - `passkey_not_found`: the user picked a passkey that the server doesn't have
+ * - `failed`: anything else
+ */
+export type WebAuthnLoginErrorCode = 'canceled' | 'passkey_not_found' | 'failed'
+
 class WebAuthnAuthenticationError extends Error {
+  code: WebAuthnLoginErrorCode = 'failed'
+
   constructor(message: string) {
     super(message)
     this.name = 'WebAuthnAuthenticationError'
@@ -23,6 +34,15 @@ class WebAuthnDeviceNotFoundError extends WebAuthnAuthenticationError {
   constructor() {
     super('WebAuthn device not found')
     this.name = 'WebAuthnDeviceNotFoundError'
+    this.code = 'passkey_not_found'
+  }
+}
+
+class WebAuthnCanceledError extends WebAuthnAuthenticationError {
+  constructor() {
+    super('The passkey login was canceled or timed out')
+    this.name = 'WebAuthnCanceledError'
+    this.code = 'canceled'
   }
 }
 
@@ -142,6 +162,9 @@ export default class WebAuthnClient {
       } else if (message.match(/Credentials not found/)) {
         // The user picked a passkey that the server doesn't have
         throw new WebAuthnDeviceNotFoundError()
+      } else if (e instanceof Error && e.name === 'NotAllowedError') {
+        // Browsers don't tell why, to protect the user's privacy
+        throw new WebAuthnCanceledError()
       } else {
         throw new WebAuthnAuthenticationError(
           `Error while authenticating: ${message}`,
