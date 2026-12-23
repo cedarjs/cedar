@@ -8,7 +8,7 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
@@ -29,13 +29,6 @@ const LoginPage = ({ type }: { type?: string }) => {
   const [showWebAuthn, setShowWebAuthn] = useState(
     !!webAuthn?.isEnabled() && type !== 'password'
   )
-
-  // should redirect right after login or wait to show the webAuthn prompts?
-  useEffect(() => {
-    if (isAuthenticated && (!shouldShowWebAuthn || webAuthn?.isEnabled())) {
-      navigate(REDIRECT)
-    }
-  }, [isAuthenticated, shouldShowWebAuthn])
 
   // if WebAuthn is enabled, show the prompt as soon as the page loads
   useEffect(() => {
@@ -247,6 +240,11 @@ const LoginPage = ({ type }: { type?: string }) => {
 
   if (loading) {
     return null
+  }
+
+  // should redirect right after login or wait to show the webAuthn prompts?
+  if (isAuthenticated && (!shouldShowWebAuthn || webAuthn?.isEnabled())) {
+    return <Redirect to={REDIRECT} options={{ replace: true }} />
   }
 
   return (

@@ -25,6 +25,7 @@ export type OAuthErrorCode =
   | 'email_in_use'
   | 'identity_in_use'
   | 'not_authenticated'
+  | 'account_changed'
   | 'flow_not_enabled'
   | 'cannot_unlink_last_identity'
   | 'untrusted_origin'
@@ -38,6 +39,7 @@ const OAUTH_ERROR_CODES: readonly OAuthErrorCode[] = [
   'email_in_use',
   'identity_in_use',
   'not_authenticated',
+  'account_changed',
   'flow_not_enabled',
   'cannot_unlink_last_identity',
   'untrusted_origin',

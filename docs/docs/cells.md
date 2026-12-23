@@ -616,6 +616,7 @@ A few things to know about fragment Cells:
   mutation or another query updates that entity. Without it, the Cell still
   renders (it falls back to the data object it was passed), but it only updates
   when the parent re-renders.
+  The `id` has to be [unique for its type](#unique-ids).
 - A fragment can use the variables of the query it's spread in, like
   `comments(first: $count) { body }` with `$count` declared in the parent
   Cell's `QUERY`. The fragment Cell reads its data from the cache with the
@@ -625,6 +626,39 @@ A few things to know about fragment Cells:
 - This works for lists too: a parent Cell that fetches
   `posts { author { ...AuthorCellFragment } }` can render one
   `<AuthorCell user={post.author} />` per post, still with a single request.
+
+### Unique ids
+
+By default, the GraphQL client's cache keeps one object per type and `id`, for
+the whole app. If two different objects have the same type and the same `id`,
+the one that was fetched last overwrites the other, and Cells show the wrong
+data. There's no warning when this happens.
+
+An `id` that is a table's primary key on its own is unique already. The ones to
+look out for are ids that a service makes up, for something that isn't a record
+of its own:
+
+```js title="api/src/services/albums/albums.js"
+export const Album = {
+  photoGroups: async (_args, { root }) => [
+    // Don't do this: every album has a group with the id 'favorites'
+    { id: 'favorites', photos: await favoritePhotos(root.id) },
+  ],
+}
+```
+
+Go from one album to another and back, and the first album shows the second
+album's favorites until its own have been fetched again. Include the parent's
+`id` to make each one unique:
+
+```js
+{ id: `${root.id}-favorites`, photos: await favoritePhotos(root.id) }
+```
+
+If a type has nothing to build a unique `id` from, leave the `id` out. The cache
+then keeps the object as part of its parent. A fragment Cell for such a type
+doesn't get live updates of its own, so a regular component that takes the data
+as a prop often does the job just as well.
 
 ## Refetching a Cell From a Component Below It
 

@@ -4,11 +4,16 @@ import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { decryptSession, getSession } from '@cedarjs/auth-dbauth-api'
 
 import { OAuthHandler } from '../OAuthHandler'
-import { createTransactionCookieString } from '../transactionCookie'
-import type { OAuthTransactionData } from '../transactionCookie'
 import type { OAuthHandlerOptions, OAuthStrategy } from '../types'
 
 import { DbMock } from './mockDb'
+import {
+  lambdaContext,
+  locationOf,
+  setCookiesOf,
+  transactionCookieHeader,
+} from './testUtils'
+import type { OAuthResponse } from './testUtils'
 
 const SESSION_SECRET = '540d03ebb00b441f8f7442cbc39958ad'
 const SECRET_MESSAGE = 'connection refused to postgres://internal-db-host:5432'
@@ -28,22 +33,6 @@ function mockStrategy(providerUserId = 'known-id'): OAuthStrategy {
   }
 }
 
-function transactionCookieHeader(
-  data: Partial<OAuthTransactionData> &
-    Pick<OAuthTransactionData, 'provider' | 'flow'>,
-): string {
-  const full: OAuthTransactionData = {
-    state: 'test-state',
-    codeVerifier: 'test-verifier',
-    createdAt: Date.now(),
-    ...data,
-  }
-  return createTransactionCookieString({
-    data: full,
-    expiresSeconds: 600,
-  }).split(';')[0]
-}
-
 function callbackEvent({
   provider,
   cookie,
@@ -61,21 +50,8 @@ function callbackEvent({
   } as unknown as APIGatewayProxyEvent
 }
 
-function locationOf(response: any): string {
-  return response.headers.location ?? response.headers.Location
-}
-
-function setCookiesOf(response: any): string[] {
-  const value =
-    response.headers['set-cookie'] ?? response.multiValueHeaders?.['Set-Cookie']
-  if (!value) {
-    return []
-  }
-  return Array.isArray(value) ? value : [value]
-}
-
 function decryptedSessionFrom(
-  response: any,
+  response: OAuthResponse,
 ): [Record<string, unknown>, string] {
   const sessionCookie = setCookiesOf(response).find((c) =>
     c.startsWith('session='),
@@ -139,7 +115,7 @@ describe('OAuthHandler: error-redirect hygiene', () => {
     const cookie = transactionCookieHeader({ provider: 'mock', flow: 'login' })
     const handler = new OAuthHandler(
       callbackEvent({ provider: 'mock', cookie }),
-      {} as any,
+      lambdaContext,
       options,
     )
 
@@ -178,7 +154,7 @@ describe('OAuthHandler: session correctness', () => {
     const cookie = transactionCookieHeader({ provider: 'mock', flow: 'login' })
     const handler = new OAuthHandler(
       callbackEvent({ provider: 'mock', cookie }),
-      {} as any,
+      lambdaContext,
       baseOptions(db),
     )
 

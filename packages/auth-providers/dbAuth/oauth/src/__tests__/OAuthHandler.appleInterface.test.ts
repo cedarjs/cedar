@@ -22,6 +22,7 @@ import type {
 import { OAuthHandler } from '../index'
 
 import { DbMock } from './mockDb'
+import { lambdaContext, locationOf } from './testUtils'
 
 const SESSION_SECRET = '540d03ebb00b441f8f7442cbc39958ad'
 
@@ -288,12 +289,12 @@ async function runAppleFormPostFlow({
         body: null,
         isBase64Encoded: false,
       },
-      {} as any,
+      lambdaContext,
       handlerOptions,
     )
 
     const authorizeResponse = await authorizeHandler.invoke()
-    const authorizationUrl = (authorizeResponse.headers as any).location
+    const authorizationUrl = locationOf(authorizeResponse)
     const transactionSetCookie = (
       (authorizeResponse.headers['set-cookie'] as string[] | undefined) ?? []
     ).find((c) => c.startsWith('oauth-transaction='))!
@@ -329,7 +330,7 @@ async function runAppleFormPostFlow({
         body: formBody,
         isBase64Encoded: false,
       },
-      {} as any,
+      lambdaContext,
       handlerOptions,
     )
 
@@ -355,7 +356,7 @@ describe('Apple acceptance criterion: implementable purely through the public OA
       appleUserField: { name: { firstName: 'Ada', lastName: 'Lovelace' } },
     })
 
-    expect((response.headers as any).location).toBe('/welcome')
+    expect(locationOf(response)).toBe('/welcome')
 
     expect(db.user.records).toHaveLength(1)
     expect(db.user.records[0].email).toBe('ada@example.com')

@@ -9,8 +9,6 @@ import {
 } from '@cedarjs/auth-dbauth-api'
 
 import { OAuthHandler } from '../OAuthHandler'
-import { createTransactionCookieString } from '../transactionCookie'
-import type { OAuthTransactionData } from '../transactionCookie'
 import type {
   OAuthFlow,
   OAuthHandlerOptions,
@@ -19,6 +17,14 @@ import type {
 } from '../types'
 
 import { DbMock } from './mockDb'
+import {
+  errorCodeOf,
+  lambdaContext,
+  locationOf,
+  setCookiesOf,
+  transactionCookieHeader,
+} from './testUtils'
+import type { OAuthResponse } from './testUtils'
 
 const SESSION_SECRET = '540d03ebb00b441f8f7442cbc39958ad'
 
@@ -39,22 +45,6 @@ function mockStrategy(
     handleCallback: async () => profile ?? { providerUserId: 'default-id' },
     ...rest,
   }
-}
-
-function transactionCookieHeader(
-  data: Partial<OAuthTransactionData> &
-    Pick<OAuthTransactionData, 'provider' | 'flow'>,
-): string {
-  const full: OAuthTransactionData = {
-    state: 'test-state',
-    codeVerifier: 'test-verifier',
-    createdAt: Date.now(),
-    ...data,
-  }
-  return createTransactionCookieString({
-    data: full,
-    expiresSeconds: 600,
-  }).split(';')[0]
 }
 
 function sessionCookieHeaderFor(user: Record<string, unknown>): string {
@@ -139,28 +129,9 @@ function unlinkEvent({
   } as unknown as APIGatewayProxyEvent
 }
 
-function locationOf(response: any): string {
-  return response.headers.location ?? response.headers.Location
-}
-
-function errorCodeOf(response: any): string | null {
-  const location = locationOf(response)
-  if (!location) {
-    return null
-  }
-  return new URL(location, 'https://example.com').searchParams.get('error')
-}
-
-function setCookiesOf(response: any): string[] {
-  const value =
-    response.headers['set-cookie'] ?? response.multiValueHeaders?.['Set-Cookie']
-  if (!value) {
-    return []
-  }
-  return Array.isArray(value) ? value : [value]
-}
-
-function decryptedSessionFrom(response: any): Record<string, unknown> | null {
+function decryptedSessionFrom(
+  response: OAuthResponse,
+): Record<string, unknown> | null {
   const sessionCookie = setCookiesOf(response).find((c) =>
     c.startsWith('session='),
   )
@@ -209,7 +180,7 @@ describe('OAuthHandler guards', () => {
     it('redirects with unknown_provider for an unconfigured provider', async () => {
       const handler = new OAuthHandler(
         authorizeEvent({ provider: 'nope' }),
-        {} as any,
+        lambdaContext,
         baseOptions,
       )
 
@@ -222,7 +193,7 @@ describe('OAuthHandler guards', () => {
     it('redirects with not_authenticated for a link flow with no session', async () => {
       const handler = new OAuthHandler(
         authorizeEvent({ provider: 'mock', flow: 'link' }),
-        {} as any,
+        lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
       )
 
@@ -234,7 +205,7 @@ describe('OAuthHandler guards', () => {
     it('redirects with flow_not_enabled when signup is disabled', async () => {
       const handler = new OAuthHandler(
         authorizeEvent({ provider: 'mock', flow: 'signup' }),
-        {} as any,
+        lambdaContext,
         {
           ...baseOptions,
           providers: { mock: mockStrategy() },
@@ -250,7 +221,7 @@ describe('OAuthHandler guards', () => {
     it('302s to the authorization URL and sets a transaction cookie', async () => {
       const handler = new OAuthHandler(
         authorizeEvent({ provider: 'mock' }),
-        {} as any,
+        lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
       )
 
@@ -272,7 +243,7 @@ describe('OAuthHandler guards', () => {
           provider: 'mock',
           query: { code: 'abc', state: 'xyz' },
         }),
-        {} as any,
+        lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
       )
 
@@ -292,7 +263,7 @@ describe('OAuthHandler guards', () => {
           query: { code: 'abc', state: 'wrong-state' },
           cookie,
         }),
-        {} as any,
+        lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
       )
 
@@ -312,7 +283,7 @@ describe('OAuthHandler guards', () => {
           query: { error: 'access_denied', state: 'test-state' },
           cookie,
         }),
-        {} as any,
+        lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
       )
 
@@ -334,7 +305,7 @@ describe('OAuthHandler guards', () => {
           query: { code: 'abc', state: 'test-state' },
           cookie,
         }),
-        {} as any,
+        lambdaContext,
         {
           ...baseOptions,
           providers: {
@@ -364,7 +335,7 @@ describe('OAuthHandler guards', () => {
           query: { code: 'abc', state: 'test-state' },
           cookie,
         }),
-        {} as any,
+        lambdaContext,
         {
           ...baseOptions,
           providers: {
@@ -399,7 +370,7 @@ describe('OAuthHandler guards', () => {
           query: { code: 'abc', state: 'test-state' },
           cookie,
         }),
-        {} as any,
+        lambdaContext,
         {
           ...baseOptions,
           providers: {
@@ -426,7 +397,7 @@ describe('OAuthHandler guards', () => {
           query: { code: 'abc', state: 'test-state' },
           cookie,
         }),
-        {} as any,
+        lambdaContext,
         {
           ...baseOptions,
           providers: {
@@ -460,7 +431,7 @@ describe('OAuthHandler guards', () => {
           query: { code: 'abc', state: 'test-state' },
           cookie,
         }),
-        {} as any,
+        lambdaContext,
         {
           ...baseOptions,
           providers: {
@@ -488,6 +459,7 @@ describe('OAuthHandler guards', () => {
       const txnCookie = transactionCookieHeader({
         provider: 'mock',
         flow: 'link',
+        linkUserId: other.id,
       })
       const sessionCookie = sessionCookieHeaderFor(other)
       const handler = new OAuthHandler(
@@ -496,7 +468,7 @@ describe('OAuthHandler guards', () => {
           query: { code: 'abc', state: 'test-state' },
           cookie: cookieHeader(txnCookie, sessionCookie),
         }),
-        {} as any,
+        lambdaContext,
         {
           ...baseOptions,
           providers: {
@@ -516,6 +488,7 @@ describe('OAuthHandler guards', () => {
       const txnCookie = transactionCookieHeader({
         provider: 'mock',
         flow: 'link',
+        linkUserId: user.id,
       })
       const sessionCookie = sessionCookieHeaderFor(user)
       const handler = new OAuthHandler(
@@ -524,7 +497,7 @@ describe('OAuthHandler guards', () => {
           query: { code: 'abc', state: 'test-state' },
           cookie: cookieHeader(txnCookie, sessionCookie),
         }),
-        {} as any,
+        lambdaContext,
         {
           ...baseOptions,
           providers: {
@@ -539,6 +512,125 @@ describe('OAuthHandler guards', () => {
       expect(db.oAuth.records).toHaveLength(1)
       expect(db.oAuth.records[0].userId).toBe(user.id)
     })
+  })
+
+  describe('link: account that started the flow', () => {
+    /**
+     * Runs the link flow's authorize step with `user` logged in, and returns
+     * what the browser carries over to the provider's callback.
+     */
+    async function startLink(
+      user: Record<string, unknown>,
+      options: OAuthHandlerOptions<any>,
+    ) {
+      const response = await new OAuthHandler(
+        authorizeEvent({
+          provider: 'mock',
+          flow: 'link',
+          cookie: sessionCookieHeaderFor(user),
+        }),
+        lambdaContext,
+        options,
+      ).invoke()
+
+      const txnCookie = setCookiesOf(response)
+        .find((c) => c.startsWith('oauth-transaction='))
+        ?.split(';')[0]
+      const state = new URL(locationOf(response)).searchParams.get('state')
+
+      if (!txnCookie || !state) {
+        throw new Error('expected authorize to start a transaction')
+      }
+
+      return { txnCookie, state }
+    }
+
+    function linkOptions(): OAuthHandlerOptions<any> {
+      return {
+        ...baseOptions,
+        providers: {
+          mock: mockStrategy({
+            getAuthorizationUrl: ({ state }) =>
+              new URL(`https://provider.example.com/authorize?state=${state}`),
+            profile: { providerUserId: 'new-link-id' },
+          }),
+        },
+      }
+    }
+
+    describe.each([
+      { idType: 'integer', idA: 101, idB: 102 },
+      { idType: 'string', idA: 'clx-user-a', idB: 'clx-user-b' },
+    ])('with $idType ids', ({ idA, idB }) => {
+      it('links the identity when the same account is still logged in', async () => {
+        const userA = db.user.create({ data: { id: idA } })
+        const options = linkOptions()
+        const { txnCookie, state } = await startLink(userA, options)
+
+        const response = await new OAuthHandler(
+          callbackEvent({
+            provider: 'mock',
+            query: { code: 'abc', state },
+            cookie: cookieHeader(txnCookie, sessionCookieHeaderFor(userA)),
+          }),
+          lambdaContext,
+          options,
+        ).invoke()
+
+        expect(locationOf(response)).toBe('/account')
+        expect(db.oAuth.records).toHaveLength(1)
+        expect(db.oAuth.records[0].userId).toBe(idA)
+      })
+
+      it('redirects with account_changed when another account has logged in', async () => {
+        const userA = db.user.create({ data: { id: idA } })
+        const userB = db.user.create({ data: { id: idB } })
+        const options = linkOptions()
+        const { txnCookie, state } = await startLink(userA, options)
+
+        const response = await new OAuthHandler(
+          callbackEvent({
+            provider: 'mock',
+            query: { code: 'abc', state },
+            cookie: cookieHeader(txnCookie, sessionCookieHeaderFor(userB)),
+          }),
+          lambdaContext,
+          options,
+        ).invoke()
+
+        expect(errorCodeOf(response)).toBe('account_changed')
+        expect(db.oAuth.records).toHaveLength(0)
+        expect(
+          setCookiesOf(response).some((c) =>
+            c.startsWith('oauth-transaction=;'),
+          ),
+        ).toBe(true)
+      })
+    })
+
+    it.each([
+      { session: 'has an id', user: { id: 101 } },
+      { session: 'has no id either', user: { email: 'me@example.com' } },
+    ])(
+      'redirects with account_changed when the transaction has no user id and the session $session',
+      async ({ user }) => {
+        const response = await new OAuthHandler(
+          callbackEvent({
+            provider: 'mock',
+            query: { code: 'abc', state: 'test-state' },
+            cookie: cookieHeader(
+              transactionCookieHeader({ provider: 'mock', flow: 'link' }),
+              sessionCookieHeaderFor(user),
+            ),
+          }),
+          lambdaContext,
+          linkOptions(),
+        ).invoke()
+
+        expect(errorCodeOf(response)).toBe('account_changed')
+        expect(db.oAuth.records).toHaveLength(0)
+      },
+    )
   })
 
   describe('unlink', () => {
@@ -557,7 +649,7 @@ describe('OAuthHandler guards', () => {
           origin: 'https://example.com',
           host: 'example.com',
         }),
-        {} as any,
+        lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
       )
 
@@ -581,7 +673,7 @@ describe('OAuthHandler guards', () => {
           origin: 'https://evil.example',
           host: 'example.com',
         }),
-        {} as any,
+        lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
       )
 
@@ -607,7 +699,7 @@ describe('OAuthHandler guards', () => {
           origin: 'https://admin.example.com',
           host: 'example.com',
         }),
-        {} as any,
+        lambdaContext,
         {
           ...baseOptions,
           providers: { mock: mockStrategy() },
@@ -632,7 +724,7 @@ describe('OAuthHandler guards', () => {
 
       const handler = new OAuthHandler(
         unlinkEvent({ provider: 'mock', cookie: sessionCookieHeaderFor(user) }),
-        {} as any,
+        lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
       )
 
@@ -646,7 +738,7 @@ describe('OAuthHandler guards', () => {
     it('returns 401 when there is no dbAuth session', async () => {
       const handler = new OAuthHandler(
         unlinkEvent({ provider: 'mock' }),
-        {} as any,
+        lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
       )
 
@@ -664,7 +756,7 @@ describe('OAuthHandler guards', () => {
 
       const handler = new OAuthHandler(
         unlinkEvent({ provider: 'mock', cookie: sessionCookieHeaderFor(user) }),
-        {} as any,
+        lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
       )
 
@@ -687,7 +779,7 @@ describe('OAuthHandler guards', () => {
 
       const handler = new OAuthHandler(
         unlinkEvent({ provider: 'mock', cookie: sessionCookieHeaderFor(user) }),
-        {} as any,
+        lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
       )
 
@@ -709,7 +801,7 @@ describe('OAuthHandler guards', () => {
 
       const handler = new OAuthHandler(
         unlinkEvent({ provider: 'mock', cookie: sessionCookieHeaderFor(user) }),
-        {} as any,
+        lambdaContext,
         {
           ...baseOptions,
           providers: { mock: mockStrategy(), other: mockStrategy() },
@@ -728,7 +820,7 @@ describe('OAuthHandler guards', () => {
 
       const handler = new OAuthHandler(
         unlinkEvent({ provider: 'mock', cookie: sessionCookieHeaderFor(user) }),
-        {} as any,
+        lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
       )
 
@@ -746,7 +838,7 @@ describe('OAuthHandler guards', () => {
 
       const handler = new OAuthHandler(
         unlinkEvent({ provider: 'mock', cookie: sessionCookieHeaderFor(user) }),
-        {} as any,
+        lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
       )
 
@@ -787,7 +879,7 @@ describe('OAuthHandler guards', () => {
           body: null,
           isBase64Encoded: false,
         },
-        {} as any,
+        lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
       )
 
@@ -806,7 +898,7 @@ describe('OAuthHandler guards', () => {
           body: null,
           isBase64Encoded: false,
         },
-        {} as any,
+        lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
       )
 

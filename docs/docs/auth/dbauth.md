@@ -946,7 +946,7 @@ The web client (`@cedarjs/auth-dbauth-web/oauth`) builds these URLs for you — 
 
 Every `OAuthErrorCode` that can appear on the error redirect's `?error=` param, or in the `unlink` route's JSON body:
 
-`unknown_provider`, `invalid_state`, `provider_error`, `unknown_identity`, `email_in_use`, `identity_in_use`, `not_authenticated`, `flow_not_enabled`, `cannot_unlink_last_identity`, `untrusted_origin`, `server_error`.
+`unknown_provider`, `invalid_state`, `provider_error`, `unknown_identity`, `email_in_use`, `identity_in_use`, `not_authenticated`, `account_changed`, `flow_not_enabled`, `cannot_unlink_last_identity`, `untrusted_origin`, `server_error`.
 
 Exception text from a strategy or an unexpected error is never sent to the client — only one of these stable codes is. See the [how-to's error table](../how-to/oauth.md#how-the-flows-work) for what triggers each one.
 

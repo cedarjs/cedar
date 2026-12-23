@@ -27,6 +27,21 @@ const sampleData: OAuthTransactionData = {
 }
 
 describe('encodeTransactionCookie() / decodeTransactionCookie()', () => {
+  it.each([42, '42', 'clx-user-a'])(
+    'preserves the value and type of linkUserId (%j)',
+    (linkUserId) => {
+      const data: OAuthTransactionData = {
+        ...sampleData,
+        flow: 'link',
+        linkUserId,
+      }
+
+      const decoded = decodeTransactionCookie(encodeTransactionCookie(data))
+
+      expect(decoded?.linkUserId).toBe(linkUserId)
+    },
+  )
+
   it('round-trips transaction data', () => {
     const encoded = encodeTransactionCookie(sampleData)
     const decoded = decodeTransactionCookie(encoded)

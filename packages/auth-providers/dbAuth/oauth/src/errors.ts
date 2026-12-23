@@ -12,6 +12,7 @@ export type OAuthErrorCode =
   | 'email_in_use'
   | 'identity_in_use'
   | 'not_authenticated'
+  | 'account_changed'
   | 'flow_not_enabled'
   | 'cannot_unlink_last_identity'
   | 'untrusted_origin'
@@ -83,6 +84,15 @@ export class NotAuthenticatedError extends OAuthError {
   constructor(message = 'You must be logged in to link or unlink an account') {
     super('not_authenticated', message)
     this.name = 'NotAuthenticatedError'
+  }
+}
+
+export class AccountChangedError extends OAuthError {
+  constructor(
+    message = 'The logged-in account is not the one that started linking this identity',
+  ) {
+    super('account_changed', message)
+    this.name = 'AccountChangedError'
   }
 }
 
