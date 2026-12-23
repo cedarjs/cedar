@@ -253,6 +253,7 @@ function baseOptions(
           data: { email: profile.email, name: profile.username },
         }),
     },
+    login: { handler: (user) => user },
     sessionExpires: 60 * 60,
   }
 }

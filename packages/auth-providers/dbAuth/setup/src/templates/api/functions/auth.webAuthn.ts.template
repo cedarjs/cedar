@@ -41,10 +41,10 @@ export const handler = async (
   }
 
   const loginOptions: DbAuthHandlerOptions['login'] = {
-    // handler() is called after finding the user that matches the
-    // username/password provided at login, but before actually considering them
-    // logged in. The `user` argument will be the user in the database that
-    // matched the username/password.
+    // handler() is called when someone logs in with a username/password or a
+    // passkey, after checking that the credentials are valid, but before actually
+    // considering them logged in. The `user` argument will be the user in the
+    // database that the credentials belong to.
     //
     // If you want to allow this user to log in simply return the user.
     //
@@ -52,6 +52,9 @@ export const handler = async (
     // didn't validate their email yet), throw an error and it will be returned
     // by the `logIn()` function from `useAuth()` in the form of:
     // `{ message: 'Error message' }`
+    //
+    // For a passkey login, `authenticate()` throws an error that includes the
+    // message.
     handler: (user) => {
       return user
     },

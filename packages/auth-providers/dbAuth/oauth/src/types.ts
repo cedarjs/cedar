@@ -200,6 +200,27 @@ export interface OAuthSignupHandlerOptions {
 
 export type UserType = Record<string | number, any>
 
+/**
+ * The parts of `DbAuthHandlerOptions['login']` that apply to OAuth logins, so
+ * the same object can be passed to both `DbAuthHandler` and `OAuthHandler`.
+ */
+export type OAuthLoginOptions<TUser extends UserType = UserType> =
+  | {
+      /**
+       * Only controls username/password logins, which `DbAuthHandler` takes
+       * care of. OAuth logins are controlled by which `providers` there are.
+       */
+      enabled?: boolean
+      /**
+       * Called with the user from the database when someone who already has an
+       * account logs in with a provider, before they are logged in. Return the
+       * user to log them in, or throw to keep them out. The browser is then
+       * redirected to `redirects.error` with the `login_rejected` code.
+       */
+      handler: (user: TUser) => any
+    }
+  | { enabled: false }
+
 export interface OAuthRedirects {
   /** Path or absolute URL to send the browser to after a successful login. */
   afterLogin: string
@@ -217,6 +238,7 @@ export interface OAuthRedirects {
 
 export interface OAuthHandlerOptions<
   TDb extends object = Record<string, unknown>,
+  TUser extends UserType = UserType,
 > {
   /** Prisma client (or a compatible mock in tests). */
   db: TDb
@@ -246,6 +268,12 @@ export interface OAuthHandlerOptions<
   /** Defaults to `/auth/oauth`. */
   basePath?: string
   redirects: OAuthRedirects
+  /**
+   * The same login options that are passed to `DbAuthHandler`. Required, so
+   * that users who are kept out by `login.handler()` can't get in with OAuth
+   * because it wasn't configured here.
+   */
+  login: OAuthLoginOptions<TUser>
   signup:
     | {
         enabled?: boolean
