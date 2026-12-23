@@ -298,6 +298,8 @@ resetPassword: {
 
 This handler is invoked after the password has been successfully changed in the database. Returning something truthy (like `return user`) will automatically log the user in after their password is changed. If you'd like to return them to the login page and make them log in manually, `return false` and redirect the user in the Reset Password page.
 
+[`login.handler()`](#loginhandler) isn't called for this automatic login. If you use it to keep users out, return `false` for them here as well.
+
 ### changePassword
 
 Lets a user who is already logged in change their password by entering their current password along with the new one. This is a different flow from `forgotPassword`/`resetPassword`: a reset proves that the user controls their email inbox, while a change proves that they know their current password. Requiring the current password means that someone who gets hold of a logged in session (an unlocked device, a leaked session cookie) can't use it to lock the real owner out of their account.
