@@ -624,8 +624,8 @@ they are banned or haven't verified their email address. It's called when an
 existing user logs in with a username and password, with a passkey (WebAuthn),
 or with an OAuth provider.
 
-- When it throws for a **WebAuthn** login, `webAuthn.authenticate()` throws an
-  error that includes the message.
+- When it throws for a **WebAuthn** login, `logIn({ webAuthn: true })` returns an
+  `error` that includes the message, and `webAuthn.authenticate()` throws.
 - When it throws for an **OAuth** login, the browser is redirected to
   `redirects.error` with `?error=login_rejected`. `OAuthHandler` has a required
   `login` option. Pass it the same options as you pass to `DbAuthHandler`.
