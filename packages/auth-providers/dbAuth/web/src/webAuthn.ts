@@ -37,6 +37,7 @@ class WebAuthnNoAuthenticatorError extends WebAuthnAuthenticationError {
 
 export default class WebAuthnClient {
   authApiUrl = ''
+  private onAuthenticated: (() => void) | undefined
 
   private getAuthApiUrl() {
     return this.authApiUrl || `${RWJS_API_URL}/auth`
@@ -46,6 +47,11 @@ export default class WebAuthnClient {
     if (authApiUrl) {
       this.authApiUrl = authApiUrl
     }
+  }
+
+  /** Sets a function to call when `authenticate()` has logged the user in */
+  setOnAuthenticated(onAuthenticated: () => void) {
+    this.onAuthenticated = onAuthenticated
   }
 
   async isSupported() {
@@ -78,13 +84,9 @@ export default class WebAuthnClient {
       options = JSON.parse(xhr.responseText)
 
       if (xhr.status !== 200) {
-        if (options.error?.match(/username and password/)) {
-          throw new WebAuthnDeviceNotFoundError()
-        } else {
-          throw new WebAuthnAuthenticationError(
-            `Could not start authentication: ${options.error}`,
-          )
-        }
+        throw new WebAuthnAuthenticationError(
+          `Could not start authentication: ${options.error}`,
+        )
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e)
@@ -97,6 +99,11 @@ export default class WebAuthnClient {
     return options
   }
 
+  /**
+   * Logs in with any of the passkeys the user has for this site. The server
+   * doesn't have to know who the user is beforehand, so it works in browsers
+   * where they have never logged in, for example with a synced passkey.
+   */
   async authenticate() {
     const authOptions = await this.authenticationOptions()
     const { startAuthentication } = await import('@simplewebauthn/browser')
@@ -132,12 +139,17 @@ export default class WebAuthnClient {
         )
       ) {
         throw new WebAuthnNoAuthenticatorError()
+      } else if (message.match(/Credentials not found/)) {
+        // The user picked a passkey that the server doesn't have
+        throw new WebAuthnDeviceNotFoundError()
       } else {
         throw new WebAuthnAuthenticationError(
           `Error while authenticating: ${message}`,
         )
       }
     }
+
+    this.onAuthenticated?.()
 
     return true
   }

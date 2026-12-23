@@ -1,5 +1,6 @@
 import { vi, beforeEach, describe, it, expect } from 'vitest'
 
+import { createDbAuthClient } from '../dbAuth.js'
 import WebAuthnClient from '../webAuthn.js'
 
 globalThis.RWJS_API_URL = '/.redwood/functions'
@@ -131,6 +132,107 @@ describe('webAuthn', () => {
       expect.stringMatching(/"method":"webAuthnAuthenticate"/),
     )
     expect(mockOpen).toHaveBeenCalledTimes(2)
+  })
+
+  it('tells when the server does not have the passkey', async () => {
+    mockSend.mockImplementation((body) => {
+      if (body) {
+        xhrMock.status = 400
+        xhrMock.responseText = '{"error":"Credentials not found"}'
+      }
+    })
+
+    try {
+      await expect(new WebAuthnClient().authenticate()).rejects.toMatchObject({
+        name: 'WebAuthnDeviceNotFoundError',
+      })
+    } finally {
+      mockSend.mockReset()
+      xhrMock.status = 200
+      xhrMock.responseText = '{}'
+    }
+  })
+
+  it('makes the dbAuth client fetch a new token after a login', async () => {
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementation(async () => new Response(''))
+    const webAuthnClient = new WebAuthnClient()
+    const dbAuthClient = createDbAuthClient({
+      webAuthn: webAuthnClient,
+      middleware: false,
+    })
+
+    expect(await dbAuthClient.getToken()).toBeNull()
+
+    fetchMock.mockImplementation(async () => new Response('token'))
+    await webAuthnClient.authenticate()
+
+    expect(await dbAuthClient.getToken()).toBe('token')
+    fetchMock.mockRestore()
+  })
+
+  describe('a token request that was sent before the login', () => {
+    const startOldRequest = () => {
+      const oldRequest = Promise.withResolvers<Response>()
+      const fetchMock = vi
+        .spyOn(globalThis, 'fetch')
+        .mockImplementationOnce(() => oldRequest.promise)
+        .mockImplementation(async () => new Response('token'))
+      const webAuthnClient = new WebAuthnClient()
+      const dbAuthClient = createDbAuthClient({
+        webAuthn: webAuthnClient,
+        middleware: false,
+      })
+      const oldToken = dbAuthClient.getToken()
+
+      return { oldRequest, oldToken, fetchMock, webAuthnClient, dbAuthClient }
+    }
+
+    it('is not reused after the login', async () => {
+      const { oldRequest, oldToken, fetchMock, webAuthnClient, dbAuthClient } =
+        startOldRequest()
+
+      await webAuthnClient.authenticate()
+      expect(await dbAuthClient.getToken()).toBe('token')
+
+      // The late response says that nobody is logged in. Whoever asked for it
+      // gets the new token, and so does everyone after them
+      oldRequest.resolve(new Response(''))
+      expect(await oldToken).toBe('token')
+      expect(await dbAuthClient.getToken()).toBe('token')
+      expect(fetchMock).toHaveBeenCalledTimes(2)
+      fetchMock.mockRestore()
+    })
+
+    it('gives the new token if it fails after the login', async () => {
+      const { oldRequest, oldToken, fetchMock, webAuthnClient } =
+        startOldRequest()
+
+      await webAuthnClient.authenticate()
+      oldRequest.reject(new Error('Network error'))
+
+      expect(await oldToken).toBe('token')
+      fetchMock.mockRestore()
+    })
+  })
+
+  it('does not cache a token that was fetched during a login', async () => {
+    const loginRequest = Promise.withResolvers<Response>()
+    const fetchMock = vi
+      .spyOn(globalThis, 'fetch')
+      .mockImplementationOnce(() => loginRequest.promise)
+      .mockImplementationOnce(async () => new Response(''))
+      .mockImplementation(async () => new Response('token'))
+    const dbAuthClient = createDbAuthClient({ middleware: false })
+
+    const login = dbAuthClient.login({ username: 'user', password: 'pass' })
+    expect(await dbAuthClient.getToken()).toBeNull()
+
+    loginRequest.resolve(new Response('{}'))
+    await login
+    expect(await dbAuthClient.getToken()).toBe('token')
+    fetchMock.mockRestore()
   })
 
   it('uses default rwjs api url when calling register()', async () => {

@@ -544,15 +544,44 @@ describe('dbAuthMiddleware', () => {
       const res = await middleware(req, MiddlewareResponse.next())
       expect(res?.body).toBe(regOptionsBody)
     })
+
+    it('keeps all cookies from a webAuthnAuthenticate request', async () => {
+      const setCookies = [
+        'auth-provider=dbAuth;HttpOnly;Path=/',
+        'session_8911=abc|def|ghi;HttpOnly;Path=/',
+        'webAuthn=credential-id;Path=/',
+        'passkey-login-challenge=;HttpOnly;Path=/;Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+      ]
+
+      const [middleware] = initDbAuthMiddleware({
+        cookieName: 'session_8911',
+        getCurrentUser: async () => ({}),
+        dbAuthHandler: async () => ({
+          body: 'true',
+          headers: { 'set-cookie': setCookies },
+          statusCode: 200,
+        }),
+      })
+
+      const res = await middleware(
+        new MWRequest(
+          new Request('http://localhost:8911/middleware/dbauth/auth', {
+            method: 'POST',
+            body: JSON.stringify({ method: 'webAuthnAuthenticate' }),
+          }),
+        ),
+        MiddlewareResponse.next(),
+      )
+
+      expect(res?.toResponse().headers.getSetCookie()).toEqual(setCookies)
+    })
+
     // @todo: implement the following tests when try out webAuth
     //   it('handles a webAuthnRegister', async () => {
     //     //: 'POST',
     //   })
     //   it('handles a webAuthnAuthOptions', async () => {
     //     //: 'GET',
-    //   })
-    //   it('handles a webAuthnAuthenticate', async () => {
-    //     //: 'POST',
     //   })
   })
 

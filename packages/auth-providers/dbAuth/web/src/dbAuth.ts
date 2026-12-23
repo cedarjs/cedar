@@ -86,8 +86,13 @@ export function createDbAuthClient({
   }
 
   const resetAndFetch = async (...params: Parameters<typeof fetch>) => {
-    resetTokenCache()
-    return fetch(...params)
+    // A token that's fetched while this request is on its way is for the old
+    // auth state, so the cache has to be reset when the request is done
+    try {
+      return await fetch(...params)
+    } finally {
+      resetTokenCache()
+    }
   }
 
   const isTokenCacheExpired = () => {
@@ -98,7 +103,15 @@ export function createDbAuthClient({
   const resetTokenCache = () => {
     lastTokenCheckAt = new Date('1970-01-01T00:00:00')
     cachedToken = null
+    // A request that's already on its way was sent with the old cookies, so
+    // the next `getToken()` has to send a new one
+    getTokenPromise = null
   }
+
+  // The WebAuthn client makes its own requests. Without this, a passkey login
+  // right after the page has loaded would look like it failed, because the
+  // cached token says that nobody is logged in
+  webAuthn?.setOnAuthenticated(resetTokenCache)
 
   const changePassword = async (attributes: ChangePasswordAttributes) => {
     const response = await resetAndFetch(getDbAuthUrl(), {
@@ -122,7 +135,7 @@ export function createDbAuthClient({
     return response.json()
   }
 
-  const getToken = async () => {
+  const getToken = async (): Promise<string | null> => {
     // Middleware auth providers doesn't need a token
     if (middleware) {
       return null
@@ -135,23 +148,36 @@ export function createDbAuthClient({
     }
 
     if (isTokenCacheExpired()) {
-      getTokenPromise = fetch(`${getDbAuthUrl()}?method=getToken`, {
-        credentials,
-      })
+      const tokenPromise: Promise<string | null> = fetch(
+        `${getDbAuthUrl()}?method=getToken`,
+        {
+          credentials,
+        },
+      )
         .then((response) => response.text())
         .then((tokenText) => {
+          // The cache was reset while waiting for this response, so it's for
+          // the old auth state
+          if (getTokenPromise !== tokenPromise) {
+            return getToken()
+          }
+
           lastTokenCheckAt = new Date()
           cachedToken = tokenText.length === 0 ? null : tokenText
           return cachedToken
         })
         .catch(() => {
-          return null
+          return getTokenPromise === tokenPromise ? null : getToken()
         })
         .finally(() => {
-          getTokenPromise = null
+          if (getTokenPromise === tokenPromise) {
+            getTokenPromise = null
+          }
         })
 
-      return getTokenPromise
+      getTokenPromise = tokenPromise
+
+      return tokenPromise
     }
 
     return cachedToken
