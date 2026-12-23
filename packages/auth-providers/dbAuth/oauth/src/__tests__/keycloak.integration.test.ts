@@ -7,6 +7,7 @@ import { createOidcStrategy } from '../oidc'
 import type { OAuthHandlerOptions } from '../types'
 
 import { DbMock } from './mockDb'
+import { lambdaContext, locationOf } from './testUtils'
 
 /**
  * Drives the OIDC authorization-code + PKCE flow against a real Keycloak
@@ -345,12 +346,12 @@ async function runKeycloakFlow({
       body: null,
       isBase64Encoded: false,
     },
-    {} as any,
+    lambdaContext,
     handlerOptions,
   )
 
   const authorizeResponse = await authorizeHandler.invoke()
-  const authorizationUrl = (authorizeResponse.headers as any).location
+  const authorizationUrl = locationOf(authorizeResponse)
   const transactionSetCookie = (
     (authorizeResponse.headers['set-cookie'] as string[] | undefined) ?? []
   ).find((c) => c.startsWith('oauth-transaction='))!
@@ -402,7 +403,7 @@ async function runKeycloakFlow({
       body: null,
       isBase64Encoded: false,
     },
-    {} as any,
+    lambdaContext,
     handlerOptions,
   )
 
@@ -440,7 +441,7 @@ describe.skipIf(!process.env.KEYCLOAK_BASE_URL)(
         username,
       })
 
-      expect((response.headers as any).location).toBe('/welcome')
+      expect(locationOf(response)).toBe('/welcome')
 
       const setCookies = (response.headers['set-cookie'] as string[]) ?? []
       const sessionCookie = setCookies.find((c) => c.startsWith('session='))
@@ -478,7 +479,7 @@ describe.skipIf(!process.env.KEYCLOAK_BASE_URL)(
         username,
       })
 
-      expect((response.headers as any).location).toBe('/dashboard')
+      expect(locationOf(response)).toBe('/dashboard')
 
       const setCookies = (response.headers['set-cookie'] as string[]) ?? []
       const sessionCookie = setCookies.find((c) => c.startsWith('session='))
