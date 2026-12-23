@@ -1,5 +1,6 @@
 import type { APIGatewayProxyEvent } from 'aws-lambda'
-import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
+import type { MockInstance } from 'vitest'
 
 import {
   createExpiresAtDate,
@@ -172,6 +173,7 @@ describe('OAuthHandler guards', () => {
             data: { email: profile.email, name: profile.username },
           }),
       },
+      login: { handler: (user) => user },
       sessionExpires: 60 * 60,
     }
   })
@@ -419,6 +421,196 @@ describe('OAuthHandler guards', () => {
       expect(db.user.records[0].email).toBe('new@example.com')
       expect(db.oAuth.records).toHaveLength(1)
       expect(db.oAuth.records[0].providerUserId).toBe('brand-new-id')
+    })
+  })
+
+  describe('login.handler()', () => {
+    const profile = {
+      providerUserId: 'known-id',
+      email: 'rob@cedarjs.com',
+    }
+    let consoleError: MockInstance<typeof console.error>
+
+    beforeEach(() => {
+      consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    })
+
+    afterEach(() => {
+      consoleError.mockRestore()
+    })
+
+    function createLinkedUser() {
+      const user = db.user.create({
+        data: { email: 'rob@cedarjs.com', hashedPassword: 'hash' },
+      })
+      db.oAuth.create({
+        data: { provider: 'mock', providerUserId: 'known-id', userId: user.id },
+      })
+      return user
+    }
+
+    function callback(
+      flow: OAuthFlow,
+      login: OAuthHandlerOptions['login'],
+      { cookie, linkUserId }: { cookie?: string; linkUserId?: number } = {},
+    ) {
+      return new OAuthHandler(
+        callbackEvent({
+          provider: 'mock',
+          query: { code: 'abc', state: 'test-state' },
+          cookie: cookieHeader(
+            transactionCookieHeader({ provider: 'mock', flow, linkUserId }),
+            cookie,
+          ),
+        }),
+        lambdaContext,
+        {
+          ...baseOptions,
+          login,
+          providers: { mock: mockStrategy({ profile }) },
+        },
+      ).invoke()
+    }
+
+    /** The only cookie in the response clears the transaction cookie */
+    function expectNotLoggedIn(response: OAuthResponse, code: string) {
+      expect(response.statusCode).toBe(302)
+      expect(locationOf(response)).toBe(
+        `/auth/error?error=${code}&provider=mock`,
+      )
+      expect(setCookiesOf(response)).toEqual([
+        expect.stringMatching(/^oauth-transaction=;/),
+      ])
+    }
+
+    // Signing up with an identity that is already linked is a login
+    describe.each(['login', 'signup'] as const)(
+      'when an existing user uses the %s flow',
+      (flow) => {
+        it('is called with the user from the database', async () => {
+          const user = createLinkedUser()
+          const handler = vi.fn(async (user) => user)
+
+          const response = await callback(flow, { handler })
+
+          expect(handler.mock.calls).toEqual([[user]])
+          expect(locationOf(response)).toBe('/dashboard')
+          expect(decryptedSessionFrom(response)?.id).toBe(user.id)
+        })
+
+        it('redirects with login_rejected when it throws', async () => {
+          createLinkedUser()
+
+          for (const handler of [
+            () => {
+              throw new Error('You are banned')
+            },
+            () => Promise.reject(new Error('You are banned')),
+          ]) {
+            consoleError.mockClear()
+
+            expectNotLoggedIn(
+              await callback(flow, { handler }),
+              'login_rejected',
+            )
+            expect(consoleError.mock.calls).toEqual([
+              [expect.stringContaining('login.handler()'), 'You are banned'],
+            ])
+          }
+        })
+
+        it('redirects with server_error when it does not return a user', async () => {
+          createLinkedUser()
+
+          for (const returnValue of [
+            undefined,
+            null,
+            false,
+            {},
+            { id: null },
+          ]) {
+            expectNotLoggedIn(
+              await callback(flow, { handler: () => returnValue }),
+              'server_error',
+            )
+          }
+          expect(consoleError).toHaveBeenCalledWith(
+            expect.any(String),
+            expect.stringContaining('login.handler() must return an object'),
+          )
+        })
+
+        it('logs in the user that it returns', async () => {
+          createLinkedUser()
+          const otherUser = db.user.create({ data: { email: 'b@example.com' } })
+
+          const response = await callback(flow, { handler: () => otherUser })
+
+          expect(decryptedSessionFrom(response)?.id).toBe(otherUser.id)
+        })
+
+        it('is optional when username/password logins are turned off', async () => {
+          const user = createLinkedUser()
+
+          const response = await callback(flow, { enabled: false })
+
+          expect(decryptedSessionFrom(response)?.id).toBe(user.id)
+        })
+
+        it('is called when username/password logins are turned off', async () => {
+          createLinkedUser()
+
+          expectNotLoggedIn(
+            await callback(flow, {
+              enabled: false,
+              handler: () => {
+                throw new Error('You are banned')
+              },
+            }),
+            'login_rejected',
+          )
+        })
+      },
+    )
+
+    it('is not called when the signup flow creates an account', async () => {
+      const handler = vi.fn((user) => user)
+
+      const response = await callback('signup', { handler })
+
+      expect(locationOf(response)).toBe('/welcome')
+      expect(decryptedSessionFrom(response)?.id).toBe(db.user.records[0].id)
+      expect(handler).not.toHaveBeenCalled()
+    })
+
+    it('is not called for the link flow', async () => {
+      const user = createLinkedUser()
+      const handler = vi.fn((user) => user)
+
+      const response = await callback(
+        'link',
+        { handler },
+        { cookie: sessionCookieHeaderFor(user), linkUserId: user.id },
+      )
+
+      expect(locationOf(response)).toBe('/account')
+      expect(handler).not.toHaveBeenCalled()
+    })
+
+    it('has to be configured', () => {
+      // Only JavaScript apps can leave it out, so the types don't allow it
+      for (const login of [undefined, {}, { enabled: true }]) {
+        const options = { ...baseOptions, login } as OAuthHandlerOptions<any>
+
+        expect(
+          () =>
+            new OAuthHandler(
+              authorizeEvent({ provider: 'mock' }),
+              lambdaContext,
+              options,
+            ),
+        ).toThrow('OAuthHandler requires a login handler')
+      }
     })
   })
 

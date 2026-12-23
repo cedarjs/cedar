@@ -138,7 +138,7 @@ The `signup` and `forgotPassword` handlers return to the client whatever data is
 
 ### login.enabled
 
-Allow users to call login. Defaults to true. Needs to be explicitly set to false to disable the flow.
+Allow users to log in with a username and password. Defaults to true. Needs to be explicitly set to false to disable the flow.
 
 ```javascript
 login: {
@@ -146,9 +146,11 @@ login: {
 }
 ```
 
+Passkey and [OAuth](#oauth) logins still work when this is `false`. You can still pass a [`login.handler()`](#loginhandler), and it's then called for those logins.
+
 ### login.handler()
 
-If you want to do something other than immediately let a user log in if their username/password is correct, you can add additional logic in `login.handler()`. For example, if a user's credentials are correct, but they haven't verified their email address yet, you can throw an error in this function with the appropriate message and then display it to the user. If the login should proceed, simply return the user that was passed as the only argument to the function:
+If you want to do something other than immediately let a user log in if their credentials are correct, you can add additional logic in `login.handler()`. For example, if a user's credentials are correct, but they haven't verified their email address yet, you can throw an error in this function with the appropriate message and then display it to the user. If the login should proceed, simply return the user that was passed as the only argument to the function:
 
 ```javascript
 login: {
@@ -161,6 +163,16 @@ login: {
   }
 }
 ```
+
+The function is called every time an existing user logs in, whichever way they do it. What happens when it throws depends on how they log in:
+
+| Login                                 | When `login.handler()` throws                                                                                                                                        |
+| ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Username and password                 | `logIn()` returns the message in `error`.                                                                                                                            |
+| [Passkey](#signing-in-with-a-passkey) | `client.authenticate()` throws an error that includes the message.                                                                                                   |
+| [OAuth](#oauth)                       | The browser is redirected to `redirects.error` with the [`login_rejected`](#error-codes) code. The message isn't sent to the browser, but it's logged on the server. |
+
+It isn't called for the automatic logins after a signup or a password reset. Use [`signup.handler()`](#signuphandler) and [`resetPassword.handler()`](#resetpasswordhandler) to control those. If you use `login.handler()` to keep someone out, make sure that `resetPassword.handler()` returns `false` for them, or they can get in by resetting their password.
 
 ### signup.enabled
 
@@ -285,6 +297,8 @@ resetPassword: {
 ### resetPassword.handler()
 
 This handler is invoked after the password has been successfully changed in the database. Returning something truthy (like `return user`) will automatically log the user in after their password is changed. If you'd like to return them to the login page and make them log in manually, `return false` and redirect the user in the Reset Password page.
+
+[`login.handler()`](#loginhandler) isn't called for this automatic login. If you use it to keep users out, return `false` for them here as well.
 
 ### changePassword
 
@@ -920,7 +934,7 @@ A few things to know:
 
 - Users have to register a passkey first, which they do while logged in, with `client.register()`.
 - A credential that isn't discoverable can't be used, because the browser can't find it. That can be the case for security keys registered with Cedar v7 or earlier. Users with such a key have to log in some other way and register it again with `client.register()`.
-- Like all WebAuthn logins, it doesn't call `login.handler()`. If you use that function to stop some users from logging in, also check for that in `getCurrentUser()`.
+- [`login.handler()`](#loginhandler) is called before the user is logged in, like when they log in with a password. If it throws, so does `client.authenticate()`.
 - The challenge that the passkey signs is stored in an encrypted, `HttpOnly` cookie named `passkey-login-challenge`. It has the attributes you configure in [`cookie`](#cookie-config), and it's valid for `webAuthn.timeout`.
 
 ## OAuth
@@ -951,6 +965,8 @@ const oauthHandler = new OAuthHandler(event, context, {
   authFields: { id: 'id', username: 'email', hashedPassword: 'hashedPassword' },
   providers: {/* provider key -> OAuthStrategy */},
   redirects: { afterLogin: '/', error: '/login' },
+  // The same options that you pass to `DbAuthHandler`
+  login: loginOptions,
   signup: {
     handler: ({ profile }) =>
       db.user.create({ data: { email: profile.email } }),
@@ -975,6 +991,7 @@ return await oauthHandler.invoke()
 | `providers`           | Configured providers, keyed by the path segment used in `/auth/oauth/{key}/...`.                                                                                                                                                                                                                |
 | `basePath?`           | Defaults to `/auth/oauth`.                                                                                                                                                                                                                                                                      |
 | `redirects`           | `{ afterLogin, afterSignup?, afterLink?, error }`. `afterSignup`/`afterLink` default to `afterLogin`. The error redirect gets `?error=<code>&provider=<name>` appended.                                                                                                                         |
+| `login`               | The same `login` options that you pass to `DbAuthHandler`. [`login.handler()`](#loginhandler) is called when an existing user logs in. The other options are ignored.                                                                                                                           |
 | `signup`              | `{ enabled?, handler }` or `{ enabled: false }` to disable the signup flow entirely.                                                                                                                                                                                                            |
 | `sessionExpires`      | How long the minted session lasts, in seconds. Mirrors `DbAuthHandlerOptions['login'].expires`.                                                                                                                                                                                                 |
 | `transactionExpires?` | How long the OAuth transaction cookie (carrying `state`/PKCE/`nonce`) is valid for, in seconds. Defaults to 600 (10 minutes).                                                                                                                                                                   |
@@ -999,9 +1016,9 @@ The web client (`@cedarjs/auth-dbauth-web/oauth`) builds these URLs for you — 
 
 Every `OAuthErrorCode` that can appear on the error redirect's `?error=` param, or in the `unlink` route's JSON body:
 
-`unknown_provider`, `invalid_state`, `provider_error`, `unknown_identity`, `email_in_use`, `identity_in_use`, `not_authenticated`, `account_changed`, `flow_not_enabled`, `cannot_unlink_last_identity`, `untrusted_origin`, `server_error`.
+`unknown_provider`, `invalid_state`, `provider_error`, `unknown_identity`, `login_rejected`, `email_in_use`, `identity_in_use`, `not_authenticated`, `account_changed`, `flow_not_enabled`, `cannot_unlink_last_identity`, `untrusted_origin`, `server_error`.
 
-Exception text from a strategy or an unexpected error is never sent to the client — only one of these stable codes is. See the [how-to's error table](../how-to/oauth.md#how-the-flows-work) for what triggers each one.
+Exception text from a strategy, `login.handler()` or an unexpected error is never sent to the client — only one of these stable codes is. See the [how-to's error table](../how-to/oauth.md#how-the-flows-work) for what triggers each one.
 
 ### OAuth Custom Strategies
 

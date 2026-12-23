@@ -74,6 +74,7 @@ const SignupPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -95,7 +96,7 @@ const SignupPage = () => {
                     name="password"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -116,6 +117,7 @@ const SignupPage = () => {
                     name="full-name"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="name"
                     validation={{
                       required: {
                         value: true,

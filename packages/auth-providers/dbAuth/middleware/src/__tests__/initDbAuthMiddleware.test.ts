@@ -956,6 +956,7 @@ describe('dbAuthMiddleware', () => {
         providers: { mock: mockOAuthStrategy() },
         redirects: { afterLogin: '/dashboard', error: '/auth/error' },
         signup: { enabled: false },
+        login: { handler: (user) => user },
         sessionExpires: 60 * 60,
       }
     }

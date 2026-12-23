@@ -200,6 +200,7 @@ function baseOptions(db: DbMock): OAuthHandlerOptions<any> {
           data: { email: profile.email ?? null, name: profile.username },
         }),
     },
+    login: { handler: (user) => user },
     sessionExpires: 60 * 60,
   }
 }

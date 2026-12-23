@@ -110,6 +110,13 @@ import {
 const OAUTH_BASE_PATH = '/auth/oauth'
 
 export const handler = async (event, context) => {
+  const loginOptions = {
+    handler: (user) => {
+      return user
+    },
+    // ...
+  }
+
   if (event.path?.includes(OAUTH_BASE_PATH)) {
     const oauthHandler = new OAuthHandler(event, context, {
       db,
@@ -137,6 +144,7 @@ export const handler = async (event, context) => {
         afterLogin: '/',
         error: '/login',
       },
+      login: loginOptions,
       signup: {
         handler: ({ profile }) => {
           // Providers can omit the email (a GitHub account keeping its email
@@ -167,7 +175,7 @@ export const handler = async (event, context) => {
 }
 ```
 
-The only file you're expected to edit by hand is that `signup.handler` — decide what to do when the provider doesn't return an email (some GitHub accounts keep theirs private), and add any other user fields you want to populate on first sign-in. Everything else — routing, redirect URIs, provider config — is generated so that re-running setup with a different `--oauth` list stays idempotent instead of requiring manual surgery.
+The only part you're expected to edit by hand is that `signup.handler` — decide what to do when the provider doesn't return an email (some GitHub accounts keep theirs private), and add any other user fields you want to populate on first sign-in. If you want to keep some users out, do that in `login.handler` (see [Keeping users out](#keeping-users-out)). Everything else — routing, redirect URIs, provider config — is generated so that re-running setup with a different `--oauth` list stays idempotent instead of requiring manual surgery.
 
 Update `apiUrl` at the top of the file (or however you already derive your deployed api URL) once you know your production host — it's used to build every provider's redirect URI.
 
@@ -185,8 +193,8 @@ The generator detects that `@cedarjs/auth-dbauth-oauth` is installed and include
 
 Every provider has to support four distinct account flows, and the whole point of separating them is that a user can never accidentally create a duplicate account:
 
-- **`login`** — the `(provider, providerUserId)` identity must already exist. If nobody has linked this provider identity to an account yet, the flow fails with `unknown_identity` rather than silently creating a new user.
-- **`signup`** — creates a new user and a new identity row. If the provider identity is already linked, this behaves like a login instead. If the provider's email matches an existing account's `username` field, it fails with `email_in_use` — the fix is for the user to log in with a password (or another linked provider) and link this provider from there, not to create a second account.
+- **`login`** — the `(provider, providerUserId)` identity must already exist. If nobody has linked this provider identity to an account yet, the flow fails with `unknown_identity` rather than silently creating a new user. Otherwise [`login.handler()`](#keeping-users-out) decides if the user can log in.
+- **`signup`** — creates a new user and a new identity row. If the provider identity is already linked, this behaves like a login instead, including the call to `login.handler()`. If the provider's email matches an existing account's `username` field, it fails with `email_in_use` — the fix is for the user to log in with a password (or another linked provider) and link this provider from there, not to create a second account.
 - **`link`** — attaches a provider identity to the account of the currently logged-in dbAuth user. Requires a valid session cookie; fails with `not_authenticated` otherwise. The same account has to be logged in from start to finish; if another account is logged in when the provider redirects back, the flow fails with `account_changed` and nothing is linked. If the identity is already linked to a _different_ account, it fails with `identity_in_use`.
 - **`unlink`** — removes a provider identity from the current user's account. Unlike the other three, this is a JSON `POST`, not a redirect round trip. It refuses to remove the last identity from an account that has no password set (`cannot_unlink_last_identity`) — otherwise the account would become permanently inaccessible. It also requires the request to come from a trusted `Origin` — the app's own origin by default, or one listed in `trustedOrigins`/`cors.origin` (see [`trustedOrigins`](../auth/dbauth.md#trustedorigins)) — as a CSRF defense; a request from an untrusted origin fails with `untrusted_origin`.
 
@@ -200,6 +208,7 @@ The full set of error codes that can appear on the error redirect (or in the `un
 | `invalid_state`               | The OAuth transaction cookie is missing, expired, or its `state` doesn't match the callback — a login-CSRF or replay attempt, or the user just took too long. |
 | `provider_error`              | The provider returned an `error` parameter to the callback, or the strategy threw during the callback.                                                        |
 | `unknown_identity`            | `login` flow, but no account is linked to this provider identity yet.                                                                                         |
+| `login_rejected`              | `login` flow, or `signup` flow with an identity that is already linked, but [`login.handler()`](#keeping-users-out) threw to keep the user out.               |
 | `email_in_use`                | `signup` flow, but the provider's email matches an existing account.                                                                                          |
 | `identity_in_use`             | `link` flow, but this provider identity is already linked to a different account.                                                                             |
 | `not_authenticated`           | `link` or `unlink` flow, but there's no valid dbAuth session.                                                                                                 |
@@ -210,6 +219,27 @@ The full set of error codes that can appear on the error redirect (or in the `un
 | `server_error`                | Anything unexpected — the real error is logged server-side, never sent to the client.                                                                         |
 
 Whatever a strategy throws during `handleCallback` is caught, logged server-side, and turned into `provider_error` (or `server_error` for a non-OAuth exception) — exception text never reaches the browser.
+
+### Keeping users out
+
+`OAuthHandler` takes the same `login` options as `DbAuthHandler`, and calls [`login.handler()`](../auth/dbauth.md#loginhandler) when an existing user logs in with a provider. Throw to keep them out:
+
+```ts title="api/src/functions/auth.ts"
+const loginOptions = {
+  handler: (user) => {
+    if (user.banned) {
+      throw new Error('This account is banned')
+    }
+
+    return user
+  },
+  // ...
+}
+```
+
+The browser is redirected to `redirects.error` with the `login_rejected` code. The message isn't part of the URL, but it's logged on the server. Always return a user when they can log in. If the function returns nothing, the login fails with `server_error`.
+
+It's not called for the `link` flow, where the user is already logged in, or when `signup` creates a new account. Throw in `signup.handler()` to stop a signup.
 
 ## Generated pages and the web client API
 

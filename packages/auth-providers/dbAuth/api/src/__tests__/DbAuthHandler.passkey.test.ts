@@ -629,4 +629,126 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       expectRejected(await attacker.logIn(assertion), EXPIRED)
     })
   })
+
+  describe('login.handler() for a passkey login', () => {
+    const setLogin = (login: DbAuthHandlerOptions['login']) => {
+      options.login = login
+    }
+
+    const logInWith = async (passkey: SoftwarePasskey) => {
+      const browser = new Browser()
+      const authOptions = await browser.getOptions()
+      return browser.logIn(passkey.authenticate(authOptions.body))
+    }
+
+    it('is called with the user from the database', async () => {
+      const passkey = await registerPasskey()
+      const handler = vi.fn(async (user) => user)
+      setLogin({ handler, expires: 60 })
+
+      expectLoggedIn(await logInWith(passkey), 1)
+      expect(handler.mock.calls).toEqual([[db.user.records[0]]])
+    })
+
+    it('keeps the user out, with the message, when it throws', async () => {
+      const passkey = await registerPasskey()
+
+      for (const handler of [
+        () => {
+          throw new Error('You are banned')
+        },
+        () => Promise.reject(new Error('You are banned')),
+      ]) {
+        setLogin({ handler, expires: 60 })
+        expectRejected(await logInWith(passkey), 'You are banned')
+      }
+    })
+
+    it('keeps the user out when it does not return a user', async () => {
+      const passkey = await registerPasskey()
+
+      for (const returnValue of [undefined, null, false, {}, { id: null }]) {
+        setLogin({ handler: () => returnValue, expires: 60 })
+        expectRejected(
+          await logInWith(passkey),
+          'loginHandler() must return an object with an `id` field',
+        )
+      }
+    })
+
+    it('logs in the user that it returns', async () => {
+      const passkey = await registerPasskey(1)
+      const otherUser = await createUser(2)
+      setLogin({ handler: () => otherUser, expires: 60 })
+
+      expectLoggedIn(await logInWith(passkey), 2)
+    })
+
+    it('is not called when the assertion is not valid', async () => {
+      const passkey = await registerPasskey()
+      const handler = vi.fn((user) => user)
+      setLogin({ handler, expires: 60 })
+      const browser = new Browser()
+      const authOptions = await browser.getOptions()
+
+      expectRejected(
+        await browser.logIn(
+          passkey.authenticate(authOptions.body, { userVerified: false }),
+        ),
+        'User verification required',
+      )
+      expect(handler).not.toHaveBeenCalled()
+    })
+
+    it('uses up the assertion when the user is kept out', async () => {
+      const passkey = await registerPasskey(
+        1,
+        new SoftwarePasskey({ countsSignatures: true }),
+      )
+      const counterBefore = Number(db.userCredential.records[0].counter)
+      setLogin({
+        handler: () => {
+          throw new Error('You are banned')
+        },
+        expires: 60,
+      })
+      const browser = new Browser()
+      const authOptions = await browser.getOptions()
+      const capturedCookies = new Map(browser.cookies)
+      const assertion = passkey.authenticate(authOptions.body)
+
+      expectRejected(await browser.logIn(assertion), 'You are banned')
+      expect(Number(db.userCredential.records[0].counter)).toBeGreaterThan(
+        counterBefore,
+      )
+
+      // The user is let in again. The old assertion doesn't work, but the
+      // passkey does
+      setLogin({ handler: (user) => user, expires: 60 })
+      const replay = new Browser()
+      replay.cookies = capturedCookies
+      expectRejected(await replay.logIn(assertion), 'Response counter value')
+      expectLoggedIn(await logInWith(passkey), 1)
+    })
+
+    it('is optional when username/password logins are turned off', async () => {
+      const passkey = await registerPasskey()
+      setLogin({ enabled: false })
+
+      expectLoggedIn(await logInWith(passkey), 1)
+    })
+
+    it('is called when username/password logins are turned off', async () => {
+      const passkey = await registerPasskey()
+      setLogin({
+        enabled: false,
+        handler: () => {
+          throw new Error('You are banned')
+        },
+        expires: 60,
+      })
+
+      expectRejected(await logInWith(passkey), 'You are banned')
+    })
+  })
 })

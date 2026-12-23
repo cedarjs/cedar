@@ -203,6 +203,7 @@ const ForgotPasswordPage = () => {
                       name="username"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={usernameRef}
                       validation={{
                         required: {
@@ -306,6 +307,7 @@ const LoginPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -571,6 +573,7 @@ const SignupPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -592,7 +595,7 @@ const SignupPage = () => {
                     name="secret"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -694,6 +697,7 @@ const ForgotPasswordPage = () => {
                       name="username"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={usernameRef}
                       validation={{
                         required: {
@@ -797,6 +801,7 @@ const LoginPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -1062,6 +1067,7 @@ const SignupPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -1083,7 +1089,7 @@ const SignupPage = () => {
                     name="secret"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -1121,7 +1127,7 @@ export default SignupPage
 exports[`dbAuth > handler > produces the correct files with custom username and password set via flag 1`] = `
 "import { useEffect, useRef } from 'react'
 
-import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
+import { Form, Label, EmailField, Submit, FieldError } from '@cedarjs/forms'
 import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
@@ -1181,10 +1187,11 @@ const ForgotPasswordPage = () => {
                     >
                       Email
                     </Label>
-                    <TextField
+                    <EmailField
                       name="email"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={emailRef}
                       validation={{
                         required: {
@@ -1220,7 +1227,7 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   Submit,
   FieldError,
@@ -1284,10 +1291,11 @@ const LoginPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -1483,7 +1491,7 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   FieldError,
   Submit,
@@ -1549,10 +1557,11 @@ const SignupPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -1574,7 +1583,7 @@ const SignupPage = () => {
                     name="secret"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -1612,7 +1621,7 @@ export default SignupPage
 exports[`dbAuth > handler > produces the correct files with custom username and password set via prompt 1`] = `
 "import { useEffect, useRef } from 'react'
 
-import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
+import { Form, Label, EmailField, Submit, FieldError } from '@cedarjs/forms'
 import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
@@ -1672,10 +1681,11 @@ const ForgotPasswordPage = () => {
                     >
                       Email
                     </Label>
-                    <TextField
+                    <EmailField
                       name="email"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={emailRef}
                       validation={{
                         required: {
@@ -1711,7 +1721,7 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   Submit,
   FieldError,
@@ -1775,10 +1785,11 @@ const LoginPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -1974,7 +1985,7 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   FieldError,
   Submit,
@@ -2040,10 +2051,11 @@ const SignupPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -2065,7 +2077,7 @@ const SignupPage = () => {
                     name="secret"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -2103,7 +2115,7 @@ export default SignupPage
 exports[`dbAuth > handler > produces the correct files with custom username and password set via prompt and with webauthn enabled via flag 1`] = `
 "import { useEffect, useRef } from 'react'
 
-import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
+import { Form, Label, EmailField, Submit, FieldError } from '@cedarjs/forms'
 import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
@@ -2163,10 +2175,11 @@ const ForgotPasswordPage = () => {
                     >
                       Email
                     </Label>
-                    <TextField
+                    <EmailField
                       name="email"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={emailRef}
                       validation={{
                         required: {
@@ -2202,7 +2215,7 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   Submit,
   FieldError,
@@ -2342,10 +2355,11 @@ const LoginPage = ({ type }) => {
       >
         Email
       </Label>
-      <TextField
+      <EmailField
         name="email"
         className="rw-input"
         errorClassName="rw-input rw-input-error"
+        autoComplete="username"
         ref={emailRef}
         autoFocus
         validation={{
@@ -2609,7 +2623,7 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   FieldError,
   Submit,
@@ -2675,10 +2689,11 @@ const SignupPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -2700,7 +2715,7 @@ const SignupPage = () => {
                     name="secret"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -2738,7 +2753,7 @@ export default SignupPage
 exports[`dbAuth > handler > produces the correct files with custom username and password set via prompt and with webauthn enabled via prompt 1`] = `
 "import { useEffect, useRef } from 'react'
 
-import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
+import { Form, Label, EmailField, Submit, FieldError } from '@cedarjs/forms'
 import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
@@ -2798,10 +2813,11 @@ const ForgotPasswordPage = () => {
                     >
                       Email
                     </Label>
-                    <TextField
+                    <EmailField
                       name="email"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={emailRef}
                       validation={{
                         required: {
@@ -2837,7 +2853,7 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   Submit,
   FieldError,
@@ -2977,10 +2993,11 @@ const LoginPage = ({ type }) => {
       >
         Email
       </Label>
-      <TextField
+      <EmailField
         name="email"
         className="rw-input"
         errorClassName="rw-input rw-input-error"
+        autoComplete="username"
         ref={emailRef}
         autoFocus
         validation={{
@@ -3244,7 +3261,7 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   FieldError,
   Submit,
@@ -3310,10 +3327,11 @@ const SignupPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -3335,7 +3353,7 @@ const SignupPage = () => {
                     name="secret"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -3373,7 +3391,7 @@ export default SignupPage
 exports[`dbAuth > handler > produces the correct files with custom username set via flag 1`] = `
 "import { useEffect, useRef } from 'react'
 
-import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
+import { Form, Label, EmailField, Submit, FieldError } from '@cedarjs/forms'
 import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
@@ -3437,10 +3455,11 @@ const ForgotPasswordPage = () => {
                     >
                       Email
                     </Label>
-                    <TextField
+                    <EmailField
                       name="email"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={emailRef}
                       validation={{
                         required: {
@@ -3476,7 +3495,7 @@ exports[`dbAuth > handler > produces the correct files with custom username set 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   Submit,
   FieldError,
@@ -3540,10 +3559,11 @@ const LoginPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -3741,7 +3761,7 @@ exports[`dbAuth > handler > produces the correct files with custom username set 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   FieldError,
   Submit,
@@ -3807,10 +3827,11 @@ const SignupPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -3832,7 +3853,7 @@ const SignupPage = () => {
                     name="password"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -3870,7 +3891,7 @@ export default SignupPage
 exports[`dbAuth > handler > produces the correct files with custom username set via prompt 1`] = `
 "import { useEffect, useRef } from 'react'
 
-import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
+import { Form, Label, EmailField, Submit, FieldError } from '@cedarjs/forms'
 import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
@@ -3934,10 +3955,11 @@ const ForgotPasswordPage = () => {
                     >
                       Email
                     </Label>
-                    <TextField
+                    <EmailField
                       name="email"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={emailRef}
                       validation={{
                         required: {
@@ -3973,7 +3995,7 @@ exports[`dbAuth > handler > produces the correct files with custom username set 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   Submit,
   FieldError,
@@ -4037,10 +4059,11 @@ const LoginPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -4238,7 +4261,7 @@ exports[`dbAuth > handler > produces the correct files with custom username set 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   FieldError,
   Submit,
@@ -4304,10 +4327,11 @@ const SignupPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -4329,7 +4353,7 @@ const SignupPage = () => {
                     name="password"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -4435,6 +4459,7 @@ const ForgotPasswordPage = () => {
                       name="username"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={usernameRef}
                       validation={{
                         required: {
@@ -4538,6 +4563,7 @@ const LoginPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -4930,6 +4956,7 @@ const SignupPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -4951,7 +4978,7 @@ const SignupPage = () => {
                     name="password"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -5072,6 +5099,7 @@ const LoginPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -5237,6 +5265,7 @@ const SignupPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -5258,7 +5287,7 @@ const SignupPage = () => {
                     name="password"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,

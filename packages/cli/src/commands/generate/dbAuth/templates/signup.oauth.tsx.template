@@ -3,7 +3,7 @@ import { useEffect, useRef } from 'react'
 import {
   Form,
   Label,
-  TextField,
+  ${usernameFieldComponent},
   PasswordField,
   FieldError,
   Submit,
@@ -68,10 +68,11 @@ const SignupPage = () => {
                   >
                     ${usernameTitleCase}
                   </Label>
-                  <TextField
+                  <${usernameFieldComponent}
                     name="${usernameCamelCase}"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={${usernameCamelCase}Ref}
                     validation={{
                       required: {
@@ -93,7 +94,7 @@ const SignupPage = () => {
                     name="${passwordCamelCase}"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,

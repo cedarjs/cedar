@@ -616,3 +616,30 @@ or generate the page again, to let users log in with a passkey in a new browser.
   login if it isn't the id of the user that owns the credential. If you have
   changed the ids of existing users, they have to log in some other way and register
   again.
+
+## dbAuth's `login.handler()` is called for WebAuthn and OAuth logins
+
+`login.handler()` can keep a user out by throwing an error, for example because
+they are banned or haven't verified their email address. It's called when an
+existing user logs in with a username and password, with a passkey (WebAuthn),
+or with an OAuth provider.
+
+- When it throws for a **WebAuthn** login, `webAuthn.authenticate()` throws an
+  error that includes the message.
+- When it throws for an **OAuth** login, the browser is redirected to
+  `redirects.error` with `?error=login_rejected`. `OAuthHandler` has a required
+  `login` option. Pass it the same options as you pass to `DbAuthHandler`.
+
+It isn't called for the automatic logins after a signup or a password reset. See
+[`login.handler()`](https://cedarjs.com/docs/auth/dbauth#loginhandler) in the
+dbAuth docs.
+
+### Upgrading
+
+This matters if your app has WebAuthn enabled:
+
+- Check that your `login.handler()` returns the user for everyone who can log in,
+  and that everything it does is also right for a WebAuthn login. Code that
+  counts or logs password logins there will include WebAuthn logins.
+- If you check in `getCurrentUser()` that a user is allowed to be logged in, keep
+  that check if it should also apply to users who are already logged in.

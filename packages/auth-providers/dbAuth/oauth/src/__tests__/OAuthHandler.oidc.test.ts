@@ -149,6 +149,7 @@ function baseOptions(db: DbMock): OAuthHandlerOptions<any> {
       handler: ({ profile }) =>
         db.user.create({ data: { email: profile.email } }),
     },
+    login: { handler: (user) => user },
     sessionExpires: 60 * 60,
   }
 }
