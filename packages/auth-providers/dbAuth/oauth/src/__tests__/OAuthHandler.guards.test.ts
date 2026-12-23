@@ -488,6 +488,7 @@ describe('OAuthHandler guards', () => {
       const txnCookie = transactionCookieHeader({
         provider: 'mock',
         flow: 'link',
+        linkUserId: other.id,
       })
       const sessionCookie = sessionCookieHeaderFor(other)
       const handler = new OAuthHandler(
@@ -516,6 +517,7 @@ describe('OAuthHandler guards', () => {
       const txnCookie = transactionCookieHeader({
         provider: 'mock',
         flow: 'link',
+        linkUserId: user.id,
       })
       const sessionCookie = sessionCookieHeaderFor(user)
       const handler = new OAuthHandler(
@@ -539,6 +541,125 @@ describe('OAuthHandler guards', () => {
       expect(db.oAuth.records).toHaveLength(1)
       expect(db.oAuth.records[0].userId).toBe(user.id)
     })
+  })
+
+  describe('link: account that started the flow', () => {
+    /**
+     * Runs the link flow's authorize step with `user` logged in, and returns
+     * what the browser carries over to the provider's callback.
+     */
+    async function startLink(
+      user: Record<string, unknown>,
+      options: OAuthHandlerOptions<any>,
+    ) {
+      const response: any = await new OAuthHandler(
+        authorizeEvent({
+          provider: 'mock',
+          flow: 'link',
+          cookie: sessionCookieHeaderFor(user),
+        }),
+        {} as any,
+        options,
+      ).invoke()
+
+      const txnCookie = setCookiesOf(response)
+        .find((c) => c.startsWith('oauth-transaction='))
+        ?.split(';')[0]
+      const state = new URL(locationOf(response)).searchParams.get('state')
+
+      if (!txnCookie || !state) {
+        throw new Error('expected authorize to start a transaction')
+      }
+
+      return { txnCookie, state }
+    }
+
+    function linkOptions(): OAuthHandlerOptions<any> {
+      return {
+        ...baseOptions,
+        providers: {
+          mock: mockStrategy({
+            getAuthorizationUrl: ({ state }) =>
+              new URL(`https://provider.example.com/authorize?state=${state}`),
+            profile: { providerUserId: 'new-link-id' },
+          }),
+        },
+      }
+    }
+
+    describe.each([
+      { idType: 'integer', idA: 101, idB: 102 },
+      { idType: 'string', idA: 'clx-user-a', idB: 'clx-user-b' },
+    ])('with $idType ids', ({ idA, idB }) => {
+      it('links the identity when the same account is still logged in', async () => {
+        const userA = db.user.create({ data: { id: idA } })
+        const options = linkOptions()
+        const { txnCookie, state } = await startLink(userA, options)
+
+        const response = await new OAuthHandler(
+          callbackEvent({
+            provider: 'mock',
+            query: { code: 'abc', state },
+            cookie: cookieHeader(txnCookie, sessionCookieHeaderFor(userA)),
+          }),
+          {} as any,
+          options,
+        ).invoke()
+
+        expect(locationOf(response)).toBe('/account')
+        expect(db.oAuth.records).toHaveLength(1)
+        expect(db.oAuth.records[0].userId).toBe(idA)
+      })
+
+      it('redirects with account_changed when another account has logged in', async () => {
+        const userA = db.user.create({ data: { id: idA } })
+        const userB = db.user.create({ data: { id: idB } })
+        const options = linkOptions()
+        const { txnCookie, state } = await startLink(userA, options)
+
+        const response = await new OAuthHandler(
+          callbackEvent({
+            provider: 'mock',
+            query: { code: 'abc', state },
+            cookie: cookieHeader(txnCookie, sessionCookieHeaderFor(userB)),
+          }),
+          {} as any,
+          options,
+        ).invoke()
+
+        expect(errorCodeOf(response)).toBe('account_changed')
+        expect(db.oAuth.records).toHaveLength(0)
+        expect(
+          setCookiesOf(response).some((c) =>
+            c.startsWith('oauth-transaction=;'),
+          ),
+        ).toBe(true)
+      })
+    })
+
+    it.each([
+      { session: 'has an id', user: { id: 101 } },
+      { session: 'has no id either', user: { email: 'me@example.com' } },
+    ])(
+      'redirects with account_changed when the transaction has no user id and the session $session',
+      async ({ user }) => {
+        const response = await new OAuthHandler(
+          callbackEvent({
+            provider: 'mock',
+            query: { code: 'abc', state: 'test-state' },
+            cookie: cookieHeader(
+              transactionCookieHeader({ provider: 'mock', flow: 'link' }),
+              sessionCookieHeaderFor(user),
+            ),
+          }),
+          {} as any,
+          linkOptions(),
+        ).invoke()
+
+        expect(errorCodeOf(response)).toBe('account_changed')
+        expect(db.oAuth.records).toHaveLength(0)
+      },
+    )
   })
 
   describe('unlink', () => {
