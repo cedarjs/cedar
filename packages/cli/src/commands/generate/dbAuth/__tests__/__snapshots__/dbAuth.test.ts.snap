@@ -2231,6 +2231,7 @@ const REDIRECT = routes.home()
 
 const LoginPage = ({ type }) => {
   const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
+  const [passkeyFailures, setPasskeyFailures] = useState(0)
   const [passkeysSupported, setPasskeysSupported] = useState(false)
   const [shouldShowWebAuthn, setShouldShowWebAuthn] = useState(false)
   const [showWebAuthn, setShowWebAuthn] = useState(
@@ -2247,6 +2248,26 @@ const LoginPage = ({ type }) => {
       onPasskeyLogIn()
     }
   }, [loading, isAuthenticated])
+
+  // offer the user's passkeys in the browser's autofill while the form is shown,
+  // and again after a passkey login that failed
+  useEffect(() => {
+    if (loading || isAuthenticated || showWebAuthn) {
+      return
+    }
+
+    const controller = new AbortController()
+
+    logIn({ webAuthn: 'autofill', signal: controller.signal }).then(
+      onPasskeyResponse,
+      () => {
+        // the browser doesn't support this, or it was stopped. The user can
+        // still use the form and the button
+      }
+    )
+
+    return () => controller.abort()
+  }, [loading, isAuthenticated, showWebAuthn, passkeyFailures])
 
   // focus on the email field as soon as the page loads
   const emailRef = useRef(null)
@@ -2282,14 +2303,18 @@ const LoginPage = ({ type }) => {
   }
 
   const onPasskeyLogIn = async () => {
+    onPasskeyResponse(await logIn({ webAuthn: true }))
+  }
+
+  const onPasskeyResponse = (response) => {
     // the user already has a passkey, so don't ask them to register one
     setShouldShowWebAuthn(false)
-    const response = await logIn({ webAuthn: true })
 
     if (response.error) {
       toast.error(response.error)
       // let the user log in some other way, or try again
       setShowWebAuthn(false)
+      setPasskeyFailures((failures) => failures + 1)
     } else {
       toast.success(WELCOME_MESSAGE)
     }
@@ -2361,7 +2386,7 @@ const LoginPage = ({ type }) => {
         name="email"
         className="rw-input"
         errorClassName="rw-input rw-input-error"
-        autoComplete="username"
+        autoComplete="username webauthn"
         ref={emailRef}
         autoFocus
         validation={{
@@ -2871,6 +2896,7 @@ const REDIRECT = routes.home()
 
 const LoginPage = ({ type }) => {
   const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
+  const [passkeyFailures, setPasskeyFailures] = useState(0)
   const [passkeysSupported, setPasskeysSupported] = useState(false)
   const [shouldShowWebAuthn, setShouldShowWebAuthn] = useState(false)
   const [showWebAuthn, setShowWebAuthn] = useState(
@@ -2887,6 +2913,26 @@ const LoginPage = ({ type }) => {
       onPasskeyLogIn()
     }
   }, [loading, isAuthenticated])
+
+  // offer the user's passkeys in the browser's autofill while the form is shown,
+  // and again after a passkey login that failed
+  useEffect(() => {
+    if (loading || isAuthenticated || showWebAuthn) {
+      return
+    }
+
+    const controller = new AbortController()
+
+    logIn({ webAuthn: 'autofill', signal: controller.signal }).then(
+      onPasskeyResponse,
+      () => {
+        // the browser doesn't support this, or it was stopped. The user can
+        // still use the form and the button
+      }
+    )
+
+    return () => controller.abort()
+  }, [loading, isAuthenticated, showWebAuthn, passkeyFailures])
 
   // focus on the email field as soon as the page loads
   const emailRef = useRef(null)
@@ -2922,14 +2968,18 @@ const LoginPage = ({ type }) => {
   }
 
   const onPasskeyLogIn = async () => {
+    onPasskeyResponse(await logIn({ webAuthn: true }))
+  }
+
+  const onPasskeyResponse = (response) => {
     // the user already has a passkey, so don't ask them to register one
     setShouldShowWebAuthn(false)
-    const response = await logIn({ webAuthn: true })
 
     if (response.error) {
       toast.error(response.error)
       // let the user log in some other way, or try again
       setShowWebAuthn(false)
+      setPasskeyFailures((failures) => failures + 1)
     } else {
       toast.success(WELCOME_MESSAGE)
     }
@@ -3001,7 +3051,7 @@ const LoginPage = ({ type }) => {
         name="email"
         className="rw-input"
         errorClassName="rw-input rw-input-error"
-        autoComplete="username"
+        autoComplete="username webauthn"
         ref={emailRef}
         autoFocus
         validation={{
