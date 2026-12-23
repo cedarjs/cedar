@@ -15,6 +15,7 @@ import {
 } from '@cedarjs/auth-dbauth-api'
 
 import {
+  AccountChangedError,
   CannotUnlinkLastIdentityError,
   EmailInUseError,
   FlowNotEnabledError,
@@ -41,6 +42,7 @@ import {
   getTransactionCookieValue,
   isTransactionExpired,
 } from './transactionCookie.js'
+import type { OAuthTransactionData } from './transactionCookie.js'
 import type { OAuthHandlerOptions, OAuthUserInfo, UserType } from './types.js'
 
 type HandlerResult = {
@@ -196,11 +198,14 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
       return this._redirectWithError('flow_not_enabled', providerKey)
     }
 
+    let linkUserId: OAuthTransactionData['linkUserId']
+
     if (flow === 'link') {
       const session = dbAuthSession(this.event, this.options.cookie?.name)
       if (!session) {
         return this._redirectWithError('not_authenticated', providerKey)
       }
+      linkUserId = session[this.options.authFields.id]
     }
 
     try {
@@ -235,6 +240,7 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
             state,
             codeVerifier,
             nonce,
+            linkUserId,
             createdAt: Date.now(),
           },
           cookieConfig: this._transactionCookieConfig,
@@ -330,7 +336,7 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
       } else if (txn.flow === 'signup') {
         result = await this._handleSignup(providerKey, profile)
       } else {
-        result = await this._handleLink(providerKey, profile)
+        result = await this._handleLink(providerKey, profile, txn.linkUserId)
       }
 
       result.headers.append(
@@ -416,12 +422,22 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
   private async _handleLink(
     providerKey: string,
     profile: OAuthUserInfo,
+    linkUserId: OAuthTransactionData['linkUserId'],
   ): Promise<HandlerResult> {
     const session = dbAuthSession(this.event, this.options.cookie?.name)
     if (!session) {
       throw new NotAuthenticatedError()
     }
     const userId = session[this.options.authFields.id]
+
+    // Someone else can log in, in the same browser, while the provider's
+    // consent screen is open. The identity belongs to whoever started the
+    // flow, so it must not be linked to the account that's logged in now.
+    // Both ids have been through JSON, so integer and string ids keep their
+    // type and can be compared directly.
+    if (linkUserId == null || linkUserId !== userId) {
+      throw new AccountChangedError()
+    }
 
     const existingIdentity = await this.identities.findByProviderUserId(
       providerKey,

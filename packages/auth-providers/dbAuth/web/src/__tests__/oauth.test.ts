@@ -119,6 +119,7 @@ describe('getOAuthError', () => {
 
   it('extracts a known error code from a query string', () => {
     expect(getOAuthError('?error=email_in_use')).toBe('email_in_use')
+    expect(getOAuthError('?error=account_changed')).toBe('account_changed')
   })
 
   it('extracts a known error code alongside other params', () => {
