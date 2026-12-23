@@ -8,7 +8,7 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
@@ -17,13 +17,7 @@ import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
 import { useAuth } from 'src/auth'
 
 const LoginPage = () => {
-  const { isAuthenticated, logIn } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, logIn } = useAuth()
 
   // Surface an error that the OAuth provider redirect sent back, e.g.
   // after the user cancels the provider's consent screen.
@@ -38,7 +32,7 @@ const LoginPage = () => {
   const ${usernameCamelCase}Ref = useRef<HTMLInputElement>(null)
   useEffect(() => {
     ${usernameCamelCase}Ref.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data: Record<string, string>) => {
     const response = await logIn({ username: data.${usernameCamelCase}, password: data.${passwordCamelCase} })
@@ -50,6 +44,14 @@ const LoginPage = () => {
     } else {
       toast.success('Welcome back!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
