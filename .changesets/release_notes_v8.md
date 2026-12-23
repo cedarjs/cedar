@@ -608,18 +608,9 @@ generated with earlier versions keep working.
   credentials, so this is mostly about security keys. Nobody is locked out,
   because a user must have logged in some other way to register the key. They
   have to do that again, and then register the key once more.
-
-  The generated login page only offers to register a device when there is no
-  `webAuthn` cookie, and these users have one. They can clear the cookies for
-  your site, or you can call `webAuthn.register()` from a page for logged in
-  users.
-
 - **Registering** fails on authenticators that can't store a discoverable
   credential, for example some security keys, or keys that are full. Those users
   can use another device, or log in some other way.
-- **`webAuthn.expires`** only decides how long the browser keeps the `webAuthn`
-  cookie, which makes the generated login page open the passkey prompt when it
-  loads. Users can log in with their passkey after the cookie has expired.
 - **The user handle is checked.** Authenticators store the user's id when a
   credential is registered, and usually return it on login. dbAuth rejects the
   login if it isn't the id of the user that owns the credential. If you have
