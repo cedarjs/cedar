@@ -50,6 +50,11 @@ class Table {
   update = vi.fn(async ({ where, data }: Where & { data: DbRecord }) => {
     return Object.assign(this.#find({ where })[0], data)
   })
+  updateMany = vi.fn(async ({ where, data }: Where & { data: DbRecord }) => {
+    const records = this.#find({ where })
+    records.forEach((record) => Object.assign(record, data))
+    return { count: records.length }
+  })
   findFirst = vi.fn(async (args: Where) => this.#find(args)[0] ?? null)
   findUnique = vi.fn(async (args: Where) => this.#find(args)[0] ?? null)
   findMany = vi.fn(async (args: Where) => this.#find(args))
@@ -1041,6 +1046,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       expect(db.user.create).toHaveBeenCalledOnce()
       expect(db.userCredential.create).toHaveBeenCalledOnce()
       expect(db.user.update).not.toHaveBeenCalled()
+      expect(db.user.updateMany).not.toHaveBeenCalled()
       expect(db.userCredential.update).not.toHaveBeenCalled()
     })
 
