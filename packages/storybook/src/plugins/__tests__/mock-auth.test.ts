@@ -110,6 +110,7 @@ describe('mockAuth plugin', () => {
       `
       const result = transform(code, 'web/src/auth/index.ts')
 
+      expect(result).not.toContain('@cedarjs/testing/auth')
       expect(result).toContain('const createAuth = () => {}')
       expect(result).toContain('// createAuth is a function')
     })
@@ -118,8 +119,8 @@ describe('mockAuth plugin', () => {
   describe('import addition', () => {
     it('should add mocked createAuth import at the top', () => {
       const code =
-        "import { useAuth } from '@cedarjs/auth-dbauth-web'\n" +
-        'export const auth = useAuth()'
+        "import { createAuth } from '@cedarjs/auth-dbauth-web'\n" +
+        'export const { useAuth } = createAuth()'
       const result = transform(code, 'web/src/auth/index.ts')
 
       const lines = result.split('\n')
@@ -132,19 +133,14 @@ describe('mockAuth plugin', () => {
       const code = ''
       const result = transform(code, 'web/src/auth/index.ts')
 
-      expect(result).toBe(
-        "import { createAuthentication as createAuth } from '@cedarjs/testing/auth'\n",
-      )
+      expect(result).toBe('')
     })
 
     it('should handle files without imports', () => {
       const code = 'export const config = {}'
       const result = transform(code, 'web/src/auth/index.ts')
 
-      expect(result).toContain(
-        "import { createAuthentication as createAuth } from '@cedarjs/testing/auth'",
-      )
-      expect(result).toContain('export const config = {}')
+      expect(result).toBe(code)
     })
   })
 
@@ -199,16 +195,29 @@ describe('mockAuth plugin', () => {
       testCases.forEach((code) => {
         expect(() => {
           const result = transform(code, 'web/src/auth/index.ts')
-          // Should not crash and should add the mock import
-          expect(result).toContain(
-            "import { createAuthentication as createAuth } from '@cedarjs/testing/auth'",
-          )
+          // Should not crash, and leaves the code as it is
+          expect(result).toBe(code)
         }).not.toThrow()
       })
     })
   })
 
   describe('complete transformation examples', () => {
+    it('should mock createAuthentication in a custom auth file', () => {
+      const code = `import { createAuthentication } from '@cedarjs/auth'
+
+function createAuth() {
+  return createAuthentication(createAuthImplementation(client))
+}
+
+export const { AuthProvider, useAuth } = createAuth()
+`
+
+      expect(transform(code, 'web/src/auth.ts')).toBe(
+        code.replace("'@cedarjs/auth'", "'@cedarjs/testing/auth'"),
+      )
+    })
+
     it('should transform a typical auth file correctly', () => {
       const code = `import { createDbAuthClient, createAuth } from '@cedarjs/auth-dbauth-web'
 
