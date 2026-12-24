@@ -13,7 +13,7 @@ import {
 } from 'vitest'
 
 import { DbAuthHandler } from '../DbAuthHandler.js'
-import type { DbAuthHandlerOptions } from '../DbAuthHandler.js'
+import type { DbAuthHandlerOptions, SignupPasskey } from '../DbAuthHandler.js'
 import {
   dbAuthSession,
   decryptSession,
@@ -798,19 +798,30 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       options.authFields.userHandle = 'webAuthnUserHandle'
       signupHandler.mockReset()
       signupHandler.mockImplementation(
-        ({ username, hashedPassword, salt, userAttributes }) =>
-          db.user.create({
+        async ({ username, hashedPassword, salt, userAttributes, passkey }) => {
+          await saveCredential(7, passkey)
+
+          return db.user.create({
             data: {
               id: 7,
               email: username,
               hashedPassword,
               salt,
               name: userAttributes.name,
+              webAuthnUserHandle: passkey.userHandle,
             },
-          }),
+          })
+        },
       )
       setSignup({})
     })
+
+    const saveCredential = async (ownerId: number, passkey: SignupPasskey) => {
+      const { id, ...credential } = passkey.credential
+      await db.userCredential.create({
+        data: { credentialId: id, ownerId, ...credential },
+      })
+    }
 
     const getSignupOptions = (browser: Browser, username?: string) =>
       browser.send({
@@ -889,6 +900,15 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         hashedPassword: '',
         salt: expect.stringMatching(/^[0-9a-f]{64}$/),
         userAttributes: expect.objectContaining({ name: 'Seven' }),
+        passkey: {
+          userHandle: expect.stringMatching(/^[\w-]{43}$/),
+          credential: {
+            id: passkey.id,
+            publicKey: expect.any(Uint8Array),
+            transports: null,
+            counter: expect.any(Number),
+          },
+        },
       })
       expect(signupHandler.mock.calls[0][0].userAttributes).not.toHaveProperty(
         'passkey',
@@ -945,13 +965,17 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       expectLoggedIn(await logInWith(secondPasskey), 7)
     })
 
-    it('saves the passkey but does not log the user in when the handler returns a message', async () => {
+    it('does not log the user in when the handler returns a message', async () => {
       const passkey = new SoftwarePasskey()
       const browser = new Browser()
-      signupHandler.mockImplementation(async ({ username, salt }) => {
+      signupHandler.mockImplementation(async ({ username, salt, passkey }) => {
         // The username doesn't have to be saved as it was typed
         const email = username.toLowerCase()
-        await db.user.create({ data: { id: 7, email, salt } })
+        const webAuthnUserHandle = passkey.userHandle
+        await db.user.create({
+          data: { id: 7, email, salt, webAuthnUserHandle },
+        })
+        await saveCredential(7, passkey)
         return 'Please verify your email'
       })
 
@@ -963,7 +987,81 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       expectLoggedIn(await logInWith(passkey), 7)
     })
 
-    it('does not give the passkey to someone else when the handler creates no user', async () => {
+    describe.each([
+      ['the user', (user: DbRecord) => user],
+      ['a message', () => 'Please verify your email'],
+    ])('when the handler returns %s', (_what, getResult) => {
+      it.each([
+        ['the passkey', {}],
+        ['the user handle', { credential: true }],
+        ['the credential', { userHandle: true }],
+        [
+          'the credential with the right user',
+          { userHandle: true, credential: true, ownerId: 8 },
+        ],
+      ])('gives an error if it did not save %s', async (_part, saved) => {
+        const {
+          userHandle,
+          credential,
+          ownerId = 7,
+        } = saved as {
+          userHandle?: boolean
+          credential?: boolean
+          ownerId?: number
+        }
+        signupHandler.mockImplementation(
+          async ({ username, salt, passkey }) => {
+            const user = await db.user.create({
+              data: {
+                id: 7,
+                email: username,
+                salt,
+                ...(userHandle && { webAuthnUserHandle: passkey.userHandle }),
+              },
+            })
+
+            if (credential) {
+              await saveCredential(ownerId, passkey)
+            }
+
+            return getResult(user)
+          },
+        )
+
+        expectSignupRejected(
+          await signUpWith(new SoftwarePasskey()),
+          '`signup.handler()` did not save the passkey',
+        )
+      })
+    })
+
+    it('does not write to the database itself', async () => {
+      await signUpWith(new SoftwarePasskey())
+
+      expect(db.user.create).toHaveBeenCalledOnce()
+      expect(db.userCredential.create).toHaveBeenCalledOnce()
+      expect(db.user.update).not.toHaveBeenCalled()
+      expect(db.userCredential.update).not.toHaveBeenCalled()
+    })
+
+    it('does not give the handler a passkey when signing up with a password', async () => {
+      signupHandler.mockResolvedValue({ id: 7 })
+
+      const response = await new Browser().send({
+        method: 'POST',
+        body: {
+          method: 'signup',
+          username: '7@example.com',
+          password: 'secret',
+          passkey: { userHandle: 'from the visitor' },
+        },
+      })
+
+      expect(response.statusCode).toBe(201)
+      expect(signupHandler.mock.calls[0][0].passkey).toBeUndefined()
+    })
+
+    it('returns the message when the handler creates no user', async () => {
       signupHandler.mockImplementation(async ({ username }) => {
         // Someone else signs up with the same username while this runs
         await db.user.create({ data: { id: 8, email: username, salt: null } })

@@ -645,8 +645,26 @@ already uses WebAuthn:
    `yarn cedar prisma migrate dev`.
 2. Add `userHandle: 'webAuthnUserHandle'` to `authFields` in
    `api/src/functions/auth.ts`.
-3. Make sure that `signup.handler()` saves the `salt` it gets, and that it's fine
-   with `hashedPassword` being an empty string.
+3. Save the passkey in `signup.handler()`. It's `undefined` for users who sign up
+   with a password:
+
+   ```ts
+   handler: ({ username, hashedPassword, salt, passkey }) => {
+     return db.user.create({
+       data: {
+         email: username,
+         hashedPassword,
+         salt,
+         webAuthnUserHandle: passkey?.userHandle,
+         credentials: { create: passkey?.credential },
+       },
+     })
+   },
+   ```
+
+   `hashedPassword` is an empty string for users who sign up with a passkey. Save
+   it and `salt` for them too.
+
 4. Add the button to your signup page, or generate the page again.
 
 See

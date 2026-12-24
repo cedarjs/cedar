@@ -203,7 +203,7 @@ signup: {
 }
 ```
 
-`hashedPassword` is an empty string for users who [sign up with a passkey](#signing-up-with-a-passkey). Save it and `salt` for them too.
+If users can [sign up with a passkey](#signing-up-with-a-passkey), the handler also gets a `passkey` to save.
 
 Before `signup.handler()` is invoked, dbAuth will check that the username is unique in the database and throw an error if not.
 
@@ -1027,6 +1027,37 @@ authFields: {
 },
 ```
 
+Then save `passkey` in [`signup.handler()`](#signuphandler). It's `undefined` for users who sign up with a password. Prisma leaves out fields that are `undefined`, so the same code works for both:
+
+```ts title="api/src/functions/auth.ts"
+handler: ({ username, hashedPassword, salt, passkey }) => {
+  return db.user.create({
+    data: {
+      email: username,
+      hashedPassword,
+      salt,
+      // highlight-start
+      webAuthnUserHandle: passkey?.userHandle,
+      credentials: { create: passkey?.credential },
+      // highlight-end
+    },
+  })
+},
+```
+
+Create the user and the credential in the same call, like above. Then the database saves both or neither, so if something goes wrong the user can try again with the same username.
+
+`passkey.credential` has the fields `id`, `publicKey`, `transports` and `counter`. If they have other names in your `UserCredential` model, map them:
+
+```ts
+credentials: {
+  create: passkey && {
+    credentialId: passkey.credential.id,
+    // ...
+  },
+},
+```
+
 The browser creates the passkey first. The user is only created when the server has verified it, so a visitor who cancels the prompt can try again, or sign up with a password, with the same username. When the signup fails, the result has an `error` that you can show to the user, and an `errorCode`:
 
 | `errorCode` | Why the signup failed                                                             |
@@ -1036,8 +1067,9 @@ The browser creates the passkey first. The user is only created when the server 
 
 A few things to know:
 
-- [`signup.handler()`](#signuphandler) is called with an empty string as `hashedPassword`. No password matches it, so the user can only log in with their passkey. `signup.passwordValidation()` isn't called.
-- Save the `salt` even though there is no password. It's needed if the user sets a password later, and if your handler returns a message instead of the user, it's how dbAuth finds the user to save the passkey for.
+- If `signup.handler()` creates a user without saving the passkey, `signUp()` returns an error that says so. The user is still in your database, but can't log in, so try it out before you let users sign up this way.
+- `signup.handler()` gets an empty string as `hashedPassword`. No password matches it, so the user can only log in with their passkey. `signup.passwordValidation()` isn't called.
+- Save the `salt` even though there is no password. It's needed if the user sets a password later, and if your handler returns a message instead of the user, it's how dbAuth finds the user to check that the passkey was saved.
 - Users can set a password with the [forgot password](#forgotpasswordhandler) flow. That is also how they get back in if they lose their passkey, so keep it enabled, or give them some other way to recover their account.
 - If the signup fails after the prompt, for example because `signup.handler()` throws, the user has a passkey in their password manager that doesn't work. Check what you can in the page, before you call `signUp()`. dbAuth checks that the username is free before it opens the prompt.
 - The challenge that the browser gets is stored in an encrypted, `HttpOnly` cookie named `passkey-signup-challenge`. It has the attributes you configure in [`cookie`](#cookie-config), and it's valid for `webAuthn.timeout`.

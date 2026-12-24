@@ -1378,8 +1378,9 @@ export const handler = async (
     // were included in the object given to the \`signUp()\` function you got
     // from \`useAuth()\`.
     //
-    // \`hashedPassword\` is an empty string for users who sign up with a passkey.
-    // Save it and \`salt\` for them too.
+    // \`passkey\` is only set for users who sign up with a passkey. Save it together
+    // with the user, or they won't be able to log in. \`hashedPassword\` is an empty
+    // string for them. Save it and \`salt\` for them too.
     //
     // If you want the user to be immediately logged in, return the user that
     // was created.
@@ -1393,6 +1394,7 @@ export const handler = async (
       username,
       hashedPassword,
       salt,
+      passkey,
       userAttributes: _userAttributes,
     }) => {
       return db.user.create({
@@ -1400,6 +1402,8 @@ export const handler = async (
           email: username,
           hashedPassword: hashedPassword,
           salt: salt,
+          webAuthnUserHandle: passkey?.userHandle,
+          credentials: { create: passkey?.credential },
           // name: userAttributes.name
         },
       })

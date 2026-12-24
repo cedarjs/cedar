@@ -80,7 +80,8 @@ interface SignupFlowOptions<TUserAttributes = Record<string, unknown>> {
    * were included in the object given to the `signUp()` function you got
    * from `useAuth()`
    *
-   * `hashedPassword` is an empty string for a user who signs up with a passkey
+   * For a user who signs up with a passkey, `hashedPassword` is an empty string,
+   * and you also have to save `passkey`. It's `undefined` for everyone else
    */
   handler: (signupHandlerOptions: SignupHandlerOptions<TUserAttributes>) => any
 
@@ -340,6 +341,25 @@ export interface SignupHandlerOptions<TUserAttributes> {
   hashedPassword: string
   salt: string
   userAttributes?: TUserAttributes
+  /** Only set when the user signs up with a passkey */
+  passkey?: SignupPasskey
+}
+
+/** What `signup.handler()` has to save for a user who signs up with a passkey */
+export interface SignupPasskey {
+  /** Save this in the user field that `authFields.userHandle` is the name of */
+  userHandle: string
+  /**
+   * Save this as a credential that belongs to the user. The names are the ones in
+   * the `UserCredential` model that `yarn cedar setup auth dbAuth --webauthn`
+   * creates, also when `webAuthn.credentialFields` has other names
+   */
+  credential: {
+    id: string
+    publicKey: Uint8Array<ArrayBuffer>
+    transports: string | null
+    counter: number
+  }
 }
 
 export type AuthMethodNames =
@@ -1391,6 +1411,7 @@ export class DbAuthHandler<
       // with the forgot password flow, which uses the salt
       const hashedPassword = ''
       const salt = crypto.randomBytes(32).toString('hex')
+      const { userHandle } = signupChallenge
 
       const userOrMessage = await (
         this.options.signup as SignupFlowOptions
@@ -1399,6 +1420,16 @@ export class DbAuthHandler<
         hashedPassword,
         salt,
         userAttributes,
+        // The handler saves this together with the user, in one write. If dbAuth
+        // did it afterwards, and it failed, there would be a user that nobody can
+        // log in as
+        passkey: {
+          userHandle,
+          credential: this._credentialData(
+            credential,
+            passkey.response?.transports,
+          ),
+        },
       })
 
       const isLoggedIn = typeof userOrMessage === 'object'
@@ -1418,17 +1449,10 @@ export class DbAuthHandler<
       }
 
       if (user) {
-        await this.dbAccessor.update({
-          where: { [authFields.id]: user[authFields.id] },
-          // `_passkeySignupOptions` has already checked that the field is set
-          data: {
-            [authFields.userHandle as string]: signupChallenge.userHandle,
-          },
-        })
-        await this._saveCredential({
-          user,
-          credential,
-          transports: passkey.response?.transports,
+        await this._checkPasskeyIsSaved({
+          userId: user[authFields.id],
+          userHandle,
+          credentialId: credential.id,
         })
       }
 
@@ -1454,6 +1478,40 @@ export class DbAuthHandler<
         new Headers([['set-cookie', clearChallengeCookie]]),
         { statusCode: 400 },
       ]
+    }
+  }
+
+  // Throws if `signup.handler()` created a user without saving their passkey.
+  // They wouldn't be able to log in
+  async _checkPasskeyIsSaved({
+    userId,
+    userHandle,
+    credentialId,
+  }: {
+    userId: unknown
+    userHandle: string
+    credentialId: string
+  }) {
+    const { authFields } = this.options
+    // The caller has already checked that WebAuthn is enabled
+    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
+
+    const user = await this.dbAccessor.findFirst({
+      where: {
+        [authFields.id]: userId,
+        // `_passkeySignupOptions` has already checked that the field is set
+        [authFields.userHandle as string]: userHandle,
+      },
+    })
+    const credential = await this.dbCredentialAccessor.findFirst({
+      where: {
+        [credentialFields.id]: credentialId,
+        [credentialFields.userId]: userId,
+      },
+    })
+
+    if (!user || !credential) {
+      throw new DbAuthError.PasskeyNotSavedError()
     }
   }
 
@@ -1618,7 +1676,8 @@ export class DbAuthHandler<
     return registrationInfo.credential
   }
 
-  // Saves a credential that `_verifyRegistration` has verified
+  // Saves a credential that `_verifyRegistration` has verified, for a logged in
+  // user
   async _saveCredential({
     user,
     credential,
@@ -1628,20 +1687,32 @@ export class DbAuthHandler<
     credential: RegisteredCredential
     transports?: unknown
   }) {
-    // The callers have already checked that WebAuthn is enabled
+    // The caller has already checked that WebAuthn is enabled
     const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
+    const data = this._credentialData(credential, transports)
 
     await this.dbCredentialAccessor.create({
       data: {
-        [credentialFields.id]: credential.id,
+        [credentialFields.id]: data.id,
         [credentialFields.userId]: user[this.options.authFields.id],
-        [credentialFields.publicKey]: credential.publicKey,
-        [credentialFields.transports]: transports
-          ? JSON.stringify(transports)
-          : null,
-        [credentialFields.counter]: credential.counter,
+        [credentialFields.publicKey]: data.publicKey,
+        [credentialFields.transports]: data.transports,
+        [credentialFields.counter]: data.counter,
       },
     })
+  }
+
+  // The parts of a passkey that are saved in the database
+  _credentialData(
+    credential: RegisteredCredential,
+    transports: unknown,
+  ): SignupPasskey['credential'] {
+    return {
+      id: credential.id,
+      publicKey: credential.publicKey,
+      transports: transports ? JSON.stringify(transports) : null,
+      counter: credential.counter,
+    }
   }
 
   // validates that we have all the ENV and options we need to login/signup
