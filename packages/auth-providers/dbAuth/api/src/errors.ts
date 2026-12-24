@@ -259,3 +259,12 @@ export class NoWebAuthnSessionError extends WebAuthnError {
     this.name = 'NoWebAuthnSessionError'
   }
 }
+
+export class PasskeySignupNotConfiguredError extends WebAuthnError {
+  constructor(
+    message = 'To let users sign up with a passkey, add a user handle field to your user model and to `authFields.userHandle`, see https://cedarjs.com/docs/auth/dbAuth#signing-up-with-a-passkey',
+  ) {
+    super(message)
+    this.name = 'PasskeySignupNotConfiguredError'
+  }
+}

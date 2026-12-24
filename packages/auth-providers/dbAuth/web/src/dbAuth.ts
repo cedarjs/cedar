@@ -4,7 +4,11 @@ import {
   getCurrentUserFromMiddleware,
 } from '@cedarjs/auth'
 
-import type { WebAuthnClientType, WebAuthnLoginErrorCode } from './webAuthn.js'
+import type {
+  WebAuthnClientType,
+  WebAuthnLoginErrorCode,
+  WebAuthnSignupErrorCode,
+} from './webAuthn.js'
 
 export interface LoginAttributes {
   username: string
@@ -45,6 +49,21 @@ export interface ChangePasswordAttributes {
 
 export type SignupAttributes = Record<string, unknown> & LoginAttributes
 
+/** Sign up with a passkey. The user doesn't get a password */
+export type WebAuthnSignupAttributes = Record<string, unknown> & {
+  username: string
+  webAuthn: true
+}
+
+export interface WebAuthnSignupResponse {
+  /** What `signup.handler()` returned, if it didn't return a user to log in */
+  message?: string
+  /** A message that can be shown to the user */
+  error?: string
+  /** Tells the reasons for a failed signup apart. Set when `error` is */
+  errorCode?: WebAuthnSignupErrorCode
+}
+
 const TOKEN_CACHE_TIME = 5000
 
 // Checks the value and not the class, because importing the class would add the
@@ -53,6 +72,12 @@ function getWebAuthnLoginErrorCode(e: unknown): WebAuthnLoginErrorCode {
   const code = e instanceof Error && 'code' in e ? e.code : undefined
 
   return code === 'canceled' || code === 'passkey_not_found' ? code : 'failed'
+}
+
+function isWebAuthnSignup(
+  attributes: SignupAttributes | WebAuthnSignupAttributes,
+): attributes is WebAuthnSignupAttributes {
+  return attributes.webAuthn === true
 }
 
 // This is the middleware-edition auth function
@@ -287,7 +312,38 @@ export function createDbAuthClient({
     return response.json()
   }
 
-  const signup = async (attributes: SignupAttributes) => {
+  const webAuthnSignup = async ({
+    webAuthn: _webAuthn,
+    ...attributes
+  }: WebAuthnSignupAttributes): Promise<WebAuthnSignupResponse> => {
+    if (!webAuthn) {
+      throw new Error(
+        'To sign up with a passkey you have to pass a `WebAuthnClient` as ' +
+          '`webAuthn` to `createDbAuthClient()`',
+      )
+    }
+
+    // Errors are returned, like they are for a signup with a password
+    try {
+      return await webAuthn.signUp(attributes)
+    } catch (e) {
+      const isCanceled =
+        e instanceof Error && 'code' in e && e.code === 'canceled'
+
+      return {
+        error: e instanceof Error ? e.message : String(e),
+        errorCode: isCanceled ? 'canceled' : 'failed',
+      }
+    }
+  }
+
+  const signup = async (
+    attributes: SignupAttributes | WebAuthnSignupAttributes,
+  ) => {
+    if (isWebAuthnSignup(attributes)) {
+      return webAuthnSignup(attributes)
+    }
+
     const response = await resetAndFetch(getDbAuthUrl(), {
       credentials,
       method: 'POST',

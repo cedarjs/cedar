@@ -1378,6 +1378,9 @@ export const handler = async (
     // were included in the object given to the \`signUp()\` function you got
     // from \`useAuth()\`.
     //
+    // \`hashedPassword\` is an empty string for users who sign up with a passkey.
+    // Save it and \`salt\` for them too.
+    //
     // If you want the user to be immediately logged in, return the user that
     // was created.
     //
@@ -1439,6 +1442,7 @@ export const handler = async (
       resetToken: 'resetToken',
       resetTokenExpiresAt: 'resetTokenExpiresAt',
       challenge: 'webAuthnChallenge',
+      userHandle: 'webAuthnUserHandle',
     },
 
     // Specifies attributes on the cookie that dbAuth sets in order to remember
