@@ -66,6 +66,15 @@ const TableMock = class {
     return JSON.parse(JSON.stringify(newRecord))
   }
 
+  updateMany({ where, data }) {
+    const matchingRecords = this.records.filter((record) =>
+      Object.entries(where).every(([key, value]) => record[key] === value),
+    )
+    matchingRecords.forEach((record) => Object.assign(record, data))
+
+    return { count: matchingRecords.length }
+  }
+
   findFirst({ where }) {
     const keys = Object.keys(where)
     let matchingRecords = this.records
@@ -74,7 +83,8 @@ const TableMock = class {
         (record) => record[key] === where[key],
       )
     })
-    return matchingRecords[0]
+    // A copy, so that later writes don't change a record that's already been read
+    return matchingRecords[0] && { ...matchingRecords[0] }
   }
 
   findUnique({ where }) {

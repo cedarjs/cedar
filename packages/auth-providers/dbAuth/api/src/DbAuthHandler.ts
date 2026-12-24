@@ -947,22 +947,25 @@ export class DbAuthHandler<
       )
     }
 
-    try {
-      // if we got here then we can update the password in the database
-      user = await this.dbAccessor.update({
-        where: {
-          [this.options.authFields.id]: user[this.options.authFields.id],
-        },
-        data: {
-          [this.options.authFields.hashedPassword]: hashedPassword,
-          [this.options.authFields.salt]: salt,
-        },
-      })
-    } catch {
-      throw new DbAuthError.GenericError()
+    const data = {
+      [this.options.authFields.hashedPassword]: hashedPassword,
+      [this.options.authFields.salt]: salt,
+      [this.options.authFields.resetToken]: null,
+      [this.options.authFields.resetTokenExpiresAt]: null,
     }
 
-    await this._clearResetToken(user)
+    // if we got here then we can update the password in the database
+    const tokenWasCurrent = await this._updateUserWithResetToken(user, data)
+
+    // Another request has used, replaced or cleared the token since it was read
+    if (!tokenWasCurrent) {
+      throw new DbAuthError.ResetTokenInvalidError(
+        (this.options.resetPassword as ResetPasswordFlowOptions)?.errors
+          ?.resetTokenInvalid,
+      )
+    }
+
+    user = { ...user, ...data }
 
     // call the user-defined handler so they can decide what to do with this user
     const response = await (
@@ -1600,16 +1603,34 @@ export class DbAuthHandler<
 
   // removes the resetToken from the database
   async _clearResetToken(user: Record<string, unknown>) {
+    await this._updateUserWithResetToken(user, {
+      [this.options.authFields.resetToken]: null,
+      [this.options.authFields.resetTokenExpiresAt]: null,
+    })
+  }
+
+  // Updates the user only if their reset token in the database is still the one
+  // in `user`. Returns whether it was.
+  //
+  // This needs `updateMany()`, which checks the token and writes the data in a
+  // single statement and returns how many users it updated. On MySQL and SQL
+  // Server, Prisma's `update()` looks the user up first, and doesn't throw if the
+  // token changes between that and the write
+  async _updateUserWithResetToken(
+    user: Record<string, unknown>,
+    data: Record<string, unknown>,
+  ): Promise<boolean> {
     try {
-      await this.dbAccessor.update({
+      const { count } = await this.dbAccessor.updateMany({
         where: {
           [this.options.authFields.id]: user[this.options.authFields.id],
+          [this.options.authFields.resetToken]:
+            user[this.options.authFields.resetToken],
         },
-        data: {
-          [this.options.authFields.resetToken]: null,
-          [this.options.authFields.resetTokenExpiresAt]: null,
-        },
+        data,
       })
+
+      return count > 0
     } catch {
       throw new DbAuthError.GenericError()
     }
