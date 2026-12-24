@@ -203,14 +203,8 @@ Now if you browse to [http://localhost:8910/admin/posts](http://localhost:8910/a
 Let's use the Cedar console again to quickly update our admin user to actually have the `admin` role:
 
 ```bash
-yarn cedar c
+yarn dlx @cedarjs/console
 ```
-
-:::tip
-
-You can use the `c` shortcut instead of `console`
-
-:::
 
 Now we can update our user with a single command:
 
@@ -225,8 +219,8 @@ Which should return the new content of the user:
   id: 1,
   name: null,
   email: 'admin@admin.com',
-  hashedPassword: 'a12f3975a3722953fd8e326dd108d5645ad9563042fe9f154419361eeeb775d8',
-  salt: '9abf4665293211adce1c99de412b219e',
+  hashedPassword: '0607e62cbbd843ddf33dac8c6c52b4351e4e33cdf3b113f0e74f8c7083830e0c|16384|8|1',
+  salt: '1a5b806dc9c0a4f731a3cb6ee438f00b8570a1d05a6779c5a70eee963a0ea9cc',
   resetToken: null,
   resetTokenExpiresAt: null,
   roles: 'admin'
@@ -262,14 +256,11 @@ In our case we're not sending emails anywhere, and don't require them to be veri
 
 :::info
 
-If you disabled the new user signup as suggested at the end of the first part of the tutorial then you'll have a slightly harder time creating a new user (the Signup page is still enabled in the example repo for convenience). You could create one with the Cedar console, but you'll need to be clever—remember that we don't store the original password, just the hashed result when combined with a salt. Here's the commands to enter at the console for creating a new user (replace 'password' with your password of choice):
+If you disabled the new user signup as suggested at the end of the first part of the tutorial then you'll have a slightly harder time creating a new user (the Signup page is still enabled in the example repo for convenience). You could create one with the Cedar console, but remember that we don't store the original password, just the hashed result when combined with a salt. dbAuth exports the function it uses to hash passwords, so you can use that. Here's the commands to enter at the console for creating a new user (replace 'password' with your password of choice):
 
 ```javascript
-const CryptoJS = require('crypto-js')
-const salt = CryptoJS.lib.WordArray.random(128 / 8).toString()
-const hashedPassword = CryptoJS.PBKDF2('password', salt, {
-  keySize: 256 / 32,
-}).toString()
+const { hashPassword } = await import('@cedarjs/auth-dbauth-api')
+const [hashedPassword, salt] = hashPassword('password')
 db.user.create({
   data: { email: 'moderator@moderator.com', hashedPassword, salt },
 })
