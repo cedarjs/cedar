@@ -45,6 +45,22 @@ class WebAuthnSignupCanceledError extends WebAuthnSignupError {
   }
 }
 
+class WebAuthnPasskeyError extends Error {
+  constructor(message: string) {
+    super(message)
+    this.name = 'WebAuthnPasskeyError'
+  }
+}
+
+/** One of the logged in user's passkeys */
+export interface Passkey {
+  id: string
+  /** How the browser can reach it, for example `internal`, `hybrid` or `usb` */
+  transports: string[]
+  /** The fields in `webAuthn.allowedCredentialFields` on the api side */
+  [field: string]: unknown
+}
+
 class WebAuthnAuthenticationError extends Error {
   code: WebAuthnLoginErrorCode = 'failed'
 
@@ -460,13 +476,47 @@ export default class WebAuthnClient {
     return response
   }
 
-  private async postSignup(body: Record<string, unknown>) {
-    const response = await fetch(this.getAuthApiUrl(), {
+  /** Gets the logged in user's passkeys */
+  async getPasskeys(): Promise<Passkey[]> {
+    const response = await fetch(
+      `${this.getAuthApiUrl()}?method=webAuthnCredentials`,
+      { credentials: 'include' },
+    )
+    const json = await response.json()
+
+    if (!response.ok) {
+      throw new WebAuthnPasskeyError(json.error)
+    }
+
+    return json
+  }
+
+  /**
+   * Deletes one of the logged in user's passkeys, so that nobody can log in with
+   * it. Throws if it's the only way the user can log in.
+   */
+  async deletePasskey(id: string) {
+    const response = await this.post({ id, method: 'webAuthnDeleteCredential' })
+    const json = await response.json()
+
+    if (!response.ok) {
+      throw new WebAuthnPasskeyError(json.error)
+    }
+
+    return true
+  }
+
+  private post(body: Record<string, unknown>) {
+    return fetch(this.getAuthApiUrl(), {
       credentials: 'include',
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body),
     })
+  }
+
+  private async postSignup(body: Record<string, unknown>) {
+    const response = await this.post(body)
     const json = await response.json()
 
     if (!response.ok) {

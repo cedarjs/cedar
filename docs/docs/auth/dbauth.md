@@ -752,6 +752,8 @@ export const handler = async (event, context) => {
 - `webAuthn.origin` is the domain _including_ the protocol and port that the request is coming from, ex: [https://app.server.com](https://app.server.com) In development mode, this would be `http://localhost:8910`
 - `webAuthn.type`: the type of device that's allowed to be used (see [next section below](#webauthn-type-option))
 - `webAuthn.timeout`: how long to wait for a device to be used in milliseconds (defaults to 60 seconds). It's also how long the server accepts a [login](#signing-in-with-a-passkey) after it has started. Logins that use the browser's [autofill](#passkeys-in-the-browsers-autofill) get at least 10 minutes
+- `webAuthn.allowedCredentialFields`: an optional list of extra fields in your credential model that users get when they [list their passkeys](#managing-passkeys)
+- `webAuthn.hasOtherLoginMethod`: an optional function that tells if a user can log in without a password or a passkey. See [Managing Passkeys](#managing-passkeys)
 - `webAuthn.credentialFields`: lists the expected field names that dbAuth uses internally mapped to what they're actually called in your model. This includes 5 fields total: `id`, `userId`, `publicKey`, `transports`, `counter`.
 
 ### WebAuthn `type` Option
@@ -882,14 +884,16 @@ The `client` that we gave to the `AuthProvider` can be destructured from `useAut
 const { isAuthenticated, client, logIn } = useAuth()
 ```
 
-`client` gives you access to six functions for working with WebAuthn:
+`client` gives you access to eight functions for working with WebAuthn:
 
 - `client.isSupported()`: returns a Promise which resolves to a boolean—whether or not WebAuthn is supported in the current browser browser
 - `client.isEnabled()`: returns a boolean for whether the user currently has a `webAuthn` cookie, which means they have registered or logged in with a passkey in this browser
-- `client.register()`: returns a Promise which gets options from the server, presents the prompt to scan your fingerprint/face, and then sends the result up to the server. It will either resolve successfully with an object `{ verified: true }` or throw an error. This function is used when the user has not registered this device yet (`client.isEnabled()` returns `false`).
+- `client.register()`: returns a Promise which gets options from the server, presents the prompt to scan your fingerprint/face, and then sends the result up to the server. It will either resolve successfully with an object `{ verified: true }` or throw an error. This function is used when the user has not registered this device yet (`client.isEnabled()` returns `false`), or to [add another passkey](#managing-passkeys).
 - `client.authenticate()`: returns a Promise which gets options from the server, presents the prompt to scan the user's fingerprint/face, and then sends the result up to the server. It will either resolve successfully with `true` or throw an error. The user can pick any passkey they have for your site, and `client.isEnabled()` doesn't have to be `true`. See the next section
 - `client.signUp({ username, ...userAttributes })`: returns a Promise which presents the prompt to create a passkey, and then creates a user that logs in with it. It will either resolve with the response from the server or throw an error. See [Signing Up with a Passkey](#signing-up-with-a-passkey)
 - `client.authenticateWithAutofill({ signal })`: like `client.authenticate()`, but the user picks the passkey in the browser's autofill. See [Passkeys in the Browser's Autofill](#passkeys-in-the-browsers-autofill)
+- `client.getPasskeys()`: returns a Promise which resolves to a list of the logged in user's passkeys. See [Managing Passkeys](#managing-passkeys)
+- `client.deletePasskey(id)`: returns a Promise which deletes one of the logged in user's passkeys. It will either resolve with `true` or throw an error. See [Managing Passkeys](#managing-passkeys)
 
 ### Signing In with a Passkey
 
@@ -1069,6 +1073,95 @@ A few things to know:
 - Users can set a password with the [forgot password](#forgotpasswordhandler) flow. That is also how they get back in if they lose their passkey, so keep it enabled, or give them some other way to recover their account.
 - If the signup fails after the prompt, for example because `signup.handler()` throws, the user has a passkey in their password manager that doesn't work. Check what you can in the page, before you call `signUp()`. dbAuth checks that the username is free before it opens the prompt.
 - The challenge that the browser gets is stored in an encrypted, `HttpOnly` cookie named `passkey-signup-challenge`. It has the attributes you configure in [`cookie`](#cookie-config), and it's valid for `webAuthn.timeout`.
+
+### Managing Passkeys
+
+Logged in users can list, add and delete their passkeys. dbAuth doesn't generate a page for this, but it has the functions you need to build one:
+
+```tsx title="web/src/components/Passkeys/Passkeys.tsx"
+import { useCallback, useEffect, useState } from 'react'
+
+import type { Passkey } from '@cedarjs/auth-dbauth-web/webAuthn'
+import { toast } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+const Passkeys = () => {
+  const { client } = useAuth()
+  const [passkeys, setPasskeys] = useState<Passkey[]>([])
+
+  const run = useCallback(
+    async (action?: () => Promise<unknown> | undefined) => {
+      try {
+        await action?.()
+        setPasskeys((await client?.getPasskeys()) ?? [])
+      } catch (e) {
+        toast.error(e instanceof Error ? e.message : String(e))
+      }
+    },
+    [client]
+  )
+
+  useEffect(() => {
+    run()
+  }, [run])
+
+  return (
+    <>
+      <ul>
+        {passkeys.map(({ id, createdAt }) => (
+          <li key={id}>
+            Passkey added {new Date(String(createdAt)).toLocaleDateString()}
+            <button onClick={() => run(() => client?.deletePasskey(id))}>
+              Delete
+            </button>
+          </li>
+        ))}
+      </ul>
+      <button onClick={() => run(() => client?.register())}>
+        Add a passkey
+      </button>
+    </>
+  )
+}
+
+export default Passkeys
+```
+
+Each passkey has an `id` and `transports`, a list of how the browser can reach it, for example `internal`, `hybrid` or `usb`. That's usually not enough for users to tell their passkeys apart. The example above also shows when they were added. For that, add a field to your model and to `allowedCredentialFields`:
+
+```prisma title="api/db/schema.prisma"
+model UserCredential {
+  // ...
+  createdAt  DateTime @default(now())
+}
+```
+
+```ts title="api/src/functions/auth.ts"
+webAuthn: {
+  // ...
+  allowedCredentialFields: ['createdAt'],
+},
+```
+
+A few things to know:
+
+- Users can only see and delete their own passkeys. The public key and the signature counter aren't sent to the browser.
+- `client.register()` throws if the device already has a passkey for the user. Credentials registered with Cedar v7 or earlier don't count, because they might not work for logins.
+- `client.deletePasskey()` throws if the user has no password and this is their last passkey, because then they couldn't log in. They can add another passkey first, or set a password with the [forgot password](#forgotpasswordhandler) flow. Credentials registered with Cedar v7 or earlier don't count here either.
+- Users who can log in some other way, like with [OAuth](#oauth), don't need a passkey. dbAuth asks `webAuthn.hasOtherLoginMethod()`. `yarn cedar setup auth dbAuth --webauthn --oauth google` generates one, or you can add it yourself:
+
+  ```ts title="api/src/functions/auth.ts"
+  webAuthn: {
+    // ...
+    hasOtherLoginMethod: async (user) => {
+      const identity = await db.oAuth.findFirst({ where: { userId: user.id } })
+      return Boolean(identity)
+    },
+  },
+  ```
+
+- Deleting a passkey removes it from your database. The user is still logged in everywhere they were, and the passkey is still in their password manager, but it can't be used to log in.
 
 ## OAuth
 

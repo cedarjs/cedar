@@ -58,6 +58,11 @@ class Table {
   findFirst = vi.fn(async (args: Where) => this.#find(args)[0] ?? null)
   findUnique = vi.fn(async (args: Where) => this.#find(args)[0] ?? null)
   findMany = vi.fn(async (args: Where) => this.#find(args))
+  deleteMany = vi.fn(async ({ where }: Where) => {
+    const records = this.#find({ where })
+    this.records = this.records.filter((record) => !records.includes(record))
+    return { count: records.length }
+  })
 }
 
 let db: { user: Table; userCredential: Table }
@@ -790,6 +795,282 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     })
   })
 
+  describe('managing passkeys', () => {
+    const LAST_PASSKEY = 'This passkey is the only way to log in'
+
+    const logInAs = (userId: number) => {
+      const browser = new Browser()
+      browser.cookies.set(
+        'session',
+        encryptSession(JSON.stringify({ id: userId }) + ';token'),
+      )
+      return browser
+    }
+
+    const getOptions = (browser: Browser) => {
+      return browser.send({
+        method: 'GET',
+        query: { method: 'webAuthnRegOptions' },
+      })
+    }
+
+    const addPasskey = async (browser: Browser) => {
+      const passkey = new SoftwarePasskey()
+      const regOptions = await getOptions(browser)
+      const response = await browser.send({
+        method: 'POST',
+        body: {
+          method: 'webAuthnRegister',
+          ...passkey.register(regOptions.body),
+        },
+      })
+      expect(response.statusCode).toBe(200)
+      return passkey
+    }
+
+    const list = (browser: Browser) => {
+      return browser.send({
+        method: 'GET',
+        query: { method: 'webAuthnCredentials' },
+      })
+    }
+
+    const remove = (browser: Browser, id: unknown) => {
+      return browser.send({
+        method: 'POST',
+        body: { method: 'webAuthnDeleteCredential', id },
+      })
+    }
+
+    const savedIds = () => {
+      return db.userCredential.records.map((record) => record.credentialId)
+    }
+
+    it("lists the user's own passkeys, without the public keys", async () => {
+      const first = await registerPasskey(1)
+      await registerPasskey(2)
+      const browser = logInAs(1)
+      const second = await addPasskey(browser)
+
+      const response = await list(browser)
+
+      expect(response.statusCode).toBe(200)
+      expect(response.headers['cache-control']).toBe('no-store')
+      expect(response.body).toEqual([
+        { id: first.id, transports: ['internal', 'hybrid'] },
+        { id: second.id, transports: ['internal', 'hybrid'] },
+      ])
+      expect(db.userCredential.findMany).toHaveBeenLastCalledWith({
+        where: { ownerId: 1 },
+        orderBy: { credentialId: 'asc' },
+      })
+    })
+
+    it('includes the fields that the app allows', async () => {
+      const passkey = await registerPasskey()
+      Object.assign(db.userCredential.records[0], {
+        createdAt: new Date('2026-12-24T12:00:00Z'),
+        transports: null,
+      })
+      Object.assign(options.webAuthn as object, {
+        allowedCredentialFields: ['createdAt'],
+      })
+
+      expect((await list(logInAs(1))).body).toEqual([
+        {
+          id: passkey.id,
+          transports: [],
+          createdAt: '2026-12-24T12:00:00.000Z',
+        },
+      ])
+    })
+
+    it('requires a logged in user', async () => {
+      const passkey = await registerPasskey()
+
+      for (const response of [
+        await list(new Browser()),
+        await remove(new Browser(), passkey.id),
+      ]) {
+        expect(response.statusCode).toBe(400)
+        expect(response.body.error).toMatch('without being logged in')
+      }
+      expect(savedIds()).toEqual([passkey.id])
+    })
+
+    it('requires WebAuthn to be enabled', async () => {
+      const passkey = await registerPasskey()
+      Object.assign(options.webAuthn as object, { enabled: false })
+
+      for (const response of [
+        await list(logInAs(1)),
+        await remove(logInAs(1), passkey.id),
+      ]) {
+        expect(response.statusCode).toBe(400)
+        expect(response.body.error).toBe('WebAuthn is not enabled')
+      }
+      expect(savedIds()).toEqual([passkey.id])
+    })
+
+    it('deletes a passkey, and then it can not be used to log in', async () => {
+      const first = await registerPasskey()
+      const browser = logInAs(1)
+      const second = await addPasskey(browser)
+
+      const response = await remove(browser, first.id)
+
+      expect(response.body).toBe(true)
+      expect(response.statusCode).toBe(200)
+      expect(savedIds()).toEqual([second.id])
+
+      const visitor = new Browser()
+      const authOptions = await visitor.getOptions()
+      expectRejected(
+        await visitor.logIn(first.authenticate(authOptions.body)),
+        'Credentials not found',
+      )
+    })
+
+    it("does not delete another user's passkey", async () => {
+      await registerPasskey(1)
+      const passkey = await registerPasskey(2)
+      const browser = logInAs(1)
+      await addPasskey(browser)
+
+      const response = await remove(browser, passkey.id)
+
+      expect(response.statusCode).toBe(400)
+      expect(response.body.error).toBe('Credentials not found')
+      expect(savedIds()).toHaveLength(3)
+    })
+
+    it.each([undefined, '', { not: '' }, ['id']])(
+      'does not delete anything when the id is %j',
+      async (id) => {
+        await registerPasskey()
+        db.user.records[0].hashedPassword = 'hash'
+
+        const response = await remove(logInAs(1), id)
+
+        expect(response.statusCode).toBe(400)
+        expect(response.body.error).toBe('Missing Id in request')
+        expect(savedIds()).toHaveLength(1)
+      },
+    )
+
+    describe('the last passkey', () => {
+      it('is kept when the user has no password', async () => {
+        const passkey = await registerPasskey()
+        db.user.records[0].hashedPassword = ''
+
+        const response = await remove(logInAs(1), passkey.id)
+
+        expect(response.statusCode).toBe(400)
+        expect(response.body.error).toMatch(LAST_PASSKEY)
+        expect(savedIds()).toEqual([passkey.id])
+      })
+
+      it('is deleted when the user has a password', async () => {
+        const passkey = await registerPasskey()
+        db.user.records[0].hashedPassword = 'hash'
+
+        expect((await remove(logInAs(1), passkey.id)).statusCode).toBe(200)
+        expect(savedIds()).toEqual([])
+      })
+
+      it('is kept when the password can not be used to log in', async () => {
+        options.login = { enabled: false }
+        const passkey = await registerPasskey()
+        db.user.records[0].hashedPassword = 'hash'
+
+        const response = await remove(logInAs(1), passkey.id)
+
+        expect(response.body.error).toMatch(LAST_PASSKEY)
+        expect(savedIds()).toEqual([passkey.id])
+      })
+
+      it.each([true, false])(
+        'depends on hasOtherLoginMethod() when it returns %j',
+        async (hasOtherLoginMethod) => {
+          const handler = vi.fn(async () => hasOtherLoginMethod)
+          Object.assign(options.webAuthn as object, {
+            hasOtherLoginMethod: handler,
+          })
+          const passkey = await registerPasskey()
+
+          const response = await remove(logInAs(1), passkey.id)
+
+          expect(handler).toHaveBeenCalledWith(db.user.records[0])
+          expect(response.statusCode).toBe(hasOtherLoginMethod ? 200 : 400)
+          expect(savedIds()).toHaveLength(hasOtherLoginMethod ? 0 : 1)
+        },
+      )
+
+      it('is the last one that is known to work for logins', async () => {
+        const old = await registerPasskey()
+        // Like it is for credentials registered with Cedar v7
+        db.userCredential.records[0].transports = null
+        const passkey = await addPasskey(logInAs(1))
+
+        const response = await remove(logInAs(1), passkey.id)
+        expect(response.body.error).toMatch(LAST_PASSKEY)
+        expect(savedIds()).toEqual([old.id, passkey.id])
+
+        expect((await remove(logInAs(1), old.id)).statusCode).toBe(200)
+        expect(savedIds()).toEqual([passkey.id])
+      })
+
+      it('is kept when two requests delete one passkey each', async () => {
+        const first = await registerPasskey()
+        const second = await addPasskey(logInAs(1))
+
+        await Promise.all([
+          remove(logInAs(1), first.id),
+          remove(logInAs(1), second.id),
+        ])
+
+        expect(savedIds().length).toBeGreaterThan(0)
+      })
+    })
+
+    it('tells the browser which passkeys are already registered', async () => {
+      const passkey = await registerPasskey()
+      await registerPasskey(2)
+
+      expect((await getOptions(logInAs(1))).body.excludeCredentials).toEqual([
+        {
+          id: passkey.id,
+          transports: ['internal', 'hybrid'],
+          type: 'public-key',
+        },
+      ])
+    })
+
+    it('saves an empty list when the browser does not tell the transports', async () => {
+      const passkey = new SoftwarePasskey()
+      const register = passkey.register.bind(passkey)
+      vi.spyOn(passkey, 'register').mockImplementation((regOptions) => {
+        const registration = register(regOptions)
+        const { transports: _transports, ...response } = registration.response
+        // Some browsers and password managers leave it out
+        return { ...registration, response } as typeof registration
+      })
+      await registerPasskey(1, passkey)
+
+      expect(db.userCredential.records[0].transports).toBe('[]')
+      expect((await getOptions(logInAs(1))).body.excludeCredentials).toEqual([
+        { id: passkey.id, transports: [], type: 'public-key' },
+      ])
+    })
+
+    it('lets a device that was registered without transports register again', async () => {
+      await registerPasskey()
+      db.userCredential.records[0].transports = null
+
+      expect((await getOptions(logInAs(1))).body.excludeCredentials).toEqual([])
+    })
+  })
+
   describe('a passkey signup', () => {
     const signupHandler = vi.fn()
 
@@ -910,7 +1191,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
           credential: {
             id: passkey.id,
             publicKey: expect.any(Uint8Array),
-            transports: null,
+            transports: '["internal","hybrid"]',
             counter: expect.any(Number),
           },
         },
