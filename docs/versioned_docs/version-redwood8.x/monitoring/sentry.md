@@ -108,7 +108,7 @@ export const getCurrentUser = async (...) => {
 </TabItem>
 </Tabs>
 
-Below we set the current user on the web-side from within a [layout](#generate-layout). Note that the `useEffect` dependency array may vary depending on where you place `Sentry.setUser` in your own application.
+Below we set the current user on the web-side from within a [layout](../cli-commands.md#generate-layout). Note that the `useEffect` dependency array may vary depending on where you place `Sentry.setUser` in your own application.
 
 <Tabs groupId="js-ts">
 <TabItem value="js" label="JavaScript">
@@ -160,7 +160,7 @@ export default SentryLayout
 
 ## Capturing exceptions
 
-You can make use of Sentry to capture exceptions which occur while executing API [Functions](#generate-function).
+You can make use of Sentry to capture exceptions which occur while executing API [Functions](../cli-commands.md#generate-function).
 
 ```ts title="api/src/functions/foo.{js,ts}"
 import Sentry from 'src/lib/sentry'
