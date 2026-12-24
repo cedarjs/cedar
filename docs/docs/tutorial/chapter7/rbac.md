@@ -259,7 +259,7 @@ In our case we're not sending emails anywhere, and don't require them to be veri
 If you disabled the new user signup as suggested at the end of the first part of the tutorial then you'll have a slightly harder time creating a new user (the Signup page is still enabled in the example repo for convenience). You could create one with the Cedar console, but remember that we don't store the original password, just the hashed result when combined with a salt. dbAuth exports the function it uses to hash passwords, so you can use that. Here's the commands to enter at the console for creating a new user (replace 'password' with your password of choice):
 
 ```javascript
-const { hashPassword } = require('@cedarjs/auth-dbauth-api')
+const { hashPassword } = await import('@cedarjs/auth-dbauth-api')
 const [hashedPassword, salt] = hashPassword('password')
 db.user.create({
   data: { email: 'moderator@moderator.com', hashedPassword, salt },
