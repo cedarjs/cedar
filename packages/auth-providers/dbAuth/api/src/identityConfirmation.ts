@@ -120,18 +120,21 @@ export function isIdentityConfirmed(
 }
 
 // The attributes are the ones the app has configured, but the cookie can never be
-// read by scripts
+// read by scripts. `Path` defaults to `/`, because a user can confirm on one path,
+// like `/auth/oauth/google/callback`, and use the confirmation on another
 function confirmationCookie(
   value: string,
   expires: string,
   cookieConfig: DbAuthCookieConfig | undefined,
 ) {
+  const { Path = '/' } = cookieConfig?.attributes ?? cookieConfig ?? {}
+
   return [
     `${IDENTITY_CONFIRMATION_COOKIE_NAME}=${value}`,
     ...buildCookieAttributes({
       cookieConfig,
       expires,
-      overrideAttributes: { HttpOnly: true },
+      overrideAttributes: { Path, HttpOnly: true },
     }),
   ].join(';')
 }

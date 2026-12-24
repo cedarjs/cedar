@@ -1281,7 +1281,7 @@ A few things to know:
 - `changePassword()` doesn't need a confirmation, because it asks for the current password.
 - Users who can't confirm in any of these ways, for example because they've lost their only passkey, can set a password with the [forgot password](#forgotpasswordhandler) flow and confirm with that.
 - It doesn't protect against someone who can run code in the user's browser. They can wait for the user to confirm.
-- The confirmation is stored in an encrypted, `HttpOnly` cookie named `identity-confirmation`. It has the attributes you configure in [`cookie`](#cookie-config). The browser is told to remove it when it has been used, but the server doesn't keep track of used confirmations. Someone who copies both this cookie and the session cookie could use them until the confirmation expires.
+- The confirmation is stored in an encrypted, `HttpOnly` cookie named `identity-confirmation`. It has the attributes you configure in [`cookie`](#cookie-config), and `Path` defaults to `/`. The browser is told to remove it when it has been used, but the server doesn't keep track of used confirmations. Someone who copies both this cookie and the session cookie could use them until the confirmation expires.
 
 ## OAuth
 
