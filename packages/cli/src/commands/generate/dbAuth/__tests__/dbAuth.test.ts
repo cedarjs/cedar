@@ -32,6 +32,7 @@ const dbAuthTemplateFiles = [
   'login.tsx.template',
   'login.webAuthn.tsx.template',
   'login.oauth.tsx.template',
+  'login.webAuthn.oauth.tsx.template',
   'resetPassword.tsx.template',
   'signup.tsx.template',
   'signup.oauth.tsx.template',
@@ -223,14 +224,22 @@ describe('dbAuth', () => {
       expect(passwordLogin).not.toContain(passkeys)
     })
 
-    it('lets users sign up with a passkey only when WebAuthn is enabled', async () => {
-      for (const { options } of variants) {
-        const { signup } = await generatePages(options)
+    it.each(variants)(
+      'only has the ways to log in and sign up that are enabled ($variant)',
+      async ({ options }) => {
+        const { login, signup } = await generatePages(options)
 
+        expect(login.includes('Sign in with a passkey')).toBe(options.webauthn)
         expect(signup.includes('Sign up with a passkey')).toBe(options.webauthn)
-        expect(signup.includes('Continue with Google')).toBe(options.oauth)
-      }
-    })
+
+        for (const page of [login, signup]) {
+          expect(page.includes('Continue with Google')).toBe(options.oauth)
+          expect(page.includes('Continue with GitHub')).toBe(options.oauth)
+        }
+
+        expect(login.includes('getOAuthError(')).toBe(options.oauth)
+      },
+    )
 
     it.each(['email', 'E-mail', 'Email address', 'emailAddress'])(
       'treats "%s" as an email label',
@@ -383,14 +392,17 @@ describe('dbAuth', () => {
       })
       expect(correctPrompt).toBe(true)
 
-      // Verify that the final log message is not the webauthn one
-      expect(mockConsoleLog.mock.calls.at(-1)?.[0]).toMatch(
-        /Look in LoginPage, Sign/,
+      const loginPage = fs.readFileSync(
+        path.normalize(
+          '/path/to/project/web/src/pages/LoginPage/LoginPage.jsx',
+        ),
+        'utf-8',
       )
+      expect(loginPage).not.toContain('Sign in with a passkey')
       mockConsoleLog.mockRestore()
     })
 
-    it('prints webauthn message when answering Yes', async () => {
+    it('generates a login page with passkeys when answering Yes', async () => {
       const mockConsoleLog = vi
         .spyOn(console, 'log')
         .mockImplementation(() => {})
@@ -411,10 +423,13 @@ describe('dbAuth', () => {
         listr2: { silentRendererCondition: true },
       })
 
-      // Verify that the final log message is the webauthn one
-      expect(mockConsoleLog.mock.calls.at(-1)?.[0]).toMatch(
-        /In LoginPage, look for the `REDIRECT`/,
+      const loginPage = fs.readFileSync(
+        path.normalize(
+          '/path/to/project/web/src/pages/LoginPage/LoginPage.jsx',
+        ),
+        'utf-8',
       )
+      expect(loginPage).toContain('Sign in with a passkey')
       mockConsoleLog.mockRestore()
     })
 
@@ -1035,7 +1050,7 @@ describe('dbAuth', () => {
       expect(signupPage).not.toContain('Continue with Google')
     })
 
-    it('prefers the webAuthn login variant over the oauth variant when both are enabled, but still adds oauth buttons to the signup page', async () => {
+    it('produces the correct files with both webAuthn and oauth enabled', async () => {
       const customEnquirer = new Enquirer()
       customEnquirer.on('prompt', (prompt) => {
         prompt.submit()
@@ -1069,7 +1084,8 @@ describe('dbAuth', () => {
         )
         .toString()
       expect(loginPage).toContain('Sign in with a passkey')
-      expect(loginPage).not.toContain('Continue with Google')
+      expect(loginPage).toContain('Continue with Google')
+      expect(loginPage).toMatchSnapshot()
 
       const signupPage = fs
         .readFileSync(

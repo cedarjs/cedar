@@ -136,6 +136,240 @@ exports[`dbAuth > handler > process.exit behavior > exits when all files are ski
 ]
 `;
 
+exports[`dbAuth > handler > produces the correct files with both webAuthn and oauth enabled 1`] = `
+"import { useEffect, useRef, useState } from 'react'
+
+import {
+  Form,
+  Label,
+  TextField,
+  PasswordField,
+  Submit,
+  FieldError,
+} from '@cedarjs/forms'
+import { Link, Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
+
+import { useAuth } from 'src/auth'
+
+const WELCOME_MESSAGE = 'Welcome back!'
+
+const LoginPage = () => {
+  const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
+  const [passkeyFailures, setPasskeyFailures] = useState(0)
+  const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
+
+  // Surface an error that the OAuth provider redirect sent back, e.g.
+  // after the user cancels the provider's consent screen.
+  useEffect(() => {
+    const oauthError = getOAuthError(window.location.search)
+
+    if (oauthError) {
+      toast.error('Could not log in: ' + oauthError)
+    }
+  }, [])
+
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
+
+  // offer the user's passkeys in the browser's autofill, and again after a
+  // passkey login that failed
+  useEffect(() => {
+    if (loading || isAuthenticated) {
+      return
+    }
+
+    const controller = new AbortController()
+
+    logIn({ webAuthn: 'autofill', signal: controller.signal }).then(
+      onPasskeyResponse,
+      () => {
+        // the browser doesn't support this, or it was stopped. The user can
+        // still use the form and the button
+      }
+    )
+
+    return () => controller.abort()
+  }, [loading, isAuthenticated, passkeyFailures])
+
+  const usernameRef = useRef(null)
+  useEffect(() => {
+    usernameRef.current?.focus()
+  }, [loading])
+
+  const onSubmit = async (data) => {
+    const response = await logIn({
+      username: data.username,
+      password: data.password,
+    })
+
+    if (response.message) {
+      toast(response.message)
+    } else if (response.error) {
+      toast.error(response.error)
+    } else {
+      toast.success(WELCOME_MESSAGE)
+    }
+  }
+
+  const onPasskeyLogIn = async () => {
+    setPasskeyPending(true)
+
+    try {
+      onPasskeyResponse(await logIn({ webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
+    }
+  }
+
+  const onPasskeyResponse = (response) => {
+    if (response.error) {
+      toast.error(response.error)
+      setPasskeyFailures((failures) => failures + 1)
+    } else {
+      toast.success(WELCOME_MESSAGE)
+    }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Login" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">Login</h2>
+            </header>
+
+            <div className="rw-segment-main">
+              <div className="rw-form-wrapper">
+                <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  <Label
+                    name="username"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Username
+                  </Label>
+                  <TextField
+                    name="username"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="username webauthn"
+                    ref={usernameRef}
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Username is required',
+                      },
+                    }}
+                  />
+
+                  <FieldError name="username" className="rw-field-error" />
+
+                  <Label
+                    name="password"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Password
+                  </Label>
+                  <PasswordField
+                    name="password"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="current-password"
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Password is required',
+                      },
+                    }}
+                  />
+
+                  <div className="rw-forgot-link">
+                    <Link
+                      to={routes.forgotPassword()}
+                      className="rw-forgot-link"
+                    >
+                      Forgot Password?
+                    </Link>
+                  </div>
+
+                  <FieldError name="password" className="rw-field-error" />
+
+                  <div className="rw-button-group">
+                    <Submit className="rw-button rw-button-blue">Login</Submit>
+                  </div>
+                </Form>
+                {passkeysSupported && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={onPasskeyLogIn}
+                      disabled={passkeyPending}
+                    >
+                      Sign in with a passkey
+                    </button>
+                  </div>
+                )}
+
+                {/*
+                 * OAuth login buttons. Delete the ones for providers you
+                 * haven't configured in \`cedar setup auth dbAuth --oauth\`.
+                 * Each link is a full-page navigation to the provider's
+                 * authorize route — it must not be turned into a fetch/XHR
+                 * call.
+                 */}
+                <div className="rw-button-group">
+                  <a
+                    href={getOAuthUrl('google', { flow: 'login' })}
+                    className="rw-button rw-button-blue"
+                  >
+                    Continue with Google
+                  </a>
+                  <a
+                    href={getOAuthUrl('github', { flow: 'login' })}
+                    className="rw-button rw-button-blue"
+                  >
+                    Continue with GitHub
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="rw-login-link">
+            <span>Don&apos;t have an account?</span>{' '}
+            <Link to={routes.signup()} className="rw-link">
+              Sign up!
+            </Link>
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default LoginPage
+"
+`;
+
 exports[`dbAuth > handler > produces the correct files with custom password set via flag 1`] = `
 "import { useEffect, useRef } from 'react'
 

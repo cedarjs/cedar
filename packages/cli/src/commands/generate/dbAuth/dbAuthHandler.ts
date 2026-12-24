@@ -87,7 +87,6 @@ interface DbAuthTasksOptions extends DbAuthFilesOptions {
 
 interface DbAuthCtx {
   enquirer?: Enquirer
-  webauthn?: boolean
 }
 
 function getPostInstallMessage(isDbAuthSetup: boolean) {
@@ -96,32 +95,6 @@ function getPostInstallMessage(isDbAuthSetup: boolean) {
     "   You'll need to tell your pages where to redirect after a user has logged in,",
     '   signed up, or reset their password. Look in LoginPage, SignupPage,',
     '   ForgotPasswordPage and ResetPasswordPage for these lines: \n',
-    '     if (isAuthenticated) {',
-    '       return <Redirect to={routes.home()} options={{ replace: true }} />',
-    '     }\n',
-    '   and change the route to where you want them to go if the user is already',
-    '   logged in. Also take a look in the onSubmit() functions in ForgotPasswordPage,',
-    '   ResetPasswordPage and ChangePasswordPage to change where the user redirects',
-    '   to after submitting those forms.\n',
-    '   ChangePasswordPage is for users who are already logged in. Link to it from',
-    '   wherever your app lets users manage their account.\n',
-    !isDbAuthSetup &&
-      "   Oh, and if you haven't already, add the necessary dbAuth functions and\n" +
-        '   app setup by running:\n\n' +
-        `     ${formatCedarCommand(['setup', 'auth', 'dbAuth'])}\n`,
-    '   Happy authenticating!',
-  ]
-    .filter(Boolean)
-    .join('\n')
-}
-
-function getPostInstallWebauthnMessage(isDbAuthSetup: boolean) {
-  return [
-    `   ${c.warning("Pages created! But you're not done yet:")}\n`,
-    "   You'll need to tell your pages where to redirect after a user has logged in,",
-    '   signed up, or reset their password. In LoginPage, look for the `REDIRECT`',
-    "   constant and change the route if it's something other than home().",
-    '   In SignupPage, ForgotPasswordPage and ResetPasswordPage look for these lines:\n',
     '     if (isAuthenticated) {',
     '       return <Redirect to={routes.home()} options={{ replace: true }} />',
     '     }\n',
@@ -365,9 +338,6 @@ const tasks = ({
           if (webauthn != null) {
             // We enter here if the user passed the `--webauthn` flag. The flag
             // always takes precedence.
-
-            ctx.webauthn = webauthn
-
             task.skip(
               `Querying WebAuthn addition: argument webauthn passed, WebAuthn${
                 webauthn ? '' : ' not'
@@ -378,14 +348,14 @@ const tasks = ({
 
           if (isDbAuthSetup()) {
             if (isWebAuthnEnabled()) {
-              ctx.webauthn = webauthn = true
+              webauthn = true
 
               task.skip(
                 'Querying WebAuthn addition: WebAuthn setup detected - ' +
                   'support will be included in pages',
               )
             } else {
-              ctx.webauthn = webauthn = false
+              webauthn = false
 
               task.skip(
                 'Querying WebAuthn addition: No WebAuthn setup detected - ' +
@@ -409,7 +379,7 @@ const tasks = ({
             { enquirer: ctx.enquirer },
           )
 
-          ctx.webauthn = webauthn = response
+          webauthn = response
 
           task.title = `Querying WebAuthn addition: WebAuthn addition${
             webauthn ? '' : ' not'
@@ -465,7 +435,7 @@ const tasks = ({
         task: () => {
           // This doesn't preserve formatting, so it's been moved to regular
           // console.log()s after the tasks have all finished running
-          // task.title = webauthn ? WEBAUTHN_POST_INSTALL : POST_INSTALL
+          // task.title = POST_INSTALL
         },
       },
     ],
@@ -501,11 +471,7 @@ export const handler = async (
     await t.run()
 
     console.log('')
-    console.log(
-      yargs.webauthn || t.ctx?.webauthn
-        ? getPostInstallWebauthnMessage(isDbAuthSetup())
-        : getPostInstallMessage(isDbAuthSetup()),
-    )
+    console.log(getPostInstallMessage(isDbAuthSetup()))
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e)
     console.log(c.error(msg))
@@ -560,21 +526,14 @@ function isOAuthEnabled() {
   return apiPackageJson.includes('"@cedarjs/auth-dbauth-oauth": ')
 }
 
-/**
- * Picks the LoginPage template variant. Each variant is a standalone template.
- * None of them has both passkeys and OAuth, so the WebAuthn variant is used when
- * both are enabled.
- */
 function loginTemplatePath(webauthn?: boolean | null, oauth?: boolean) {
   if (webauthn) {
-    return 'login.webAuthn.tsx.template'
+    return oauth
+      ? 'login.webAuthn.oauth.tsx.template'
+      : 'login.webAuthn.tsx.template'
   }
 
-  if (oauth) {
-    return 'login.oauth.tsx.template'
-  }
-
-  return 'login.tsx.template'
+  return oauth ? 'login.oauth.tsx.template' : 'login.tsx.template'
 }
 
 function signupTemplatePath(webauthn?: boolean | null, oauth?: boolean) {
