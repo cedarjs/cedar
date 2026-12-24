@@ -22,6 +22,10 @@ import {
 
 import * as DbAuthError from './errors.js'
 import {
+  encodeIdentityConfirmation,
+  IDENTITY_CONFIRMATION_COOKIE_NAME,
+} from './identityConfirmation.js'
+import {
   decodeLoginChallenge,
   encodeLoginChallenge,
   LOGIN_CHALLENGE_COOKIE_NAME,
@@ -65,6 +69,8 @@ import {
 // autofill. It starts when the page loads, and then waits for the user to pick a
 // passkey, so it needs more time than a login that opens a prompt right away
 const AUTOFILL_TIMEOUT = 10 * 60 * 1000
+
+const DEFAULT_CONFIRMATION_EXPIRES = 5 * 60
 
 interface SignupFlowOptions<TUserAttributes = Record<string, unknown>> {
   /**
@@ -231,6 +237,11 @@ interface WebAuthnFlowOptions<TUser = UserType> {
    * that `DbAuthHandler` doesn't know about, like OAuth, to let them delete it
    */
   hasOtherLoginMethod?: (user: TUser) => boolean | Promise<boolean>
+  /**
+   * How long, in seconds, `isIdentityConfirmed()` returns `true` after a user has
+   * confirmed who they are with their passkey. Defaults to 5 minutes
+   */
+  confirmationExpires?: number
 }
 
 export type UserType = Record<string | number, any>
@@ -384,6 +395,8 @@ export type AuthMethodNames =
   | 'signup'
   | 'webAuthnAuthenticate'
   | 'webAuthnAuthOptions'
+  | 'webAuthnConfirm'
+  | 'webAuthnConfirmOptions'
   | 'webAuthnCredentials'
   | 'webAuthnDeleteCredential'
   | 'webAuthnRegOptions'
@@ -475,6 +488,8 @@ export class DbAuthHandler<
       'webAuthnSignupOptions',
       'webAuthnAuthOptions',
       'webAuthnAuthenticate',
+      'webAuthnConfirm',
+      'webAuthnConfirmOptions',
       'webAuthnCredentials',
       'webAuthnDeleteCredential',
     ]
@@ -497,6 +512,8 @@ export class DbAuthHandler<
       webAuthnSignupOptions: 'POST',
       webAuthnAuthOptions: 'GET',
       webAuthnAuthenticate: 'POST',
+      webAuthnConfirm: 'POST',
+      webAuthnConfirmOptions: 'GET',
       webAuthnCredentials: 'GET',
       webAuthnDeleteCredential: 'POST',
     }
@@ -1100,7 +1117,7 @@ export class DbAuthHandler<
     // made for it, until the challenge expires. Only a credential with a
     // signature counter is protected from that, and synced passkeys usually
     // don't have one
-    const clearChallengeCookie = this._challengeCookie(
+    const clearChallengeCookie = this._httpOnlyCookie(
       LOGIN_CHALLENGE_COOKIE_NAME,
       '',
       'now',
@@ -1121,9 +1138,10 @@ export class DbAuthHandler<
 
       const authenticationInfo = await this._verifyAssertion({
         credential,
-        user,
         expectedChallenge,
       })
+
+      this._verifyUserHandle(user)
 
       const [body, headers] = await this._assertionLoginResponse(
         credential,
@@ -1177,17 +1195,15 @@ export class DbAuthHandler<
   // Verifies the assertion in the request, and throws if it isn't valid
   async _verifyAssertion({
     credential,
-    user,
     expectedChallenge,
   }: {
     credential: Record<string, any>
-    user: Record<string, any>
     expectedChallenge: string
   }): Promise<AuthenticationInfo> {
     const { verifyAuthenticationResponse } =
       await import('@simplewebauthn/server')
 
-    // `webAuthnAuthenticate` has already checked that WebAuthn is enabled
+    // The callers have already checked that WebAuthn is enabled
     const webAuthnOptions = this.options.webAuthn as WebAuthnFlowOptions
 
     let verification: VerifiedAuthenticationResponse
@@ -1227,8 +1243,6 @@ export class DbAuthHandler<
     if (!verified) {
       throw new DbAuthError.WebAuthnError('Authentication failed')
     }
-
-    this._verifyUserHandle(user)
 
     return authenticationInfo
   }
@@ -1271,6 +1285,25 @@ export class DbAuthHandler<
     return new TextEncoder().encode(String(user[this.options.authFields.id]))
   }
 
+  // Saves the signature counter after `_verifyAssertion` has verified the
+  // assertion, so that it can't be used again
+  async _updateCounter(
+    credential: Record<string, any>,
+    authenticationInfo: AuthenticationInfo,
+  ) {
+    // The callers have already checked that WebAuthn is enabled
+    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
+
+    await this.dbCredentialAccessor.update({
+      where: {
+        [credentialFields.id]: credential[credentialFields.id],
+      },
+      data: {
+        [credentialFields.counter]: authenticationInfo.newCounter,
+      },
+    })
+  }
+
   // Logs the user in after `_verifyAssertion` has verified the assertion
   async _assertionLoginResponse(
     credential: Record<string, any>,
@@ -1283,14 +1316,7 @@ export class DbAuthHandler<
     // The passkey has made a valid signature, so the counter is updated even if
     // `login.handler()` then keeps the user out. That way the same assertion
     // can't be used again if they're let in later
-    await this.dbCredentialAccessor.update({
-      where: {
-        [credentialFields.id]: credential[credentialFields.id],
-      },
-      data: {
-        [credentialFields.counter]: authenticationInfo.newCounter,
-      },
-    })
+    await this._updateCounter(credential, authenticationInfo)
 
     const handlerUser = await this._callLoginHandler(user)
 
@@ -1338,10 +1364,115 @@ export class DbAuthHandler<
 
     return [
       authOptions,
-      this._newChallengeHeaders(
+      this._temporaryCookieHeaders(
         LOGIN_CHALLENGE_COOKIE_NAME,
         (expiresAt) => encodeLoginChallenge(authOptions.challenge, expiresAt),
         timeout,
+      ),
+    ]
+  }
+
+  // Get options for a logged in user who confirms who they are, before they do
+  // something sensitive. The browser only offers the passkeys that belong to them
+  async webAuthnConfirmOptions(): Promise<AuthMethodOutput> {
+    if (!this.options.webAuthn?.enabled) {
+      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+    }
+
+    const { generateAuthenticationOptions } =
+      await import('@simplewebauthn/server')
+
+    const { credentialFields, domain, timeout } = this.options.webAuthn
+    const user = await this._getCurrentUser()
+    const credentials = await this._findCredentials(user)
+
+    // The browser would offer all passkeys if the list was empty
+    if (credentials.length === 0) {
+      throw new DbAuthError.WebAuthnError("You don't have a passkey")
+    }
+
+    const confirmOptions = await generateAuthenticationOptions({
+      timeout: timeout || 60000,
+      userVerification: 'required',
+      rpID: domain,
+      allowCredentials: credentials.map((credential) => {
+        const transports = credential[credentialFields.transports]
+
+        return {
+          id: credential[credentialFields.id],
+          transports: transports ? JSON.parse(transports) : undefined,
+        }
+      }),
+    })
+
+    // The time is saved too, so that a passkey response can't be held back and
+    // give a new confirmation later
+    const expiresAt = Date.now() + (timeout || 60000)
+    await this._saveChallenge(
+      user[this.options.authFields.id],
+      `${expiresAt}:${confirmOptions.challenge}`,
+    )
+
+    return [confirmOptions, new Headers([['cache-control', 'no-store']])]
+  }
+
+  // Verifies that the logged in user has used one of their own passkeys. The
+  // cookie in the response is what makes `isIdentityConfirmed()` return `true`
+  async webAuthnConfirm(): Promise<AuthMethodOutput> {
+    if (!this.options.webAuthn?.enabled) {
+      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+    }
+
+    const { authFields } = this.options
+    const user = await this._getCurrentUser()
+    const savedChallenge: string = user[authFields.challenge as string] ?? ''
+    // The challenge of a registration is saved without a time
+    const [expiresAt, expectedChallenge] = savedChallenge.split(':')
+
+    // Whether it works or fails, the challenge can only be used once
+    if (
+      !expectedChallenge ||
+      !(Number(expiresAt) > Date.now()) ||
+      !(await this._consumeChallenge(user[authFields.id], savedChallenge))
+    ) {
+      throw new DbAuthError.WebAuthnError(
+        'The confirmation has expired, please try again',
+      )
+    }
+
+    const { credential, user: owner } = await this._findAssertionOwner()
+
+    // The browser is asked to only use the user's own passkeys, but nothing
+    // forces it to
+    if (owner[authFields.id] !== user[authFields.id]) {
+      throw new DbAuthError.WebAuthnError('Credentials not found')
+    }
+
+    const authenticationInfo = await this._verifyAssertion({
+      credential,
+      expectedChallenge,
+    })
+
+    // Authenticators don't have to return it when they're told which
+    // credentials to use
+    if (this.normalizedRequest.jsonBody?.response?.userHandle) {
+      this._verifyUserHandle(owner)
+    }
+
+    await this._updateCounter(credential, authenticationInfo)
+
+    return [
+      true,
+      this._temporaryCookieHeaders(
+        IDENTITY_CONFIRMATION_COOKIE_NAME,
+        // `_getCurrentUser` has already checked that there is a session
+        (expiresAt) =>
+          encodeIdentityConfirmation(
+            this.encryptedSession as string,
+            expiresAt,
+          ),
+        (this.options.webAuthn.confirmationExpires ||
+          DEFAULT_CONFIRMATION_EXPIRES) * 1000,
       ),
     ]
   }
@@ -1365,7 +1496,7 @@ export class DbAuthHandler<
 
     return [
       regOptions,
-      this._newChallengeHeaders(
+      this._temporaryCookieHeaders(
         SIGNUP_CHALLENGE_COOKIE_NAME,
         (expiresAt) =>
           encodeSignupChallenge(
@@ -1386,7 +1517,7 @@ export class DbAuthHandler<
   async webAuthnSignup(): Promise<AuthMethodOutput> {
     // Sent whether it works or fails, so that every attempt starts with a new
     // challenge
-    const clearChallengeCookie = this._challengeCookie(
+    const clearChallengeCookie = this._httpOnlyCookie(
       SIGNUP_CHALLENGE_COOKIE_NAME,
       '',
       'now',
@@ -1973,6 +2104,24 @@ export class DbAuthHandler<
     })
   }
 
+  // Removes the challenge from the user, and tells if it was still there. This
+  // needs `updateMany()`, which checks the challenge and writes the data in a
+  // single query. If two requests use the same challenge at the same time, only
+  // one of them gets `true`
+  async _consumeChallenge(userId: string | number, challenge: string) {
+    const { authFields } = this.options
+
+    const { count } = await this.dbAccessor.updateMany({
+      where: {
+        [authFields.id]: userId,
+        [authFields.challenge as string]: challenge,
+      },
+      data: { [authFields.challenge as string]: null },
+    })
+
+    return count === 1
+  }
+
   // returns the string for the webAuthn set-cookie header
   _webAuthnCookie(id: string, expires: string) {
     return [
@@ -1984,27 +2133,27 @@ export class DbAuthHandler<
     ].join(';')
   }
 
-  // Returns the string for the set-cookie header with a passkey challenge. It
-  // uses the attributes the app has configured, both to set and to clear the
-  // cookie, but the cookie can never be read by scripts
-  _challengeCookie(name: string, value: string, expires: string) {
+  // Returns the string for the set-cookie header of a cookie that only the server
+  // uses. It has the attributes the app has configured, both to set and to clear
+  // the cookie, but the cookie can never be read by scripts
+  _httpOnlyCookie(name: string, value: string, expires: string) {
     return [
       `${name}=${value}`,
       ...this._cookieAttributes({ expires, options: { HttpOnly: true } }),
     ].join(';')
   }
 
-  // Returns the headers for a response with a new challenge that has to be used
-  // within `timeout` milliseconds
-  _newChallengeHeaders(
+  // Returns the headers for a response with a cookie that's valid for `timeout`
+  // milliseconds
+  _temporaryCookieHeaders(
     cookieName: string,
     encode: (expiresAt: Date) => string,
     timeout: number,
   ) {
     const maxAge = Math.ceil(timeout / 1000)
     const expiresAt = new Date(Date.now() + maxAge * 1000)
-    const challengeCookie = [
-      this._challengeCookie(
+    const cookie = [
+      this._httpOnlyCookie(
         cookieName,
         encode(expiresAt),
         expiresAt.toUTCString(),
@@ -2017,7 +2166,7 @@ export class DbAuthHandler<
 
     return new Headers([
       ['cache-control', 'no-store'],
-      ['set-cookie', challengeCookie],
+      ['set-cookie', cookie],
     ])
   }
 

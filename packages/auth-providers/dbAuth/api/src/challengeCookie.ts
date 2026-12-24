@@ -1,9 +1,9 @@
 import { decryptSession, encryptSession } from './shared.js'
 
 /**
- * Creates the value of a cookie that holds a passkey challenge. It's encrypted
- * and authenticated by `encryptSession`, like the session cookie and the OAuth
- * transaction cookie are.
+ * Creates the value of a cookie that holds a passkey challenge, or the result of
+ * one. It's encrypted and authenticated by `encryptSession`, like the session
+ * cookie and the OAuth transaction cookie are.
  *
  * All of these cookies use the same key, so what tells them apart is their
  * contents. The part that holds the user in a session is `null` here, which

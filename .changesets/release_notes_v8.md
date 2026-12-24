@@ -695,6 +695,32 @@ See
 [Managing Passkeys](https://cedarjs.com/docs/auth/dbauth#managing-passkeys)
 in the dbAuth docs.
 
+## Logged in users can confirm who they are with a passkey
+
+Ask for the user's fingerprint/face again before they do something sensitive, like
+changing their email address. Call `client.confirmIdentity()` on the web side:
+
+```tsx
+const { client } = useAuth()
+
+await client.confirmIdentity()
+await changeEmail({ variables: { email } })
+```
+
+and check it on the api side:
+
+```ts
+import { isIdentityConfirmed } from '@cedarjs/auth-dbauth-api'
+
+if (!isIdentityConfirmed(context.request, cookieName)) {
+  throw new ForbiddenError('Confirm who you are and try again')
+}
+```
+
+See
+[Confirming Who the User Is](https://cedarjs.com/docs/auth/dbauth#confirming-who-the-user-is)
+in the dbAuth docs.
+
 ## dbAuth's `login.handler()` is called for WebAuthn and OAuth logins
 
 `login.handler()` can keep a user out by throwing an error, for example because
