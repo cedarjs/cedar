@@ -1542,10 +1542,6 @@ describe('dbAuth', () => {
       return dbAuth.invoke()
     }
 
-    beforeEach(() => {
-      vi.spyOn(console, 'error').mockImplementation(() => {})
-    })
-
     it.each([
       ['null', null],
       ['empty', ''],

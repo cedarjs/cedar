@@ -269,19 +269,15 @@ forgotPassword: {
 
 ### forgotPassword.handler()
 
-This handler is invoked if a user is found with the username/email that they submitted on the Forgot Password page, and that user will be passed as an argument. Inside this function is where you'll send the user a link to reset their password—via an email is most common. The link will, by default, look like:
+This handler is invoked if a user is found with the username/email that they submitted on the Forgot Password page, and that user will be passed as the first argument. The second argument is the reset token. Inside this function is where you'll send the user a link to reset their password—via an email is most common. The link will, by default, look like:
 
 ```
-https://example.com/reset-password?resetToken=${user.resetToken}
+https://example.com/reset-password?resetToken=${resetToken}
 ```
 
-If you changed the path to the Reset Password page in your routes you'll need to change it here. If you used another name for the `resetToken` database field, you'll need to change that here as well:
+If you changed the path to the Reset Password page in your routes you'll need to change it here.
 
-```
-https://example.com/reset-password?resetKey=${user.resetKey}
-```
-
-> Note that although the user table contains a hash of `resetToken`, only for the handler, `user.resetToken` will contain the raw `resetToken` to use for generating a password reset link.
+> Make sure to use the token from the second argument. The user table only has a hash of it, and `user` only has the fields listed in [`allowedUserFields`](#alloweduserfields).
 
 ### resetPassword.enabled
 
