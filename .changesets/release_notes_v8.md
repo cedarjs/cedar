@@ -678,3 +678,14 @@ The page gets the value as a prop, and links to the page have to include it:
 
 For optional trailing slashes, use the router's
 [`trailingSlashes`](https://cedarjs.com/docs/router#trailing-slashes) prop.
+
+## Storybook is built to `web/public/storybook`
+
+`yarn cedar storybook --build` writes to `web/public/storybook`, and
+`--build-directory` is a path in `web/`.
+
+### Upgrading
+
+If you have a script, CI job or `.gitignore` entry that uses `public/storybook`
+in the root of your project, change it to `web/public/storybook`. To keep building
+to the root, pass `--build-directory ../public/storybook`.

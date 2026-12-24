@@ -2305,6 +2305,7 @@ CedarJS supports Storybook by creating stories when generating cells, components
 | :------------------ | :------------------------------------------------------------------------------------------------- |
 | `--open`            | Open Storybook in your browser on start [default: true]. Pass `--no-open` to disable this behavior |
 | `--build`           | Build Storybook                                                                                    |
+| `--build-directory` | Directory in `web/` to build Storybook to [default: public/storybook]                              |
 | `--port`            | Which port to run Storybook on [default: 7910]                                                     |
 
 ## test
