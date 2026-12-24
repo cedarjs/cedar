@@ -461,7 +461,7 @@ const SignoutBtn = () => {
 export default SignoutBtn
 ```
 
-Now we can import [`useAuth` from `@cedarjs/auth`](../authentication.md#api). We'll destructure its `logOut` method and invoke it in the `onClick` function:
+Now we can import [`useAuth` from `@cedarjs/auth`](../authentication.md#destructuring-the-useauth-hook). We'll destructure its `logOut` method and invoke it in the `onClick` function:
 
 ```jsx {1,4,7} title="web/src/components/SignoutBtn/SignoutBtn.js"
 import { useAuth } from '@cedarjs/auth'
@@ -515,7 +515,7 @@ yarn redwood generate component Navigation
 
 This creates `web/src/components/Navigation/Navigation.js`. In that file, let's import [the `Link` component and the `routes` object](../router.md#link-and-named-route-functions) from `@cedarjs/router`.
 
-We'll also import [`useAuth`](../authentication.md#api) since we'll need to subscribe to the auth state in order for our components to decide what to render:
+We'll also import [`useAuth`](../authentication.md#destructuring-the-useauth-hook) since we'll need to subscribe to the auth state in order for our components to decide what to render:
 
 ```jsx title="web/src/components/Navigation/Navigation.js"
 import { Link, routes } from '@cedarjs/router'
@@ -528,7 +528,7 @@ const Navigation = () => {
 export default Navigation
 ```
 
-Let's destructure [`isAuthenticated` from the `useAuth`](../authentication.md#api) API and apply it to some conditionals in the render method:
+Let's destructure [`isAuthenticated` from the `useAuth`](../authentication.md#destructuring-the-useauth-hook) API and apply it to some conditionals in the render method:
 
 ```jsx {5,8-12} title="web/src/components/Navigation/Navigation.js"
 import { Link, routes } from '@cedarjs/router'
