@@ -620,7 +620,7 @@ don't need it. This affects three things:
 
   This overwrites the page, including changes you've made to it. If your app uses
   dbAuth's OAuth, the new page has buttons for Google and GitHub. Delete the ones
-  you don't use.
+  you don't use, and add buttons for other providers again.
 
 - **`webAuthn.expires`.** Remove it from `api/src/functions/auth.ts`. It's a type
   error, and it's ignored if it's there. `login.expires` still sets how long users
