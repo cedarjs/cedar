@@ -237,9 +237,7 @@ export const files = async ({
         extension: typescript ? '.tsx' : '.jsx',
         webPathSection: 'pages',
         generator: 'dbAuth',
-        templatePath: oauthEnabled
-          ? 'signup.oauth.tsx.template'
-          : 'signup.tsx.template',
+        templatePath: signupTemplatePath(webauthn, oauthEnabled),
         templateVars,
       }),
     )
@@ -578,4 +576,14 @@ function loginTemplatePath(webauthn?: boolean | null, oauth?: boolean) {
   }
 
   return 'login.tsx.template'
+}
+
+function signupTemplatePath(webauthn?: boolean | null, oauth?: boolean) {
+  if (webauthn) {
+    return oauth
+      ? 'signup.webAuthn.oauth.tsx.template'
+      : 'signup.webAuthn.tsx.template'
+  }
+
+  return oauth ? 'signup.oauth.tsx.template' : 'signup.tsx.template'
 }

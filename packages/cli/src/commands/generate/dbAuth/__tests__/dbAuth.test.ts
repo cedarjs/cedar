@@ -35,6 +35,8 @@ const dbAuthTemplateFiles = [
   'resetPassword.tsx.template',
   'signup.tsx.template',
   'signup.oauth.tsx.template',
+  'signup.webAuthn.tsx.template',
+  'signup.webAuthn.oauth.tsx.template',
 ]
 dbAuthTemplateFiles.forEach((templateFilename) => {
   mockFiles[path.join(__dirname, `../templates/${templateFilename}`)] = actualFs
@@ -135,6 +137,10 @@ describe('dbAuth', () => {
       { variant: 'default', options: { webauthn: false, oauth: false } },
       { variant: 'WebAuthn', options: { webauthn: true, oauth: false } },
       { variant: 'OAuth', options: { webauthn: false, oauth: true } },
+      {
+        variant: 'WebAuthn and OAuth',
+        options: { webauthn: true, oauth: true },
+      },
     ]
 
     async function generatePages(options: dbAuth.DbAuthFilesOptions) {
@@ -215,6 +221,15 @@ describe('dbAuth', () => {
       expect(signup).not.toContain(passkeys)
       expect(forgotPassword).not.toContain(passkeys)
       expect(passwordLogin).not.toContain(passkeys)
+    })
+
+    it('lets users sign up with a passkey only when WebAuthn is enabled', async () => {
+      for (const { options } of variants) {
+        const { signup } = await generatePages(options)
+
+        expect(signup.includes('Sign up with a passkey')).toBe(options.webauthn)
+        expect(signup.includes('Continue with Google')).toBe(options.oauth)
+      }
     })
 
     it.each(['email', 'E-mail', 'Email address', 'emailAddress'])(

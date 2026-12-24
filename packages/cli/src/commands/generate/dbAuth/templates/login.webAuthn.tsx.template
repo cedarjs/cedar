@@ -26,6 +26,7 @@ const LoginPage = ({ type }: { type?: string }) => {
   } = useAuth()
   const [passkeyFailures, setPasskeyFailures] = useState(0)
   const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
   const [shouldShowWebAuthn, setShouldShowWebAuthn] = useState(false)
   const [showWebAuthn, setShowWebAuthn] = useState(
     !!webAuthn?.isEnabled() && type !== 'password'
@@ -93,7 +94,13 @@ const LoginPage = ({ type }: { type?: string }) => {
   }
 
   const onPasskeyLogIn = async () => {
-    onPasskeyResponse(await logIn({ webAuthn: true }))
+    setPasskeyPending(true)
+
+    try {
+      onPasskeyResponse(await logIn({ webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
+    }
   }
 
   const onPasskeyResponse = (response: { error?: string }) => {
@@ -240,6 +247,7 @@ const LoginPage = ({ type }: { type?: string }) => {
                 type="button"
                 className="rw-button"
                 onClick={onPasskeyLogIn}
+                disabled={passkeyPending}
               >
                 Sign in with a passkey
               </button>

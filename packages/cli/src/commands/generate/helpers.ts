@@ -74,6 +74,7 @@ export const SENSITIVE_FIELDS = [
   'resetToken',
   'resetTokenExpiresAt',
   'webAuthnChallenge',
+  'webAuthnUserHandle',
 ]
 
 /**

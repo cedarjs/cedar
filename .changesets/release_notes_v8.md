@@ -623,6 +623,54 @@ passkey in a new browser.
   changed the ids of existing users, they have to log in some other way and register
   again.
 
+## Users can sign up with a passkey and no password in dbAuth
+
+The signup page that `yarn cedar g dbAuth --webauthn` generates has a "Sign up
+with a passkey" button. You can add one to your own signup page with `signUp()`:
+
+```tsx
+const { signUp } = useAuth()
+
+const response = await signUp({ username, webAuthn: true })
+```
+
+The user is created when the browser has created the passkey, so nothing is left
+behind if the visitor cancels. They can set a password later with the forgot
+password flow.
+
+It's off until you add a field to your user model. To turn it on in an app that
+already uses WebAuthn:
+
+1. Add `webAuthnUserHandle String?` to your `User` model and run
+   `yarn cedar prisma migrate dev`.
+2. Add `userHandle: 'webAuthnUserHandle'` to `authFields` in
+   `api/src/functions/auth.ts`.
+3. Save the passkey in `signup.handler()`. It's `undefined` for users who sign up
+   with a password:
+
+   ```ts
+   handler: ({ username, hashedPassword, salt, passkey }) => {
+     return db.user.create({
+       data: {
+         email: username,
+         hashedPassword,
+         salt,
+         webAuthnUserHandle: passkey?.userHandle,
+         credentials: { create: passkey?.credential },
+       },
+     })
+   },
+   ```
+
+   `hashedPassword` is an empty string for users who sign up with a passkey. Save
+   it and `salt` for them too.
+
+4. Add the button to your signup page, or generate the page again.
+
+See
+[Signing Up with a Passkey](https://cedarjs.com/docs/auth/dbauth#signing-up-with-a-passkey)
+in the dbAuth docs.
+
 ## dbAuth's `login.handler()` is called for WebAuthn and OAuth logins
 
 `login.handler()` can keep a user out by throwing an error, for example because

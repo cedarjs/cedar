@@ -100,7 +100,7 @@ Read the post-install instructions carefully as they contain instructions for ad
 
 Note that if you change the fields named `hashedPassword` and `salt`, and you have some verbose logging in your app, you'll want to scrub those fields from appearing in your logs. See the [Redaction](logger.md#redaction) docs for info.
 
-Renaming these fields also means the SDL and scaffold generators no longer recognize them: by default the generators exclude `hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt` and `webAuthnChallenge` (by name) from generated SDL, forms and cells, so they can't leak through your GraphQL API. (`salt` is only excluded when the model has at least one of the other auth fields too.) If you rename them, make sure to remove your renamed fields from everything you generate for the model yourself — the SDL as well as any scaffolded forms, cells and display pages.
+Renaming these fields also means the SDL and scaffold generators no longer recognize them: by default the generators exclude `hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `webAuthnChallenge` and `webAuthnUserHandle` (by name) from generated SDL, forms and cells, so they can't leak through your GraphQL API. (`salt` is only excluded when the model has at least one of the other auth fields too.) If you rename them, make sure to remove your renamed fields from everything you generate for the model yourself — the SDL as well as any scaffolded forms, cells and display pages.
 
 ## Scaffolding Login/Signup/Forgot Password Pages
 
@@ -202,6 +202,8 @@ signup: {
   }
 }
 ```
+
+If users can [sign up with a passkey](#signing-up-with-a-passkey), the handler also gets a `passkey` to save.
 
 Before `signup.handler()` is invoked, dbAuth will check that the username is unique in the database and throw an error if not.
 
@@ -611,7 +613,7 @@ If you didn't setup WebAuthn at first, but decided you now want WebAuthn, you co
 
 ### Schema Updates
 
-You'll need to add two fields to your `User` model, and a new `UserCredential` model to store the devices that are used and associate them with a user:
+You'll need to add three fields to your `User` model, and a new `UserCredential` model to store the devices that are used and associate them with a user:
 
 ```javascript title="api/db/schema.prisma"
 datasource db {
@@ -635,6 +637,7 @@ model User {
   resetTokenExpiresAt DateTime?
   // highlight-start
   webAuthnChallenge   String? @unique
+  webAuthnUserHandle  String?
   credentials         UserCredential[]
   // highlight-end
 }
@@ -693,6 +696,7 @@ export const handler = async (event, context) => {
       resetTokenExpiresAt: 'resetTokenExpiresAt',
       // highlight-start
       challenge: 'webAuthnChallenge',
+      userHandle: 'webAuthnUserHandle',
       // highlight-end
     },
 
@@ -740,6 +744,7 @@ export const handler = async (event, context) => {
 
 - `credentialModelAccessor` specifies the name of the accessor that you call to access the model you created to store credentials. If your model name is `UserCredential` then this field would be `userCredential` as that's how Prisma's naming conventions work.
 - `authFields.challenge` specifies the name of the field in the user model that will hold the WebAuthn challenge string while a user registers a device. This string is generated automatically whenever a registration starts and is one more verification that the browser request came from this user. A user can only have one registration going at a time. The most recent one will clobber any previous one that's in progress. Logins don't use this field. They keep the challenge in an [encrypted cookie](#signing-in-with-a-passkey).
+- `authFields.userHandle` specifies the name of an optional field in the user model that holds what a user's passkeys identify them with. It's only saved for users who [sign up with a passkey](#signing-up-with-a-passkey), which isn't possible without this field. Other users' passkeys identify them with their id.
 - `webAuthn.enabled` is a boolean, denoting whether the server should respond to webAuthn requests. If you decide to stop using WebAuthn, you'll want to turn it off here as well as update the LoginPage to stop prompting.
 - `webAuthn.expires` is the number of seconds that the browser keeps the `webAuthn` cookie. The cookie is set when a user registers a device or logs in with one, and it makes `client.isEnabled()` return `true`. The generated LoginPage uses that to open the fingerprint/face prompt as soon as the page loads. When the cookie has expired the page shows the username/password form. This is not a security limit: the user's passkey still works for [signing in](#signing-in-with-a-passkey). Browsers can have a limit of their own for how long they keep cookies. In Chrome it's 400 days.
 - `webAuthn.name` is the name of the app that will show in some browser's prompts to use the device
@@ -877,12 +882,13 @@ The `client` that we gave to the `AuthProvider` can be destructured from `useAut
 const { isAuthenticated, client, logIn } = useAuth()
 ```
 
-`client` gives you access to five functions for working with WebAuthn:
+`client` gives you access to six functions for working with WebAuthn:
 
 - `client.isSupported()`: returns a Promise which resolves to a boolean—whether or not WebAuthn is supported in the current browser browser
 - `client.isEnabled()`: returns a boolean for whether the user currently has a `webAuthn` cookie, which means they have registered or logged in with a passkey in this browser
 - `client.register()`: returns a Promise which gets options from the server, presents the prompt to scan your fingerprint/face, and then sends the result up to the server. It will either resolve successfully with an object `{ verified: true }` or throw an error. This function is used when the user has not registered this device yet (`client.isEnabled()` returns `false`).
 - `client.authenticate()`: returns a Promise which gets options from the server, presents the prompt to scan the user's fingerprint/face, and then sends the result up to the server. It will either resolve successfully with `true` or throw an error. The user can pick any passkey they have for your site, and `client.isEnabled()` doesn't have to be `true`. See the next section
+- `client.signUp({ username, ...userAttributes })`: returns a Promise which presents the prompt to create a passkey, and then creates a user that logs in with it. It will either resolve with the response from the server or throw an error. See [Signing Up with a Passkey](#signing-up-with-a-passkey)
 - `client.authenticateWithAutofill({ signal })`: like `client.authenticate()`, but the user picks the passkey in the browser's autofill. See [Passkeys in the Browser's Autofill](#passkeys-in-the-browsers-autofill)
 
 ### Signing In with a Passkey
@@ -929,7 +935,7 @@ For example, use `if (response.error && response.errorCode !== 'canceled')` to n
 
 A few things to know:
 
-- Users have to register a passkey first, which they do while logged in, with `client.register()`.
+- Users have to have a passkey first. They get one when they [sign up with a passkey](#signing-up-with-a-passkey), or with `client.register()` while they are logged in.
 - A credential that isn't discoverable can't be used, because the browser can't find it. That can be the case for security keys registered with Cedar v7 or earlier. Users with such a key have to log in some other way and register it again with `client.register()`.
 - [`login.handler()`](#loginhandler) is called before the user is logged in, like when they log in with a password. If it throws, `logIn({ webAuthn: true })` returns an `error` that includes the message, and `client.authenticate()` throws.
 - The challenge that the passkey signs is stored in an encrypted, `HttpOnly` cookie named `passkey-login-challenge`. It has the attributes you configure in [`cookie`](#cookie-config), and it's valid for `webAuthn.timeout`, or at least 10 minutes for a login that uses the browser's autofill. A browser has one such cookie, so the login that was started last is the one that works. If the user has the login page open in two tabs, the first try in the older tab can fail. The generated login page then starts over, so trying again works.
@@ -979,6 +985,90 @@ It rejects if the user can't pick a passkey, and you can usually ignore that. It
 - `signal` is aborted
 - another passkey prompt is opened, by `logIn({ webAuthn: true })` or `client.register()`. If your page also has a passkey button, call `logIn({ webAuthn: 'autofill' })` again when the login with the button has failed
 - the user closes the fingerprint/face prompt, in some browsers
+
+### Signing Up with a Passkey
+
+Users can sign up with a passkey and never choose a password. The signup page that `yarn cedar g dbAuth --webauthn` generates has a "Sign up with a passkey" button for this. To add one to your own signup page, call `signUp()` with `webAuthn: true` and no password:
+
+```tsx
+const { signUp } = useAuth()
+
+const onPasskeySignUp = async (username: string) => {
+  const response = await signUp({ username, webAuthn: true })
+
+  if (response.message) {
+    // The user was created, but not logged in
+    toast(response.message)
+  } else if (response.error) {
+    toast.error(response.error)
+  }
+}
+```
+
+Anything else you pass to `signUp()` ends up in `userAttributes`, like it does for a signup with a password.
+
+It needs the field that [`authFields.userHandle`](#function-config) is the name of. If your app doesn't have it, add it to your `User` model, run `yarn cedar prisma migrate dev` and add the name to `authFields`:
+
+```prisma title="api/db/schema.prisma"
+model User {
+  // ...
+  webAuthnUserHandle  String?
+}
+```
+
+```ts title="api/src/functions/auth.ts"
+authFields: {
+  // ...
+  userHandle: 'webAuthnUserHandle',
+},
+```
+
+Then save `passkey` in [`signup.handler()`](#signuphandler). It's `undefined` for users who sign up with a password. Prisma leaves out fields that are `undefined`, so the same code works for both:
+
+```ts title="api/src/functions/auth.ts"
+handler: ({ username, hashedPassword, salt, passkey }) => {
+  return db.user.create({
+    data: {
+      email: username,
+      hashedPassword,
+      salt,
+      // highlight-start
+      webAuthnUserHandle: passkey?.userHandle,
+      credentials: { create: passkey?.credential },
+      // highlight-end
+    },
+  })
+},
+```
+
+Create the user and the credential in the same call, like above. Then the database saves both or neither, so if something goes wrong the user can try again with the same username.
+
+`passkey.credential` has the fields `id`, `publicKey`, `transports` and `counter`. If they have other names in your `UserCredential` model, map them:
+
+```ts
+credentials: {
+  create: passkey && {
+    credentialId: passkey.credential.id,
+    // ...
+  },
+},
+```
+
+The browser creates the passkey first. The user is only created when the server has verified it, so a visitor who cancels the prompt can try again, or sign up with a password, with the same username. When the signup fails, the result has an `error` that you can show to the user, and an `errorCode`:
+
+| `errorCode` | Why the signup failed                                                             |
+| ----------- | --------------------------------------------------------------------------------- |
+| `canceled`  | The user closed the prompt, or it timed out. Browsers don't tell which            |
+| `failed`    | Anything else, for example that the username is taken or `signup.handler()` threw |
+
+A few things to know:
+
+- If `signup.handler()` creates a user without saving the passkey, `signUp()` returns an error that says so. The user is still in your database, but can't log in, so try it out before you let users sign up this way.
+- `signup.handler()` gets an empty string as `hashedPassword`. No password matches it, so the user can only log in with their passkey. `signup.passwordValidation()` isn't called.
+- Save the `salt` even though there is no password. It's needed if the user sets a password later, and if your handler returns a message instead of the user, it's how dbAuth finds the user to check that the passkey was saved.
+- Users can set a password with the [forgot password](#forgotpasswordhandler) flow. That is also how they get back in if they lose their passkey, so keep it enabled, or give them some other way to recover their account.
+- If the signup fails after the prompt, for example because `signup.handler()` throws, the user has a passkey in their password manager that doesn't work. Check what you can in the page, before you call `signUp()`. dbAuth checks that the username is free before it opens the prompt.
+- The challenge that the browser gets is stored in an encrypted, `HttpOnly` cookie named `passkey-signup-challenge`. It has the attributes you configure in [`cookie`](#cookie-config), and it's valid for `webAuthn.timeout`.
 
 ## OAuth
 

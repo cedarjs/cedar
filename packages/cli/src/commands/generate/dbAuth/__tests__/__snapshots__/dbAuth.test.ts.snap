@@ -2233,6 +2233,7 @@ const LoginPage = ({ type }) => {
   const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
   const [passkeyFailures, setPasskeyFailures] = useState(0)
   const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
   const [shouldShowWebAuthn, setShouldShowWebAuthn] = useState(false)
   const [showWebAuthn, setShowWebAuthn] = useState(
     !!webAuthn?.isEnabled() && type !== 'password'
@@ -2303,7 +2304,13 @@ const LoginPage = ({ type }) => {
   }
 
   const onPasskeyLogIn = async () => {
-    onPasskeyResponse(await logIn({ webAuthn: true }))
+    setPasskeyPending(true)
+
+    try {
+      onPasskeyResponse(await logIn({ webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
+    }
   }
 
   const onPasskeyResponse = (response) => {
@@ -2450,6 +2457,7 @@ const LoginPage = ({ type }) => {
                 type="button"
                 className="rw-button"
                 onClick={onPasskeyLogIn}
+                disabled={passkeyPending}
               >
                 Sign in with a passkey
               </button>
@@ -2645,7 +2653,7 @@ export default ResetPasswordPage
 `;
 
 exports[`dbAuth > handler > produces the correct files with custom username and password set via prompt and with webauthn enabled via flag 4`] = `
-"import { useEffect, useRef } from 'react'
+"import { useEffect, useRef, useState } from 'react'
 
 import {
   Form,
@@ -2654,6 +2662,7 @@ import {
   PasswordField,
   FieldError,
   Submit,
+  useForm,
 } from '@cedarjs/forms'
 import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
@@ -2662,7 +2671,14 @@ import { toast, Toaster } from '@cedarjs/web/toast'
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, loading, signUp } = useAuth()
+  const { isAuthenticated, client: webAuthn, loading, signUp } = useAuth()
+  const formMethods = useForm()
+  const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
+
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
 
   // focus on email box on page load
   const emailRef = useRef(null)
@@ -2676,6 +2692,35 @@ const SignupPage = () => {
       password: data.secret,
     })
 
+    onResponse(response)
+  }
+
+  // the user is only created when they have created a passkey, so they can cancel
+  // and sign up some other way
+  const onPasskeySignUp = async () => {
+    setPasskeyPending(true)
+
+    try {
+      // a passkey is used instead of a secret, so only the email is needed
+      if (!(await formMethods.trigger('email'))) {
+        return
+      }
+
+      // this doesn't submit the form, so the browser has to be asked to validate
+      // the field
+      if (!emailRef.current?.reportValidity()) {
+        return
+      }
+
+      const username = formMethods.getValues('email')
+
+      onResponse(await signUp({ username, webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
+    }
+  }
+
+  const onResponse = (response) => {
     if (response.message) {
       toast(response.message)
     } else if (response.error) {
@@ -2708,7 +2753,11 @@ const SignupPage = () => {
 
             <div className="rw-segment-main">
               <div className="rw-form-wrapper">
-                <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                <Form
+                  formMethods={formMethods}
+                  onSubmit={onSubmit}
+                  className="rw-form-wrapper"
+                >
                   <Label
                     name="email"
                     className="rw-label"
@@ -2758,6 +2807,19 @@ const SignupPage = () => {
                     </Submit>
                   </div>
                 </Form>
+
+                {passkeysSupported && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={onPasskeySignUp}
+                      disabled={passkeyPending}
+                    >
+                      Sign up with a passkey
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -2898,6 +2960,7 @@ const LoginPage = ({ type }) => {
   const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
   const [passkeyFailures, setPasskeyFailures] = useState(0)
   const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
   const [shouldShowWebAuthn, setShouldShowWebAuthn] = useState(false)
   const [showWebAuthn, setShowWebAuthn] = useState(
     !!webAuthn?.isEnabled() && type !== 'password'
@@ -2968,7 +3031,13 @@ const LoginPage = ({ type }) => {
   }
 
   const onPasskeyLogIn = async () => {
-    onPasskeyResponse(await logIn({ webAuthn: true }))
+    setPasskeyPending(true)
+
+    try {
+      onPasskeyResponse(await logIn({ webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
+    }
   }
 
   const onPasskeyResponse = (response) => {
@@ -3115,6 +3184,7 @@ const LoginPage = ({ type }) => {
                 type="button"
                 className="rw-button"
                 onClick={onPasskeyLogIn}
+                disabled={passkeyPending}
               >
                 Sign in with a passkey
               </button>
@@ -3310,7 +3380,7 @@ export default ResetPasswordPage
 `;
 
 exports[`dbAuth > handler > produces the correct files with custom username and password set via prompt and with webauthn enabled via prompt 4`] = `
-"import { useEffect, useRef } from 'react'
+"import { useEffect, useRef, useState } from 'react'
 
 import {
   Form,
@@ -3319,6 +3389,7 @@ import {
   PasswordField,
   FieldError,
   Submit,
+  useForm,
 } from '@cedarjs/forms'
 import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
@@ -3327,7 +3398,14 @@ import { toast, Toaster } from '@cedarjs/web/toast'
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, loading, signUp } = useAuth()
+  const { isAuthenticated, client: webAuthn, loading, signUp } = useAuth()
+  const formMethods = useForm()
+  const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
+
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
 
   // focus on email box on page load
   const emailRef = useRef(null)
@@ -3341,6 +3419,35 @@ const SignupPage = () => {
       password: data.secret,
     })
 
+    onResponse(response)
+  }
+
+  // the user is only created when they have created a passkey, so they can cancel
+  // and sign up some other way
+  const onPasskeySignUp = async () => {
+    setPasskeyPending(true)
+
+    try {
+      // a passkey is used instead of a secret, so only the email is needed
+      if (!(await formMethods.trigger('email'))) {
+        return
+      }
+
+      // this doesn't submit the form, so the browser has to be asked to validate
+      // the field
+      if (!emailRef.current?.reportValidity()) {
+        return
+      }
+
+      const username = formMethods.getValues('email')
+
+      onResponse(await signUp({ username, webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
+    }
+  }
+
+  const onResponse = (response) => {
     if (response.message) {
       toast(response.message)
     } else if (response.error) {
@@ -3373,7 +3480,11 @@ const SignupPage = () => {
 
             <div className="rw-segment-main">
               <div className="rw-form-wrapper">
-                <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                <Form
+                  formMethods={formMethods}
+                  onSubmit={onSubmit}
+                  className="rw-form-wrapper"
+                >
                   <Label
                     name="email"
                     className="rw-label"
@@ -3423,6 +3534,19 @@ const SignupPage = () => {
                     </Submit>
                   </div>
                 </Form>
+
+                {passkeysSupported && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={onPasskeySignUp}
+                      disabled={passkeyPending}
+                    >
+                      Sign up with a passkey
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>

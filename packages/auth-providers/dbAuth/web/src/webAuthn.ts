@@ -1,6 +1,7 @@
 import type {
   AuthenticationResponseJSON,
   PublicKeyCredentialRequestOptionsJSON,
+  RegistrationResponseJSON,
 } from '@simplewebauthn/browser'
 
 class WebAuthnRegistrationError extends Error {
@@ -18,6 +19,31 @@ class WebAuthnRegistrationError extends Error {
  * - `failed`: anything else
  */
 export type WebAuthnLoginErrorCode = 'canceled' | 'passkey_not_found' | 'failed'
+
+/**
+ * Why a signup with a passkey failed:
+ * - `canceled`: the user closed the prompt, or it timed out. Browsers don't
+ *   tell which
+ * - `failed`: anything else, for example that the username is taken
+ */
+export type WebAuthnSignupErrorCode = 'canceled' | 'failed'
+
+class WebAuthnSignupError extends Error {
+  code: WebAuthnSignupErrorCode = 'failed'
+
+  constructor(message: string) {
+    super(message)
+    this.name = 'WebAuthnSignupError'
+  }
+}
+
+class WebAuthnSignupCanceledError extends WebAuthnSignupError {
+  constructor() {
+    super('The passkey signup was canceled or timed out')
+    this.name = 'WebAuthnSignupCanceledError'
+    this.code = 'canceled'
+  }
+}
 
 class WebAuthnAuthenticationError extends Error {
   code: WebAuthnLoginErrorCode = 'failed'
@@ -88,7 +114,7 @@ export default class WebAuthnClient {
     }
   }
 
-  /** Sets a function to call when `authenticate()` has logged the user in */
+  /** Sets a function to call when a passkey has logged the user in */
   setOnAuthenticated(onAuthenticated: () => void) {
     this.onAuthenticated = onAuthenticated
   }
@@ -162,7 +188,7 @@ export default class WebAuthnClient {
    * The promise is pending until the user picks a passkey. It rejects with a
    * `WebAuthnAutofillError` if that can't happen: when the browser doesn't
    * support it, when `signal` is aborted, or when `authenticate()`,
-   * `register()` or this method is called.
+   * `register()`, `signUp()` or this method is called.
    */
   async authenticateWithAutofill({ signal }: { signal?: AbortSignal } = {}) {
     this.stopAutofill?.()
@@ -390,6 +416,65 @@ export default class WebAuthnClient {
     }
 
     return true
+  }
+
+  /**
+   * Creates a passkey, and then a user that logs in with it. No user is created
+   * if the visitor cancels.
+   *
+   * Resolves with what the server returns: the user when they have been logged
+   * in, or an object with a `message` when they haven't.
+   */
+  async signUp(attributes: Record<string, unknown> & { username: string }) {
+    this.stopAutofill?.()
+
+    const optionsJSON = await this.postSignup({
+      username: attributes.username,
+      method: 'webAuthnSignupOptions',
+    })
+    const { startRegistration } = await import('@simplewebauthn/browser')
+
+    let passkey: RegistrationResponseJSON
+
+    try {
+      passkey = await startRegistration({ optionsJSON })
+    } catch (e) {
+      // Browsers don't tell why, to protect the user's privacy
+      if (e instanceof Error && e.name === 'NotAllowedError') {
+        throw new WebAuthnSignupCanceledError()
+      }
+
+      throw new WebAuthnSignupError(
+        `Could not create a passkey: ${e instanceof Error ? e.message : String(e)}`,
+      )
+    }
+
+    const response = await this.postSignup({
+      ...attributes,
+      passkey,
+      method: 'webAuthnSignup',
+    })
+
+    this.onAuthenticated?.()
+
+    return response
+  }
+
+  private async postSignup(body: Record<string, unknown>) {
+    const response = await fetch(this.getAuthApiUrl(), {
+      credentials: 'include',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    const json = await response.json()
+
+    if (!response.ok) {
+      // The app can configure this message, so it's not changed here
+      throw new WebAuthnSignupError(json.error)
+    }
+
+    return json
   }
 }
 
