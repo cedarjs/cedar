@@ -252,7 +252,6 @@ describe('dbAuth', () => {
       },
       webAuthn: {
         enabled: true,
-        expires: 60 * 30,
         name: 'Webauthn Test',
         domain: 'localhost',
         origin: 'http://localhost:8910',
@@ -325,32 +324,6 @@ describe('dbAuth', () => {
       expiresAt.setSeconds(expiresAt.getSeconds() + options.login.expires)
 
       expect(dbAuth.sessionExpiresDate).toEqual(expiresAt.toUTCString())
-    })
-  })
-
-  describe('webAuthnExpiresDate', () => {
-    it('returns a date in the future as a UTCString', async () => {
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-      const expiresAt = new Date()
-      expiresAt.setSeconds(expiresAt.getSeconds() + options.webAuthn.expires)
-
-      // The test originally just looked like this:
-      // expect(dbAuth.webAuthnExpiresDate).toEqual(expiresAt.toUTCString())
-      // But we've had some flakyness because of timing, like
-      // Expected: "Sat, 15 Mar 2025 07:30:03 GMT"
-      // Received: "Sat, 15 Mar 2025 07:30:02 GMT"
-      // This happens when the test runs right at the flip of one second to the
-      // next
-
-      // If the expiration dates don't match, try subtracting one second from
-      // the time we compare to since that time is set after the webAuthn
-      // expiration date is set in the DbAuthHandler constructor
-      if (expiresAt.toUTCString() !== dbAuth.webAuthnExpiresDate) {
-        expiresAt.setSeconds(expiresAt.getSeconds() - 1)
-      }
-
-      expect(dbAuth.webAuthnExpiresDate).toEqual(expiresAt.toUTCString())
     })
   })
 
@@ -3075,7 +3048,7 @@ describe('dbAuth', () => {
       )
     })
 
-    it('sets session and webAuthn cookies when the assertion verifies', async () => {
+    it('sets the session cookie when the assertion verifies', async () => {
       const user = await createDbUser({
         id: 2,
       })
@@ -3111,9 +3084,6 @@ describe('dbAuth', () => {
       const cookies = headers.getSetCookie().join(';')
 
       expect(body).toEqual(true)
-      expect(cookies).toMatch(
-        'webAuthn=D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs',
-      )
       expect(cookies).toMatch('session=')
     })
   })
@@ -3316,24 +3286,6 @@ describe('dbAuth', () => {
         expect(e).toBeInstanceOf(dbAuthError.NoWebAuthnConfigError)
       }
       expect.assertions(1)
-    })
-  })
-
-  describe('_webAuthnCookie', () => {
-    it('returns the parts needed for the webAuthn cookie, defaulted to future expire', async () => {
-      const dbAuth = new DbAuthHandler({ headers: {} }, context, options)
-      await dbAuth.init()
-
-      expect(dbAuth._webAuthnCookie('1234')).toMatch('webAuthn=1234;Expires=')
-    })
-
-    it('returns the parts needed for the expire the webAuthn cookie', async () => {
-      const dbAuth = new DbAuthHandler({ headers: {} }, context, options)
-      await dbAuth.init()
-
-      expect(dbAuth._webAuthnCookie('1234', 'now')).toMatch(
-        'webAuthn=1234;Expires=Thu, 01 Jan 1970 00:00:00 GMT',
-      )
     })
   })
 

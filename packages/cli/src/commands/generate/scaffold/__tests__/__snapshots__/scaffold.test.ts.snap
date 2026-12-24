@@ -1646,15 +1646,6 @@ exports[`in javascript (default) mode > creates a stylesheet 1`] = `
   text-align: center;
   flex-basis: 100%;
 }
-.rw-webauthn-wrapper {
-  margin: 1.5rem 1rem 1rem;
-  line-height: 1.4;
-}
-.rw-webauthn-wrapper h2 {
-  font-size: 150%;
-  font-weight: bold;
-  margin-bottom: 1rem;
-}
 "
 `;
 
@@ -3421,15 +3412,6 @@ exports[`in typescript mode > creates a stylesheet 1`] = `
   text-align: center;
   flex-basis: 100%;
 }
-.rw-webauthn-wrapper {
-  margin: 1.5rem 1rem 1rem;
-  line-height: 1.4;
-}
-.rw-webauthn-wrapper h2 {
-  font-size: 150%;
-  font-weight: bold;
-  margin-bottom: 1rem;
-}
 "
 `;
 
@@ -4360,15 +4342,6 @@ exports[`tailwind flag > set to \`false\` generates a scaffold.css with raw CSS 
   text-align: center;
   flex-basis: 100%;
 }
-.rw-webauthn-wrapper {
-  margin: 1.5rem 1rem 1rem;
-  line-height: 1.4;
-}
-.rw-webauthn-wrapper h2 {
-  font-size: 150%;
-  font-weight: bold;
-  margin-bottom: 1rem;
-}
 "
 `;
 
@@ -4614,12 +4587,6 @@ exports[`tailwind flag > set to \`true\` generates a scaffold.css with Tailwind 
 }
 .rw-login-link {
   @apply mt-4 text-gray-600 text-sm text-center w-full;
-}
-.rw-webauthn-wrapper {
-  @apply mt-6 mx-4 leading-6;
-}
-.rw-webauthn-wrapper h2 {
-  @apply mb-4 text-xl font-bold;
 }
 "
 `;

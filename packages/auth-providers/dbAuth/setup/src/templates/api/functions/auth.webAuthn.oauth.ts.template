@@ -368,12 +368,6 @@ export const handler = async (
     // See https://cedarjs.com/docs/auth/dbauth#webauthn for options
     webAuthn: {
       enabled: true,
-      // How long, in seconds, the browser remembers that the user has logged in
-      // with a fingerprint/face scan (default is 10 years). Until then, the
-      // login page asks for it as soon as the page loads. The user's passkey
-      // doesn't expire. The `login.expires` time denotes how many seconds before
-      // a user will be logged out.
-      expires: 60 * 60 * 24 * 365 * 10,
       name: 'Cedar Application',
       domain:
         process.env.NODE_ENV === 'development' ? 'localhost' : 'server.com',

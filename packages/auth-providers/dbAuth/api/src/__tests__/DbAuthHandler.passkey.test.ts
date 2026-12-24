@@ -160,7 +160,6 @@ beforeEach(() => {
     changePassword: { enabled: false },
     webAuthn: {
       enabled: true,
-      expires: 60 * 30,
       name: 'Test',
       domain: 'localhost',
       origin: 'http://localhost:8910',
@@ -333,18 +332,15 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         expect(response.setCookies.map((c) => c.split('=')[0])).toEqual([
           'auth-provider',
           'session',
-          'webAuthn',
           CHALLENGE_COOKIE,
         ])
-        expect(browser.cookies.get('webAuthn')).toBe(passkey.id)
         expect(browser.cookies.has(CHALLENGE_COOKIE)).toBe(false)
       },
     )
 
     it('sends options that do not depend on who is asking', async () => {
-      const passkey = await registerPasskey()
+      await registerPasskey()
       const browser = new Browser()
-      browser.cookies.set('webAuthn', passkey.id)
       browser.cookies.set('session', encryptSession('{"id":1};token'))
       vi.clearAllMocks()
 
@@ -1489,7 +1485,6 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       expect(response.setCookies.map((c) => c.split('=')[0])).toEqual([
         'auth-provider',
         'session',
-        'webAuthn',
         SIGNUP_CHALLENGE_COOKIE,
       ])
       expect(

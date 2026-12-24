@@ -252,7 +252,6 @@ describe('dbAuth', () => {
       },
       webAuthn: {
         enabled: true,
-        expires: 60 * 30,
         name: 'Webauthn Test',
         domain: 'localhost',
         origin: 'http://localhost:8910',
@@ -325,17 +324,6 @@ describe('dbAuth', () => {
       expiresAt.setSeconds(expiresAt.getSeconds() + options.login.expires)
 
       expect(dbAuth.sessionExpiresDate).toEqual(expiresAt.toUTCString())
-    })
-  })
-
-  describe('webAuthnExpiresDate', () => {
-    it('returns a date in the future as a UTCString', async () => {
-      const dbAuth = new DbAuthHandler(req, context, options)
-      await dbAuth.init()
-      const expiresAt = new Date()
-      expiresAt.setSeconds(expiresAt.getSeconds() + options.webAuthn.expires)
-
-      expect(dbAuth.webAuthnExpiresDate).toEqual(expiresAt.toUTCString())
     })
   })
 
@@ -2579,7 +2567,7 @@ describe('dbAuth', () => {
       )
     })
 
-    it('sets session and webAuthn cookies when the assertion verifies', async () => {
+    it('sets the session cookie when the assertion verifies', async () => {
       const user = await createDbUser({
         id: 2,
       })
@@ -2617,9 +2605,6 @@ describe('dbAuth', () => {
       const cookies = headers.getSetCookie().join(';')
 
       expect(body).toEqual(true)
-      expect(cookies).toMatch(
-        'webAuthn=D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs',
-      )
       expect(cookies).toMatch('session=')
     })
 
@@ -2900,22 +2885,6 @@ describe('dbAuth', () => {
         expect(e).toBeInstanceOf(dbAuthError.NoWebAuthnConfigError)
       }
       expect.assertions(1)
-    })
-  })
-
-  describe('_webAuthnCookie', () => {
-    it('returns the parts needed for the webAuthn cookie, defaulted to future expire', () => {
-      const dbAuth = new DbAuthHandler({ headers: {} }, context, options)
-
-      expect(dbAuth._webAuthnCookie('1234')).toMatch('webAuthn=1234;Expires=')
-    })
-
-    it('returns the parts needed for the expire the webAuthn cookie', () => {
-      const dbAuth = new DbAuthHandler({ headers: {} }, context, options)
-
-      expect(dbAuth._webAuthnCookie('1234', 'now')).toMatch(
-        'webAuthn=1234;Expires=Thu, 01 Jan 1970 00:00:00 GMT',
-      )
     })
   })
 

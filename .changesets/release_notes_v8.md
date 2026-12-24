@@ -604,10 +604,35 @@ in the dbAuth docs.
 
 ### Upgrading
 
-There's nothing to change in your code, and no schema change. Login pages
-generated with earlier versions keep working. They don't have the button or
-the autofill. Add them, or generate the page again, to let users log in with a
-passkey in a new browser.
+There's no schema change, but dbAuth has no `webAuthn` cookie. It told the login
+page that the user had logged in with a passkey in that browser, and passkey logins
+don't need it. This affects three things:
+
+- **The login page.** `client.isEnabled()` doesn't exist. Login pages generated
+  with earlier versions call it while they render, so they crash. Generate the page
+  again, or remove everything that depends on `isEnabled()` and add the button and
+  the autofill:
+
+  ```bash
+  yarn cedar g dbAuth --webauthn --skip-change --skip-forgot --skip-reset \
+    --skip-signup --force
+  ```
+
+  This overwrites the page, including changes you've made to it, like buttons for
+  OAuth logins. Add them again after you've run the command.
+
+- **`webAuthn.expires`.** Remove it from `api/src/functions/auth.ts`. It's a type
+  error, and it's ignored if it's there. `login.expires` still sets how long users
+  stay logged in.
+- **How users get a passkey.** The generated login page doesn't ask users to turn on
+  WebAuthn after they've logged in with a password. New users can create a passkey on
+  the signup page. Let existing users add one by calling `client.register()` when
+  they are logged in, for example on a
+  [page where they manage their passkeys](https://cedarjs.com/docs/auth/dbauth#managing-passkeys).
+
+The upgrade script lists the files that use `isEnabled()` or `webAuthn.expires`.
+
+Some users are affected too:
 
 - **Credentials that aren't discoverable can't be used to log in.** TouchID,
   FaceID, Windows Hello and password managers usually create discoverable
@@ -679,9 +704,14 @@ passkeys:
 ```tsx
 const { client } = useAuth()
 
-const passkeys = await client.getPasskeys()
-await client.register()
-await client.deletePasskey(passkeys[0].id)
+// The logged in user's passkeys. Each one has an `id`
+const passkeys = await client?.getPasskeys()
+
+// Lets the user add one
+await client?.register()
+
+// Deletes one of them
+await client?.deletePasskey(id)
 ```
 
 `client.register()` throws if the device already has a passkey for the user.
@@ -703,7 +733,7 @@ changing their email address. Call `client.confirmIdentity()` on the web side:
 ```tsx
 const { client } = useAuth()
 
-await client.confirmIdentity()
+await client?.confirmIdentity()
 await changeEmail({ variables: { email } })
 ```
 

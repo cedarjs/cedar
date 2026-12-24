@@ -211,24 +211,6 @@ export const dbAuthSession = (
   return session
 }
 
-export const webAuthnSession = (event: APIGatewayProxyEvent | Request) => {
-  const cookieHeader = extractCookie(event)
-
-  if (!cookieHeader) {
-    return null
-  }
-
-  const webAuthnCookie = cookieHeader.split(';').find((cook: string) => {
-    return cook.split('=')[0].trim() === 'webAuthn'
-  })
-
-  if (!webAuthnCookie || webAuthnCookie === 'webAuthn=') {
-    return null
-  }
-
-  return webAuthnCookie.split('=')[1].trim()
-}
-
 export const hashToken = (token: string) => {
   return crypto.createHash('sha256').update(token).digest('hex')
 }

@@ -212,7 +212,6 @@ interface ChangePasswordFlowOptions<TUser = UserType> {
 
 interface WebAuthnFlowOptions<TUser = UserType> {
   enabled: boolean
-  expires: number
   name: string
   domain: string
   origin: string
@@ -445,7 +444,6 @@ export class DbAuthHandler<
   sessionCsrfToken: string | undefined
   corsContext: CorsContext | undefined
   sessionExpiresDate: string
-  webAuthnExpiresDate: string
   encryptedSession: string | null = null
   createResponse: (
     response: {
@@ -590,13 +588,6 @@ export class DbAuthHandler<
     this.sessionExpiresDate = createExpiresAtDate(
       (this.options.login as LoginFlowOptions).expires,
     )
-
-    const webAuthnExpiresAt = new Date()
-    webAuthnExpiresAt.setSeconds(
-      webAuthnExpiresAt.getSeconds() +
-        ((this.options?.webAuthn as WebAuthnFlowOptions)?.expires || 0),
-    )
-    this.webAuthnExpiresDate = webAuthnExpiresAt.toUTCString()
 
     // Note that we handle these headers differently in functions/graphql.ts
     // because it's handled by graphql-yoga, so we map the cors config to yoga config
@@ -1310,9 +1301,6 @@ export class DbAuthHandler<
     user: Record<string, any>,
     authenticationInfo: AuthenticationInfo,
   ): Promise<[boolean, Headers]> {
-    // `webAuthnAuthenticate` has already checked that WebAuthn is enabled
-    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
-
     // The passkey has made a valid signature, so the counter is updated even if
     // `login.handler()` then keeps the user out. That way the same assertion
     // can't be used again if they're let in later
@@ -1322,15 +1310,6 @@ export class DbAuthHandler<
 
     // get the regular `login` cookies
     const [, headers] = this._loginResponse(handlerUser)
-
-    // Now add the webAuthN cookies
-    headers.append(
-      'set-cookie',
-      this._webAuthnCookie(
-        credential[credentialFields.id],
-        this.webAuthnExpiresDate,
-      ),
-    )
 
     return [true, headers]
   }
@@ -1620,10 +1599,6 @@ export class DbAuthHandler<
       }
 
       const [body, headers, options] = this._loginResponse(user, 201)
-      headers.append(
-        'set-cookie',
-        this._webAuthnCookie(credential.id, this.webAuthnExpiresDate),
-      )
       headers.append('set-cookie', clearChallengeCookie)
 
       return [body, headers, options]
@@ -1930,14 +1905,7 @@ export class DbAuthHandler<
     // clear challenge
     await this._saveChallenge(user[this.options.authFields.id], null)
 
-    const headers = new Headers([
-      [
-        'set-cookie',
-        this._webAuthnCookie(credential.id, this.webAuthnExpiresDate),
-      ],
-    ])
-
-    return [true, headers]
+    return [true]
   }
 
   // Verifies a passkey that the browser has created, and throws if it isn't valid
@@ -2120,17 +2088,6 @@ export class DbAuthHandler<
     })
 
     return count === 1
-  }
-
-  // returns the string for the webAuthn set-cookie header
-  _webAuthnCookie(id: string, expires: string) {
-    return [
-      `webAuthn=${id}`,
-      ...this._cookieAttributes({
-        expires,
-        options: { HttpOnly: false },
-      }),
-    ].join(';')
   }
 
   // Returns the string for the set-cookie header of a cookie that only the server

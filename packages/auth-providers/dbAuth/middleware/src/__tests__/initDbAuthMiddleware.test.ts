@@ -554,7 +554,6 @@ describe('dbAuthMiddleware', () => {
       const setCookies = [
         'auth-provider=dbAuth;HttpOnly;Path=/',
         'session_8911=abc|def|ghi;HttpOnly;Path=/',
-        'webAuthn=credential-id;Path=/',
         'passkey-login-challenge=;HttpOnly;Path=/;Expires=Thu, 01 Jan 1970 00:00:00 GMT',
       ]
 

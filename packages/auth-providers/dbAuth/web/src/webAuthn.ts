@@ -159,14 +159,6 @@ export default class WebAuthnClient {
     return browserSupportsWebAuthn()
   }
 
-  isEnabled() {
-    if (typeof window === 'undefined') {
-      return false
-    }
-
-    return !!/\bwebAuthn\b/.test(document.cookie)
-  }
-
   private async authenticationOptions() {
     let options
 
