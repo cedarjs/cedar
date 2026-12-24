@@ -529,6 +529,36 @@ async function findSsrMiddlewareImports() {
  * the WebAuthn client's `isEnabled()`, and the files in api/src that set
  * `webAuthn.expires`. Returns their paths, relative to the project root
  */
+// Finds code that adds passkeys, or links or unlinks OAuth accounts
+async function findSensitiveDbAuthOperations() {
+  const files: string[] = []
+
+  if (!fs.existsSync(projectPaths.web.src)) {
+    return files
+  }
+
+  for await (const file of fs.promises.glob(webSrcPatterns, {
+    cwd: projectPaths.web.src,
+    exclude,
+  })) {
+    const filePath = path.join(projectPaths.web.src, file)
+    const code = await fs.promises.readFile(filePath, 'utf8')
+
+    if (
+      // These are the names in the docs and in the generated login page
+      /\b(client|webAuthn)\s*(\?\.|\.)\s*register\(\s*\)/.test(code) ||
+      /\bunlinkOAuthProvider\(/.test(code) ||
+      (code.includes('getOAuthUrl') && /\bflow:\s*['"`]link['"`]/.test(code))
+    ) {
+      files.push(
+        path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
+      )
+    }
+  }
+
+  return files.sort()
+}
+
 async function findWebAuthnCookieUse() {
   const isEnabledFiles: string[] = []
   const expiresFiles: string[] = []
@@ -894,6 +924,20 @@ async function main() {
         'cookie, which dbAuth does not use. Your auth function fails\n' +
         'type-check until it is removed. Keep `login.expires`, which sets how\n' +
         'long users stay logged in.',
+    ])
+  }
+
+  const sensitiveOperationFiles = await findSensitiveDbAuthOperations()
+
+  if (sensitiveOperationFiles.length > 0) {
+    warn('dbAuth users have to confirm who they are', [
+      'Found code that adds passkeys, or links or unlinks OAuth accounts, in:\n\n' +
+        sensitiveOperationFiles.map((file) => `  ${file}`).join('\n'),
+      'Logged in users have to confirm who they are right before they do this,\n' +
+        'with `client.confirmIdentity()`, `client.confirmIdentity({ password })`\n' +
+        'or `confirmPassword(password)`. Without it, dbAuth returns an error.',
+      'You do not have to change a login page that you generate again.',
+      'See https://cedarjs.com/docs/auth/dbauth#confirming-who-the-user-is',
     ])
   }
 

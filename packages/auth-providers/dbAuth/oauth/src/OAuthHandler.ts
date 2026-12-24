@@ -4,19 +4,24 @@ import type { CorsContext, PartialRequest } from '@cedarjs/api'
 import { createCorsContext, isFetchApiRequest } from '@cedarjs/api'
 import {
   createExpiresAtDate,
+  createIdentityConfirmationCookie,
   createLoginResponse,
   dbAuthSession,
   extractCookie,
   getDbAuthResponseBuilder,
+  IdentityNotConfirmedError,
   isProxiedRequest,
   isRequestOriginTrusted,
+  requireIdentityConfirmation,
   resolveRequestHost,
   resolveRequestProtocol,
 } from '@cedarjs/auth-dbauth-api'
+import type { ConfirmedOperation } from '@cedarjs/auth-dbauth-api'
 
 import {
   AccountChangedError,
   CannotUnlinkLastIdentityError,
+  ConfirmationRequiredError,
   EmailInUseError,
   FlowNotEnabledError,
   IdentityInUseError,
@@ -72,8 +77,8 @@ function getLoginHandler<TUser extends UserType>(
 }
 
 /**
- * Handles the redirect-based OAuth flow (`login`/`signup`/`link`/`unlink`)
- * for dbAuth, under its own base path (`/auth/oauth` by default) rather
+ * Handles the redirect-based OAuth flow (`login`/`signup`/`link`/`confirm`/
+ * `unlink`) for dbAuth, under its own base path (`/auth/oauth` by default) rather
  * than `DbAuthHandler`'s `METHODS`/`VERBS` dispatch table — see the
  * "Endpoint shape" decision in the implementation plan.
  *
@@ -222,17 +227,24 @@ export class OAuthHandler<
       return this._redirectWithError('flow_not_enabled', providerKey)
     }
 
-    let linkUserId: OAuthTransactionData['linkUserId']
+    let sessionUserId: OAuthTransactionData['sessionUserId']
 
-    if (flow === 'link') {
+    if (flow === 'link' || flow === 'confirm') {
       const session = dbAuthSession(this.event, this.options.cookie?.name)
       if (!session) {
         return this._redirectWithError('not_authenticated', providerKey)
       }
-      linkUserId = session[this.options.authFields.id]
+      sessionUserId = session[this.options.authFields.id]
     }
 
     try {
+      // `_callback` doesn't check this again. It only links the identity when it
+      // gets the encrypted transaction cookie that's created below
+      const headers =
+        flow === 'link'
+          ? await this._requireConfirmation('linkOAuthAccount', sessionUserId)
+          : new Headers()
+
       const oauth = await import('oauth4webapi')
 
       const state = oauth.generateRandomState()
@@ -253,7 +265,6 @@ export class OAuthHandler<
       const transactionExpires =
         this.options.transactionExpires ?? DEFAULT_TRANSACTION_EXPIRES_SECONDS
 
-      const headers = new Headers()
       headers.set('Location', authorizationUrl.toString())
       headers.append(
         'set-cookie',
@@ -264,7 +275,7 @@ export class OAuthHandler<
             state,
             codeVerifier,
             nonce,
-            linkUserId,
+            sessionUserId,
             createdAt: Date.now(),
           },
           cookieConfig: this._transactionCookieConfig,
@@ -359,8 +370,14 @@ export class OAuthHandler<
         result = await this._handleLogin(providerKey, profile)
       } else if (txn.flow === 'signup') {
         result = await this._handleSignup(providerKey, profile)
+      } else if (txn.flow === 'confirm') {
+        result = await this._handleConfirm(
+          providerKey,
+          profile,
+          txn.sessionUserId,
+        )
       } else {
-        result = await this._handleLink(providerKey, profile, txn.linkUserId)
+        result = await this._handleLink(providerKey, profile, txn.sessionUserId)
       }
 
       result.headers.append(
@@ -446,23 +463,9 @@ export class OAuthHandler<
   private async _handleLink(
     providerKey: string,
     profile: OAuthUserInfo,
-    linkUserId: OAuthTransactionData['linkUserId'],
+    sessionUserId: OAuthTransactionData['sessionUserId'],
   ): Promise<HandlerResult> {
-    const session = dbAuthSession(this.event, this.options.cookie?.name)
-    if (!session) {
-      throw new NotAuthenticatedError()
-    }
-    const userId = session[this.options.authFields.id]
-
-    // Someone else can log in, in the same browser, while the provider's
-    // consent screen is open. The identity belongs to whoever started the
-    // flow, so it must not be linked to the account that's logged in now.
-    // Both ids have been through JSON, so integer and string ids keep their
-    // type and can be compared directly.
-    if (linkUserId == null || linkUserId !== userId) {
-      throw new AccountChangedError()
-    }
-
+    const userId = this._requireSameAccount(sessionUserId)
     const existingIdentity = await this.identities.findByProviderUserId(
       providerKey,
       profile.providerUserId,
@@ -484,6 +487,87 @@ export class OAuthHandler<
       this.options.redirects.afterLink ?? this.options.redirects.afterLogin,
     )
     return { body: '', statusCode: 302, headers }
+  }
+
+  private async _handleConfirm(
+    providerKey: string,
+    profile: OAuthUserInfo,
+    sessionUserId: OAuthTransactionData['sessionUserId'],
+  ): Promise<HandlerResult> {
+    const userId = this._requireSameAccount(sessionUserId)
+    const identity = await this.identities.findByProviderUserId(
+      providerKey,
+      profile.providerUserId,
+    )
+
+    // The error is the same when the identity belongs to someone else, to not
+    // tell that they have an account
+    if (!identity || this.identities.userIdOf(identity) !== userId) {
+      throw new UnknownIdentityError(providerKey)
+    }
+
+    const { afterConfirm, afterLink, afterLogin } = this.options.redirects
+    const headers = new Headers()
+    headers.set('Location', afterConfirm ?? afterLink ?? afterLogin)
+    headers.append(
+      'set-cookie',
+      createIdentityConfirmationCookie({
+        request: this.event,
+        cookie: this.options.cookie,
+        identityConfirmation: this.options.identityConfirmation,
+      }),
+    )
+    return { body: '', statusCode: 302, headers }
+  }
+
+  /**
+   * Returns the id of the logged-in user, if they are the one who started the
+   * flow.
+   *
+   * Someone else can log in, in the same browser, while the provider's consent
+   * screen is open. The identity belongs to whoever started the flow, so it must
+   * not be used for the account that's logged in now. Both ids have been through
+   * JSON, so integer and string ids keep their type and can be compared directly.
+   */
+  private _requireSameAccount(
+    sessionUserId: OAuthTransactionData['sessionUserId'],
+  ) {
+    const session = dbAuthSession(this.event, this.options.cookie?.name)
+    if (!session) {
+      throw new NotAuthenticatedError()
+    }
+    const userId = session[this.options.authFields.id]
+
+    if (sessionUserId == null || sessionUserId !== userId) {
+      throw new AccountChangedError()
+    }
+
+    return userId
+  }
+
+  /**
+   * Throws if the logged-in user has to confirm who they are before `operation`.
+   * The headers it returns have to be in the response.
+   */
+  private async _requireConfirmation(
+    operation: ConfirmedOperation,
+    userId: unknown,
+  ): Promise<Headers> {
+    try {
+      return await requireIdentityConfirmation<TUser>({
+        operation,
+        request: this.event,
+        cookie: this.options.cookie,
+        identityConfirmation: this.options.identityConfirmation,
+        getUser: () => this._findUserById(userId),
+      })
+    } catch (e) {
+      if (e instanceof IdentityNotConfirmedError) {
+        throw new ConfirmationRequiredError()
+      }
+
+      throw e
+    }
   }
 
   /**
@@ -583,6 +667,11 @@ export class OAuthHandler<
         return this._json({ error: 'unknown_identity' }, 404)
       }
 
+      const confirmationHeaders = await this._requireConfirmation(
+        'unlinkOAuthAccount',
+        userId,
+      )
+
       const user = await this._findUserById(userId)
       const hasPassword = Boolean(
         user?.[this.options.authFields.hashedPassword],
@@ -615,7 +704,7 @@ export class OAuthHandler<
         }
       }
 
-      return this._json({ ok: true }, 200)
+      return this._json({ ok: true }, 200, confirmationHeaders)
     } catch (e) {
       if (e instanceof OAuthError) {
         return this._json({ error: e.code }, this._statusForError(e.code))
@@ -632,6 +721,7 @@ export class OAuthHandler<
       case 'not_authenticated':
         return 401
       case 'untrusted_origin':
+      case 'confirmation_required':
         return 403
       case 'unknown_provider':
         return 404
@@ -666,12 +756,10 @@ export class OAuthHandler<
   private _json(
     data: Record<string, unknown>,
     statusCode: number,
+    headers = new Headers(),
   ): HandlerResult {
-    return {
-      body: JSON.stringify(data),
-      statusCode,
-      headers: new Headers({ 'content-type': 'application/json' }),
-    }
+    headers.set('content-type', 'application/json')
+    return { body: JSON.stringify(data), statusCode, headers }
   }
 
   private _notFound(): HandlerResult {

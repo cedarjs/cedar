@@ -14,6 +14,7 @@ export type OAuthErrorCode =
   | 'identity_in_use'
   | 'not_authenticated'
   | 'account_changed'
+  | 'confirmation_required'
   | 'flow_not_enabled'
   | 'cannot_unlink_last_identity'
   | 'untrusted_origin'
@@ -101,6 +102,15 @@ export class AccountChangedError extends OAuthError {
   ) {
     super('account_changed', message)
     this.name = 'AccountChangedError'
+  }
+}
+
+export class ConfirmationRequiredError extends OAuthError {
+  constructor(
+    message = 'You must confirm who you are to link or unlink an account',
+  ) {
+    super('confirmation_required', message)
+    this.name = 'ConfirmationRequiredError'
   }
 }
 

@@ -189,15 +189,15 @@ export function parseOAuthRoute(
 
 /**
  * Reads the `flow` query param off an `/authorize` request. Defaults to
- * `'login'`. Anything other than `login`/`signup`/`link` is treated as
- * `login` too — `authorize` never accepts `unlink` as a flow.
+ * `'login'`. Anything other than `login`/`signup`/`link`/`confirm` is treated
+ * as `login` too — `authorize` never accepts `unlink` as a flow.
  */
 export function parseAuthorizeFlow(
   query: Record<string, string>,
-): Extract<OAuthFlow, 'login' | 'signup' | 'link'> {
+): Extract<OAuthFlow, 'login' | 'signup' | 'link' | 'confirm'> {
   const flow = query.flow
 
-  if (flow === 'signup' || flow === 'link') {
+  if (flow === 'signup' || flow === 'link' || flow === 'confirm') {
     return flow
   }
 

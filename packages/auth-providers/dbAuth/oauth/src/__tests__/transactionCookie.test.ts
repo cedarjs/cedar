@@ -31,17 +31,17 @@ const sampleData: OAuthTransactionData = {
 
 describe('encodeTransactionCookie() / decodeTransactionCookie()', () => {
   it.each([42, '42', 'clx-user-a'])(
-    'preserves the value and type of linkUserId (%j)',
-    (linkUserId) => {
+    'preserves the value and type of sessionUserId (%j)',
+    (sessionUserId) => {
       const data: OAuthTransactionData = {
         ...sampleData,
         flow: 'link',
-        linkUserId,
+        sessionUserId,
       }
 
       const decoded = decodeTransactionCookie(encodeTransactionCookie(data))
 
-      expect(decoded?.linkUserId).toBe(linkUserId)
+      expect(decoded?.sessionUserId).toBe(sessionUserId)
     },
   )
 

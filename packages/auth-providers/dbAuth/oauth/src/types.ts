@@ -1,8 +1,11 @@
 import type { CorsConfig } from '@cedarjs/api'
-import type { DbAuthCookieConfig } from '@cedarjs/auth-dbauth-api'
+import type {
+  DbAuthCookieConfig,
+  IdentityConfirmationOptions,
+} from '@cedarjs/auth-dbauth-api'
 
 /**
- * The three flows a caller can start an OAuth transaction with, plus the
+ * The four flows a caller can start an OAuth transaction with, plus the
  * `unlink` flow which never leaves the app (no redirect round-trip).
  *
  * - `login`: the `(provider, providerUserId)` identity must already exist.
@@ -12,12 +15,16 @@ import type { DbAuthCookieConfig } from '@cedarjs/auth-dbauth-api'
  *   provider's email matches an existing account (the user should log in
  *   and link instead).
  * - `link`: attaches a provider identity to the account of the currently
- *   logged-in dbAuth user. Requires a valid dbAuth session cookie.
+ *   logged-in dbAuth user. Requires a valid dbAuth session cookie, and that the
+ *   user has confirmed who they are.
+ * - `confirm`: lets the logged-in dbAuth user confirm who they are with a
+ *   provider identity that's already linked to their account. It doesn't change
+ *   anything in the database, or who is logged in.
  * - `unlink`: removes a provider identity from the current dbAuth user's
  *   account. JSON POST, no redirect, refuses to remove the last identity
- *   from an account with no password.
+ *   from an account with no password. Requires the same confirmation as `link`.
  */
-export type OAuthFlow = 'login' | 'signup' | 'link' | 'unlink'
+export type OAuthFlow = 'login' | 'signup' | 'link' | 'confirm' | 'unlink'
 
 /**
  * Canonical profile a strategy hands back to the OAuth handler once the
@@ -228,6 +235,8 @@ export interface OAuthRedirects {
   afterSignup?: string
   /** Defaults to `afterLogin` when omitted. */
   afterLink?: string
+  /** Defaults to `afterLink`, and then to `afterLogin`, when omitted. */
+  afterConfirm?: string
   /**
    * Path or absolute URL to send the browser to on failure. The stable
    * error code is appended as `?error=<code>&provider=<name>` (additional
@@ -282,6 +291,12 @@ export interface OAuthHandlerOptions<
         ) => UserType | Promise<UserType>
       }
     | { enabled: false }
+  /**
+   * How logged in users confirm who they are before they link or unlink an
+   * account. By default they have to do it every time. Pass the same object as to
+   * `DbAuthHandler`.
+   */
+  identityConfirmation?: IdentityConfirmationOptions<TUser>
   /** How long the minted session lasts, in seconds. Mirrors `DbAuthHandlerOptions['login'].expires`. */
   sessionExpires: number
   /** How long the OAuth transaction cookie is valid for, in seconds. Defaults to 600 (10 minutes). */

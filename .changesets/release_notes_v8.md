@@ -708,11 +708,17 @@ const { client } = useAuth()
 const passkeys = await client?.getPasskeys()
 
 // Lets the user add one
+await client?.confirmIdentity()
 await client?.register()
 
 // Deletes one of them
+await client?.confirmIdentity()
 await client?.deletePasskey(id)
 ```
+
+Users have to
+[confirm who they are](#users-have-to-confirm-who-they-are-before-sensitive-dbauth-operations)
+every time they add or delete a passkey.
 
 `client.register()` throws if the device already has a passkey for the user.
 
@@ -725,19 +731,43 @@ See
 [Managing Passkeys](https://cedarjs.com/docs/auth/dbauth#managing-passkeys)
 in the dbAuth docs.
 
-## Logged in users can confirm who they are with a passkey
+## Users have to confirm who they are before sensitive dbAuth operations
 
-Ask for the user's fingerprint/face again before they do something sensitive, like
-changing their email address. Call `client.confirmIdentity()` on the web side:
+Logged in users have to confirm who they are every time they add or delete a
+passkey, or link or unlink an OAuth account. A logged in session isn't enough, so
+someone with a stolen session can't add a login method of their own.
+
+This matters if your app has a page that does any of this. Let the user confirm
+right before:
 
 ```tsx
 const { client } = useAuth()
 
+// With one of their passkeys
 await client?.confirmIdentity()
-await changeEmail({ variables: { email } })
+// Or with their password
+await client?.confirmIdentity({ password })
+
+await client?.register()
 ```
 
-and check it on the api side:
+- In an app that uses OAuth but not WebAuthn, call `confirmPassword(password)` from
+  `@cedarjs/auth-dbauth-web/oauth`.
+- Users who only have an OAuth account confirm with their provider, at
+  `getOAuthUrl('google', { flow: 'confirm' })`.
+- Without a confirmation, `client.register()` and `client.deletePasskey()` throw an
+  error with `code: 'confirmation_required'`. Linking redirects to
+  `redirects.error` with `?error=confirmation_required`, and
+  `unlinkOAuthProvider()` returns that error.
+
+The upgrade script lists the files that add passkeys, or link or unlink accounts.
+
+One confirmation is for one operation, and logging in doesn't count. To use some
+other rule, like not asking users who have logged in during the last five minutes,
+pass `identityConfirmation.isConfirmed()` to `DbAuthHandler` and `OAuthHandler`.
+
+You can ask for the same confirmation before your own sensitive operations. Check it
+on the api side:
 
 ```ts
 import { isIdentityConfirmed } from '@cedarjs/auth-dbauth-api'

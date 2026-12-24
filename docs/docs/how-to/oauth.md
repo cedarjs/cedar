@@ -191,14 +191,15 @@ The generator detects that `@cedarjs/auth-dbauth-oauth` is installed and include
 
 ## How the flows work
 
-Every provider has to support four distinct account flows, and the whole point of separating them is that a user can never accidentally create a duplicate account:
+Every provider supports five distinct account flows, and the whole point of separating them is that a user can never accidentally create a duplicate account:
 
 - **`login`** — the `(provider, providerUserId)` identity must already exist. If nobody has linked this provider identity to an account yet, the flow fails with `unknown_identity` rather than silently creating a new user. Otherwise [`login.handler()`](#keeping-users-out) decides if the user can log in.
 - **`signup`** — creates a new user and a new identity row. If the provider identity is already linked, this behaves like a login instead, including the call to `login.handler()`. If the provider's email matches an existing account's `username` field, it fails with `email_in_use` — the fix is for the user to log in with a password (or another linked provider) and link this provider from there, not to create a second account.
-- **`link`** — attaches a provider identity to the account of the currently logged-in dbAuth user. Requires a valid session cookie; fails with `not_authenticated` otherwise. The same account has to be logged in from start to finish; if another account is logged in when the provider redirects back, the flow fails with `account_changed` and nothing is linked. If the identity is already linked to a _different_ account, it fails with `identity_in_use`.
-- **`unlink`** — removes a provider identity from the current user's account. Unlike the other three, this is a JSON `POST`, not a redirect round trip. It refuses to remove the last identity from an account that has no password set (`cannot_unlink_last_identity`) — otherwise there would be no way left to log in to the account. A user who wants to do that can set a password first, with the [forgot password](../auth/dbauth.md#forgotpasswordhandler) flow. It also requires the request to come from a trusted `Origin` — the app's own origin by default, or one listed in `trustedOrigins`/`cors.origin` (see [`trustedOrigins`](../auth/dbauth.md#trustedorigins)) — as a CSRF defense; a request from an untrusted origin fails with `untrusted_origin`.
+- **`link`** — attaches a provider identity to the account of the currently logged-in dbAuth user. Requires a valid session cookie; fails with `not_authenticated` otherwise. The user also has to [confirm who they are](#confirming-who-the-user-is) first, or it fails with `confirmation_required`. The same account has to be logged in from start to finish; if another account is logged in when the provider redirects back, the flow fails with `account_changed` and nothing is linked. If the identity is already linked to a _different_ account, it fails with `identity_in_use`.
+- **`confirm`** — lets the logged-in user [confirm who they are](#confirming-who-the-user-is) with a provider they have already linked. It doesn't change anything in your database, or who is logged in. If the provider identity isn't linked to the logged-in user's account, it fails with `unknown_identity`.
+- **`unlink`** — removes a provider identity from the current user's account. It needs the same confirmation as `link`. Unlike the other flows, this is a JSON `POST`, not a redirect round trip. It refuses to remove the last identity from an account that has no password set (`cannot_unlink_last_identity`) — otherwise there would be no way left to log in to the account. A user who wants to do that can set a password first, with the [forgot password](../auth/dbauth.md#forgotpasswordhandler) flow. It also requires the request to come from a trusted `Origin` — the app's own origin by default, or one listed in `trustedOrigins`/`cors.origin` (see [`trustedOrigins`](../auth/dbauth.md#trustedorigins)) — as a CSRF defense; a request from an untrusted origin fails with `untrusted_origin`.
 
-`login`, `signup`, and `link` are started by navigating the full page to the provider's `authorize` URL (`?flow=login|signup|link`, default `login`) and end with a `302` redirect back into your app — either to `redirects.afterLogin` / `afterSignup` / `afterLink` on success, or to `redirects.error` with `?error=<code>&provider=<name>` appended on failure. `unlink` returns `{ ok: true }` or `{ error: <code> }` directly.
+`login`, `signup`, `link`, and `confirm` are started by navigating the full page to the provider's `authorize` URL (`?flow=login|signup|link|confirm`, default `login`) and end with a `302` redirect back into your app — either to `redirects.afterLogin` / `afterSignup` / `afterLink` / `afterConfirm` on success, or to `redirects.error` with `?error=<code>&provider=<name>` appended on failure. `unlink` returns `{ ok: true }` or `{ error: <code> }` directly.
 
 The full set of error codes that can appear on the error redirect (or in the `unlink` JSON body):
 
@@ -207,12 +208,13 @@ The full set of error codes that can appear on the error redirect (or in the `un
 | `unknown_provider`            | The `{provider}` segment in the URL isn't configured in `providers`.                                                                                          |
 | `invalid_state`               | The OAuth transaction cookie is missing, expired, or its `state` doesn't match the callback — a login-CSRF or replay attempt, or the user just took too long. |
 | `provider_error`              | The provider returned an `error` parameter to the callback, or the strategy threw during the callback.                                                        |
-| `unknown_identity`            | `login` flow, but no account is linked to this provider identity yet.                                                                                         |
+| `unknown_identity`            | `login` flow, but no account is linked to this provider identity yet. Or `confirm` flow, but the identity isn't linked to the logged-in account.              |
 | `login_rejected`              | `login` flow, or `signup` flow with an identity that is already linked, but [`login.handler()`](#keeping-users-out) threw to keep the user out.               |
 | `email_in_use`                | `signup` flow, but the provider's email matches an existing account.                                                                                          |
 | `identity_in_use`             | `link` flow, but this provider identity is already linked to a different account.                                                                             |
-| `not_authenticated`           | `link` or `unlink` flow, but there's no valid dbAuth session.                                                                                                 |
-| `account_changed`             | `link` flow, but the logged-in account isn't the one that started it, e.g. because someone else logged in while the provider's page was open.                 |
+| `not_authenticated`           | `link`, `confirm` or `unlink` flow, but there's no valid dbAuth session.                                                                                      |
+| `confirmation_required`       | `link` or `unlink` flow, but the user hasn't [confirmed who they are](#confirming-who-the-user-is).                                                           |
+| `account_changed`             | `link` or `confirm` flow, but the logged-in account isn't the one that started it, e.g. because someone else logged in while the provider's page was open.    |
 | `flow_not_enabled`            | `signup` flow, but `signup.enabled` is `false`.                                                                                                               |
 | `cannot_unlink_last_identity` | `unlink` flow, but this is the account's last identity and it has no password.                                                                                |
 | `untrusted_origin`            | `unlink` flow, but the request's `Origin` header isn't trusted (CSRF defense — see [`trustedOrigins`](../auth/dbauth.md#trustedorigins)).                     |
@@ -239,7 +241,46 @@ const loginOptions = {
 
 The browser is redirected to `redirects.error` with the `login_rejected` code. The message isn't part of the URL, but it's logged on the server. Always return a user when they can log in. If the function returns nothing, the login fails with `server_error`.
 
-It's not called for the `link` flow, where the user is already logged in, or when `signup` creates a new account. Throw in `signup.handler()` to stop a signup.
+It's not called for the `link` and `confirm` flows, where the user is already logged in, or when `signup` creates a new account. Throw in `signup.handler()` to stop a signup.
+
+### Confirming who the user is
+
+Users have to confirm who they are every time they link or unlink an account. Otherwise someone with a stolen session could link their own Google account, and use it to log in from then on. Logging in doesn't count as a confirmation.
+
+A user who has a password can confirm with that:
+
+```tsx
+import {
+  confirmPassword,
+  getOAuthUrl,
+  unlinkOAuthProvider,
+} from '@cedarjs/auth-dbauth-web/oauth'
+
+const linkGitHub = async (password: string) => {
+  const result = await confirmPassword(password)
+
+  if ('error' in result) {
+    toast.error(result.error)
+    return
+  }
+
+  window.location.href = getOAuthUrl('github', { flow: 'link' })
+}
+```
+
+Do the same before you call `unlinkOAuthProvider()`. In an app that uses passkeys you can also call [`client.confirmIdentity()`](../auth/dbauth.md#confirming-who-the-user-is).
+
+Users without a password or a passkey confirm with a provider they have already linked. That's a link, like the ones for logging in:
+
+```tsx
+<a href={getOAuthUrl('google', { flow: 'confirm' })}>Confirm with Google</a>
+```
+
+The browser comes back to `redirects.afterConfirm`, and the user then has a minute to link or unlink an account. `afterConfirm` defaults to `afterLink`, so set at least one of them to the page where users manage their accounts.
+
+The provider decides if the user has to log in there. Someone who is already logged in to Google or GitHub in the same browser usually doesn't have to. That stops someone who has stolen the session, but not someone who is using the user's computer. A custom strategy can ask the provider for a new login when `ctx.flow` is `'confirm'`, if the provider supports that.
+
+To change when users have to confirm, see [Changing When Users Have to Confirm](../auth/dbauth.md#changing-when-users-have-to-confirm).
 
 ## Generated pages and the web client API
 
@@ -269,9 +310,10 @@ useEffect(() => {
 
 The signup page uses the same buttons with `{ flow: 'signup' }`. These have to be real `<a>` tags navigated as a full page load — the browser needs to actually leave for the provider — not a `fetch`/XHR call.
 
-The web client exports three functions:
+The web client exports four functions:
 
-- **`getOAuthUrl(provider, options?)`** — builds the absolute `authorize` URL for a provider. `options.flow` defaults to `'login'`; pass `'signup'` or `'link'` as needed.
+- **`getOAuthUrl(provider, options?)`** — builds the absolute `authorize` URL for a provider. `options.flow` defaults to `'login'`; pass `'signup'`, `'link'` or `'confirm'` as needed.
+- **`confirmPassword(password, options?)`** — lets the logged-in user [confirm who they are](#confirming-who-the-user-is) with their password, and resolves to `{ ok: true }` or `{ error: <message> }`.
 - **`unlinkOAuthProvider(provider, options?)`** — `POST`s to the `unlink` route with credentials included, and resolves to `{ ok: true }` or `{ error: <code> }`.
 - **`getOAuthError(searchParams)`** — extracts and narrows the `?error=<code>` query param from `window.location.search` (or a `URLSearchParams`) after a failed redirect; returns `null` if there's no recognized error code present.
 

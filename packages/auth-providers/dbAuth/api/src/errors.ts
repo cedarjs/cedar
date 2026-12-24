@@ -277,3 +277,10 @@ export class LastPasskeyError extends WebAuthnError {
     this.name = 'LastPasskeyError'
   }
 }
+
+export class IdentityNotConfirmedError extends Error {
+  constructor(message = 'Confirm who you are and try again') {
+    super(message)
+    this.name = 'IdentityNotConfirmedError'
+  }
+}

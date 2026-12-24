@@ -8,11 +8,13 @@
  */
 
 /**
- * The three account flows the server distinguishes between, so a user can
- * never accidentally create a duplicate account by logging in with a
- * provider.
+ * The account flows the server distinguishes between, so a user can never
+ * accidentally create a duplicate account by logging in with a provider.
+ *
+ * `link` requires that the logged in user has confirmed who they are. `confirm`
+ * is how they do that with a provider they have already linked.
  */
-export type OAuthFlow = 'login' | 'signup' | 'link'
+export type OAuthFlow = 'login' | 'signup' | 'link' | 'confirm'
 
 /**
  * Error codes the OAuth handler's redirect can carry as `?error=<code>`.
@@ -27,6 +29,7 @@ export type OAuthErrorCode =
   | 'identity_in_use'
   | 'not_authenticated'
   | 'account_changed'
+  | 'confirmation_required'
   | 'flow_not_enabled'
   | 'cannot_unlink_last_identity'
   | 'untrusted_origin'
@@ -42,6 +45,7 @@ const OAUTH_ERROR_CODES: readonly OAuthErrorCode[] = [
   'identity_in_use',
   'not_authenticated',
   'account_changed',
+  'confirmation_required',
   'flow_not_enabled',
   'cannot_unlink_last_identity',
   'untrusted_origin',
@@ -101,6 +105,8 @@ export function getOAuthUrl(
 /**
  * Unlinks a provider identity from the current dbAuth session. Requires the
  * dbAuth session cookie, so the request is sent with credentials included.
+ * The user has to confirm who they are first, or the result has the error
+ * `confirmation_required`.
  *
  * The server only accepts this request from a trusted `Origin` (the app's
  * own origin by default, or one listed in `trustedOrigins`/`cors.origin`) —
@@ -128,6 +134,39 @@ export async function unlinkOAuthProvider(
     // treat that the same as the server's own `server_error` code rather
     // than throwing out of this function.
     return { error: 'server_error' }
+  }
+}
+
+export interface ConfirmPasswordFailure {
+  /** A message that can be shown to the user */
+  error: string
+}
+
+/**
+ * Lets the logged in user confirm who they are with their password, before they
+ * link or unlink a provider. If your app uses passkeys you can also call
+ * `client.confirmIdentity()`.
+ */
+export async function confirmPassword(
+  password: string,
+  options?: OAuthClientOptions,
+): Promise<{ ok: true } | ConfirmPasswordFailure> {
+  const response = await fetch(getDbAuthUrl(options?.dbAuthUrl), {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ method: 'confirmPassword', password }),
+  })
+
+  if (response.ok) {
+    return { ok: true }
+  }
+
+  try {
+    const { error } = await response.json()
+    return { error }
+  } catch {
+    return { error: 'Could not confirm who you are' }
   }
 }
 

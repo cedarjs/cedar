@@ -253,6 +253,23 @@ describe('webAuthn', () => {
     ).rejects.toThrow('createDbAuthClient()')
   })
 
+  it('tells when the user has to confirm who they are before register()', async () => {
+    xhrMock.status = 403
+    xhrMock.responseText =
+      '{"error":"Confirm who you are","errorCode":"confirmation_required"}'
+
+    try {
+      await expect(new WebAuthnClient().register()).rejects.toMatchObject({
+        name: 'WebAuthnRegistrationError',
+        code: 'confirmation_required',
+      })
+      expect(mockSend).toHaveBeenCalledOnce()
+    } finally {
+      xhrMock.status = 200
+      xhrMock.responseText = '{}'
+    }
+  })
+
   it('uses default rwjs api url when calling register()', async () => {
     const webAuthnClient = new WebAuthnClient()
     await webAuthnClient.register()

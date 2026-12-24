@@ -2691,6 +2691,10 @@ describe('dbAuth', () => {
   })
 
   describe('webAuthnRegOptions', () => {
+    beforeEach(() => {
+      options.identityConfirmation = { isConfirmed: () => true }
+    })
+
     it('throws an error if user is not logged in', async () => {
       const req = new Request('http://localhost:8910/_rw_mw', {
         method: 'POST',
@@ -2801,14 +2805,17 @@ describe('dbAuth', () => {
       const response = await dbAuth.webAuthnRegOptions()
       user = await db.user.findFirst({ where: { id: user.id } })
 
-      expect(user.webAuthnChallenge).toEqual(response[0].challenge)
+      expect(user.webAuthnChallenge).toEqual(
+        `register:${response[0].challenge}`,
+      )
     })
   })
 
   describe('webAuthnRegister', () => {
     it('saves a credential record to the database', async () => {
       const user = await createDbUser({
-        webAuthnChallenge: 'HuGPrQqK7f53NLwMZMst_DL9Dig2BBivDYWWpawIPVM',
+        webAuthnChallenge:
+          'register:HuGPrQqK7f53NLwMZMst_DL9Dig2BBivDYWWpawIPVM',
       })
       req = {
         headers: {
@@ -2837,7 +2844,8 @@ describe('dbAuth', () => {
 
     it('works if event body is base64 encoded', async () => {
       const user = await createDbUser({
-        webAuthnChallenge: 'HuGPrQqK7f53NLwMZMst_DL9Dig2BBivDYWWpawIPVM',
+        webAuthnChallenge:
+          'register:HuGPrQqK7f53NLwMZMst_DL9Dig2BBivDYWWpawIPVM',
       })
       req = {
         headers: {
