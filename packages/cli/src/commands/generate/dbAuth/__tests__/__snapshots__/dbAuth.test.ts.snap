@@ -2220,40 +2220,28 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, Redirect, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const WELCOME_MESSAGE = 'Welcome back!'
-const REDIRECT = routes.home()
 
-const LoginPage = ({ type }) => {
+const LoginPage = () => {
   const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
   const [passkeyFailures, setPasskeyFailures] = useState(0)
   const [passkeysSupported, setPasskeysSupported] = useState(false)
   const [passkeyPending, setPasskeyPending] = useState(false)
-  const [shouldShowWebAuthn, setShouldShowWebAuthn] = useState(false)
-  const [showWebAuthn, setShowWebAuthn] = useState(
-    !!webAuthn?.isEnabled() && type !== 'password'
-  )
 
   useEffect(() => {
     webAuthn?.isSupported().then(setPasskeysSupported)
   }, [webAuthn])
 
-  // if WebAuthn is enabled, show the prompt as soon as the page loads
+  // offer the user's passkeys in the browser's autofill, and again after a
+  // passkey login that failed
   useEffect(() => {
-    if (!loading && !isAuthenticated && showWebAuthn) {
-      onPasskeyLogIn()
-    }
-  }, [loading, isAuthenticated])
-
-  // offer the user's passkeys in the browser's autofill while the form is shown,
-  // and again after a passkey login that failed
-  useEffect(() => {
-    if (loading || isAuthenticated || showWebAuthn) {
+    if (loading || isAuthenticated) {
       return
     }
 
@@ -2268,38 +2256,25 @@ const LoginPage = ({ type }) => {
     )
 
     return () => controller.abort()
-  }, [loading, isAuthenticated, showWebAuthn, passkeyFailures])
+  }, [loading, isAuthenticated, passkeyFailures])
 
-  // focus on the email field as soon as the page loads
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
-    const webAuthnSupported = !!(await webAuthn?.isSupported())
-
-    if (webAuthnSupported) {
-      setShouldShowWebAuthn(true)
-    }
     const response = await logIn({
       username: data.email,
       password: data.secret,
     })
 
     if (response.message) {
-      // auth details good, but user not logged in
       toast(response.message)
     } else if (response.error) {
-      // error while authenticating
       toast.error(response.error)
     } else {
-      // user logged in
-      if (webAuthnSupported) {
-        setShowWebAuthn(true)
-      } else {
-        toast.success(WELCOME_MESSAGE)
-      }
+      toast.success(WELCOME_MESSAGE)
     }
   }
 
@@ -2314,181 +2289,11 @@ const LoginPage = ({ type }) => {
   }
 
   const onPasskeyResponse = (response) => {
-    // the user already has a passkey, so don't ask them to register one
-    setShouldShowWebAuthn(false)
-
     if (response.error) {
       toast.error(response.error)
-      // let the user log in some other way, or try again
-      setShowWebAuthn(false)
       setPasskeyFailures((failures) => failures + 1)
     } else {
       toast.success(WELCOME_MESSAGE)
-    }
-  }
-
-  const onRegister = async () => {
-    if (!webAuthn) {
-      return
-    }
-
-    try {
-      await webAuthn.register()
-      toast.success(WELCOME_MESSAGE)
-      navigate(REDIRECT)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e))
-    }
-  }
-
-  const onSkip = () => {
-    toast.success(WELCOME_MESSAGE)
-    setShouldShowWebAuthn(false)
-  }
-
-  const AuthWebAuthnPrompt = () => {
-    return (
-      <div className="rw-webauthn-wrapper">
-        <h2>WebAuthn Login Enabled</h2>
-        <p>Log in with your fingerprint, face or PIN</p>
-        <div className="rw-button-group">
-          <button className="rw-button rw-button-blue" onClick={onPasskeyLogIn}>
-            Open Authenticator
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  const RegisterWebAuthnPrompt = () => (
-    <div className="rw-webauthn-wrapper">
-      <h2>No more Secrets!</h2>
-      <p>
-        Depending on your device you can log in with your fingerprint, face or
-        PIN next time.
-      </p>
-      <div className="rw-button-group">
-        <button className="rw-button rw-button-blue" onClick={onRegister}>
-          Turn On
-        </button>
-        <button className="rw-button" onClick={onSkip}>
-          Skip for now
-        </button>
-      </div>
-    </div>
-  )
-
-  // Called as a function, not rendered as a component. A component defined in
-  // here is a new one on every render, which would clear the form's fields.
-  const renderPasswordForm = () => (
-    <Form onSubmit={onSubmit} className="rw-form-wrapper">
-      <Label
-        name="email"
-        className="rw-label"
-        errorClassName="rw-label rw-label-error"
-      >
-        Email
-      </Label>
-      <EmailField
-        name="email"
-        className="rw-input"
-        errorClassName="rw-input rw-input-error"
-        autoComplete="username webauthn"
-        ref={emailRef}
-        autoFocus
-        validation={{
-          required: {
-            value: true,
-            message: 'Email is required',
-          },
-        }}
-      />
-
-      <FieldError name="email" className="rw-field-error" />
-
-      <Label
-        name="secret"
-        className="rw-label"
-        errorClassName="rw-label rw-label-error"
-      >
-        Secret
-      </Label>
-      <PasswordField
-        name="secret"
-        className="rw-input"
-        errorClassName="rw-input rw-input-error"
-        autoComplete="current-password"
-        validation={{
-          required: {
-            value: true,
-            message: 'Secret is required',
-          },
-        }}
-      />
-
-      <div className="rw-forgot-link">
-        <Link to={routes.forgotPassword()} className="rw-forgot-link">
-          Forgot Secret?
-        </Link>
-      </div>
-
-      <FieldError name="secret" className="rw-field-error" />
-
-      <div className="rw-button-group">
-        <Submit className="rw-button rw-button-blue">Login</Submit>
-      </div>
-    </Form>
-  )
-
-  const formToRender = () => {
-    if (showWebAuthn) {
-      if (webAuthn?.isEnabled()) {
-        return <AuthWebAuthnPrompt />
-      } else {
-        return <RegisterWebAuthnPrompt />
-      }
-    } else {
-      return (
-        <>
-          {renderPasswordForm()}
-          {passkeysSupported && (
-            <div className="rw-button-group">
-              <button
-                type="button"
-                className="rw-button"
-                onClick={onPasskeyLogIn}
-                disabled={passkeyPending}
-              >
-                Sign in with a passkey
-              </button>
-            </div>
-          )}
-        </>
-      )
-    }
-  }
-
-  const linkToRender = () => {
-    if (showWebAuthn) {
-      if (webAuthn?.isEnabled()) {
-        return (
-          <div className="rw-login-link">
-            <span>or login with </span>{' '}
-            <a href="?type=password" className="rw-link">
-              email and secret
-            </a>
-          </div>
-        )
-      }
-    } else {
-      return (
-        <div className="rw-login-link">
-          <span>Don&apos;t have an account?</span>{' '}
-          <Link to={routes.signup()} className="rw-link">
-            Sign up!
-          </Link>
-        </div>
-      )
     }
   }
 
@@ -2496,9 +2301,8 @@ const LoginPage = ({ type }) => {
     return null
   }
 
-  // should redirect right after login or wait to show the webAuthn prompts?
-  if (isAuthenticated && (!shouldShowWebAuthn || webAuthn?.isEnabled())) {
-    return <Redirect to={REDIRECT} options={{ replace: true }} />
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -2514,10 +2318,87 @@ const LoginPage = ({ type }) => {
             </header>
 
             <div className="rw-segment-main">
-              <div className="rw-form-wrapper">{formToRender()}</div>
+              <div className="rw-form-wrapper">
+                <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  <Label
+                    name="email"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Email
+                  </Label>
+                  <EmailField
+                    name="email"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="username webauthn"
+                    ref={emailRef}
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Email is required',
+                      },
+                    }}
+                  />
+
+                  <FieldError name="email" className="rw-field-error" />
+
+                  <Label
+                    name="secret"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Secret
+                  </Label>
+                  <PasswordField
+                    name="secret"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="current-password"
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Secret is required',
+                      },
+                    }}
+                  />
+
+                  <div className="rw-forgot-link">
+                    <Link
+                      to={routes.forgotPassword()}
+                      className="rw-forgot-link"
+                    >
+                      Forgot Secret?
+                    </Link>
+                  </div>
+
+                  <FieldError name="secret" className="rw-field-error" />
+
+                  <div className="rw-button-group">
+                    <Submit className="rw-button rw-button-blue">Login</Submit>
+                  </div>
+                </Form>
+                {passkeysSupported && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={onPasskeyLogIn}
+                      disabled={passkeyPending}
+                    >
+                      Sign in with a passkey
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-          {linkToRender()}
+          <div className="rw-login-link">
+            <span>Don&apos;t have an account?</span>{' '}
+            <Link to={routes.signup()} className="rw-link">
+              Sign up!
+            </Link>
+          </div>
         </div>
       </main>
     </>
@@ -2947,40 +2828,28 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, Redirect, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const WELCOME_MESSAGE = 'Welcome back!'
-const REDIRECT = routes.home()
 
-const LoginPage = ({ type }) => {
+const LoginPage = () => {
   const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
   const [passkeyFailures, setPasskeyFailures] = useState(0)
   const [passkeysSupported, setPasskeysSupported] = useState(false)
   const [passkeyPending, setPasskeyPending] = useState(false)
-  const [shouldShowWebAuthn, setShouldShowWebAuthn] = useState(false)
-  const [showWebAuthn, setShowWebAuthn] = useState(
-    !!webAuthn?.isEnabled() && type !== 'password'
-  )
 
   useEffect(() => {
     webAuthn?.isSupported().then(setPasskeysSupported)
   }, [webAuthn])
 
-  // if WebAuthn is enabled, show the prompt as soon as the page loads
+  // offer the user's passkeys in the browser's autofill, and again after a
+  // passkey login that failed
   useEffect(() => {
-    if (!loading && !isAuthenticated && showWebAuthn) {
-      onPasskeyLogIn()
-    }
-  }, [loading, isAuthenticated])
-
-  // offer the user's passkeys in the browser's autofill while the form is shown,
-  // and again after a passkey login that failed
-  useEffect(() => {
-    if (loading || isAuthenticated || showWebAuthn) {
+    if (loading || isAuthenticated) {
       return
     }
 
@@ -2995,38 +2864,25 @@ const LoginPage = ({ type }) => {
     )
 
     return () => controller.abort()
-  }, [loading, isAuthenticated, showWebAuthn, passkeyFailures])
+  }, [loading, isAuthenticated, passkeyFailures])
 
-  // focus on the email field as soon as the page loads
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
-    const webAuthnSupported = !!(await webAuthn?.isSupported())
-
-    if (webAuthnSupported) {
-      setShouldShowWebAuthn(true)
-    }
     const response = await logIn({
       username: data.email,
       password: data.secret,
     })
 
     if (response.message) {
-      // auth details good, but user not logged in
       toast(response.message)
     } else if (response.error) {
-      // error while authenticating
       toast.error(response.error)
     } else {
-      // user logged in
-      if (webAuthnSupported) {
-        setShowWebAuthn(true)
-      } else {
-        toast.success(WELCOME_MESSAGE)
-      }
+      toast.success(WELCOME_MESSAGE)
     }
   }
 
@@ -3041,181 +2897,11 @@ const LoginPage = ({ type }) => {
   }
 
   const onPasskeyResponse = (response) => {
-    // the user already has a passkey, so don't ask them to register one
-    setShouldShowWebAuthn(false)
-
     if (response.error) {
       toast.error(response.error)
-      // let the user log in some other way, or try again
-      setShowWebAuthn(false)
       setPasskeyFailures((failures) => failures + 1)
     } else {
       toast.success(WELCOME_MESSAGE)
-    }
-  }
-
-  const onRegister = async () => {
-    if (!webAuthn) {
-      return
-    }
-
-    try {
-      await webAuthn.register()
-      toast.success(WELCOME_MESSAGE)
-      navigate(REDIRECT)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e))
-    }
-  }
-
-  const onSkip = () => {
-    toast.success(WELCOME_MESSAGE)
-    setShouldShowWebAuthn(false)
-  }
-
-  const AuthWebAuthnPrompt = () => {
-    return (
-      <div className="rw-webauthn-wrapper">
-        <h2>WebAuthn Login Enabled</h2>
-        <p>Log in with your fingerprint, face or PIN</p>
-        <div className="rw-button-group">
-          <button className="rw-button rw-button-blue" onClick={onPasskeyLogIn}>
-            Open Authenticator
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  const RegisterWebAuthnPrompt = () => (
-    <div className="rw-webauthn-wrapper">
-      <h2>No more Secrets!</h2>
-      <p>
-        Depending on your device you can log in with your fingerprint, face or
-        PIN next time.
-      </p>
-      <div className="rw-button-group">
-        <button className="rw-button rw-button-blue" onClick={onRegister}>
-          Turn On
-        </button>
-        <button className="rw-button" onClick={onSkip}>
-          Skip for now
-        </button>
-      </div>
-    </div>
-  )
-
-  // Called as a function, not rendered as a component. A component defined in
-  // here is a new one on every render, which would clear the form's fields.
-  const renderPasswordForm = () => (
-    <Form onSubmit={onSubmit} className="rw-form-wrapper">
-      <Label
-        name="email"
-        className="rw-label"
-        errorClassName="rw-label rw-label-error"
-      >
-        Email
-      </Label>
-      <EmailField
-        name="email"
-        className="rw-input"
-        errorClassName="rw-input rw-input-error"
-        autoComplete="username webauthn"
-        ref={emailRef}
-        autoFocus
-        validation={{
-          required: {
-            value: true,
-            message: 'Email is required',
-          },
-        }}
-      />
-
-      <FieldError name="email" className="rw-field-error" />
-
-      <Label
-        name="secret"
-        className="rw-label"
-        errorClassName="rw-label rw-label-error"
-      >
-        Secret
-      </Label>
-      <PasswordField
-        name="secret"
-        className="rw-input"
-        errorClassName="rw-input rw-input-error"
-        autoComplete="current-password"
-        validation={{
-          required: {
-            value: true,
-            message: 'Secret is required',
-          },
-        }}
-      />
-
-      <div className="rw-forgot-link">
-        <Link to={routes.forgotPassword()} className="rw-forgot-link">
-          Forgot Secret?
-        </Link>
-      </div>
-
-      <FieldError name="secret" className="rw-field-error" />
-
-      <div className="rw-button-group">
-        <Submit className="rw-button rw-button-blue">Login</Submit>
-      </div>
-    </Form>
-  )
-
-  const formToRender = () => {
-    if (showWebAuthn) {
-      if (webAuthn?.isEnabled()) {
-        return <AuthWebAuthnPrompt />
-      } else {
-        return <RegisterWebAuthnPrompt />
-      }
-    } else {
-      return (
-        <>
-          {renderPasswordForm()}
-          {passkeysSupported && (
-            <div className="rw-button-group">
-              <button
-                type="button"
-                className="rw-button"
-                onClick={onPasskeyLogIn}
-                disabled={passkeyPending}
-              >
-                Sign in with a passkey
-              </button>
-            </div>
-          )}
-        </>
-      )
-    }
-  }
-
-  const linkToRender = () => {
-    if (showWebAuthn) {
-      if (webAuthn?.isEnabled()) {
-        return (
-          <div className="rw-login-link">
-            <span>or login with </span>{' '}
-            <a href="?type=password" className="rw-link">
-              email and secret
-            </a>
-          </div>
-        )
-      }
-    } else {
-      return (
-        <div className="rw-login-link">
-          <span>Don&apos;t have an account?</span>{' '}
-          <Link to={routes.signup()} className="rw-link">
-            Sign up!
-          </Link>
-        </div>
-      )
     }
   }
 
@@ -3223,9 +2909,8 @@ const LoginPage = ({ type }) => {
     return null
   }
 
-  // should redirect right after login or wait to show the webAuthn prompts?
-  if (isAuthenticated && (!shouldShowWebAuthn || webAuthn?.isEnabled())) {
-    return <Redirect to={REDIRECT} options={{ replace: true }} />
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -3241,10 +2926,87 @@ const LoginPage = ({ type }) => {
             </header>
 
             <div className="rw-segment-main">
-              <div className="rw-form-wrapper">{formToRender()}</div>
+              <div className="rw-form-wrapper">
+                <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  <Label
+                    name="email"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Email
+                  </Label>
+                  <EmailField
+                    name="email"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="username webauthn"
+                    ref={emailRef}
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Email is required',
+                      },
+                    }}
+                  />
+
+                  <FieldError name="email" className="rw-field-error" />
+
+                  <Label
+                    name="secret"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Secret
+                  </Label>
+                  <PasswordField
+                    name="secret"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="current-password"
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Secret is required',
+                      },
+                    }}
+                  />
+
+                  <div className="rw-forgot-link">
+                    <Link
+                      to={routes.forgotPassword()}
+                      className="rw-forgot-link"
+                    >
+                      Forgot Secret?
+                    </Link>
+                  </div>
+
+                  <FieldError name="secret" className="rw-field-error" />
+
+                  <div className="rw-button-group">
+                    <Submit className="rw-button rw-button-blue">Login</Submit>
+                  </div>
+                </Form>
+                {passkeysSupported && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={onPasskeyLogIn}
+                      disabled={passkeyPending}
+                    >
+                      Sign in with a passkey
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-          {linkToRender()}
+          <div className="rw-login-link">
+            <span>Don&apos;t have an account?</span>{' '}
+            <Link to={routes.signup()} className="rw-link">
+              Sign up!
+            </Link>
+          </div>
         </div>
       </main>
     </>
