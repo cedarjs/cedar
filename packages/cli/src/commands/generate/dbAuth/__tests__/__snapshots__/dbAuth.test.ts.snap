@@ -2706,6 +2706,12 @@ const SignupPage = () => {
         return
       }
 
+      // this doesn't submit the form, so the browser has to be asked to validate
+      // the field
+      if (!emailRef.current?.reportValidity()) {
+        return
+      }
+
       const username = formMethods.getValues('email')
 
       onResponse(await signUp({ username, webAuthn: true }))
@@ -3424,6 +3430,12 @@ const SignupPage = () => {
     try {
       // a passkey is used instead of a secret, so only the email is needed
       if (!(await formMethods.trigger('email'))) {
+        return
+      }
+
+      // this doesn't submit the form, so the browser has to be asked to validate
+      // the field
+      if (!emailRef.current?.reportValidity()) {
         return
       }
 

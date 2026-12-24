@@ -50,6 +50,12 @@ const SignupPage = () => {
         return
       }
 
+      // this doesn't submit the form, so the browser has to be asked to validate
+      // the field
+      if (!${usernameCamelCase}Ref.current?.reportValidity()) {
+        return
+      }
+
       const username = formMethods.getValues('${usernameCamelCase}')
 
       onResponse(await signUp({ username, webAuthn: true }))
