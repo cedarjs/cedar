@@ -764,3 +764,73 @@ describe('8.x: @cedarjs/web/ssr-middleware imports', () => {
     assert.match(stdout, /^ {2}web\/src\/middleware\/self\.ts$/m)
   })
 })
+
+describe('8.x: the dbAuth webAuthn cookie', () => {
+  function run(files: Record<string, string>) {
+    const projectPath = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'cedar-8x-webauthn-cookie-'),
+    )
+
+    fs.writeFileSync(path.join(projectPath, 'cedar.toml'), '')
+
+    for (const [file, content] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(projectPath, file)), {
+        recursive: true,
+      })
+      fs.writeFileSync(path.join(projectPath, file), content)
+    }
+
+    try {
+      return runScriptIn(projectPath)
+    } finally {
+      fs.rmSync(projectPath, { recursive: true, force: true })
+    }
+  }
+
+  const authFunction = (webAuthn: string, login = 'expires: 60') =>
+    'export const handler = async (event, context) => {\n' +
+    '  const authHandler = new DbAuthHandler(event, context, {\n' +
+    '    changePassword: { enabled: false },\n' +
+    `    login: { ${login} },\n` +
+    `    webAuthn: { ${webAuthn} },\n` +
+    '  })\n\n' +
+    '  return await authHandler.invoke()\n' +
+    '}\n'
+
+  test('reports isEnabled() and webAuthn.expires without aborting', () => {
+    const { status, stdout, stderr } = run({
+      'web/src/pages/LoginPage/LoginPage.tsx':
+        "import { useAuth } from 'src/auth'\n\n" +
+        'const LoginPage = () => {\n' +
+        '  const { client: webAuthn } = useAuth()\n' +
+        '  return <p>{String(webAuthn?.isEnabled())}</p>\n' +
+        '}\n',
+      'api/src/functions/auth.ts': authFunction(
+        'enabled: true, expires: 60 * 60',
+      ),
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.match(stdout, /Removed from the dbAuth WebAuthn client: isEnabled/)
+    assert.match(stdout, /^ {2}web\/src\/pages\/LoginPage\/LoginPage\.tsx$/m)
+    assert.match(
+      stdout,
+      /Found `webAuthn\.expires` in: api\/src\/functions\/auth\.ts/,
+    )
+  })
+
+  test('reports nothing for other expires options and isEnabled functions', () => {
+    const { status, stdout } = run({
+      'web/src/lib/flags.ts':
+        'export const showBeta = () => flags.isEnabled("beta")\n',
+      'api/src/functions/auth.ts': authFunction('enabled: true'),
+      'api/src/lib/other.ts':
+        'export const options = { webAuthn: { expires: 1 } }\n',
+    })
+
+    assert.equal(status, 0)
+    assert.doesNotMatch(stdout, /isEnabled/)
+    assert.doesNotMatch(stdout, /webAuthn\.expires/)
+  })
+})

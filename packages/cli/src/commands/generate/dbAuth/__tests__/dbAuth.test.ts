@@ -1068,7 +1068,7 @@ describe('dbAuth', () => {
           ),
         )
         .toString()
-      expect(loginPage).toContain('WebAuthn')
+      expect(loginPage).toContain('Sign in with a passkey')
       expect(loginPage).not.toContain('Continue with Google')
 
       const signupPage = fs

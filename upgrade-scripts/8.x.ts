@@ -524,6 +524,83 @@ async function findSsrMiddlewareImports() {
   return files.sort()
 }
 
+/**
+ * Finds what's left of dbAuth's `webAuthn` cookie: the files in web/src that call
+ * the WebAuthn client's `isEnabled()`, and the files in api/src that set
+ * `webAuthn.expires`. Returns their paths, relative to the project root
+ */
+async function findWebAuthnCookieUse() {
+  const isEnabledFiles: string[] = []
+  const expiresFiles: string[] = []
+
+  const toProjectPath = (filePath: string) =>
+    path.relative(projectPaths.base, filePath).split(path.sep).join('/')
+
+  if (fs.existsSync(projectPaths.web.src)) {
+    for await (const file of fs.promises.glob(webSrcPatterns, {
+      cwd: projectPaths.web.src,
+      exclude,
+    })) {
+      const filePath = path.join(projectPaths.web.src, file)
+      const code = await fs.promises.readFile(filePath, 'utf8')
+
+      // The client comes from `useAuth()`. Other libraries have functions with
+      // this name too
+      if (code.includes('.isEnabled(') && /\buseAuth\b/.test(code)) {
+        isEnabledFiles.push(toProjectPath(filePath))
+      }
+    }
+  }
+
+  if (fs.existsSync(projectPaths.api.src)) {
+    for await (const file of fs.promises.glob(apiFunctionPatterns, {
+      cwd: projectPaths.api.src,
+      exclude,
+    })) {
+      const filePath = path.join(projectPaths.api.src, file)
+      const code = await fs.promises.readFile(filePath, 'utf8')
+
+      if (
+        code.includes('DbAuthHandler') &&
+        hasWebAuthnExpires(filePath, code)
+      ) {
+        expiresFiles.push(toProjectPath(filePath))
+      }
+    }
+  }
+
+  return {
+    isEnabledFiles: isEnabledFiles.sort(),
+    expiresFiles: expiresFiles.sort(),
+  }
+}
+
+/** Tells if `code` has an object like `webAuthn: { expires: 60 }` */
+function hasWebAuthnExpires(filePath: string, code: string) {
+  let found = false
+
+  const visitor = new Visitor({
+    Property(node) {
+      if (
+        node.key.type === 'Identifier' &&
+        node.key.name === 'webAuthn' &&
+        node.value.type === 'ObjectExpression'
+      ) {
+        found ||= node.value.properties.some(
+          (property) =>
+            property.type === 'Property' &&
+            property.key.type === 'Identifier' &&
+            property.key.name === 'expires',
+        )
+      }
+    },
+  })
+
+  visitor.visit(parseSync(filePath, code).program)
+
+  return found
+}
+
 async function main() {
   // Set by any check that has found something the user must fix before
   // upgrading. Checked once at the end so every problem gets reported in one
@@ -787,6 +864,34 @@ async function main() {
         '    },',
       'See https://cedarjs.com/docs/auth/dbauth#changepassword for all\n' +
         'options.',
+    ])
+  }
+
+  const webAuthnCookieUse = await findWebAuthnCookieUse()
+
+  if (webAuthnCookieUse.isEnabledFiles.length > 0) {
+    warn('Removed from the dbAuth WebAuthn client: isEnabled()', [
+      'Found calls to `isEnabled()` in:\n\n' +
+        webAuthnCookieUse.isEnabledFiles.map((file) => `  ${file}`).join('\n'),
+      'dbAuth has no `webAuthn` cookie, and the WebAuthn client has no\n' +
+        '`isEnabled()`. Calling it throws an error. Login pages that\n' +
+        '`yarn cedar g dbAuth --webauthn` generated with CedarJS 7 or earlier\n' +
+        'call it while they render, so they crash after the upgrade.',
+      'Generate the login page again after upgrading, with\n' +
+        '`yarn cedar g dbAuth --webauthn --skip-change --skip-forgot\n' +
+        '--skip-reset --skip-signup --force`, or change it as described in\n' +
+        'https://cedarjs.com/docs/auth/dbauth#signing-in-with-a-passkey',
+    ])
+  }
+
+  if (webAuthnCookieUse.expiresFiles.length > 0) {
+    warn('Removed dbAuth option: webAuthn.expires', [
+      'Found `webAuthn.expires` in: ' +
+        webAuthnCookieUse.expiresFiles.join(', '),
+      'Remove the option. It set how long the browser kept the `webAuthn`\n' +
+        'cookie, which dbAuth does not use. Your auth function fails\n' +
+        'type-check until it is removed. Keep `login.expires`, which sets how\n' +
+        'long users stay logged in.',
     ])
   }
 

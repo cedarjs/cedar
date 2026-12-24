@@ -251,15 +251,6 @@ export class WebAuthnError extends Error {
   }
 }
 
-export class NoWebAuthnSessionError extends WebAuthnError {
-  constructor(
-    message = 'Log in with username and password to enable WebAuthn',
-  ) {
-    super(message)
-    this.name = 'NoWebAuthnSessionError'
-  }
-}
-
 export class PasskeySignupNotConfiguredError extends WebAuthnError {
   constructor(
     message = 'To let users sign up with a passkey, add a user handle field to your user model and to `authFields.userHandle`, see https://cedarjs.com/docs/auth/dbAuth#signing-up-with-a-passkey',
