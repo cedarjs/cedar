@@ -751,7 +751,7 @@ If your function receives an incoming Webhook from a third party, see [Webhooks]
 
 ### Serverless Functions with Redwood User Authentication
 
-Serverless functions can use the same user-authentication strategy used by GraphQL Directives to [secure your services](graphql.md#secure-services) via the `useRequireAuth` wrapper.
+Serverless functions can use the same user-authentication strategy used by GraphQL Directives to [secure your services](directives.md#secure-by-default-with-built-in-directives) via the `useRequireAuth` wrapper.
 
 :::tip
 
