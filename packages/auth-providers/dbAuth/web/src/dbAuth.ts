@@ -65,6 +65,7 @@ export interface WebAuthnSignupResponse {
 }
 
 const TOKEN_CACHE_TIME = 5000
+const MIDDLEWARE_URL = '/middleware/dbauth'
 
 // Checks the value and not the class, because importing the class would add the
 // WebAuthn client to the bundles of apps that don't use it
@@ -126,7 +127,12 @@ export function createDbAuthClient({
   middleware = RWJS_ENV.RWJS_EXP_STREAMING_SSR,
 }: DbAuthClientArgs = {}) {
   const credentials = fetchConfig?.credentials || 'same-origin'
-  webAuthn?.setAuthApiUrl(dbAuthUrl)
+  // Passkey requests have to go to the same place as the other requests. The
+  // browser only sends the session cookie to the host that set it, and the
+  // middleware is on the web side's host
+  webAuthn?.setAuthApiUrl(
+    dbAuthUrl || (middleware ? MIDDLEWARE_URL : undefined),
+  )
 
   let getTokenPromise: null | Promise<string | null>
   let lastTokenCheckAt = new Date('1970-01-01T00:00:00')
@@ -137,7 +143,7 @@ export function createDbAuthClient({
       return dbAuthUrl
     }
 
-    return middleware ? `/middleware/dbauth` : `${RWJS_API_URL}/auth`
+    return middleware ? MIDDLEWARE_URL : `${RWJS_API_URL}/auth`
   }
 
   const resetAndFetch = async (...params: Parameters<typeof fetch>) => {
