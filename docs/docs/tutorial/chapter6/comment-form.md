@@ -1155,7 +1155,7 @@ It would be nice if we could try out sending some arguments to our Prisma calls 
 That's where the Cedar Console comes in! In a new terminal instance, try this:
 
 ```bash
-yarn cedar console
+yarn dlx @cedarjs/console
 ```
 
 You'll see a standard Node console but with most of Cedar's internals already imported and ready to go! Most importantly, that includes the database. Try it out:
