@@ -830,3 +830,29 @@ beforeEach(() => {
 
 A test that fails after the upgrade may only have passed because a user from an
 earlier test was logged in. Mock the user it needs in the test itself.
+
+## Storybook is built to `web/public/storybook`
+
+`yarn cedar storybook --build` writes to `web/public/storybook`, and
+`--build-directory` is a path in `web/`.
+
+Everything in `web/public` is copied to `web/dist` when the web side is built. So
+if there is a Storybook build in `web/public/storybook` when you run
+`yarn cedar build`, it's published with your site, at `/storybook`. If you don't
+want that, delete `web/public/storybook` and build Storybook to a directory
+outside `web/public`:
+
+```bash
+yarn cedar storybook --build --build-directory storybook-static
+```
+
+### Upgrading
+
+If a script, CI job or `.gitignore` entry expects the built Storybook in
+`public/storybook` in the root of your project, change it to look in
+`web/public/storybook`.
+
+If you pass `--build-directory`, Storybook is built to that path in `web/`. So
+`--build-directory my-storybook` builds to `web/my-storybook`. Start the path with
+`../` to build to a directory in the root of your project, for example
+`--build-directory ../public/storybook`.

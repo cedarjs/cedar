@@ -2305,7 +2305,18 @@ CedarJS supports Storybook by creating stories when generating cells, components
 | :------------------ | :------------------------------------------------------------------------------------------------- |
 | `--open`            | Open Storybook in your browser on start [default: true]. Pass `--no-open` to disable this behavior |
 | `--build`           | Build Storybook                                                                                    |
+| `--build-directory` | Directory in `web/` to build Storybook to [default: public/storybook]                              |
 | `--port`            | Which port to run Storybook on [default: 7910]                                                     |
+
+:::warning[The default build directory is published with your site]
+
+Everything in `web/public` is copied to `web/dist` when the web side is built. So if there is a Storybook build in `web/public/storybook` when you run `yarn cedar build`, it's published with your site, at `/storybook`. If you don't want that, delete `web/public/storybook` and build Storybook to a directory outside `web/public`. This one builds to `web/storybook-static`:
+
+```bash
+yarn cedar storybook --build --build-directory storybook-static
+```
+
+:::
 
 ## test
 
