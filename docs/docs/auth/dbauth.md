@@ -526,9 +526,9 @@ The `LoginPage` that Cedar generates lets users log in with a passkey in two way
 Either way, they are then shown the browser's prompt to scan their fingerprint/face:
 
 <img
-  width="701"
-  alt="image"
-  src="https://user-images.githubusercontent.com/300/174904236-ccf6eba4-35ce-46e7-ad04-42eee43d3bba.png"
+  width="362"
+  alt="The browser's prompt to scan a fingerprint"
+  src="https://user-images.githubusercontent.com/300/174903492-deae26db-232e-4712-a81b-4b703be12a4b.png"
 />
 
 Users need a passkey before they can log in with one, and there are two ways to get it:
