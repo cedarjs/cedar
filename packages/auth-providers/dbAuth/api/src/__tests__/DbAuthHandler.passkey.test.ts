@@ -1294,6 +1294,66 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       expect(isConfirmed(browser)).toBe(false)
     })
 
+    it('only accepts a response before the challenge has expired', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      const passkey = await registerPasskey()
+
+      // `webAuthn.timeout` is 30 seconds
+      for (const [milliseconds, isAccepted] of [
+        [29_999, true],
+        [30_000, false],
+      ] as const) {
+        const browser = logInAs(1)
+        const confirmOptions = await getConfirmOptions(browser)
+        const assertion = passkey.authenticate(confirmOptions.body)
+
+        vi.advanceTimersByTime(milliseconds)
+        const response = await confirm(browser, assertion)
+
+        expect(isConfirmed(browser)).toBe(isAccepted)
+        expect(response.statusCode).toBe(isAccepted ? 200 : 400)
+      }
+    })
+
+    it('only accepts one of two requests with the same response', async () => {
+      const passkey = await registerPasskey()
+      const browser = logInAs(1)
+      const other = logInAs(1)
+      const confirmOptions = await getConfirmOptions(browser)
+      const assertion = passkey.authenticate(confirmOptions.body)
+
+      const responses = await Promise.all([
+        confirm(browser, assertion),
+        confirm(other, assertion),
+      ])
+
+      expect(responses.map((r) => r.statusCode).sort()).toEqual([200, 400])
+      expect([isConfirmed(browser), isConfirmed(other)].sort()).toEqual([
+        false,
+        true,
+      ])
+    })
+
+    it('does not accept the challenge of a registration', async () => {
+      const passkey = await registerPasskey()
+      const browser = logInAs(1)
+      const regOptions = await browser.send({
+        method: 'GET',
+        query: { method: 'webAuthnRegOptions' },
+      })
+
+      const response = await confirm(
+        browser,
+        passkey.authenticate({
+          ...regOptions.body,
+          rpId: 'localhost',
+        }),
+      )
+
+      expect(response.body.error).toMatch('has expired')
+      expect(isConfirmed(browser)).toBe(false)
+    })
+
     it('accepts a passkey that does not return a user handle, but not a wrong one', async () => {
       const passkey = await registerPasskey()
 

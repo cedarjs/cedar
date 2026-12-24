@@ -504,23 +504,36 @@ export default class WebAuthnClient {
   async confirmIdentity() {
     this.stopAutofill?.()
 
-    const optionsResponse = await fetch(
-      `${this.getAuthApiUrl()}?method=webAuthnConfirmOptions`,
-      { credentials: 'include' },
-    )
-    const optionsJSON = await optionsResponse.json()
-
-    if (!optionsResponse.ok) {
-      throw new WebAuthnConfirmError(optionsJSON.error)
-    }
-
-    const { startAuthentication } = await import('@simplewebauthn/browser')
-
-    let assertion: AuthenticationResponseJSON
-
     try {
-      assertion = await startAuthentication({ optionsJSON })
+      const optionsResponse = await fetch(
+        `${this.getAuthApiUrl()}?method=webAuthnConfirmOptions`,
+        { credentials: 'include' },
+      )
+      const optionsJSON = await optionsResponse.json()
+
+      if (!optionsResponse.ok) {
+        throw new WebAuthnConfirmError(optionsJSON.error)
+      }
+
+      const { startAuthentication } = await import('@simplewebauthn/browser')
+      const assertion = await startAuthentication({ optionsJSON })
+
+      const response = await this.post({
+        ...assertion,
+        method: 'webAuthnConfirm',
+      })
+      const json = await response.json()
+
+      if (!response.ok) {
+        throw new WebAuthnConfirmError(json.error)
+      }
+
+      return true
     } catch (e) {
+      if (e instanceof WebAuthnConfirmError) {
+        throw e
+      }
+
       // Browsers don't tell why, to protect the user's privacy
       if (e instanceof Error && e.name === 'NotAllowedError') {
         throw new WebAuthnConfirmError(
@@ -530,21 +543,9 @@ export default class WebAuthnClient {
       }
 
       throw new WebAuthnConfirmError(
-        `Could not use the passkey: ${e instanceof Error ? e.message : String(e)}`,
+        `Could not confirm who you are: ${e instanceof Error ? e.message : String(e)}`,
       )
     }
-
-    const response = await this.post({
-      ...assertion,
-      method: 'webAuthnConfirm',
-    })
-    const json = await response.json()
-
-    if (!response.ok) {
-      throw new WebAuthnConfirmError(json.error)
-    }
-
-    return true
   }
 
   /** Gets the logged in user's passkeys */

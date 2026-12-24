@@ -124,6 +124,30 @@ describe('confirmIdentity()', () => {
     expect(mockFetch).toHaveBeenCalledOnce()
   })
 
+  it('throws an error with a code when it does not get an answer', async () => {
+    const passkey = { id: 'the-passkey' } as Awaited<
+      ReturnType<typeof startAuthentication>
+    >
+    vi.mocked(startAuthentication).mockResolvedValue(passkey)
+    const offline = () => mockFetch.mockRejectedValueOnce(new Error('offline'))
+    const htmlPage = () => mockFetch.mockResolvedValueOnce(new Response('<p>'))
+
+    for (const failure of [offline, htmlPage]) {
+      failure()
+      await expect(createClient().confirmIdentity()).rejects.toMatchObject({
+        name: 'WebAuthnConfirmError',
+        code: 'failed',
+      })
+
+      respondWith(200, OPTIONS)
+      failure()
+      await expect(createClient().confirmIdentity()).rejects.toMatchObject({
+        name: 'WebAuthnConfirmError',
+        code: 'failed',
+      })
+    }
+  })
+
   it('throws when the server rejects the passkey', async () => {
     respondWith(200, OPTIONS)
     respondWith(400, { error: 'Credentials not found' })

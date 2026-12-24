@@ -1405,9 +1405,12 @@ export class DbAuthHandler<
       }),
     })
 
+    // The time is saved too, so that a passkey response can't be held back and
+    // give a new confirmation later
+    const expiresAt = Date.now() + (timeout || 60000)
     await this._saveChallenge(
       user[this.options.authFields.id],
-      confirmOptions.challenge,
+      `${expiresAt}:${confirmOptions.challenge}`,
     )
 
     return [confirmOptions, new Headers([['cache-control', 'no-store']])]
@@ -1422,16 +1425,20 @@ export class DbAuthHandler<
 
     const { authFields } = this.options
     const user = await this._getCurrentUser()
-    const expectedChallenge = user[authFields.challenge as string]
+    const savedChallenge: string = user[authFields.challenge as string] ?? ''
+    // The challenge of a registration is saved without a time
+    const [expiresAt, expectedChallenge] = savedChallenge.split(':')
 
-    if (!expectedChallenge) {
+    // Whether it works or fails, the challenge can only be used once
+    if (
+      !expectedChallenge ||
+      !(Number(expiresAt) > Date.now()) ||
+      !(await this._consumeChallenge(user[authFields.id], savedChallenge))
+    ) {
       throw new DbAuthError.WebAuthnError(
         'The confirmation has expired, please try again',
       )
     }
-
-    // Whether it works or fails, the challenge can only be used once
-    await this._saveChallenge(user[authFields.id], null)
 
     const { credential, user: owner } = await this._findAssertionOwner()
 
@@ -2095,6 +2102,24 @@ export class DbAuthHandler<
         [this.options.authFields.challenge as string]: value,
       },
     })
+  }
+
+  // Removes the challenge from the user, and tells if it was still there. This
+  // needs `updateMany()`, which checks the challenge and writes the data in a
+  // single query. If two requests use the same challenge at the same time, only
+  // one of them gets `true`
+  async _consumeChallenge(userId: string | number, challenge: string) {
+    const { authFields } = this.options
+
+    const { count } = await this.dbAccessor.updateMany({
+      where: {
+        [authFields.id]: userId,
+        [authFields.challenge as string]: challenge,
+      },
+      data: { [authFields.challenge as string]: null },
+    })
+
+    return count === 1
   }
 
   // returns the string for the webAuthn set-cookie header
