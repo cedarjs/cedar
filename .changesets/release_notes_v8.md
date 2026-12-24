@@ -737,8 +737,8 @@ Logged in users have to confirm who they are every time they add or delete a
 passkey, or link or unlink an OAuth account. A logged in session isn't enough, so
 someone with a stolen session can't add a login method of their own.
 
-This matters if your app has a page that does any of this. Let the user confirm
-right before:
+This breaks existing code that calls `client.register()`, for example on an account
+page. Let the user confirm right before:
 
 ```tsx
 const { client } = useAuth()
@@ -760,7 +760,7 @@ await client?.register()
   `redirects.error` with `?error=confirmation_required`, and
   `unlinkOAuthProvider()` returns that error.
 
-The upgrade script lists the files that add passkeys, or link or unlink accounts.
+The upgrade script lists the files that call `client.register()`.
 
 One confirmation is for one operation, and logging in doesn't count. To use some
 other rule, like not asking users who have logged in during the last five minutes,

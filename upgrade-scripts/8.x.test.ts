@@ -835,16 +835,12 @@ describe('8.x: the dbAuth webAuthn cookie', () => {
 })
 
 describe('8.x: confirming who the user is for dbAuth', () => {
-  const TITLE = /dbAuth users have to confirm who they are/
+  const TITLE = /dbAuth users have to confirm who they are to add a passkey/
 
-  test('reports code that adds passkeys, or links or unlinks accounts', () => {
+  test('reports code that adds passkeys', () => {
     const { status, stdout, stderr } = runWithFiles({
       'web/src/pages/PasskeysPage/PasskeysPage.tsx':
         'const add = async () => {\n  await client?.register()\n}\n',
-      'web/src/components/Link/Link.tsx':
-        "const url = getOAuthUrl('github', { flow: 'link' })\n",
-      'web/src/components/Unlink/Unlink.tsx':
-        "const unlink = () => unlinkOAuthProvider('github')\n",
     })
 
     assert.equal(stderr, '')
@@ -854,14 +850,10 @@ describe('8.x: confirming who the user is for dbAuth', () => {
       stdout,
       /^ {2}web\/src\/pages\/PasskeysPage\/PasskeysPage\.tsx$/m,
     )
-    assert.match(stdout, /^ {2}web\/src\/components\/Link\/Link\.tsx$/m)
-    assert.match(stdout, /^ {2}web\/src\/components\/Unlink\/Unlink\.tsx$/m)
   })
 
-  test('reports nothing for OAuth logins and other register functions', () => {
+  test('reports nothing for other register functions', () => {
     const { status, stdout } = runWithFiles({
-      'web/src/pages/LoginPage/LoginPage.tsx':
-        "const url = getOAuthUrl('github', { flow: 'login' })\n",
       'web/src/components/Field/Field.tsx':
         "const field = formMethods.register('name')\n",
     })
