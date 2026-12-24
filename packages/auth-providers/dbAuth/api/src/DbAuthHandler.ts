@@ -380,7 +380,7 @@ export interface SignupPasskey {
   credential: {
     id: string
     publicKey: Uint8Array<ArrayBuffer>
-    transports: string | null
+    transports: string
     counter: number
   }
 }
@@ -1710,20 +1710,29 @@ export class DbAuthHandler<
   // it did create one, it would replace the passkey on the device, and the
   // credential in the database would be one that nobody can log in with.
   //
-  // `transports` isn't saved for credentials registered with Cedar v7. They're
-  // not in the list, because they might not work for logins, and then the user has
-  // to be able to register the device again
+  // Credentials that might not work for logins aren't in the list, because then
+  // the user has to be able to register the device again
   async _credentialsToExclude(user: Record<string, any>) {
     // The caller has already checked that WebAuthn is enabled
     const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
     const credentials = await this._findCredentials(user)
 
     return credentials
-      .filter((credential) => credential[credentialFields.transports])
+      .filter((credential) => this._isLoginCredential(credential))
       .map((credential) => ({
         id: credential[credentialFields.id],
         transports: JSON.parse(credential[credentialFields.transports]),
       }))
+  }
+
+  // Tells if the credential is known to work for logins. Credentials registered
+  // with Cedar v7 don't have to be discoverable, and `transports` isn't saved for
+  // them. It's always saved for the ones that are required to be discoverable
+  _isLoginCredential(credential: Record<string, any>) {
+    // The callers have already checked that WebAuthn is enabled
+    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
+
+    return Boolean(credential[credentialFields.transports])
   }
 
   // Finds all passkeys that belong to the user. They're sorted to always be in
@@ -1793,7 +1802,17 @@ export class DbAuthHandler<
 
     const canDeleteLast = await this._canLogInWithoutPasskey(user)
 
-    if (!canDeleteLast && (await this._findCredentials(user)).length <= 1) {
+    const hasOtherPasskey = async () => {
+      const credentials = await this._findCredentials(user)
+
+      return credentials.some((other) => {
+        return (
+          other[credentialFields.id] !== id && this._isLoginCredential(other)
+        )
+      })
+    }
+
+    if (!canDeleteLast && !(await hasOtherPasskey())) {
       throw new DbAuthError.LastPasskeyError()
     }
 
@@ -1801,7 +1820,7 @@ export class DbAuthHandler<
 
     // Two requests that delete one passkey each can both get past the check
     // above. Then they both end up here, and put their passkey back
-    if (!canDeleteLast && (await this._findCredentials(user)).length === 0) {
+    if (!canDeleteLast && !(await hasOtherPasskey())) {
       await this.dbCredentialAccessor.create({ data: credential })
       throw new DbAuthError.LastPasskeyError()
     }
@@ -1976,7 +1995,8 @@ export class DbAuthHandler<
     })
   }
 
-  // The parts of a passkey that are saved in the database
+  // The parts of a passkey that are saved in the database. Not all browsers and
+  // password managers tell what the transports are, and then it's an empty list
   _credentialData(
     credential: RegisteredCredential,
     transports: unknown,
@@ -1984,7 +2004,7 @@ export class DbAuthHandler<
     return {
       id: credential.id,
       publicKey: credential.publicKey,
-      transports: transports ? JSON.stringify(transports) : null,
+      transports: JSON.stringify(transports ?? []),
       counter: credential.counter,
     }
   }

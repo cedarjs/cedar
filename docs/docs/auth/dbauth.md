@@ -1150,7 +1150,7 @@ A few things to know:
 
 - Users can only see and delete their own passkeys. The public key and the signature counter aren't sent to the browser.
 - `client.register()` throws if the device already has a passkey for the user. Credentials registered with Cedar v7 or earlier don't count, because they might not work for logins.
-- `client.deletePasskey()` throws if the user has no password and this is their last passkey, because then they couldn't log in. They can add another passkey first, or set a password with the [forgot password](#forgotpasswordhandler) flow.
+- `client.deletePasskey()` throws if the user has no password and this is their last passkey, because then they couldn't log in. They can add another passkey first, or set a password with the [forgot password](#forgotpasswordhandler) flow. Credentials registered with Cedar v7 or earlier don't count here either.
 - Users who can log in some other way, like with [OAuth](#oauth), don't need a passkey. dbAuth asks `webAuthn.hasOtherLoginMethod()`. `yarn cedar setup auth dbAuth --webauthn --oauth google` generates one, or you can add it yourself:
 
   ```ts title="api/src/functions/auth.ts"

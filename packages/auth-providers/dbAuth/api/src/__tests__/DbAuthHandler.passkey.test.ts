@@ -1007,6 +1007,20 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         },
       )
 
+      it('is the last one that is known to work for logins', async () => {
+        const old = await registerPasskey()
+        // Like it is for credentials registered with Cedar v7
+        db.userCredential.records[0].transports = null
+        const passkey = await addPasskey(logInAs(1))
+
+        const response = await remove(logInAs(1), passkey.id)
+        expect(response.body.error).toMatch(LAST_PASSKEY)
+        expect(savedIds()).toEqual([old.id, passkey.id])
+
+        expect((await remove(logInAs(1), old.id)).statusCode).toBe(200)
+        expect(savedIds()).toEqual([passkey.id])
+      })
+
       it('is kept when two requests delete one passkey each', async () => {
         const first = await registerPasskey()
         const second = await addPasskey(logInAs(1))
@@ -1030,6 +1044,23 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
           transports: ['internal', 'hybrid'],
           type: 'public-key',
         },
+      ])
+    })
+
+    it('saves an empty list when the browser does not tell the transports', async () => {
+      const passkey = new SoftwarePasskey()
+      const register = passkey.register.bind(passkey)
+      vi.spyOn(passkey, 'register').mockImplementation((regOptions) => {
+        const registration = register(regOptions)
+        const { transports: _transports, ...response } = registration.response
+        // Some browsers and password managers leave it out
+        return { ...registration, response } as typeof registration
+      })
+      await registerPasskey(1, passkey)
+
+      expect(db.userCredential.records[0].transports).toBe('[]')
+      expect((await getOptions(logInAs(1))).body.excludeCredentials).toEqual([
+        { id: passkey.id, transports: [], type: 'public-key' },
       ])
     })
 
