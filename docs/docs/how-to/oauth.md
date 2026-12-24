@@ -243,7 +243,7 @@ It's not called for the `link` flow, where the user is already logged in, or whe
 
 ## Generated pages and the web client API
 
-The generated login/signup pages import their OAuth helpers from `@cedarjs/auth-dbauth-web/oauth`:
+The generated login/signup pages have a button for each built-in provider, also when you generate them with `--webauthn`. Delete the ones for providers you haven't configured. The pages import their OAuth helpers from `@cedarjs/auth-dbauth-web/oauth`:
 
 ```tsx title="web/src/pages/LoginPage/LoginPage.tsx"
 import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
