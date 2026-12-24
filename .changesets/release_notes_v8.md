@@ -618,6 +618,9 @@ don't need it. This affects three things:
     --skip-signup --force
   ```
 
+  This overwrites the page, including changes you've made to it, like buttons for
+  OAuth logins. Add them again after you've run the command.
+
 - **`webAuthn.expires`.** Remove it from `api/src/functions/auth.ts`. It's a type
   error, and it's ignored if it's there. `login.expires` still sets how long users
   stay logged in.

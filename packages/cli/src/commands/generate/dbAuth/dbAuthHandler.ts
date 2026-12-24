@@ -561,10 +561,9 @@ function isOAuthEnabled() {
 }
 
 /**
- * Picks the LoginPage template variant. WebAuthn's login variant replaces
- * the password form with fingerprint/face/PIN prompts, so it takes
- * precedence over the OAuth-only variant when both are enabled: each
- * variant is a standalone template, and only one renders at a time.
+ * Picks the LoginPage template variant. Each variant is a standalone template.
+ * None of them has both passkeys and OAuth, so the WebAuthn variant is used when
+ * both are enabled.
  */
 function loginTemplatePath(webauthn?: boolean | null, oauth?: boolean) {
   if (webauthn) {
