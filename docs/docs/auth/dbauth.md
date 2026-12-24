@@ -1140,7 +1140,7 @@ A few things to know:
 
 ### Confirming Who the User Is
 
-You can ask a logged in user for their fingerprint/face again before they do something sensitive, like changing their email address. It protects users who leave their computer unlocked, and makes a stolen session cookie less useful.
+You can ask a logged in user for their fingerprint/face again before they do something sensitive, like changing their email address. It makes it harder for someone who finds the computer unlocked to do it.
 
 On the web side, call `client.confirmIdentity()` first. The browser only offers the user's own passkeys:
 
@@ -1189,7 +1189,8 @@ A few things to know:
 - It doesn't check who the user is. Keep using `@requireAuth` and `requireAuth()` for that.
 - Users without a passkey can't confirm who they are this way, and `client.confirmIdentity()` throws. If you have such users, let them do it in some other way, for example with their password.
 - The error that `client.confirmIdentity()` throws has a `code`. It's `canceled` if the user closed the prompt, if it timed out, or if none of their passkeys are on the device. For anything else it's `failed`.
-- dbAuth's own functions, like `changePassword()` and `client.deletePasskey()`, don't ask for a confirmation.
+- dbAuth's own functions, like `changePassword()`, `client.register()` and `client.deletePasskey()`, don't ask for a confirmation.
+- It doesn't protect against someone who has taken over the user's session, for example with a stolen session cookie. Anyone with a logged in session can add a passkey of their own, and then confirm with that one.
 - The confirmation is stored in an encrypted, `HttpOnly` cookie named `passkey-confirmation`. It has the attributes you configure in [`cookie`](#cookie-config).
 
 ## OAuth
