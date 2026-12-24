@@ -110,11 +110,14 @@ export function matchPath(
   // Get the names and the transform types for the given route.
   const allParamTypes = { ...coreParamTypes, ...userParamTypes }
 
-  const { matchRegex, routeParams: routeParamsDefinition } =
-    getRouteRegexAndParams(routeDefinition, {
-      matchSubPaths,
-      allParamTypes,
-    })
+  const {
+    matchRegex,
+    routeParams: routeParamsDefinition,
+    paramGroupIndexes,
+  } = getRouteRegexAndParams(routeDefinition, {
+    matchSubPaths,
+    allParamTypes,
+  })
 
   // Does the `pathname` match the route?
   const matches = [...pathname.matchAll(matchRegex)]
@@ -122,14 +125,13 @@ export function matchPath(
   if (matches.length === 0) {
     return { match: false }
   }
-  // Map extracted values to their param name, casting the value if needed
-  const providedParams = matches[0].slice(1)
 
   // @NOTE: refers to definition e.g. '/page/{id}', not the actual params
   if (routeParamsDefinition.length > 0) {
-    const params = providedParams.reduce<Record<string, unknown>>(
-      (acc, value, index) => {
-        const [name, transformName] = routeParamsDefinition[index]
+    // Map extracted values to their param name, casting the value if needed
+    const params = routeParamsDefinition.reduce<Record<string, unknown>>(
+      (acc, [name, transformName], index) => {
+        const value = matches[0][paramGroupIndexes[index]]
         const typeInfo = allParamTypes[transformName]
 
         let transformedValue: string | unknown = value
@@ -164,20 +166,33 @@ export function pathParamsText(
   pathname: string,
   userParamTypes: Record<string, ParamType> = {},
 ) {
-  const { matchRegex, routeParams } = getRouteRegexAndParams(routeDefinition, {
-    allParamTypes: { ...coreParamTypes, ...userParamTypes },
-  })
+  const { matchRegex, routeParams, paramGroupIndexes } = getRouteRegexAndParams(
+    routeDefinition,
+    { allParamTypes: { ...coreParamTypes, ...userParamTypes } },
+  )
 
   const match = matchRegex.exec(pathname)
   const params: Record<string, string> = {}
 
   if (match) {
     routeParams.forEach(([name], index) => {
-      params[name] = match[index + 1]
+      params[name] = match[paramGroupIndexes[index]]
     })
   }
 
   return params
+}
+
+function escapeRegExp(text: string) {
+  return text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+}
+
+function countCaptureGroups(regexpSource: string) {
+  // The empty alternative makes the regexp match any string, and the result has
+  // one entry for the whole match plus one for each capture group
+  const match = new RegExp(`${regexpSource}|`).exec('')
+
+  return match ? match.length - 1 : 0
 }
 
 interface GetRouteRegexOptions {
@@ -186,11 +201,15 @@ interface GetRouteRegexOptions {
 }
 /**
  *  This function will return a regex for each route path i.e. /blog/{year}/{month}/{day}
- *  will return a regex like /blog/([^/$1*]+)/([^/$1*]+)/([^/$1*]+)
+ *  will return a regex like /blog/([^/]+)/([^/]+)/([^/]+)
  *
- * @returns
+ *  Only the `{params}` are patterns. All other text in the path is matched
+ *  literally, so `/sitemap.xml` only matches `/sitemap.xml`.
+ *
+ *  `paramGroupIndexes` has the index of each route param's capture group in the
+ *  regex. The `match` regexp of a param type can have capture groups of its own,
+ *  so this isn't always the same as the position of the param in the route.
  */
-
 export function getRouteRegexAndParams(
   route: string,
   {
@@ -198,12 +217,15 @@ export function getRouteRegexAndParams(
     allParamTypes = coreParamTypes,
   }: GetRouteRegexOptions | undefined = {},
 ) {
-  let typeMatchingRoute = route
   const routeParams = paramsForRoute(route)
+  const paramGroupIndexes: number[] = []
+  let typeMatchingRoute = ''
+  let remainingRoute = route
+  let nextGroupIndex = 1
 
   // Map all params from the route to their type `match` regexp to create a
   // "type-matching route" regexp
-  // /recipe/{id} -> /recipe/([^/$1*]+)
+  // /recipe/{id} -> /recipe/([^/]+)
   for (const [_name, type, match] of routeParams) {
     // `undefined` matcher if `type` is not supported
     const matcher = allParamTypes[type]?.match
@@ -211,8 +233,17 @@ export function getRouteRegexAndParams(
     // Get the regex as a string, or default regexp if `match` is not specified
     const typeRegexp = matcher?.source || '[^/]+'
 
-    typeMatchingRoute = typeMatchingRoute.replace(match, `(${typeRegexp})`)
+    const paramStart = remainingRoute.indexOf(match)
+    const literalText = remainingRoute.slice(0, paramStart)
+
+    typeMatchingRoute += `${escapeRegExp(literalText)}(${typeRegexp})`
+    remainingRoute = remainingRoute.slice(paramStart + match.length)
+
+    paramGroupIndexes.push(nextGroupIndex)
+    nextGroupIndex += 1 + countCaptureGroups(typeRegexp)
   }
+
+  typeMatchingRoute += escapeRegExp(remainingRoute)
 
   const matchRegex = matchSubPaths
     ? new RegExp(`^${typeMatchingRoute}(?:/.*)?$`, 'g')
@@ -225,6 +256,7 @@ export function getRouteRegexAndParams(
   return {
     matchRegex,
     routeParams,
+    paramGroupIndexes,
     matchRegexString,
   }
 }

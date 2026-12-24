@@ -649,3 +649,32 @@ This matters if your app has WebAuthn enabled:
   counts or logs password logins there will include WebAuthn logins.
 - If you check in `getCurrentUser()` that a user is allowed to be logged in, keep
   that check if it should also apply to users who are already logged in.
+
+## Text in route paths is matched literally
+
+Only the `{params}` in a `<Route>` path are patterns. All other text has to match
+the URL exactly. This means paths like `/sitemap.xml`, `/c++` and
+`/files(old)/{id:Int}` match what they say.
+
+### Upgrading
+
+This matters if you have a regexp in the `path` of a route, like
+`/(en|sv)/about` or `/about/?`. Regexp syntax in paths isn't supported. Use a
+[custom route parameter type](https://cedarjs.com/docs/router#user-route-parameter-types)
+for the part that varies:
+
+```tsx
+const paramTypes = {
+  language: { match: /en|sv/ },
+}
+
+<Router paramTypes={paramTypes}>
+  <Route path="/{lang:language}/about" page={AboutPage} name="about" />
+</Router>
+```
+
+The page gets the value as a prop, and links to the page have to include it:
+`routes.about({ lang: 'en' })`.
+
+For optional trailing slashes, use the router's
+[`trailingSlashes`](https://cedarjs.com/docs/router#trailing-slashes) prop.
