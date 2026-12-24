@@ -66,6 +66,15 @@ const TableMock = class {
     return JSON.parse(JSON.stringify(newRecord))
   }
 
+  updateMany({ where, data }) {
+    const matchingRecords = this.records.filter((record) =>
+      Object.entries(where).every(([key, value]) => record[key] === value),
+    )
+    matchingRecords.forEach((record) => Object.assign(record, data))
+
+    return { count: matchingRecords.length }
+  }
+
   findFirst({ where }) {
     const keys = Object.keys(where)
     let matchingRecords = this.records
@@ -74,7 +83,8 @@ const TableMock = class {
         (record) => record[key] === where[key],
       )
     })
-    return matchingRecords[0]
+    // A copy, so that later writes don't change a record that's already been read
+    return matchingRecords[0] && { ...matchingRecords[0] }
   }
 
   findUnique({ where }) {
@@ -1533,6 +1543,56 @@ describe('dbAuth', () => {
     })
   })
 
+  describe('login for a user without a password', () => {
+    const login = async (username, password) => {
+      event.httpMethod = 'POST'
+      event.body = JSON.stringify({ method: 'login', username, password })
+      const dbAuth = new DbAuthHandler(event, context, options)
+
+      return dbAuth.invoke()
+    }
+
+    it.each([
+      ['null', null],
+      ['empty', ''],
+    ])(
+      'responds like it does to a wrong password when hashedPassword and salt are %s',
+      async (_description, value) => {
+        await createDbUser({ email: 'has-password@cedarjs.com' })
+        await createDbUser({
+          email: 'no-password@cedarjs.com',
+          hashedPassword: value,
+          salt: value,
+        })
+        options.login.handler = vi.fn((user) => user)
+
+        const wrongPassword = await login('has-password@cedarjs.com', 'wrong')
+        const noPassword = await login('no-password@cedarjs.com', 'wrong')
+
+        expect(wrongPassword.statusCode).toEqual(400)
+        expect(noPassword).toEqual({
+          ...wrongPassword,
+          body: wrongPassword.body.replace('has-password', 'no-password'),
+        })
+        expect(options.login.handler).not.toHaveBeenCalled()
+      },
+    )
+
+    it.each(['null', 'undefined', '|16384|8|1'])(
+      'rejects the password "%s"',
+      async (password) => {
+        const user = await createDbUser({ hashedPassword: null, salt: null })
+        event.body = JSON.stringify({ username: user.email, password })
+        const dbAuth = new DbAuthHandler(event, context, options)
+        await dbAuth.init()
+
+        await expect(dbAuth.login()).rejects.toThrow(
+          dbAuthError.IncorrectPasswordError,
+        )
+      },
+    )
+  })
+
   describe('logout', () => {
     it('returns set-cookie header for removing session', async () => {
       const dbAuth = new DbAuthHandler(event, context, options)
@@ -2347,6 +2407,102 @@ describe('dbAuth', () => {
       expect(updatedUser.salt).toEqual(user.salt)
     })
 
+    describe('stored passwords', () => {
+      const LEGACY_PASSWORD = {
+        hashedPassword:
+          '0c2b24e20ee76a887eac1415cc2c175ff961e7a0f057cead74789c43399dd5ba',
+        salt: '2ef27f4073c603ba8b7807c6de6d6a89',
+      }
+
+      const createUserWithResetToken = (attributes) => {
+        return createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date(),
+          ...attributes,
+        })
+      }
+
+      const createDbAuth = async (password) => {
+        event.body = JSON.stringify({ resetToken: '1234', password })
+        const dbAuth = new DbAuthHandler(event, context, options)
+        await dbAuth.init()
+
+        return dbAuth
+      }
+
+      it('sets a password and a salt for a user that has neither', async () => {
+        const user = await createUserWithResetToken({
+          hashedPassword: null,
+          salt: null,
+        })
+        const dbAuth = await createDbAuth('new-password')
+
+        expectLoggedInResponse(await dbAuth.resetPassword())
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser.hashedPassword).toMatch(/^[0-9a-f]{64}\|16384\|8\|1$/)
+        expect(dbUser.salt).toMatch(/^[0-9a-f]{64}$/)
+        expect(dbUser.resetToken).toBeNull()
+
+        await expect(
+          dbAuth._verifyUser(user.email, 'new-password'),
+        ).resolves.toMatchObject({ id: user.id })
+        await expect(dbAuth._verifyUser(user.email, 'wrong')).rejects.toThrow(
+          dbAuthError.IncorrectPasswordError,
+        )
+      })
+
+      it('uses the field names in authFields', async () => {
+        options.authFields.hashedPassword = 'passwordHash'
+        options.authFields.salt = 'passwordSalt'
+        const { hashedPassword, salt, ...user } =
+          await createUserWithResetToken()
+        await db.user.deleteMany()
+        await db.user.create({
+          data: { ...user, passwordHash: hashedPassword, passwordSalt: salt },
+        })
+
+        const reusedDbAuth = await createDbAuth('password')
+        await expect(reusedDbAuth.resetPassword()).rejects.toThrow(
+          dbAuthError.ReusedPasswordError,
+        )
+
+        const dbAuth = await createDbAuth('new-password')
+        await dbAuth.resetPassword()
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser.passwordHash).not.toEqual(hashedPassword)
+        expect(dbUser.passwordSalt).toEqual(salt)
+        expect(dbUser).not.toHaveProperty('hashedPassword')
+        expect(dbUser).not.toHaveProperty('salt')
+        await expect(
+          dbAuth._verifyUser(user.email, 'new-password'),
+        ).resolves.toMatchObject({ id: user.id })
+      })
+
+      it('replaces a password hashed with the legacy algorithm', async () => {
+        const user = await createUserWithResetToken(LEGACY_PASSWORD)
+        const dbAuth = await createDbAuth('new-password')
+
+        await dbAuth.resetPassword()
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser.salt).toEqual(LEGACY_PASSWORD.salt)
+        await expect(
+          dbAuth._verifyUser(user.email, 'new-password'),
+        ).resolves.toMatchObject({ id: user.id })
+      })
+
+      it('throws if the new password is the same as a legacy hashed one', async () => {
+        await createUserWithResetToken(LEGACY_PASSWORD)
+        const dbAuth = await createDbAuth('password')
+
+        await expect(dbAuth.resetPassword()).rejects.toThrow(
+          dbAuthError.ReusedPasswordError,
+        )
+      })
+    })
+
     it('clears resetToken and resetTokenExpiresAt', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
@@ -2371,6 +2527,144 @@ describe('dbAuth', () => {
 
       expect(updatedUser.resetToken).toEqual(null)
       expect(updatedUser.resetTokenExpiresAt).toEqual(null)
+    })
+
+    describe('overlapping requests', () => {
+      const NEW_TOKEN = {
+        resetToken: hashToken('5678'),
+        resetTokenExpiresAt: new Date('2100-01-01'),
+      }
+
+      const createDbAuth = async (password) => {
+        const dbAuth = new DbAuthHandler(
+          { ...event, body: JSON.stringify({ resetToken: '1234', password }) },
+          context,
+          options,
+        )
+        await dbAuth.init()
+
+        return dbAuth
+      }
+
+      // Does what a request for a new reset link does to the user, right after
+      // the first call to any of the given db methods
+      const requestNewTokenAfter = (user, methods) => {
+        let requested = false
+
+        methods.forEach((method) => {
+          const original = db.user[method].bind(db.user)
+
+          vi.spyOn(db.user, method).mockImplementation((args) => {
+            const result = original(args)
+
+            if (!requested) {
+              requested = true
+              db.user.records.forEach((record) => {
+                if (record.id === user.id) {
+                  Object.assign(record, NEW_TOKEN)
+                }
+              })
+            }
+
+            return result
+          })
+        })
+      }
+
+      afterEach(() => {
+        vi.restoreAllMocks()
+      })
+
+      it('only lets one request use the token', async () => {
+        const user = await createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date(),
+        })
+        options.resetPassword.handler = vi.fn(() => true)
+        const passwords = ['new-password-1', 'new-password-2']
+        const dbAuths = await Promise.all(passwords.map(createDbAuth))
+
+        const results = await Promise.allSettled(
+          dbAuths.map((dbAuth) => dbAuth.resetPassword()),
+        )
+
+        const winner = results.findIndex(({ status }) => status === 'fulfilled')
+        const loser = 1 - winner
+        expect(results[winner].status).toEqual('fulfilled')
+        expect(results[loser].status).toEqual('rejected')
+        expect(results[loser].reason).toBeInstanceOf(
+          dbAuthError.ResetTokenInvalidError,
+        )
+        expect(options.resetPassword.handler).toHaveBeenCalledTimes(1)
+        await expect(
+          dbAuths[winner]._verifyUser(user.email, passwords[winner]),
+        ).resolves.toMatchObject({ id: user.id })
+      })
+
+      it('uses the custom error message when the token was just used', async () => {
+        const user = await createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date(),
+        })
+        options.resetPassword.errors = {
+          ...options.resetPassword.errors,
+          resetTokenInvalid: 'Custom invalid token error',
+        }
+        const dbAuth = await createDbAuth('new-password')
+        requestNewTokenAfter(user, ['findFirst'])
+
+        await expect(dbAuth.resetPassword()).rejects.toThrow(
+          'Custom invalid token error',
+        )
+      })
+
+      it('rejects a token that is replaced before the password is saved', async () => {
+        const user = await createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date(),
+        })
+        const dbAuth = await createDbAuth('new-password')
+        requestNewTokenAfter(user, ['findFirst'])
+
+        await expect(dbAuth.resetPassword()).rejects.toThrow(
+          dbAuthError.ResetTokenInvalidError,
+        )
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser).toMatchObject(NEW_TOKEN)
+        expect(dbUser.hashedPassword).toEqual(user.hashedPassword)
+      })
+
+      it('keeps a token that is requested after the password is saved', async () => {
+        const user = await createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date(),
+        })
+        const dbAuth = await createDbAuth('new-password')
+        requestNewTokenAfter(user, ['update', 'updateMany'])
+
+        await dbAuth.resetPassword()
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser).toMatchObject(NEW_TOKEN)
+        expect(dbUser.hashedPassword).not.toEqual(user.hashedPassword)
+      })
+
+      it('keeps a token that is requested while an expired one is cleared', async () => {
+        const user = await createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date('2000-01-01'),
+        })
+        const dbAuth = await createDbAuth('new-password')
+        requestNewTokenAfter(user, ['findFirst'])
+
+        await expect(dbAuth.resetPassword()).rejects.toThrow(
+          dbAuthError.ResetTokenExpiredError,
+        )
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser).toMatchObject(NEW_TOKEN)
+      })
     })
 
     it('invokes resetPassword.handler() with the user', async () => {
