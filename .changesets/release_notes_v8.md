@@ -776,3 +776,27 @@ The page gets the value as a prop, and links to the page have to include it:
 
 For optional trailing slashes, use the router's
 [`trailingSlashes`](https://cedarjs.com/docs/router#trailing-slashes) prop.
+
+## `mockCurrentUser()` only lasts for one web test
+
+A user you mock with `mockCurrentUser()` in a web test is logged out again when
+that test is done. Each test starts logged out, whatever the tests before it do,
+so the result of a test doesn't depend on the order the tests run in. API tests
+work the same way.
+
+A `mockCurrentUser()` at the top level of a test file, outside of any `describe`
+or `it`, sets the user that every test in the file starts with.
+
+### Upgrading
+
+This matters if a web test needs a user that an earlier test, or a `beforeAll`,
+has mocked. Mock the user in a `beforeEach` instead:
+
+```tsx
+beforeEach(() => {
+  mockCurrentUser({ name: 'Rob' })
+})
+```
+
+A test that fails after the upgrade may only have passed because a user from an
+earlier test was logged in. Mock the user it needs in the test itself.

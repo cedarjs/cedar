@@ -734,6 +734,8 @@ describe('HomePage', () => {
 
 Here we call `mockCurrentUser()` before the `render()` call. Right now our code only references the `name` of the current user, but you would want this object to include everything a real user contains, maybe an `email` and an array of `roles`. It doesn't have to, though: `mockCurrentUser()` takes any part of the user `getCurrentUser()` returns, so a test only needs the fields it uses.
 
+The user is reset after each test, so call `mockCurrentUser()` in each test that needs a user, or in a `beforeEach`. A `beforeAll` only covers the first test. To use the same user for all tests in a file, call it at the top level of the file, outside of any `describe` or `it`.
+
 We introduced `waitFor()` which waits for a render update before passing/failing the expectation. Although `findByRole()` will wait for an update, it will raise an error if the element is not found (similar to `getByRole()`). So here we had to switch to `queryByRole()`, but that version isn't async, so we added `waitFor()` to get the async behavior back.
 
 The async behavior here is important. Even after setting the user with `mockCurrentUser()`, `currentUser` may be `null` during the initial render because it's being resolved. Waiting for a render update before passing/failing the exception gives the resolver a chance to execute and populate `currentUser`.
