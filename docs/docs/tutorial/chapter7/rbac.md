@@ -200,44 +200,38 @@ Now if you browse to [http://localhost:8910/admin/posts](http://localhost:8910/a
 
 ### Changing Roles on a User
 
-Let's use the Cedar console again to quickly update our admin user to actually have the `admin` role:
+Let's write a small script to update our admin user to actually have the `admin` role. Cedar has a generator for scripts:
 
 ```bash
-yarn cedar c
+yarn cedar g script makeAdmin
 ```
 
-:::tip
+Replace the contents of the generated file with this, and use the email address you signed up with:
 
-You can use the `c` shortcut instead of `console`
+```javascript title="scripts/makeAdmin.{js,ts}"
+import { db } from 'api/src/lib/db'
 
-:::
+export default async () => {
+  const user = await db.user.update({
+    where: { email: 'admin@admin.com' },
+    data: { roles: 'admin' },
+  })
 
-Now we can update our user with a single command:
-
-```bash
-> db.user.update({ where: { id: 1 } , data: { roles: 'admin' } })
-```
-
-Which should return the new content of the user:
-
-```bash
-{
-  id: 1,
-  name: null,
-  email: 'admin@admin.com',
-  hashedPassword: 'a12f3975a3722953fd8e326dd108d5645ad9563042fe9f154419361eeeb775d8',
-  salt: '9abf4665293211adce1c99de412b219e',
-  resetToken: null,
-  resetTokenExpiresAt: null,
-  roles: 'admin'
+  console.log(`${user.email} now has the role ${user.roles}`)
 }
 ```
 
-:::warning
+Now run it:
 
-If you re-used the same console session from the previous section, you'll need to quit it and start it again for it to know about the new Prisma data structure. If you still can't get the update to work, maybe your user doesn't have an `id` of `1`! Run `db.user.findMany()` first and then get the `id` of the user you want to update.
+```bash
+yarn cedar exec makeAdmin
+```
 
-:::
+You should see this somewhere in the output:
+
+```
+admin@admin.com now has the role admin
+```
 
 Now head back to [http://localhost:8910/admin/posts](http://localhost:8910/admin/posts) and we should have access again. As the British say: brilliant!
 
@@ -262,18 +256,23 @@ In our case we're not sending emails anywhere, and don't require them to be veri
 
 :::info
 
-If you disabled the new user signup as suggested at the end of the first part of the tutorial then you'll have a slightly harder time creating a new user (the Signup page is still enabled in the example repo for convenience). You could create one with the Cedar console, but you'll need to be clever—remember that we don't store the original password, just the hashed result when combined with a salt. Here's the commands to enter at the console for creating a new user (replace 'password' with your password of choice):
+If you disabled the new user signup as suggested at the end of the first part of the tutorial then you'll have a slightly harder time creating a new user (the Signup page is still enabled in the example repo for convenience). You can create one with a script, but remember that we don't store the original password, just the hashed result when combined with a salt. dbAuth exports the function it uses to hash passwords, so you can use that. Run `yarn cedar g script createModerator` and replace the contents of the generated file with this (replace 'password' with your password of choice):
 
-```javascript
-const CryptoJS = require('crypto-js')
-const salt = CryptoJS.lib.WordArray.random(128 / 8).toString()
-const hashedPassword = CryptoJS.PBKDF2('password', salt, {
-  keySize: 256 / 32,
-}).toString()
-db.user.create({
-  data: { email: 'moderator@moderator.com', hashedPassword, salt },
-})
+```javascript title="scripts/createModerator.{js,ts}"
+import { db } from 'api/src/lib/db'
+
+import { hashPassword } from '@cedarjs/auth-dbauth-api'
+
+export default async () => {
+  const [hashedPassword, salt] = hashPassword('password')
+
+  await db.user.create({
+    data: { email: 'moderator@moderator.com', hashedPassword, salt },
+  })
+}
 ```
+
+Then run it with `yarn cedar exec createModerator`.
 
 :::
 
