@@ -926,16 +926,20 @@ export class DbAuthHandler<
     ;(this.options.signup as SignupFlowOptions).passwordValidation?.(password)
 
     let user = await this._findUserByToken(resetToken)
-    const [hashedPassword] = hashPassword(password, {
-      salt: user.salt,
+    const storedHash = user[this.options.authFields.hashedPassword]
+
+    // Users created through OAuth can exist without a password and salt.
+    // `hashPassword` generates a salt when it's `undefined`
+    const [hashedPassword, salt] = hashPassword(password, {
+      salt: user[this.options.authFields.salt] ?? undefined,
     })
-    const [legacyHashedPassword] = legacyHashPassword(password, user.salt)
+    const [legacyHashedPassword] = legacyHashPassword(password, salt)
 
     if (
       (!(this.options.resetPassword as ResetPasswordFlowOptions)
         .allowReusedPassword &&
-        user.hashedPassword === hashedPassword) ||
-      user.hashedPassword === legacyHashedPassword
+        storedHash === hashedPassword) ||
+      storedHash === legacyHashedPassword
     ) {
       throw new DbAuthError.ReusedPasswordError(
         (this.options.resetPassword as ResetPasswordFlowOptions)?.errors
@@ -951,6 +955,7 @@ export class DbAuthHandler<
         },
         data: {
           [this.options.authFields.hashedPassword]: hashedPassword,
+          [this.options.authFields.salt]: salt,
         },
       })
     } catch {
@@ -1657,20 +1662,26 @@ export class DbAuthHandler<
   // extracts scrypt strength options from hashed password (if present) and
   // compares the hashed plain text password just submitted using those options
   // with the one in the database. Falls back to the legacy CryptoJS algorihtm
-  // if no options are present.
+  // if no options are present. No password is correct for a user without a stored
+  // hash, like one created through OAuth.
   async _verifyPassword(user: Record<string, unknown>, password: string) {
-    const options = extractHashingOptions(
-      user[this.options.authFields.hashedPassword] as string,
-    )
+    // The auth fields are strings in the database, and can be nullable
+    const storedHash = user[this.options.authFields.hashedPassword] as
+      string | null | undefined
+    const options = extractHashingOptions(storedHash || '')
 
-    if (Object.keys(options).length) {
+    if (!storedHash) {
+      // Takes as long as checking a wrong password does, so that the response
+      // time doesn't give away that the user has no password
+      hashPassword(password)
+    } else if (Object.keys(options).length) {
       // hashed using the node:crypto algorithm
       const [hashedPassword] = hashPassword(password, {
         salt: user[this.options.authFields.salt] as string,
         options,
       })
 
-      if (hashedPassword === user[this.options.authFields.hashedPassword]) {
+      if (hashedPassword === storedHash) {
         return user
       }
     } else {
@@ -1680,9 +1691,7 @@ export class DbAuthHandler<
         user[this.options.authFields.salt] as string,
       )
 
-      if (
-        legacyHashedPassword === user[this.options.authFields.hashedPassword]
-      ) {
+      if (legacyHashedPassword === storedHash) {
         const [newHashedPassword] = hashPassword(password, {
           salt: user[this.options.authFields.salt] as string,
         })

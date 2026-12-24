@@ -1533,6 +1533,60 @@ describe('dbAuth', () => {
     })
   })
 
+  describe('login for a user without a password', () => {
+    const login = async (username, password) => {
+      event.httpMethod = 'POST'
+      event.body = JSON.stringify({ method: 'login', username, password })
+      const dbAuth = new DbAuthHandler(event, context, options)
+
+      return dbAuth.invoke()
+    }
+
+    beforeEach(() => {
+      vi.spyOn(console, 'error').mockImplementation(() => {})
+    })
+
+    it.each([
+      ['null', null],
+      ['empty', ''],
+    ])(
+      'responds like it does to a wrong password when hashedPassword and salt are %s',
+      async (_description, value) => {
+        await createDbUser({ email: 'has-password@cedarjs.com' })
+        await createDbUser({
+          email: 'no-password@cedarjs.com',
+          hashedPassword: value,
+          salt: value,
+        })
+        options.login.handler = vi.fn((user) => user)
+
+        const wrongPassword = await login('has-password@cedarjs.com', 'wrong')
+        const noPassword = await login('no-password@cedarjs.com', 'wrong')
+
+        expect(wrongPassword.statusCode).toEqual(400)
+        expect(noPassword).toEqual({
+          ...wrongPassword,
+          body: wrongPassword.body.replace('has-password', 'no-password'),
+        })
+        expect(options.login.handler).not.toHaveBeenCalled()
+      },
+    )
+
+    it.each(['null', 'undefined', '|16384|8|1'])(
+      'rejects the password "%s"',
+      async (password) => {
+        const user = await createDbUser({ hashedPassword: null, salt: null })
+        event.body = JSON.stringify({ username: user.email, password })
+        const dbAuth = new DbAuthHandler(event, context, options)
+        await dbAuth.init()
+
+        await expect(dbAuth.login()).rejects.toThrow(
+          dbAuthError.IncorrectPasswordError,
+        )
+      },
+    )
+  })
+
   describe('logout', () => {
     it('returns set-cookie header for removing session', async () => {
       const dbAuth = new DbAuthHandler(event, context, options)
@@ -2345,6 +2399,102 @@ describe('dbAuth', () => {
       expect(updatedUser.hashedPassword).not.toEqual(user.hashedPassword)
       // should not change salt
       expect(updatedUser.salt).toEqual(user.salt)
+    })
+
+    describe('stored passwords', () => {
+      const LEGACY_PASSWORD = {
+        hashedPassword:
+          '0c2b24e20ee76a887eac1415cc2c175ff961e7a0f057cead74789c43399dd5ba',
+        salt: '2ef27f4073c603ba8b7807c6de6d6a89',
+      }
+
+      const createUserWithResetToken = (attributes) => {
+        return createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date(),
+          ...attributes,
+        })
+      }
+
+      const createDbAuth = async (password) => {
+        event.body = JSON.stringify({ resetToken: '1234', password })
+        const dbAuth = new DbAuthHandler(event, context, options)
+        await dbAuth.init()
+
+        return dbAuth
+      }
+
+      it('sets a password and a salt for a user that has neither', async () => {
+        const user = await createUserWithResetToken({
+          hashedPassword: null,
+          salt: null,
+        })
+        const dbAuth = await createDbAuth('new-password')
+
+        expectLoggedInResponse(await dbAuth.resetPassword())
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser.hashedPassword).toMatch(/^[0-9a-f]{64}\|16384\|8\|1$/)
+        expect(dbUser.salt).toMatch(/^[0-9a-f]{64}$/)
+        expect(dbUser.resetToken).toBeNull()
+
+        await expect(
+          dbAuth._verifyUser(user.email, 'new-password'),
+        ).resolves.toMatchObject({ id: user.id })
+        await expect(dbAuth._verifyUser(user.email, 'wrong')).rejects.toThrow(
+          dbAuthError.IncorrectPasswordError,
+        )
+      })
+
+      it('uses the field names in authFields', async () => {
+        options.authFields.hashedPassword = 'passwordHash'
+        options.authFields.salt = 'passwordSalt'
+        const { hashedPassword, salt, ...user } =
+          await createUserWithResetToken()
+        await db.user.deleteMany()
+        await db.user.create({
+          data: { ...user, passwordHash: hashedPassword, passwordSalt: salt },
+        })
+
+        const reusedDbAuth = await createDbAuth('password')
+        await expect(reusedDbAuth.resetPassword()).rejects.toThrow(
+          dbAuthError.ReusedPasswordError,
+        )
+
+        const dbAuth = await createDbAuth('new-password')
+        await dbAuth.resetPassword()
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser.passwordHash).not.toEqual(hashedPassword)
+        expect(dbUser.passwordSalt).toEqual(salt)
+        expect(dbUser).not.toHaveProperty('hashedPassword')
+        expect(dbUser).not.toHaveProperty('salt')
+        await expect(
+          dbAuth._verifyUser(user.email, 'new-password'),
+        ).resolves.toMatchObject({ id: user.id })
+      })
+
+      it('replaces a password hashed with the legacy algorithm', async () => {
+        const user = await createUserWithResetToken(LEGACY_PASSWORD)
+        const dbAuth = await createDbAuth('new-password')
+
+        await dbAuth.resetPassword()
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser.salt).toEqual(LEGACY_PASSWORD.salt)
+        await expect(
+          dbAuth._verifyUser(user.email, 'new-password'),
+        ).resolves.toMatchObject({ id: user.id })
+      })
+
+      it('throws if the new password is the same as a legacy hashed one', async () => {
+        await createUserWithResetToken(LEGACY_PASSWORD)
+        const dbAuth = await createDbAuth('password')
+
+        await expect(dbAuth.resetPassword()).rejects.toThrow(
+          dbAuthError.ReusedPasswordError,
+        )
+      })
     })
 
     it('clears resetToken and resetTokenExpiresAt', async () => {

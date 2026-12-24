@@ -352,7 +352,7 @@ When the user is logged in and `currentPassword` matches their stored password, 
 yarn cedar g dbAuth --skip-forgot --skip-login --skip-reset --skip-signup
 ```
 
-Accounts can exist without a password: users who signed up through [OAuth](#oauth), for example. For those, `changePassword()` returns the `passwordNotSet` error. They can set a password with the forgot password flow.
+Accounts can exist without a password: users who signed up through [OAuth](#oauth), for example. For those, `changePassword()` returns the `passwordNotSet` error. They can set a password with the forgot password flow, and then log in with either.
 
 ### changePassword.enabled
 
