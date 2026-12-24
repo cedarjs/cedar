@@ -848,6 +848,11 @@ yarn cedar storybook --build --build-directory storybook-static
 
 ### Upgrading
 
-If you have a script, CI job or `.gitignore` entry that uses `public/storybook`
-in the root of your project, change it to `web/public/storybook`. To keep building
-to the root, pass `--build-directory ../public/storybook`.
+If a script, CI job or `.gitignore` entry expects the built Storybook in
+`public/storybook` in the root of your project, change it to look in
+`web/public/storybook`.
+
+If you pass `--build-directory`, Storybook is built to that path in `web/`. So
+`--build-directory my-storybook` builds to `web/my-storybook`. Start the path with
+`../` to build to a directory in the root of your project, for example
+`--build-directory ../public/storybook`.
