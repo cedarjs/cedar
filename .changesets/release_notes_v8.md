@@ -671,6 +671,30 @@ See
 [Signing Up with a Passkey](https://cedarjs.com/docs/auth/dbauth#signing-up-with-a-passkey)
 in the dbAuth docs.
 
+## Users can manage their passkeys in dbAuth
+
+The WebAuthn client has functions for a page where logged in users manage their
+passkeys:
+
+```tsx
+const { client } = useAuth()
+
+const passkeys = await client.getPasskeys()
+await client.register()
+await client.deletePasskey(passkeys[0].id)
+```
+
+`client.register()` throws if the device already has a passkey for the user.
+
+A user without a password can't delete their last passkey, because then they
+couldn't log in. If your app also uses OAuth, add
+`webAuthn.hasOtherLoginMethod()` to `api/src/functions/auth.ts` to let users with
+a linked account delete it.
+
+See
+[Managing Passkeys](https://cedarjs.com/docs/auth/dbauth#managing-passkeys)
+in the dbAuth docs.
+
 ## dbAuth's `login.handler()` is called for WebAuthn and OAuth logins
 
 `login.handler()` can keep a user out by throwing an error, for example because

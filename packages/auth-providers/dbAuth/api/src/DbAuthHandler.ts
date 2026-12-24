@@ -204,7 +204,7 @@ interface ChangePasswordFlowOptions<TUser = UserType> {
   }
 }
 
-interface WebAuthnFlowOptions {
+interface WebAuthnFlowOptions<TUser = UserType> {
   enabled: boolean
   expires: number
   name: string
@@ -219,6 +219,18 @@ interface WebAuthnFlowOptions {
     transports: string
     counter: string
   }
+  /**
+   * Fields of your credential model that logged in users get when they list their
+   * own passkeys, in addition to `id` and `transports`. These are the names in
+   * your database, for example `['createdAt']`
+   */
+  allowedCredentialFields?: string[]
+  /**
+   * Users who don't have a password can't delete their last passkey, because then
+   * they couldn't log in. Return `true` for users who can log in some other way
+   * that `DbAuthHandler` doesn't know about, like OAuth, to let them delete it
+   */
+  hasOtherLoginMethod?: (user: TUser) => boolean | Promise<boolean>
 }
 
 export type UserType = Record<string | number, any>
@@ -316,7 +328,7 @@ export interface DbAuthHandlerOptions<
   /**
    * Object containing WebAuthn options
    */
-  webAuthn?: WebAuthnFlowOptions | { enabled: false }
+  webAuthn?: WebAuthnFlowOptions<TUser> | { enabled: false }
 
   /**
    * CORS settings, same as in createGraphqlHandler
@@ -372,6 +384,8 @@ export type AuthMethodNames =
   | 'signup'
   | 'webAuthnAuthenticate'
   | 'webAuthnAuthOptions'
+  | 'webAuthnCredentials'
+  | 'webAuthnDeleteCredential'
   | 'webAuthnRegOptions'
   | 'webAuthnRegister'
   | 'webAuthnSignup'
@@ -388,8 +402,6 @@ type Params = AuthenticationResponseJSON &
     passkey?: RegistrationResponseJSON
     method: AuthMethodNames
     [key: string]: any
-  } & {
-    transports?: string // used by webAuthN for something
   }
 
 type RegisteredCredential = NonNullable<
@@ -463,6 +475,8 @@ export class DbAuthHandler<
       'webAuthnSignupOptions',
       'webAuthnAuthOptions',
       'webAuthnAuthenticate',
+      'webAuthnCredentials',
+      'webAuthnDeleteCredential',
     ]
   }
 
@@ -483,6 +497,8 @@ export class DbAuthHandler<
       webAuthnSignupOptions: 'POST',
       webAuthnAuthOptions: 'GET',
       webAuthnAuthenticate: 'POST',
+      webAuthnCredentials: 'GET',
+      webAuthnDeleteCredential: 'POST',
     }
   }
 
@@ -1555,6 +1571,7 @@ export class DbAuthHandler<
     const regOptions = await this._registrationOptions({
       userHandle: this._userHandle(user),
       username: user[this.options.authFields.username],
+      excludeCredentials: await this._credentialsToExclude(user),
     })
 
     await this._saveChallenge(
@@ -1565,13 +1582,134 @@ export class DbAuthHandler<
     return [regOptions]
   }
 
+  // The browser refuses to create a passkey on a device that has one of these. If
+  // it did create one, it would replace the passkey on the device, and the
+  // credential in the database would be one that nobody can log in with.
+  //
+  // `transports` isn't saved for credentials registered with Cedar v7. They're
+  // not in the list, because they might not work for logins, and then the user has
+  // to be able to register the device again
+  async _credentialsToExclude(user: Record<string, any>) {
+    // The caller has already checked that WebAuthn is enabled
+    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
+    const credentials = await this._findCredentials(user)
+
+    return credentials
+      .filter((credential) => credential[credentialFields.transports])
+      .map((credential) => ({
+        id: credential[credentialFields.id],
+        transports: JSON.parse(credential[credentialFields.transports]),
+      }))
+  }
+
+  // Finds all passkeys that belong to the user. They're sorted to always be in
+  // the same order, but it's not a meaningful one
+  async _findCredentials(
+    user: Record<string, any>,
+  ): Promise<Record<string, any>[]> {
+    // The callers have already checked that WebAuthn is enabled
+    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
+
+    return this.dbCredentialAccessor.findMany({
+      where: { [credentialFields.userId]: user[this.options.authFields.id] },
+      orderBy: { [credentialFields.id]: 'asc' },
+    })
+  }
+
+  // Lists the passkeys of the logged in user
+  async webAuthnCredentials(): Promise<AuthMethodOutput> {
+    if (!this.options.webAuthn?.enabled) {
+      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+    }
+
+    const { credentialFields, allowedCredentialFields = [] } =
+      this.options.webAuthn
+    const user = await this._getCurrentUser()
+    const credentials = await this._findCredentials(user)
+
+    const passkeys = credentials.map((credential) => {
+      const transports = credential[credentialFields.transports]
+
+      return {
+        ...Object.fromEntries(
+          allowedCredentialFields.map((field) => [field, credential[field]]),
+        ),
+        id: credential[credentialFields.id],
+        transports: transports ? JSON.parse(transports) : [],
+      }
+    })
+
+    return [passkeys, new Headers([['cache-control', 'no-store']])]
+  }
+
+  // Deletes one of the logged in user's passkeys
+  async webAuthnDeleteCredential(): Promise<AuthMethodOutput> {
+    if (!this.options.webAuthn?.enabled) {
+      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+    }
+
+    const { credentialFields } = this.options.webAuthn
+    const { id } = this.normalizedRequest.jsonBody || {}
+
+    // Prisma uses an object as a filter, and that could match other passkeys
+    if (typeof id !== 'string' || !id) {
+      throw new DbAuthError.WebAuthnError('Missing Id in request')
+    }
+
+    const user = await this._getCurrentUser()
+    const where = {
+      [credentialFields.id]: id,
+      [credentialFields.userId]: user[this.options.authFields.id],
+    }
+    const credential = await this.dbCredentialAccessor.findFirst({ where })
+
+    if (!credential) {
+      throw new DbAuthError.WebAuthnError('Credentials not found')
+    }
+
+    const canDeleteLast = await this._canLogInWithoutPasskey(user)
+
+    if (!canDeleteLast && (await this._findCredentials(user)).length <= 1) {
+      throw new DbAuthError.LastPasskeyError()
+    }
+
+    await this.dbCredentialAccessor.deleteMany({ where })
+
+    // Two requests that delete one passkey each can both get past the check
+    // above. Then they both end up here, and put their passkey back
+    if (!canDeleteLast && (await this._findCredentials(user)).length === 0) {
+      await this.dbCredentialAccessor.create({ data: credential })
+      throw new DbAuthError.LastPasskeyError()
+    }
+
+    return [true]
+  }
+
+  async _canLogInWithoutPasskey(currentUser: Record<string, any>) {
+    const { authFields, login } = this.options
+    // The caller has already checked that WebAuthn is enabled
+    const webAuthnOptions = this.options.webAuthn as WebAuthnFlowOptions<TUser>
+
+    const user = await this.dbAccessor.findUnique({
+      where: { [authFields.id]: currentUser[authFields.id] },
+    })
+
+    if (login.enabled !== false && user?.[authFields.hashedPassword]) {
+      return true
+    }
+
+    return Boolean(user && (await webAuthnOptions.hasOtherLoginMethod?.(user)))
+  }
+
   // Options for creating a passkey, for a new or an existing user
   async _registrationOptions({
     userHandle,
     username,
+    excludeCredentials = [],
   }: {
     userHandle: Uint8Array<ArrayBuffer>
     username: string
+    excludeCredentials?: GenerateRegistrationOptionsOpts['excludeCredentials']
   }) {
     const { generateRegistrationOptions } =
       await import('@simplewebauthn/server')
@@ -1586,7 +1724,7 @@ export class DbAuthHandler<
       userName: username,
       userDisplayName: username,
       timeout: webAuthnOptions.timeout || 60000,
-      excludeCredentials: [],
+      excludeCredentials,
       authenticatorSelection: {
         userVerification: 'required',
         // Logins start without knowing the user, and only a discoverable
@@ -1631,8 +1769,12 @@ export class DbAuthHandler<
     })
 
     if (!existingDevice) {
-      const { transports } = this.normalizedRequest.jsonBody || {}
-      await this._saveCredential({ user, credential, transports })
+      const { response } = this.normalizedRequest.jsonBody || {}
+      await this._saveCredential({
+        user,
+        credential,
+        transports: response?.transports,
+      })
     }
 
     // clear challenge

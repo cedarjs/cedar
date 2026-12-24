@@ -277,3 +277,12 @@ export class PasskeyNotSavedError extends WebAuthnError {
     this.name = 'PasskeyNotSavedError'
   }
 }
+
+export class LastPasskeyError extends WebAuthnError {
+  constructor(
+    message = 'This passkey is the only way to log in to your account. Add another passkey or set a password before you delete it',
+  ) {
+    super(message)
+    this.name = 'LastPasskeyError'
+  }
+}

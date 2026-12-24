@@ -390,6 +390,12 @@ export const handler = async (
         transports: 'transports',
         counter: 'counter',
       },
+      // Users without a password can't delete their last passkey, unless this
+      // returns `true` because they can log in some other way
+      hasOtherLoginMethod: async (user) => {
+        const identity = await db.oAuth.findFirst({ where: { userId: user.id } })
+        return Boolean(identity)
+      },
     },
   })
 

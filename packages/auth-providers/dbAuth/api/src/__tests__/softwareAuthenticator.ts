@@ -80,6 +80,7 @@ export class SoftwarePasskey {
       response: {
         clientDataJSON: this.#clientData('webauthn.create', options.challenge),
         attestationObject: base64url(attestationObject),
+        transports: ['internal', 'hybrid'],
       },
     }
   }
