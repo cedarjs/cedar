@@ -54,7 +54,7 @@ The docker setup command assumes that you are using Postgres as your database pr
 :::
 
 :::important
-If you are using a [Server File](server-file.md) then you should [change the command](#command) that runs the `api_serve` service.
+If you are using a [Server File](server-file.md) then you should [change the command](server-file.md#command) that runs the `api_serve` service.
 :::
 
 ## Dockerfile
