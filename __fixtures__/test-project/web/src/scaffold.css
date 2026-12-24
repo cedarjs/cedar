@@ -240,9 +240,3 @@
 .rw-login-link {
   @apply mt-4 w-full text-center text-sm text-gray-600;
 }
-.rw-webauthn-wrapper {
-  @apply mx-4 mt-6 leading-6;
-}
-.rw-webauthn-wrapper h2 {
-  @apply mb-4 text-xl font-bold;
-}
