@@ -63,37 +63,6 @@ describe('webAuthn', () => {
     expect(webAuthnClient).not.toBe(undefined)
   })
 
-  it('uses the webAuthn cookie to check if webAuthn is enabled', () => {
-    const webAuthnClient = new WebAuthnClient()
-
-    clearCookies()
-    expect(webAuthnClient.isEnabled()).toBeFalsy()
-
-    document.cookie = 'someCookie=foobar'
-    document.cookie = 'webAuthn=auth-id'
-    document.cookie = 'SOME_OTHER_COOKIE=cannikin'
-    expect(webAuthnClient.isEnabled()).toBeTruthy()
-
-    clearCookies()
-    document.cookie = 'someCookie=foobar'
-    document.cookie = 'SOME_OTHER_COOKIE=cannikin'
-    expect(webAuthnClient.isEnabled()).toBeFalsy()
-
-    clearCookies()
-    document.cookie = 'someCookie=foobar'
-    document.cookie = 'webAuthn=auth-id'
-    expect(webAuthnClient.isEnabled()).toBeTruthy()
-
-    clearCookies()
-    document.cookie = 'fakewebAuthn=fake-id'
-    expect(webAuthnClient.isEnabled()).toBeFalsy()
-
-    clearCookies()
-    document.cookie = 'webAuthn=auth-id'
-    document.cookie = 'SOME_OTHER_COOKIE=cannikin'
-    expect(webAuthnClient.isEnabled()).toBeTruthy()
-  })
-
   it('uses default rwjs api url when calling authenticate()', async () => {
     const webAuthnClient = new WebAuthnClient()
     await webAuthnClient.authenticate()

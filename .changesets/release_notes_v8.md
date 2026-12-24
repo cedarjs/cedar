@@ -604,10 +604,35 @@ in the dbAuth docs.
 
 ### Upgrading
 
-There's nothing to change in your code, and no schema change. Login pages
-generated with earlier versions keep working. They don't have the button or
-the autofill. Add them, or generate the page again, to let users log in with a
-passkey in a new browser.
+There's no schema change, but dbAuth has no `webAuthn` cookie. It told the login
+page that the user had logged in with a passkey in that browser, and passkey logins
+don't need it. This affects three things:
+
+- **The login page.** `client.isEnabled()` doesn't exist. Login pages generated
+  with earlier versions call it while they render, so they crash. Generate the page
+  again, or remove everything that depends on `isEnabled()` and add the button and
+  the autofill:
+
+  ```bash
+  yarn cedar g dbAuth --webauthn --skip-change --skip-forgot --skip-reset \
+    --skip-signup --force
+  ```
+
+  This overwrites the page, including changes you've made to it, like buttons for
+  OAuth logins. Add them again after you've run the command.
+
+- **`webAuthn.expires`.** Remove it from `api/src/functions/auth.ts`. It's a type
+  error, and it's ignored if it's there. `login.expires` still sets how long users
+  stay logged in.
+- **How users get a passkey.** The generated login page doesn't ask users to turn on
+  WebAuthn after they've logged in with a password. New users can create a passkey on
+  the signup page. Let existing users add one by calling `client.register()` when
+  they are logged in, for example on a
+  [page where they manage their passkeys](https://cedarjs.com/docs/auth/dbauth#managing-passkeys).
+
+The upgrade script lists the files that use `isEnabled()` or `webAuthn.expires`.
+
+Some users are affected too:
 
 - **Credentials that aren't discoverable can't be used to log in.** TouchID,
   FaceID, Windows Hello and password managers usually create discoverable
@@ -622,6 +647,109 @@ passkey in a new browser.
   login if it isn't the id of the user that owns the credential. If you have
   changed the ids of existing users, they have to log in some other way and register
   again.
+
+## Users can sign up with a passkey and no password in dbAuth
+
+The signup page that `yarn cedar g dbAuth --webauthn` generates has a "Sign up
+with a passkey" button. You can add one to your own signup page with `signUp()`:
+
+```tsx
+const { signUp } = useAuth()
+
+const response = await signUp({ username, webAuthn: true })
+```
+
+The user is created when the browser has created the passkey, so nothing is left
+behind if the visitor cancels. They can set a password later with the forgot
+password flow.
+
+It's off until you add a field to your user model. To turn it on in an app that
+already uses WebAuthn:
+
+1. Add `webAuthnUserHandle String?` to your `User` model and run
+   `yarn cedar prisma migrate dev`.
+2. Add `userHandle: 'webAuthnUserHandle'` to `authFields` in
+   `api/src/functions/auth.ts`.
+3. Save the passkey in `signup.handler()`. It's `undefined` for users who sign up
+   with a password:
+
+   ```ts
+   handler: ({ username, hashedPassword, salt, passkey }) => {
+     return db.user.create({
+       data: {
+         email: username,
+         hashedPassword,
+         salt,
+         webAuthnUserHandle: passkey?.userHandle,
+         credentials: { create: passkey?.credential },
+       },
+     })
+   },
+   ```
+
+   `hashedPassword` is an empty string for users who sign up with a passkey. Save
+   it and `salt` for them too.
+
+4. Add the button to your signup page, or generate the page again.
+
+See
+[Signing Up with a Passkey](https://cedarjs.com/docs/auth/dbauth#signing-up-with-a-passkey)
+in the dbAuth docs.
+
+## Users can manage their passkeys in dbAuth
+
+The WebAuthn client has functions for a page where logged in users manage their
+passkeys:
+
+```tsx
+const { client } = useAuth()
+
+// The logged in user's passkeys. Each one has an `id`
+const passkeys = await client?.getPasskeys()
+
+// Lets the user add one
+await client?.register()
+
+// Deletes one of them
+await client?.deletePasskey(id)
+```
+
+`client.register()` throws if the device already has a passkey for the user.
+
+A user without a password can't delete their last passkey, because then they
+couldn't log in. If your app also uses OAuth, add
+`webAuthn.hasOtherLoginMethod()` to `api/src/functions/auth.ts` to let users with
+a linked account delete it.
+
+See
+[Managing Passkeys](https://cedarjs.com/docs/auth/dbauth#managing-passkeys)
+in the dbAuth docs.
+
+## Logged in users can confirm who they are with a passkey
+
+Ask for the user's fingerprint/face again before they do something sensitive, like
+changing their email address. Call `client.confirmIdentity()` on the web side:
+
+```tsx
+const { client } = useAuth()
+
+await client?.confirmIdentity()
+await changeEmail({ variables: { email } })
+```
+
+and check it on the api side:
+
+```ts
+import { isIdentityConfirmed } from '@cedarjs/auth-dbauth-api'
+
+if (!isIdentityConfirmed(context.request, cookieName)) {
+  throw new ForbiddenError('Confirm who you are and try again')
+}
+```
+
+See
+[Confirming Who the User Is](https://cedarjs.com/docs/auth/dbauth#confirming-who-the-user-is)
+in the dbAuth docs.
 
 ## dbAuth's `login.handler()` is called for WebAuthn and OAuth logins
 
@@ -679,10 +807,44 @@ The page gets the value as a prop, and links to the page have to include it:
 For optional trailing slashes, use the router's
 [`trailingSlashes`](https://cedarjs.com/docs/router#trailing-slashes) prop.
 
+## `mockCurrentUser()` only lasts for one web test
+
+A user you mock with `mockCurrentUser()` in a web test is logged out again when
+that test is done. Each test starts logged out, whatever the tests before it do,
+so the result of a test doesn't depend on the order the tests run in. API tests
+work the same way.
+
+A `mockCurrentUser()` at the top level of a test file, outside of any `describe`
+or `it`, sets the user that every test in the file starts with.
+
+### Upgrading
+
+This matters if a web test needs a user that an earlier test, or a `beforeAll`,
+has mocked. Mock the user in a `beforeEach` instead:
+
+```tsx
+beforeEach(() => {
+  mockCurrentUser({ name: 'Rob' })
+})
+```
+
+A test that fails after the upgrade may only have passed because a user from an
+earlier test was logged in. Mock the user it needs in the test itself.
+
 ## Storybook is built to `web/public/storybook`
 
 `yarn cedar storybook --build` writes to `web/public/storybook`, and
 `--build-directory` is a path in `web/`.
+
+Everything in `web/public` is copied to `web/dist` when the web side is built. So
+if there is a Storybook build in `web/public/storybook` when you run
+`yarn cedar build`, it's published with your site, at `/storybook`. If you don't
+want that, delete `web/public/storybook` and build Storybook to a directory
+outside `web/public`:
+
+```bash
+yarn cedar storybook --build --build-directory storybook-static
+```
 
 ### Upgrading
 

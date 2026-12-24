@@ -4,7 +4,11 @@ import {
   getCurrentUserFromMiddleware,
 } from '@cedarjs/auth'
 
-import type { WebAuthnClientType, WebAuthnLoginErrorCode } from './webAuthn.js'
+import type {
+  WebAuthnClientType,
+  WebAuthnLoginErrorCode,
+  WebAuthnSignupErrorCode,
+} from './webAuthn.js'
 
 export interface LoginAttributes {
   username: string
@@ -45,7 +49,23 @@ export interface ChangePasswordAttributes {
 
 export type SignupAttributes = Record<string, unknown> & LoginAttributes
 
+/** Sign up with a passkey. The user doesn't get a password */
+export type WebAuthnSignupAttributes = Record<string, unknown> & {
+  username: string
+  webAuthn: true
+}
+
+export interface WebAuthnSignupResponse {
+  /** What `signup.handler()` returned, if it didn't return a user to log in */
+  message?: string
+  /** A message that can be shown to the user */
+  error?: string
+  /** Tells the reasons for a failed signup apart. Set when `error` is */
+  errorCode?: WebAuthnSignupErrorCode
+}
+
 const TOKEN_CACHE_TIME = 5000
+const MIDDLEWARE_URL = '/middleware/dbauth'
 
 // Checks the value and not the class, because importing the class would add the
 // WebAuthn client to the bundles of apps that don't use it
@@ -53,6 +73,12 @@ function getWebAuthnLoginErrorCode(e: unknown): WebAuthnLoginErrorCode {
   const code = e instanceof Error && 'code' in e ? e.code : undefined
 
   return code === 'canceled' || code === 'passkey_not_found' ? code : 'failed'
+}
+
+function isWebAuthnSignup(
+  attributes: SignupAttributes | WebAuthnSignupAttributes,
+): attributes is WebAuthnSignupAttributes {
+  return attributes.webAuthn === true
 }
 
 // This is the middleware-edition auth function
@@ -101,7 +127,12 @@ export function createDbAuthClient({
   middleware = RWJS_ENV.RWJS_EXP_STREAMING_SSR,
 }: DbAuthClientArgs = {}) {
   const credentials = fetchConfig?.credentials || 'same-origin'
-  webAuthn?.setAuthApiUrl(dbAuthUrl)
+  // Passkey requests have to go to the same place as the other requests. The
+  // browser only sends the session cookie to the host that set it, and the
+  // middleware is on the web side's host
+  webAuthn?.setAuthApiUrl(
+    dbAuthUrl || (middleware ? MIDDLEWARE_URL : undefined),
+  )
 
   let getTokenPromise: null | Promise<string | null>
   let lastTokenCheckAt = new Date('1970-01-01T00:00:00')
@@ -112,7 +143,7 @@ export function createDbAuthClient({
       return dbAuthUrl
     }
 
-    return middleware ? `/middleware/dbauth` : `${RWJS_API_URL}/auth`
+    return middleware ? MIDDLEWARE_URL : `${RWJS_API_URL}/auth`
   }
 
   const resetAndFetch = async (...params: Parameters<typeof fetch>) => {
@@ -287,7 +318,38 @@ export function createDbAuthClient({
     return response.json()
   }
 
-  const signup = async (attributes: SignupAttributes) => {
+  const webAuthnSignup = async ({
+    webAuthn: _webAuthn,
+    ...attributes
+  }: WebAuthnSignupAttributes): Promise<WebAuthnSignupResponse> => {
+    if (!webAuthn) {
+      throw new Error(
+        'To sign up with a passkey you have to pass a `WebAuthnClient` as ' +
+          '`webAuthn` to `createDbAuthClient()`',
+      )
+    }
+
+    // Errors are returned, like they are for a signup with a password
+    try {
+      return await webAuthn.signUp(attributes)
+    } catch (e) {
+      const isCanceled =
+        e instanceof Error && 'code' in e && e.code === 'canceled'
+
+      return {
+        error: e instanceof Error ? e.message : String(e),
+        errorCode: isCanceled ? 'canceled' : 'failed',
+      }
+    }
+  }
+
+  const signup = async (
+    attributes: SignupAttributes | WebAuthnSignupAttributes,
+  ) => {
+    if (isWebAuthnSignup(attributes)) {
+      return webAuthnSignup(attributes)
+    }
+
     const response = await resetAndFetch(getDbAuthUrl(), {
       credentials,
       method: 'POST',

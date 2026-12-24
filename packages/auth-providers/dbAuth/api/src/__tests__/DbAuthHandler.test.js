@@ -66,6 +66,15 @@ const TableMock = class {
     return JSON.parse(JSON.stringify(newRecord))
   }
 
+  updateMany({ where, data }) {
+    const matchingRecords = this.records.filter((record) =>
+      Object.entries(where).every(([key, value]) => record[key] === value),
+    )
+    matchingRecords.forEach((record) => Object.assign(record, data))
+
+    return { count: matchingRecords.length }
+  }
+
   findFirst({ where }) {
     const keys = Object.keys(where)
     let matchingRecords = this.records
@@ -74,7 +83,8 @@ const TableMock = class {
         (record) => record[key] === where[key],
       )
     })
-    return matchingRecords[0]
+    // A copy, so that later writes don't change a record that's already been read
+    return matchingRecords[0] && { ...matchingRecords[0] }
   }
 
   findUnique({ where }) {
@@ -242,7 +252,6 @@ describe('dbAuth', () => {
       },
       webAuthn: {
         enabled: true,
-        expires: 60 * 30,
         name: 'Webauthn Test',
         domain: 'localhost',
         origin: 'http://localhost:8910',
@@ -315,32 +324,6 @@ describe('dbAuth', () => {
       expiresAt.setSeconds(expiresAt.getSeconds() + options.login.expires)
 
       expect(dbAuth.sessionExpiresDate).toEqual(expiresAt.toUTCString())
-    })
-  })
-
-  describe('webAuthnExpiresDate', () => {
-    it('returns a date in the future as a UTCString', async () => {
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-      const expiresAt = new Date()
-      expiresAt.setSeconds(expiresAt.getSeconds() + options.webAuthn.expires)
-
-      // The test originally just looked like this:
-      // expect(dbAuth.webAuthnExpiresDate).toEqual(expiresAt.toUTCString())
-      // But we've had some flakyness because of timing, like
-      // Expected: "Sat, 15 Mar 2025 07:30:03 GMT"
-      // Received: "Sat, 15 Mar 2025 07:30:02 GMT"
-      // This happens when the test runs right at the flip of one second to the
-      // next
-
-      // If the expiration dates don't match, try subtracting one second from
-      // the time we compare to since that time is set after the webAuthn
-      // expiration date is set in the DbAuthHandler constructor
-      if (expiresAt.toUTCString() !== dbAuth.webAuthnExpiresDate) {
-        expiresAt.setSeconds(expiresAt.getSeconds() - 1)
-      }
-
-      expect(dbAuth.webAuthnExpiresDate).toEqual(expiresAt.toUTCString())
     })
   })
 
@@ -1533,6 +1516,56 @@ describe('dbAuth', () => {
     })
   })
 
+  describe('login for a user without a password', () => {
+    const login = async (username, password) => {
+      event.httpMethod = 'POST'
+      event.body = JSON.stringify({ method: 'login', username, password })
+      const dbAuth = new DbAuthHandler(event, context, options)
+
+      return dbAuth.invoke()
+    }
+
+    it.each([
+      ['null', null],
+      ['empty', ''],
+    ])(
+      'responds like it does to a wrong password when hashedPassword and salt are %s',
+      async (_description, value) => {
+        await createDbUser({ email: 'has-password@cedarjs.com' })
+        await createDbUser({
+          email: 'no-password@cedarjs.com',
+          hashedPassword: value,
+          salt: value,
+        })
+        options.login.handler = vi.fn((user) => user)
+
+        const wrongPassword = await login('has-password@cedarjs.com', 'wrong')
+        const noPassword = await login('no-password@cedarjs.com', 'wrong')
+
+        expect(wrongPassword.statusCode).toEqual(400)
+        expect(noPassword).toEqual({
+          ...wrongPassword,
+          body: wrongPassword.body.replace('has-password', 'no-password'),
+        })
+        expect(options.login.handler).not.toHaveBeenCalled()
+      },
+    )
+
+    it.each(['null', 'undefined', '|16384|8|1'])(
+      'rejects the password "%s"',
+      async (password) => {
+        const user = await createDbUser({ hashedPassword: null, salt: null })
+        event.body = JSON.stringify({ username: user.email, password })
+        const dbAuth = new DbAuthHandler(event, context, options)
+        await dbAuth.init()
+
+        await expect(dbAuth.login()).rejects.toThrow(
+          dbAuthError.IncorrectPasswordError,
+        )
+      },
+    )
+  })
+
   describe('logout', () => {
     it('returns set-cookie header for removing session', async () => {
       const dbAuth = new DbAuthHandler(event, context, options)
@@ -2347,6 +2380,102 @@ describe('dbAuth', () => {
       expect(updatedUser.salt).toEqual(user.salt)
     })
 
+    describe('stored passwords', () => {
+      const LEGACY_PASSWORD = {
+        hashedPassword:
+          '0c2b24e20ee76a887eac1415cc2c175ff961e7a0f057cead74789c43399dd5ba',
+        salt: '2ef27f4073c603ba8b7807c6de6d6a89',
+      }
+
+      const createUserWithResetToken = (attributes) => {
+        return createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date(),
+          ...attributes,
+        })
+      }
+
+      const createDbAuth = async (password) => {
+        event.body = JSON.stringify({ resetToken: '1234', password })
+        const dbAuth = new DbAuthHandler(event, context, options)
+        await dbAuth.init()
+
+        return dbAuth
+      }
+
+      it('sets a password and a salt for a user that has neither', async () => {
+        const user = await createUserWithResetToken({
+          hashedPassword: null,
+          salt: null,
+        })
+        const dbAuth = await createDbAuth('new-password')
+
+        expectLoggedInResponse(await dbAuth.resetPassword())
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser.hashedPassword).toMatch(/^[0-9a-f]{64}\|16384\|8\|1$/)
+        expect(dbUser.salt).toMatch(/^[0-9a-f]{64}$/)
+        expect(dbUser.resetToken).toBeNull()
+
+        await expect(
+          dbAuth._verifyUser(user.email, 'new-password'),
+        ).resolves.toMatchObject({ id: user.id })
+        await expect(dbAuth._verifyUser(user.email, 'wrong')).rejects.toThrow(
+          dbAuthError.IncorrectPasswordError,
+        )
+      })
+
+      it('uses the field names in authFields', async () => {
+        options.authFields.hashedPassword = 'passwordHash'
+        options.authFields.salt = 'passwordSalt'
+        const { hashedPassword, salt, ...user } =
+          await createUserWithResetToken()
+        await db.user.deleteMany()
+        await db.user.create({
+          data: { ...user, passwordHash: hashedPassword, passwordSalt: salt },
+        })
+
+        const reusedDbAuth = await createDbAuth('password')
+        await expect(reusedDbAuth.resetPassword()).rejects.toThrow(
+          dbAuthError.ReusedPasswordError,
+        )
+
+        const dbAuth = await createDbAuth('new-password')
+        await dbAuth.resetPassword()
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser.passwordHash).not.toEqual(hashedPassword)
+        expect(dbUser.passwordSalt).toEqual(salt)
+        expect(dbUser).not.toHaveProperty('hashedPassword')
+        expect(dbUser).not.toHaveProperty('salt')
+        await expect(
+          dbAuth._verifyUser(user.email, 'new-password'),
+        ).resolves.toMatchObject({ id: user.id })
+      })
+
+      it('replaces a password hashed with the legacy algorithm', async () => {
+        const user = await createUserWithResetToken(LEGACY_PASSWORD)
+        const dbAuth = await createDbAuth('new-password')
+
+        await dbAuth.resetPassword()
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser.salt).toEqual(LEGACY_PASSWORD.salt)
+        await expect(
+          dbAuth._verifyUser(user.email, 'new-password'),
+        ).resolves.toMatchObject({ id: user.id })
+      })
+
+      it('throws if the new password is the same as a legacy hashed one', async () => {
+        await createUserWithResetToken(LEGACY_PASSWORD)
+        const dbAuth = await createDbAuth('password')
+
+        await expect(dbAuth.resetPassword()).rejects.toThrow(
+          dbAuthError.ReusedPasswordError,
+        )
+      })
+    })
+
     it('clears resetToken and resetTokenExpiresAt', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
@@ -2371,6 +2500,144 @@ describe('dbAuth', () => {
 
       expect(updatedUser.resetToken).toEqual(null)
       expect(updatedUser.resetTokenExpiresAt).toEqual(null)
+    })
+
+    describe('overlapping requests', () => {
+      const NEW_TOKEN = {
+        resetToken: hashToken('5678'),
+        resetTokenExpiresAt: new Date('2100-01-01'),
+      }
+
+      const createDbAuth = async (password) => {
+        const dbAuth = new DbAuthHandler(
+          { ...event, body: JSON.stringify({ resetToken: '1234', password }) },
+          context,
+          options,
+        )
+        await dbAuth.init()
+
+        return dbAuth
+      }
+
+      // Does what a request for a new reset link does to the user, right after
+      // the first call to any of the given db methods
+      const requestNewTokenAfter = (user, methods) => {
+        let requested = false
+
+        methods.forEach((method) => {
+          const original = db.user[method].bind(db.user)
+
+          vi.spyOn(db.user, method).mockImplementation((args) => {
+            const result = original(args)
+
+            if (!requested) {
+              requested = true
+              db.user.records.forEach((record) => {
+                if (record.id === user.id) {
+                  Object.assign(record, NEW_TOKEN)
+                }
+              })
+            }
+
+            return result
+          })
+        })
+      }
+
+      afterEach(() => {
+        vi.restoreAllMocks()
+      })
+
+      it('only lets one request use the token', async () => {
+        const user = await createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date(),
+        })
+        options.resetPassword.handler = vi.fn(() => true)
+        const passwords = ['new-password-1', 'new-password-2']
+        const dbAuths = await Promise.all(passwords.map(createDbAuth))
+
+        const results = await Promise.allSettled(
+          dbAuths.map((dbAuth) => dbAuth.resetPassword()),
+        )
+
+        const winner = results.findIndex(({ status }) => status === 'fulfilled')
+        const loser = 1 - winner
+        expect(results[winner].status).toEqual('fulfilled')
+        expect(results[loser].status).toEqual('rejected')
+        expect(results[loser].reason).toBeInstanceOf(
+          dbAuthError.ResetTokenInvalidError,
+        )
+        expect(options.resetPassword.handler).toHaveBeenCalledTimes(1)
+        await expect(
+          dbAuths[winner]._verifyUser(user.email, passwords[winner]),
+        ).resolves.toMatchObject({ id: user.id })
+      })
+
+      it('uses the custom error message when the token was just used', async () => {
+        const user = await createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date(),
+        })
+        options.resetPassword.errors = {
+          ...options.resetPassword.errors,
+          resetTokenInvalid: 'Custom invalid token error',
+        }
+        const dbAuth = await createDbAuth('new-password')
+        requestNewTokenAfter(user, ['findFirst'])
+
+        await expect(dbAuth.resetPassword()).rejects.toThrow(
+          'Custom invalid token error',
+        )
+      })
+
+      it('rejects a token that is replaced before the password is saved', async () => {
+        const user = await createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date(),
+        })
+        const dbAuth = await createDbAuth('new-password')
+        requestNewTokenAfter(user, ['findFirst'])
+
+        await expect(dbAuth.resetPassword()).rejects.toThrow(
+          dbAuthError.ResetTokenInvalidError,
+        )
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser).toMatchObject(NEW_TOKEN)
+        expect(dbUser.hashedPassword).toEqual(user.hashedPassword)
+      })
+
+      it('keeps a token that is requested after the password is saved', async () => {
+        const user = await createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date(),
+        })
+        const dbAuth = await createDbAuth('new-password')
+        requestNewTokenAfter(user, ['update', 'updateMany'])
+
+        await dbAuth.resetPassword()
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser).toMatchObject(NEW_TOKEN)
+        expect(dbUser.hashedPassword).not.toEqual(user.hashedPassword)
+      })
+
+      it('keeps a token that is requested while an expired one is cleared', async () => {
+        const user = await createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date('2000-01-01'),
+        })
+        const dbAuth = await createDbAuth('new-password')
+        requestNewTokenAfter(user, ['findFirst'])
+
+        await expect(dbAuth.resetPassword()).rejects.toThrow(
+          dbAuthError.ResetTokenExpiredError,
+        )
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser).toMatchObject(NEW_TOKEN)
+      })
     })
 
     it('invokes resetPassword.handler() with the user', async () => {
@@ -2781,7 +3048,7 @@ describe('dbAuth', () => {
       )
     })
 
-    it('sets session and webAuthn cookies when the assertion verifies', async () => {
+    it('sets the session cookie when the assertion verifies', async () => {
       const user = await createDbUser({
         id: 2,
       })
@@ -2817,9 +3084,6 @@ describe('dbAuth', () => {
       const cookies = headers.getSetCookie().join(';')
 
       expect(body).toEqual(true)
-      expect(cookies).toMatch(
-        'webAuthn=D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs',
-      )
       expect(cookies).toMatch('session=')
     })
   })
@@ -2954,7 +3218,7 @@ describe('dbAuth', () => {
             JSON.stringify({ id: user.id }) + ';' + 'token',
           ),
         },
-        body: '{"method":"webAuthnRegister","id":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","rawId":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","response":{"attestationObject":"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVisSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAK3OAAI1vMYKZIsLJfHwVQMAKBqo2TrmGKaTmwQ3lZJ263AS5GmvYpkuRCScLQle-NGrFM9uLHQJhhalAQIDJiABIVggGIipTQt-gcoDPOpW6Zje_Av9C0-jWb2R2PBmXJJL-c8iWCC76wxo3uzG8cPqb0A8Vij-dqMbrEytEHjuFOtiQ2dt8A","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiSHVHUHJRcUs3ZjUzTkx3TVpNc3RfREw5RGlnMkJCaXZEWVdXcGF3SVBWTSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9"},"type":"public-key","clientExtensionResults":{},"transports":["internal"]}',
+        body: '{"method":"webAuthnRegister","id":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","rawId":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","response":{"attestationObject":"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVisSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAK3OAAI1vMYKZIsLJfHwVQMAKBqo2TrmGKaTmwQ3lZJ263AS5GmvYpkuRCScLQle-NGrFM9uLHQJhhalAQIDJiABIVggGIipTQt-gcoDPOpW6Zje_Av9C0-jWb2R2PBmXJJL-c8iWCC76wxo3uzG8cPqb0A8Vij-dqMbrEytEHjuFOtiQ2dt8A","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiSHVHUHJRcUs3ZjUzTkx3TVpNc3RfREw5RGlnMkJCaXZEWVdXcGF3SVBWTSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","transports":["internal"]},"type":"public-key","clientExtensionResults":{}}',
       }
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
@@ -2984,7 +3248,7 @@ describe('dbAuth', () => {
           ),
         },
         body: Buffer.from(
-          `{"method":"webAuthnRegister","id":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","rawId":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","response":{"attestationObject":"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVisSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAK3OAAI1vMYKZIsLJfHwVQMAKBqo2TrmGKaTmwQ3lZJ263AS5GmvYpkuRCScLQle-NGrFM9uLHQJhhalAQIDJiABIVggGIipTQt-gcoDPOpW6Zje_Av9C0-jWb2R2PBmXJJL-c8iWCC76wxo3uzG8cPqb0A8Vij-dqMbrEytEHjuFOtiQ2dt8A","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiSHVHUHJRcUs3ZjUzTkx3TVpNc3RfREw5RGlnMkJCaXZEWVdXcGF3SVBWTSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9"},"type":"public-key","clientExtensionResults":{},"transports":["internal"]}`,
+          `{"method":"webAuthnRegister","id":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","rawId":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","response":{"attestationObject":"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVisSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAK3OAAI1vMYKZIsLJfHwVQMAKBqo2TrmGKaTmwQ3lZJ263AS5GmvYpkuRCScLQle-NGrFM9uLHQJhhalAQIDJiABIVggGIipTQt-gcoDPOpW6Zje_Av9C0-jWb2R2PBmXJJL-c8iWCC76wxo3uzG8cPqb0A8Vij-dqMbrEytEHjuFOtiQ2dt8A","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiSHVHUHJRcUs3ZjUzTkx3TVpNc3RfREw5RGlnMkJCaXZEWVdXcGF3SVBWTSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","transports":["internal"]},"type":"public-key","clientExtensionResults":{}}`,
           'utf8',
         ),
       }
@@ -3022,24 +3286,6 @@ describe('dbAuth', () => {
         expect(e).toBeInstanceOf(dbAuthError.NoWebAuthnConfigError)
       }
       expect.assertions(1)
-    })
-  })
-
-  describe('_webAuthnCookie', () => {
-    it('returns the parts needed for the webAuthn cookie, defaulted to future expire', async () => {
-      const dbAuth = new DbAuthHandler({ headers: {} }, context, options)
-      await dbAuth.init()
-
-      expect(dbAuth._webAuthnCookie('1234')).toMatch('webAuthn=1234;Expires=')
-    })
-
-    it('returns the parts needed for the expire the webAuthn cookie', async () => {
-      const dbAuth = new DbAuthHandler({ headers: {} }, context, options)
-      await dbAuth.init()
-
-      expect(dbAuth._webAuthnCookie('1234', 'now')).toMatch(
-        'webAuthn=1234;Expires=Thu, 01 Jan 1970 00:00:00 GMT',
-      )
     })
   })
 

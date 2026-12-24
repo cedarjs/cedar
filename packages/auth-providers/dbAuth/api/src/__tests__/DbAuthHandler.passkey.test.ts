@@ -13,7 +13,8 @@ import {
 } from 'vitest'
 
 import { DbAuthHandler } from '../DbAuthHandler.js'
-import type { DbAuthHandlerOptions } from '../DbAuthHandler.js'
+import type { DbAuthHandlerOptions, SignupPasskey } from '../DbAuthHandler.js'
+import { isIdentityConfirmed } from '../identityConfirmation.js'
 import {
   dbAuthSession,
   decryptSession,
@@ -29,6 +30,7 @@ const FIXTURE_PATH = path.resolve(
 )
 
 const CHALLENGE_COOKIE = 'passkey-login-challenge'
+const SIGNUP_CHALLENGE_COOKIE = 'passkey-signup-challenge'
 
 type DbRecord = Record<string, unknown>
 type Where = { where: DbRecord }
@@ -49,9 +51,19 @@ class Table {
   update = vi.fn(async ({ where, data }: Where & { data: DbRecord }) => {
     return Object.assign(this.#find({ where })[0], data)
   })
+  updateMany = vi.fn(async ({ where, data }: Where & { data: DbRecord }) => {
+    const records = this.#find({ where })
+    records.forEach((record) => Object.assign(record, data))
+    return { count: records.length }
+  })
   findFirst = vi.fn(async (args: Where) => this.#find(args)[0] ?? null)
   findUnique = vi.fn(async (args: Where) => this.#find(args)[0] ?? null)
   findMany = vi.fn(async (args: Where) => this.#find(args))
+  deleteMany = vi.fn(async ({ where }: Where) => {
+    const records = this.#find({ where })
+    this.records = this.records.filter((record) => !records.includes(record))
+    return { count: records.length }
+  })
 }
 
 let db: { user: Table; userCredential: Table }
@@ -148,7 +160,6 @@ beforeEach(() => {
     changePassword: { enabled: false },
     webAuthn: {
       enabled: true,
-      expires: 60 * 30,
       name: 'Test',
       domain: 'localhost',
       origin: 'http://localhost:8910',
@@ -229,6 +240,15 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         body: { method: 'webAuthnAuthenticate', ...assertion },
       })
     }
+  }
+
+  const logInAs = (userId: number) => {
+    const browser = new Browser()
+    browser.cookies.set(
+      'session',
+      encryptSession(JSON.stringify({ id: userId }) + ';token'),
+    )
+    return browser
   }
 
   const createUser = async (id: number | string) => {
@@ -312,18 +332,15 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         expect(response.setCookies.map((c) => c.split('=')[0])).toEqual([
           'auth-provider',
           'session',
-          'webAuthn',
           CHALLENGE_COOKIE,
         ])
-        expect(browser.cookies.get('webAuthn')).toBe(passkey.id)
         expect(browser.cookies.has(CHALLENGE_COOKIE)).toBe(false)
       },
     )
 
     it('sends options that do not depend on who is asking', async () => {
-      const passkey = await registerPasskey()
+      await registerPasskey()
       const browser = new Browser()
-      browser.cookies.set('webAuthn', passkey.id)
       browser.cookies.set('session', encryptSession('{"id":1};token'))
       vi.clearAllMocks()
 
@@ -781,6 +798,1058 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       })
 
       expectRejected(await logInWith(passkey), 'You are banned')
+    })
+  })
+
+  describe('managing passkeys', () => {
+    const LAST_PASSKEY = 'This passkey is the only way to log in'
+
+    const getOptions = (browser: Browser) => {
+      return browser.send({
+        method: 'GET',
+        query: { method: 'webAuthnRegOptions' },
+      })
+    }
+
+    const addPasskey = async (browser: Browser) => {
+      const passkey = new SoftwarePasskey()
+      const regOptions = await getOptions(browser)
+      const response = await browser.send({
+        method: 'POST',
+        body: {
+          method: 'webAuthnRegister',
+          ...passkey.register(regOptions.body),
+        },
+      })
+      expect(response.statusCode).toBe(200)
+      return passkey
+    }
+
+    const list = (browser: Browser) => {
+      return browser.send({
+        method: 'GET',
+        query: { method: 'webAuthnCredentials' },
+      })
+    }
+
+    const remove = (browser: Browser, id: unknown) => {
+      return browser.send({
+        method: 'POST',
+        body: { method: 'webAuthnDeleteCredential', id },
+      })
+    }
+
+    const savedIds = () => {
+      return db.userCredential.records.map((record) => record.credentialId)
+    }
+
+    it("lists the user's own passkeys, without the public keys", async () => {
+      const first = await registerPasskey(1)
+      await registerPasskey(2)
+      const browser = logInAs(1)
+      const second = await addPasskey(browser)
+
+      const response = await list(browser)
+
+      expect(response.statusCode).toBe(200)
+      expect(response.headers['cache-control']).toBe('no-store')
+      expect(response.body).toEqual([
+        { id: first.id, transports: ['internal', 'hybrid'] },
+        { id: second.id, transports: ['internal', 'hybrid'] },
+      ])
+      expect(db.userCredential.findMany).toHaveBeenLastCalledWith({
+        where: { ownerId: 1 },
+        orderBy: { credentialId: 'asc' },
+      })
+    })
+
+    it('includes the fields that the app allows', async () => {
+      const passkey = await registerPasskey()
+      Object.assign(db.userCredential.records[0], {
+        createdAt: new Date('2026-12-24T12:00:00Z'),
+        transports: null,
+      })
+      Object.assign(options.webAuthn as object, {
+        allowedCredentialFields: ['createdAt'],
+      })
+
+      expect((await list(logInAs(1))).body).toEqual([
+        {
+          id: passkey.id,
+          transports: [],
+          createdAt: '2026-12-24T12:00:00.000Z',
+        },
+      ])
+    })
+
+    it('requires a logged in user', async () => {
+      const passkey = await registerPasskey()
+
+      for (const response of [
+        await list(new Browser()),
+        await remove(new Browser(), passkey.id),
+      ]) {
+        expect(response.statusCode).toBe(400)
+        expect(response.body.error).toMatch('without being logged in')
+      }
+      expect(savedIds()).toEqual([passkey.id])
+    })
+
+    it('requires WebAuthn to be enabled', async () => {
+      const passkey = await registerPasskey()
+      Object.assign(options.webAuthn as object, { enabled: false })
+
+      for (const response of [
+        await list(logInAs(1)),
+        await remove(logInAs(1), passkey.id),
+      ]) {
+        expect(response.statusCode).toBe(400)
+        expect(response.body.error).toBe('WebAuthn is not enabled')
+      }
+      expect(savedIds()).toEqual([passkey.id])
+    })
+
+    it('deletes a passkey, and then it can not be used to log in', async () => {
+      const first = await registerPasskey()
+      const browser = logInAs(1)
+      const second = await addPasskey(browser)
+
+      const response = await remove(browser, first.id)
+
+      expect(response.body).toBe(true)
+      expect(response.statusCode).toBe(200)
+      expect(savedIds()).toEqual([second.id])
+
+      const visitor = new Browser()
+      const authOptions = await visitor.getOptions()
+      expectRejected(
+        await visitor.logIn(first.authenticate(authOptions.body)),
+        'Credentials not found',
+      )
+    })
+
+    it("does not delete another user's passkey", async () => {
+      await registerPasskey(1)
+      const passkey = await registerPasskey(2)
+      const browser = logInAs(1)
+      await addPasskey(browser)
+
+      const response = await remove(browser, passkey.id)
+
+      expect(response.statusCode).toBe(400)
+      expect(response.body.error).toBe('Credentials not found')
+      expect(savedIds()).toHaveLength(3)
+    })
+
+    it.each([undefined, '', { not: '' }, ['id']])(
+      'does not delete anything when the id is %j',
+      async (id) => {
+        await registerPasskey()
+        db.user.records[0].hashedPassword = 'hash'
+
+        const response = await remove(logInAs(1), id)
+
+        expect(response.statusCode).toBe(400)
+        expect(response.body.error).toBe('Missing Id in request')
+        expect(savedIds()).toHaveLength(1)
+      },
+    )
+
+    describe('the last passkey', () => {
+      it('is kept when the user has no password', async () => {
+        const passkey = await registerPasskey()
+        db.user.records[0].hashedPassword = ''
+
+        const response = await remove(logInAs(1), passkey.id)
+
+        expect(response.statusCode).toBe(400)
+        expect(response.body.error).toMatch(LAST_PASSKEY)
+        expect(savedIds()).toEqual([passkey.id])
+      })
+
+      it('is deleted when the user has a password', async () => {
+        const passkey = await registerPasskey()
+        db.user.records[0].hashedPassword = 'hash'
+
+        expect((await remove(logInAs(1), passkey.id)).statusCode).toBe(200)
+        expect(savedIds()).toEqual([])
+      })
+
+      it('is kept when the password can not be used to log in', async () => {
+        options.login = { enabled: false }
+        const passkey = await registerPasskey()
+        db.user.records[0].hashedPassword = 'hash'
+
+        const response = await remove(logInAs(1), passkey.id)
+
+        expect(response.body.error).toMatch(LAST_PASSKEY)
+        expect(savedIds()).toEqual([passkey.id])
+      })
+
+      it.each([true, false])(
+        'depends on hasOtherLoginMethod() when it returns %j',
+        async (hasOtherLoginMethod) => {
+          const handler = vi.fn(async () => hasOtherLoginMethod)
+          Object.assign(options.webAuthn as object, {
+            hasOtherLoginMethod: handler,
+          })
+          const passkey = await registerPasskey()
+
+          const response = await remove(logInAs(1), passkey.id)
+
+          expect(handler).toHaveBeenCalledWith(db.user.records[0])
+          expect(response.statusCode).toBe(hasOtherLoginMethod ? 200 : 400)
+          expect(savedIds()).toHaveLength(hasOtherLoginMethod ? 0 : 1)
+        },
+      )
+
+      it('is the last one that is known to work for logins', async () => {
+        const old = await registerPasskey()
+        // Like it is for credentials registered with Cedar v7
+        db.userCredential.records[0].transports = null
+        const passkey = await addPasskey(logInAs(1))
+
+        const response = await remove(logInAs(1), passkey.id)
+        expect(response.body.error).toMatch(LAST_PASSKEY)
+        expect(savedIds()).toEqual([old.id, passkey.id])
+
+        expect((await remove(logInAs(1), old.id)).statusCode).toBe(200)
+        expect(savedIds()).toEqual([passkey.id])
+      })
+
+      it('is kept when two requests delete one passkey each', async () => {
+        const first = await registerPasskey()
+        const second = await addPasskey(logInAs(1))
+
+        await Promise.all([
+          remove(logInAs(1), first.id),
+          remove(logInAs(1), second.id),
+        ])
+
+        expect(savedIds().length).toBeGreaterThan(0)
+      })
+    })
+
+    it('tells the browser which passkeys are already registered', async () => {
+      const passkey = await registerPasskey()
+      await registerPasskey(2)
+
+      expect((await getOptions(logInAs(1))).body.excludeCredentials).toEqual([
+        {
+          id: passkey.id,
+          transports: ['internal', 'hybrid'],
+          type: 'public-key',
+        },
+      ])
+    })
+
+    it('saves an empty list when the browser does not tell the transports', async () => {
+      const passkey = new SoftwarePasskey()
+      const register = passkey.register.bind(passkey)
+      vi.spyOn(passkey, 'register').mockImplementation((regOptions) => {
+        const registration = register(regOptions)
+        const { transports: _transports, ...response } = registration.response
+        // Some browsers and password managers leave it out
+        return { ...registration, response } as typeof registration
+      })
+      await registerPasskey(1, passkey)
+
+      expect(db.userCredential.records[0].transports).toBe('[]')
+      expect((await getOptions(logInAs(1))).body.excludeCredentials).toEqual([
+        { id: passkey.id, transports: [], type: 'public-key' },
+      ])
+    })
+
+    it('lets a device that was registered without transports register again', async () => {
+      await registerPasskey()
+      db.userCredential.records[0].transports = null
+
+      expect((await getOptions(logInAs(1))).body.excludeCredentials).toEqual([])
+    })
+  })
+
+  describe('confirming who a logged in user is', () => {
+    const CONFIRMATION_COOKIE = 'passkey-confirmation'
+
+    const getConfirmOptions = (browser: Browser) => {
+      return browser.send({
+        method: 'GET',
+        query: { method: 'webAuthnConfirmOptions' },
+      })
+    }
+
+    const confirm = (browser: Browser, assertion: object) => {
+      return browser.send({
+        method: 'POST',
+        body: { method: 'webAuthnConfirm', ...assertion },
+      })
+    }
+
+    /** What the api side sees in a later request from the browser */
+    const isConfirmed = ({ cookieHeader }: Browser) => {
+      const event = createEvent({ method: 'POST', cookies: cookieHeader })
+      return isIdentityConfirmed(event, 'session')
+    }
+
+    const confirmWith = async (browser: Browser, passkey: SoftwarePasskey) => {
+      const confirmOptions = await getConfirmOptions(browser)
+      return confirm(browser, passkey.authenticate(confirmOptions.body))
+    }
+
+    it("only offers the user's own passkeys", async () => {
+      const passkey = await registerPasskey(1)
+      await registerPasskey(2)
+
+      const response = await getConfirmOptions(logInAs(1))
+
+      expect(response.statusCode).toBe(200)
+      expect(response.headers['cache-control']).toBe('no-store')
+      expect(response.body).toEqual({
+        challenge: expect.any(String),
+        rpId: 'localhost',
+        timeout: 30_000,
+        userVerification: 'required',
+        allowCredentials: [
+          {
+            id: passkey.id,
+            transports: ['internal', 'hybrid'],
+            type: 'public-key',
+          },
+        ],
+      })
+    })
+
+    it('confirms the user, without a new session', async () => {
+      const passkey = await registerPasskey()
+      const login = vi.fn((user) => user)
+      options.login = { handler: login, expires: 60 }
+      const browser = logInAs(1)
+      expect(isConfirmed(browser)).toBe(false)
+
+      const response = await confirmWith(browser, passkey)
+
+      expect(response.body).toBe(true)
+      expect(response.statusCode).toBe(200)
+      expect(response.setCookies).toEqual([
+        expect.stringMatching(
+          /^passkey-confirmation=[^;]+;HttpOnly;Path=\/;SameSite=Strict;Expires=[^;]+;Max-Age=300$/,
+        ),
+      ])
+      expect(isConfirmed(browser)).toBe(true)
+      expect(login).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      [undefined, 5 * 60],
+      [60, 60],
+    ])('expires, with confirmationExpires %j', async (expires, seconds) => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      Object.assign(options.webAuthn as object, {
+        confirmationExpires: expires,
+      })
+      const passkey = await registerPasskey()
+      const browser = logInAs(1)
+      await confirmWith(browser, passkey)
+
+      vi.advanceTimersByTime(seconds * 1000 - 1)
+      expect(isConfirmed(browser)).toBe(true)
+      vi.advanceTimersByTime(1)
+      expect(isConfirmed(browser)).toBe(false)
+    })
+
+    it('is only valid for the session it was made in', async () => {
+      const passkey = await registerPasskey()
+      const browser = logInAs(1)
+      await confirmWith(browser, passkey)
+      const confirmation = browser.cookies.get(CONFIRMATION_COOKIE) as string
+
+      for (const other of [logInAs(1), logInAs(2), new Browser()]) {
+        other.cookies.set(CONFIRMATION_COOKIE, confirmation)
+        expect(isConfirmed(other)).toBe(false)
+      }
+    })
+
+    it('does not accept other values in the confirmation cookie', async () => {
+      const browser = logInAs(1)
+      const session = browser.cookies.get('session') as string
+      await browser.getOptions()
+
+      for (const value of [
+        '',
+        'true',
+        session,
+        browser.cookies.get(CHALLENGE_COOKIE) as string,
+      ]) {
+        browser.cookies.set(CONFIRMATION_COOKIE, value)
+        expect(isConfirmed(browser)).toBe(false)
+      }
+    })
+
+    it.each([undefined, null, 'request', {}, { headers: {} }])(
+      'is false for %j, which is not a request with cookies',
+      (request) => {
+        expect(isIdentityConfirmed(request, 'session')).toBe(false)
+      },
+    )
+
+    it('does not log in anyone', async () => {
+      const passkey = await registerPasskey()
+      const browser = logInAs(1)
+      await confirmWith(browser, passkey)
+      const confirmation = browser.cookies.get(CONFIRMATION_COOKIE) as string
+
+      const visitor = new Browser()
+      visitor.cookies.set('session', confirmation)
+      const event = createEvent({
+        method: 'POST',
+        cookies: visitor.cookieHeader,
+      })
+
+      expect(dbAuthSession(event, 'session')).toBeNull()
+    })
+
+    it('requires a logged in user', async () => {
+      const passkey = await registerPasskey()
+      const confirmOptions = await getConfirmOptions(logInAs(1))
+
+      for (const response of [
+        await getConfirmOptions(new Browser()),
+        await confirm(new Browser(), passkey.authenticate(confirmOptions.body)),
+      ]) {
+        expect(response.statusCode).toBe(400)
+        expect(response.body.error).toMatch('without being logged in')
+        expect(response.setCookies).toEqual([])
+      }
+    })
+
+    it('requires WebAuthn to be enabled', async () => {
+      await registerPasskey()
+      Object.assign(options.webAuthn as object, { enabled: false })
+
+      for (const response of [
+        await getConfirmOptions(logInAs(1)),
+        await confirm(logInAs(1), {}),
+      ]) {
+        expect(response.statusCode).toBe(400)
+        expect(response.body.error).toBe('WebAuthn is not enabled')
+      }
+    })
+
+    it('fails for a user without a passkey', async () => {
+      await createUser(1)
+
+      const response = await getConfirmOptions(logInAs(1))
+
+      expect(response.statusCode).toBe(400)
+      expect(response.body.error).toBe("You don't have a passkey")
+    })
+
+    it("rejects another user's passkey", async () => {
+      await registerPasskey(1)
+      const passkey = await registerPasskey(2)
+      const browser = logInAs(1)
+
+      const response = await confirmWith(browser, passkey)
+
+      expect(response.statusCode).toBe(400)
+      expect(response.body.error).toBe('Credentials not found')
+      expect(isConfirmed(browser)).toBe(false)
+    })
+
+    it('rejects an assertion that was made for a login', async () => {
+      const passkey = await registerPasskey()
+      const browser = logInAs(1)
+      const loginOptions = await browser.getOptions()
+      await getConfirmOptions(browser)
+
+      const response = await confirm(
+        browser,
+        passkey.authenticate(loginOptions.body),
+      )
+
+      expect(response.statusCode).toBe(400)
+      expect(response.body.error).toMatch('Unexpected authentication response')
+      expect(isConfirmed(browser)).toBe(false)
+    })
+
+    it('only accepts a challenge once, also when it fails', async () => {
+      const passkey = await registerPasskey()
+      const browser = logInAs(1)
+      const confirmOptions = await getConfirmOptions(browser)
+      const assertion = passkey.authenticate(confirmOptions.body)
+
+      const failed = await confirm(browser, {
+        ...assertion,
+        rawId: 'unknown',
+      })
+      expect(failed.body.error).toBe('Credentials not found')
+
+      const response = await confirm(browser, assertion)
+      expect(response.statusCode).toBe(400)
+      expect(response.body.error).toMatch('has expired')
+      expect(isConfirmed(browser)).toBe(false)
+    })
+
+    it('only accepts a response before the challenge has expired', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      const passkey = await registerPasskey()
+
+      // `webAuthn.timeout` is 30 seconds
+      for (const [milliseconds, isAccepted] of [
+        [29_999, true],
+        [30_000, false],
+      ] as const) {
+        const browser = logInAs(1)
+        const confirmOptions = await getConfirmOptions(browser)
+        const assertion = passkey.authenticate(confirmOptions.body)
+
+        vi.advanceTimersByTime(milliseconds)
+        const response = await confirm(browser, assertion)
+
+        expect(isConfirmed(browser)).toBe(isAccepted)
+        expect(response.statusCode).toBe(isAccepted ? 200 : 400)
+      }
+    })
+
+    it('only accepts one of two requests with the same response', async () => {
+      const passkey = await registerPasskey()
+      const browser = logInAs(1)
+      const other = logInAs(1)
+      const confirmOptions = await getConfirmOptions(browser)
+      const assertion = passkey.authenticate(confirmOptions.body)
+
+      const responses = await Promise.all([
+        confirm(browser, assertion),
+        confirm(other, assertion),
+      ])
+
+      expect(responses.map((r) => r.statusCode).sort()).toEqual([200, 400])
+      expect([isConfirmed(browser), isConfirmed(other)].sort()).toEqual([
+        false,
+        true,
+      ])
+    })
+
+    it('does not accept the challenge of a registration', async () => {
+      const passkey = await registerPasskey()
+      const browser = logInAs(1)
+      const regOptions = await browser.send({
+        method: 'GET',
+        query: { method: 'webAuthnRegOptions' },
+      })
+
+      const response = await confirm(
+        browser,
+        passkey.authenticate({
+          ...regOptions.body,
+          rpId: 'localhost',
+        }),
+      )
+
+      expect(response.body.error).toMatch('has expired')
+      expect(isConfirmed(browser)).toBe(false)
+    })
+
+    it('accepts a passkey that does not return a user handle, but not a wrong one', async () => {
+      const passkey = await registerPasskey()
+
+      for (const [userHandle, isAccepted] of [
+        [undefined, true],
+        [Buffer.from('2').toString('base64url'), false],
+      ]) {
+        const browser = logInAs(1)
+        const confirmOptions = await getConfirmOptions(browser)
+        const assertion = passkey.authenticate(confirmOptions.body)
+
+        await confirm(browser, {
+          ...assertion,
+          response: { ...assertion.response, userHandle },
+        })
+
+        expect(isConfirmed(browser)).toBe(isAccepted)
+      }
+    })
+
+    it('counts signatures', async () => {
+      const passkey = await registerPasskey(
+        1,
+        new SoftwarePasskey({ countsSignatures: true }),
+      )
+
+      await confirmWith(logInAs(1), passkey)
+
+      expect(db.userCredential.records[0].counter).toBe(1)
+    })
+  })
+
+  describe('a passkey signup', () => {
+    const signupHandler = vi.fn()
+
+    const setSignup = (
+      signup: Partial<Exclude<DbAuthHandlerOptions['signup'], undefined>>,
+    ) => {
+      options.signup = { handler: signupHandler, ...signup }
+    }
+
+    beforeEach(() => {
+      options.authFields.userHandle = 'webAuthnUserHandle'
+      signupHandler.mockReset()
+      signupHandler.mockImplementation(
+        async ({ username, hashedPassword, salt, userAttributes, passkey }) => {
+          await saveCredential(7, passkey)
+
+          return db.user.create({
+            data: {
+              id: 7,
+              email: username,
+              hashedPassword,
+              salt,
+              name: userAttributes.name,
+              webAuthnUserHandle: passkey.userHandle,
+            },
+          })
+        },
+      )
+      setSignup({})
+    })
+
+    const saveCredential = async (ownerId: number, passkey: SignupPasskey) => {
+      const { id, ...credential } = passkey.credential
+      await db.userCredential.create({
+        data: { credentialId: id, ownerId, ...credential },
+      })
+    }
+
+    const getSignupOptions = (browser: Browser, username?: string) =>
+      browser.send({
+        method: 'POST',
+        body: { method: 'webAuthnSignupOptions', username },
+      })
+
+    const signUp = (browser: Browser, body: object) =>
+      browser.send({
+        method: 'POST',
+        body: { method: 'webAuthnSignup', ...body },
+      })
+
+    const signUpWith = async (
+      passkey: SoftwarePasskey,
+      browser = new Browser(),
+      username = '7@example.com',
+    ) => {
+      const signupOptions = await getSignupOptions(browser, username)
+      expect(signupOptions.statusCode).toBe(200)
+
+      return signUp(browser, {
+        username,
+        name: 'Seven',
+        passkey: passkey.register(signupOptions.body),
+      })
+    }
+
+    const logInWith = async (passkey: SoftwarePasskey) => {
+      const browser = new Browser()
+      const authOptions = await browser.getOptions()
+
+      return browser.logIn(passkey.authenticate(authOptions.body))
+    }
+
+    const expectNoUser = () => {
+      expect(signupHandler).not.toHaveBeenCalled()
+      expect(db.user.records).toEqual([])
+      expect(db.userCredential.records).toEqual([])
+    }
+
+    /** The signup failed, and the only cookie clears the challenge */
+    const expectSignupRejected = (
+      response: TestResponse,
+      error: string | RegExp,
+    ) => {
+      expect(response.body.error).toMatch(error)
+      expect(response.statusCode).toBe(400)
+      expect(response.setCookies).toEqual([
+        expect.stringMatching(
+          /^passkey-signup-challenge=;.*Expires=Thu, 01 Jan 1970/,
+        ),
+      ])
+    }
+
+    it('creates the user, saves the passkey and logs the user in', async () => {
+      const passkey = new SoftwarePasskey()
+      const browser = new Browser()
+
+      const response = await signUpWith(passkey, browser)
+
+      expect(response.statusCode).toBe(201)
+      expect(response.body).toEqual({ id: 7, email: '7@example.com' })
+      expect(response.setCookies.map((c) => c.split('=')[0])).toEqual([
+        'auth-provider',
+        'session',
+        SIGNUP_CHALLENGE_COOKIE,
+      ])
+      expect(
+        decryptSession(browser.cookies.get('session') ?? null)[0],
+      ).toMatchObject({ id: 7 })
+      expect(browser.cookies.has(SIGNUP_CHALLENGE_COOKIE)).toBe(false)
+      expect(signupHandler).toHaveBeenCalledExactlyOnceWith({
+        username: '7@example.com',
+        hashedPassword: '',
+        salt: expect.stringMatching(/^[0-9a-f]{64}$/),
+        userAttributes: expect.objectContaining({ name: 'Seven' }),
+        passkey: {
+          userHandle: expect.stringMatching(/^[\w-]{43}$/),
+          credential: {
+            id: passkey.id,
+            publicKey: expect.any(Uint8Array),
+            transports: '["internal","hybrid"]',
+            counter: expect.any(Number),
+          },
+        },
+      })
+      expect(signupHandler.mock.calls[0][0].userAttributes).not.toHaveProperty(
+        'passkey',
+      )
+      expect(db.userCredential.records).toEqual([
+        expect.objectContaining({ credentialId: passkey.id, ownerId: 7 }),
+      ])
+
+      expectLoggedIn(await logInWith(passkey), 7)
+    })
+
+    it('does not create anything until the browser has created a passkey', async () => {
+      const browser = new Browser()
+      const response = await getSignupOptions(browser, '7@example.com')
+
+      expect(response.headers['cache-control']).toBe('no-store')
+      expect(response.body.user.name).toBe('7@example.com')
+      expect(response.body.authenticatorSelection).toMatchObject({
+        residentKey: 'required',
+        userVerification: 'required',
+      })
+      expect(response.setCookies).toEqual([
+        expect.stringMatching(
+          /^passkey-signup-challenge=.*;HttpOnly.*;Max-Age=30$/,
+        ),
+      ])
+      expectNoUser()
+    })
+
+    it('gives a passkey that is registered later the same user handle', async () => {
+      const passkey = new SoftwarePasskey()
+      const browser = new Browser()
+      const signupOptions = await getSignupOptions(browser, '7@example.com')
+      await signUp(browser, {
+        username: '7@example.com',
+        passkey: passkey.register(signupOptions.body),
+      })
+
+      const regOptions = await browser.send({
+        method: 'GET',
+        query: { method: 'webAuthnRegOptions' },
+      })
+      expect(regOptions.body.user.id).toBe(signupOptions.body.user.id)
+
+      const secondPasskey = new SoftwarePasskey()
+      await browser.send({
+        method: 'POST',
+        body: {
+          method: 'webAuthnRegister',
+          ...secondPasskey.register(regOptions.body),
+        },
+      })
+      expectLoggedIn(await logInWith(passkey), 7)
+      expectLoggedIn(await logInWith(secondPasskey), 7)
+    })
+
+    it('does not log the user in when the handler returns a message', async () => {
+      const passkey = new SoftwarePasskey()
+      const browser = new Browser()
+      signupHandler.mockImplementation(async ({ username, salt, passkey }) => {
+        // The username doesn't have to be saved as it was typed
+        const email = username.toLowerCase()
+        const webAuthnUserHandle = passkey.userHandle
+        await db.user.create({
+          data: { id: 7, email, salt, webAuthnUserHandle },
+        })
+        await saveCredential(7, passkey)
+        return 'Please verify your email'
+      })
+
+      const response = await signUpWith(passkey, browser, '7@Example.com')
+
+      expect(response.statusCode).toBe(201)
+      expect(response.body).toEqual({ message: 'Please verify your email' })
+      expect([...browser.cookies.keys()]).toEqual([])
+      expectLoggedIn(await logInWith(passkey), 7)
+    })
+
+    describe.each([
+      ['the user', (user: DbRecord) => user],
+      ['a message', () => 'Please verify your email'],
+    ])('when the handler returns %s', (_what, getResult) => {
+      it.each([
+        ['the passkey', {}],
+        ['the user handle', { credential: true }],
+        ['the credential', { userHandle: true }],
+        [
+          'the credential with the right user',
+          { userHandle: true, credential: true, ownerId: 8 },
+        ],
+      ])('gives an error if it did not save %s', async (_part, saved) => {
+        const {
+          userHandle,
+          credential,
+          ownerId = 7,
+        } = saved as {
+          userHandle?: boolean
+          credential?: boolean
+          ownerId?: number
+        }
+        signupHandler.mockImplementation(
+          async ({ username, salt, passkey }) => {
+            const user = await db.user.create({
+              data: {
+                id: 7,
+                email: username,
+                salt,
+                ...(userHandle && { webAuthnUserHandle: passkey.userHandle }),
+              },
+            })
+
+            if (credential) {
+              await saveCredential(ownerId, passkey)
+            }
+
+            return getResult(user)
+          },
+        )
+
+        expectSignupRejected(
+          await signUpWith(new SoftwarePasskey()),
+          '`signup.handler()` did not save the passkey',
+        )
+      })
+    })
+
+    it('does not write to the database itself', async () => {
+      await signUpWith(new SoftwarePasskey())
+
+      expect(db.user.create).toHaveBeenCalledOnce()
+      expect(db.userCredential.create).toHaveBeenCalledOnce()
+      expect(db.user.update).not.toHaveBeenCalled()
+      expect(db.user.updateMany).not.toHaveBeenCalled()
+      expect(db.userCredential.update).not.toHaveBeenCalled()
+    })
+
+    it('does not give the handler a passkey when signing up with a password', async () => {
+      signupHandler.mockResolvedValue({ id: 7 })
+
+      const response = await new Browser().send({
+        method: 'POST',
+        body: {
+          method: 'signup',
+          username: '7@example.com',
+          password: 'secret',
+          passkey: { userHandle: 'from the visitor' },
+        },
+      })
+
+      expect(response.statusCode).toBe(201)
+      expect(signupHandler.mock.calls[0][0].passkey).toBeUndefined()
+    })
+
+    it('returns the message when the handler creates no user', async () => {
+      signupHandler.mockImplementation(async ({ username }) => {
+        // Someone else signs up with the same username while this runs
+        await db.user.create({ data: { id: 8, email: username, salt: null } })
+        return 'You need an invitation'
+      })
+
+      const response = await signUpWith(new SoftwarePasskey())
+
+      expect(response.body).toEqual({ message: 'You need an invitation' })
+      expect(db.userCredential.records).toEqual([])
+      expect(db.user.records[0]).not.toHaveProperty('webAuthnUserHandle')
+    })
+
+    it('returns the message when the handler throws', async () => {
+      signupHandler.mockRejectedValue(new Error('No more users'))
+
+      expectSignupRejected(
+        await signUpWith(new SoftwarePasskey()),
+        'No more users',
+      )
+      expect(db.userCredential.records).toEqual([])
+    })
+
+    it('rejects a username that is taken, before and after the prompt', async () => {
+      setSignup({ errors: { usernameTaken: 'Taken' } })
+      const passkey = new SoftwarePasskey()
+      const browser = new Browser()
+      const signupOptions = await getSignupOptions(browser, '1@example.com')
+      await createUser(1)
+
+      expectSignupRejected(
+        await signUp(browser, {
+          username: '1@example.com',
+          passkey: passkey.register(signupOptions.body),
+        }),
+        'Taken',
+      )
+
+      const response = await getSignupOptions(browser, '1@example.com')
+      expect(response.statusCode).toBe(400)
+      expect(response.body.error).toBe('Taken')
+      expect(response.setCookies).toEqual([])
+      expect(signupHandler).not.toHaveBeenCalled()
+    })
+
+    it.each([undefined, '', ' '])(
+      'requires a username (%j)',
+      async (username) => {
+        const browser = new Browser()
+        const response = await getSignupOptions(browser, username)
+        expect(response.statusCode).toBe(400)
+        expect(response.body.error).toBe('username is required')
+
+        const { body } = await getSignupOptions(browser, '7@example.com')
+        expectSignupRejected(
+          await signUp(browser, {
+            username,
+            passkey: new SoftwarePasskey().register(body),
+          }),
+          'username is required',
+        )
+        expectNoUser()
+      },
+    )
+
+    it('requires a challenge that was created for a signup', async () => {
+      const browser = new Browser()
+      const { body } = await getSignupOptions(browser, '7@example.com')
+      const signup = {
+        username: '7@example.com',
+        passkey: new SoftwarePasskey().register(body),
+      }
+
+      const withoutCookie = new Browser()
+      expectSignupRejected(await signUp(withoutCookie, signup), 'has expired')
+
+      const withLoginChallenge = new Browser()
+      await withLoginChallenge.getOptions()
+      withLoginChallenge.cookies.set(
+        SIGNUP_CHALLENGE_COOKIE,
+        withLoginChallenge.cookies.get(CHALLENGE_COOKIE) ?? '',
+      )
+      expectSignupRejected(
+        await signUp(withLoginChallenge, signup),
+        'has expired',
+      )
+
+      const withOtherChallenge = new Browser()
+      await getSignupOptions(withOtherChallenge, '7@example.com')
+      expectSignupRejected(
+        await signUp(withOtherChallenge, signup),
+        'Unexpected registration response challenge',
+      )
+      expectNoUser()
+    })
+
+    it('rejects an expired challenge, even if the cookie is still sent', async () => {
+      vi.useFakeTimers({ toFake: ['Date'] })
+      const browser = new Browser()
+      const { body } = await getSignupOptions(browser, '7@example.com')
+      vi.advanceTimersByTime(30_001)
+
+      expectSignupRejected(
+        await signUp(browser, {
+          username: '7@example.com',
+          passkey: new SoftwarePasskey().register(body),
+        }),
+        'has expired',
+      )
+      expectNoUser()
+    })
+
+    it('rejects a passkey that is missing or already in use', async () => {
+      const browser = new Browser()
+      await getSignupOptions(browser, '7@example.com')
+      expectSignupRejected(
+        await signUp(browser, { username: '7@example.com' }),
+        'The passkey is missing',
+      )
+
+      const passkey = await registerPasskey()
+      expectSignupRejected(await signUpWith(passkey), 'already in use')
+      expect(signupHandler).not.toHaveBeenCalled()
+    })
+
+    it.each([
+      [
+        'signup is disabled',
+        () => (options.signup = { enabled: false }),
+        'Signup flow is not enabled',
+      ],
+      [
+        'WebAuthn is disabled',
+        () => (options.webAuthn = { enabled: false }),
+        'WebAuthn is not enabled',
+      ],
+      [
+        'there is no field for the user handle',
+        () => delete options.authFields.userHandle,
+        'add a user handle field to your user model',
+      ],
+    ])('is rejected when %s', async (_reason, configure, error) => {
+      const browser = new Browser()
+      const { body } = await getSignupOptions(browser, '7@example.com')
+      configure()
+
+      const response = await getSignupOptions(browser, '7@example.com')
+      expect(response.statusCode).toBe(400)
+      expect(response.body.error).toContain(error)
+
+      expectSignupRejected(
+        await signUp(browser, {
+          username: '7@example.com',
+          passkey: new SoftwarePasskey().register(body),
+        }),
+        error,
+      )
+      expectNoUser()
+    })
+
+    it('creates a user that can not log in with a password until they set one', async () => {
+      const username = '7@example.com'
+      let resetToken = ''
+      options.forgotPassword = {
+        handler: (_user, token) => (resetToken = token),
+        expires: 60,
+      }
+      options.resetPassword = { handler: () => true }
+      const passkey = new SoftwarePasskey()
+      await signUpWith(passkey)
+      const browser = new Browser()
+      const send = (body: object) => browser.send({ method: 'POST', body })
+
+      for (const password of ['', ' ', 'undefined', 'null', 'secret']) {
+        const response = await send({ method: 'login', username, password })
+        expect(response.statusCode).toBe(400)
+        expect(browser.cookies.has('session')).toBe(false)
+      }
+
+      await send({ method: 'forgotPassword', username })
+      await send({ method: 'resetPassword', resetToken, password: 'secret' })
+      browser.cookies.clear()
+
+      const response = await send({
+        method: 'login',
+        username,
+        password: 'secret',
+      })
+      expect(response.statusCode).toBe(200)
+      expect(browser.cookies.has('session')).toBe(true)
+      expectLoggedIn(await logInWith(passkey), 7)
     })
   })
 })

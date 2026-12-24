@@ -281,6 +281,10 @@ export const handler = async (
     // were included in the object given to the `signUp()` function you got
     // from `useAuth()`.
     //
+    // `passkey` is only set for users who sign up with a passkey. Save it together
+    // with the user, or they won't be able to log in. `hashedPassword` is an empty
+    // string for them. Save it and `salt` for them too.
+    //
     // If you want the user to be immediately logged in, return the user that
     // was created.
     //
@@ -293,6 +297,7 @@ export const handler = async (
       username,
       hashedPassword,
       salt,
+      passkey,
       userAttributes: _userAttributes,
     }) => {
       return db.user.create({
@@ -300,6 +305,8 @@ export const handler = async (
           email: username,
           hashedPassword: hashedPassword,
           salt: salt,
+          webAuthnUserHandle: passkey?.userHandle,
+          credentials: { create: passkey?.credential },
           // name: userAttributes.name
         },
       })
@@ -342,6 +349,7 @@ export const handler = async (
       resetToken: 'resetToken',
       resetTokenExpiresAt: 'resetTokenExpiresAt',
       challenge: 'webAuthnChallenge',
+      userHandle: 'webAuthnUserHandle',
     },
 
     // Specifies attributes on the cookie that dbAuth sets in order to remember
@@ -360,12 +368,6 @@ export const handler = async (
     // See https://cedarjs.com/docs/auth/dbauth#webauthn for options
     webAuthn: {
       enabled: true,
-      // How long, in seconds, the browser remembers that the user has logged in
-      // with a fingerprint/face scan (default is 10 years). Until then, the
-      // login page asks for it as soon as the page loads. The user's passkey
-      // doesn't expire. The `login.expires` time denotes how many seconds before
-      // a user will be logged out.
-      expires: 60 * 60 * 24 * 365 * 10,
       name: 'Cedar Application',
       domain:
         process.env.NODE_ENV === 'development' ? 'localhost' : 'server.com',
@@ -381,6 +383,12 @@ export const handler = async (
         publicKey: 'publicKey',
         transports: 'transports',
         counter: 'counter',
+      },
+      // Users without a password can't delete their last passkey, unless this
+      // returns `true` because they can log in some other way
+      hasOtherLoginMethod: async (user) => {
+        const identity = await db.oAuth.findFirst({ where: { userId: user.id } })
+        return Boolean(identity)
       },
     },
   })

@@ -106,4 +106,5 @@ model Account {
   resetToken          String?
   resetTokenExpiresAt DateTime?
   webAuthnChallenge   String?   @unique
+  webAuthnUserHandle  String?
 }

@@ -251,11 +251,29 @@ export class WebAuthnError extends Error {
   }
 }
 
-export class NoWebAuthnSessionError extends WebAuthnError {
+export class PasskeySignupNotConfiguredError extends WebAuthnError {
   constructor(
-    message = 'Log in with username and password to enable WebAuthn',
+    message = 'To let users sign up with a passkey, add a user handle field to your user model and to `authFields.userHandle`, see https://cedarjs.com/docs/auth/dbAuth#signing-up-with-a-passkey',
   ) {
     super(message)
-    this.name = 'NoWebAuthnSessionError'
+    this.name = 'PasskeySignupNotConfiguredError'
+  }
+}
+
+export class PasskeyNotSavedError extends WebAuthnError {
+  constructor(
+    message = '`signup.handler()` did not save the passkey. Add `webAuthnUserHandle: passkey?.userHandle` and `credentials: { create: passkey?.credential }` to the user it creates, see https://cedarjs.com/docs/auth/dbAuth#signing-up-with-a-passkey',
+  ) {
+    super(message)
+    this.name = 'PasskeyNotSavedError'
+  }
+}
+
+export class LastPasskeyError extends WebAuthnError {
+  constructor(
+    message = 'This passkey is the only way to log in to your account. Add another passkey or set a password before you delete it',
+  ) {
+    super(message)
+    this.name = 'LastPasskeyError'
   }
 }

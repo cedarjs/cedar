@@ -113,9 +113,7 @@ async function main() {
   await scheduleCronJob(projectPath)
   await confirmJobDidNotRunSynchronously(projectPath, testFileName)
   const job = await confirmJobsWereScheduled(testFileLocation, testFileData)
-  const reportFilesBefore = fs
-    .readdirSync(projectPath)
-    .filter((file) => /^report-.*\.txt$/.test(file))
+  const reportFilesBefore = getReportFiles(projectPath)
   await jobsWorkoff()
   await confirmJobsRan(
     projectPath,
@@ -439,11 +437,7 @@ async function jobsWorkoff() {
   try {
     const { stdout } = await $`yarn cedar jobs workoff`
 
-    // Sometimes this e2e test fails in CI, and I'm not sure why. When I run it
-    // locally there's always just one cron job report file written, but in CI
-    // there's sometimes two.
-    // I want to know if maybe the cron job runs first, then the data job, and
-    // then the cron job again. That's why I have this debug logging here.
+    // Shows which jobs ran, and when, if a later check fails
     console.log()
     console.log()
     console.log('--- workoff output start')
@@ -516,16 +510,21 @@ async function confirmJobsRan(
   }
   console.log('Confirmed: data job ran')
 
-  const reportFilesAfter = fs
-    .readdirSync(projectPath)
-    .filter((file) => /^report-.*\.txt$/.test(file))
+  const reportFilesAfter = getReportFiles(projectPath)
 
   const newReportFiles = reportFilesAfter.filter(
     (file) => !reportFilesBefore.includes(file),
   )
   const nbrOfReports = newReportFiles.length
 
-  if (nbrOfReports !== 1) {
+  // `workoff` runs until no job is due. The cron job is due every second, so it
+  // runs once more each time a new second starts before the worker is done. A
+  // run is never due in the same second as the run before it, so two reports
+  // from the same second mean that one scheduled run was executed twice.
+  const reportSeconds = newReportFiles.map((file) => file.split('.')[0])
+  const hasDuplicateRuns = new Set(reportSeconds).size !== nbrOfReports
+
+  if (nbrOfReports === 0 || hasDuplicateRuns) {
     console.log()
     console.log('--- Cron job report files before workoff:')
     console.log(
@@ -536,7 +535,8 @@ async function confirmJobsRan(
     console.log(reportFilesAfter.map((f) => ' - ' + f).join('\n') || '  (none)')
     console.log()
     console.error(
-      '💥 Expected 1 new cron job report after workoff, but found',
+      '💥 Expected at least 1 new cron job report after workoff, and at most ' +
+        '1 per second, but found',
       nbrOfReports,
     )
     process.exit(1)
@@ -583,6 +583,8 @@ async function runCronJob(projectPath: string) {
   console.log(`Confirmed: cron job scheduled to run at ${runAt}`)
   console.log(`           It is now ${now} (delta: ${delta}ms)`)
 
+  const reportFilesBefore = getReportFiles(projectPath)
+
   try {
     const { stdout, stderr } = await $`yarn cedar jobs work`
       .nothrow()
@@ -606,16 +608,25 @@ async function runCronJob(projectPath: string) {
     process.exit(1)
   }
 
-  const reportFiles = fs
-    .readdirSync(projectPath)
-    .filter((file) => /^report-.*\.txt$/.test(file))
+  const nbrOfNewReports =
+    getReportFiles(projectPath).length - reportFilesBefore.length
 
-  if (reportFiles.length < 3) {
-    console.error('💥 Too few report files found')
+  // More than one, to confirm that the job is rescheduled after it has run
+  if (nbrOfNewReports < 2) {
+    console.error(
+      '💥 Expected at least 2 new cron job reports, but found',
+      nbrOfNewReports,
+    )
     process.exit(1)
   }
 
-  console.log(`Confirmed: ${reportFiles.length} reports found`)
+  console.log(`Confirmed: ${nbrOfNewReports} new reports found`)
+}
+
+function getReportFiles(projectPath: string) {
+  return fs
+    .readdirSync(projectPath)
+    .filter((file) => /^report-.*\.txt$/.test(file))
 }
 
 main()
