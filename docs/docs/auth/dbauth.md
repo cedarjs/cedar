@@ -754,6 +754,7 @@ export const handler = async (event, context) => {
 - `webAuthn.timeout`: how long to wait for a device to be used in milliseconds (defaults to 60 seconds). It's also how long the server accepts a [login](#signing-in-with-a-passkey) after it has started. Logins that use the browser's [autofill](#passkeys-in-the-browsers-autofill) get at least 10 minutes
 - `webAuthn.allowedCredentialFields`: an optional list of extra fields in your credential model that users get when they [list their passkeys](#managing-passkeys)
 - `webAuthn.hasOtherLoginMethod`: an optional function that tells if a user can log in without a password or a passkey. See [Managing Passkeys](#managing-passkeys)
+- `webAuthn.confirmationExpires`: how long, in seconds, it counts that a user has [confirmed who they are](#confirming-who-the-user-is) (defaults to 5 minutes)
 - `webAuthn.credentialFields`: lists the expected field names that dbAuth uses internally mapped to what they're actually called in your model. This includes 5 fields total: `id`, `userId`, `publicKey`, `transports`, `counter`.
 
 ### WebAuthn `type` Option
@@ -884,7 +885,7 @@ The `client` that we gave to the `AuthProvider` can be destructured from `useAut
 const { isAuthenticated, client, logIn } = useAuth()
 ```
 
-`client` gives you access to eight functions for working with WebAuthn:
+`client` gives you access to nine functions for working with WebAuthn:
 
 - `client.isSupported()`: returns a Promise which resolves to a boolean—whether or not WebAuthn is supported in the current browser browser
 - `client.isEnabled()`: returns a boolean for whether the user currently has a `webAuthn` cookie, which means they have registered or logged in with a passkey in this browser
@@ -894,6 +895,7 @@ const { isAuthenticated, client, logIn } = useAuth()
 - `client.authenticateWithAutofill({ signal })`: like `client.authenticate()`, but the user picks the passkey in the browser's autofill. See [Passkeys in the Browser's Autofill](#passkeys-in-the-browsers-autofill)
 - `client.getPasskeys()`: returns a Promise which resolves to a list of the logged in user's passkeys. See [Managing Passkeys](#managing-passkeys)
 - `client.deletePasskey(id)`: returns a Promise which deletes one of the logged in user's passkeys. It will either resolve with `true` or throw an error. See [Managing Passkeys](#managing-passkeys)
+- `client.confirmIdentity()`: returns a Promise which presents the prompt to scan the logged in user's fingerprint/face. It will either resolve with `true` or throw an error. See [Confirming Who the User Is](#confirming-who-the-user-is)
 
 ### Signing In with a Passkey
 
@@ -1162,6 +1164,60 @@ A few things to know:
   ```
 
 - Deleting a passkey removes it from your database. The user is still logged in everywhere they were, and the passkey is still in their password manager, but it can't be used to log in.
+
+### Confirming Who the User Is
+
+You can ask a logged in user for their fingerprint/face again before they do something sensitive, like changing their email address. It protects users who leave their computer unlocked, and makes a stolen session cookie less useful.
+
+On the web side, call `client.confirmIdentity()` first. The browser only offers the user's own passkeys:
+
+```tsx
+const { client } = useAuth()
+
+const onSubmit = async ({ email }: { email: string }) => {
+  try {
+    await client?.confirmIdentity()
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : String(e))
+    return
+  }
+
+  await changeEmail({ variables: { email } })
+}
+```
+
+Then check it on the api side with `isIdentityConfirmed()`. This is the part that makes it safe, because anyone can send a request to your api without calling `client.confirmIdentity()`:
+
+```ts title="api/src/services/users/users.ts"
+import { isIdentityConfirmed } from '@cedarjs/auth-dbauth-api'
+import { context } from '@cedarjs/context'
+import { ForbiddenError } from '@cedarjs/graphql-server'
+
+import { cookieName } from 'src/lib/auth'
+import { db } from 'src/lib/db'
+
+export const changeEmail = ({ email }: { email: string }) => {
+  if (!isIdentityConfirmed(context.request, cookieName)) {
+    throw new ForbiddenError('Confirm who you are and try again')
+  }
+
+  return db.user.update({
+    where: { id: context.currentUser.id },
+    data: { email },
+  })
+}
+```
+
+`cookieName` is the `cookie.name` that you give to `DbAuthHandler`. In a function, pass the event or request that the function gets instead of `context.request`.
+
+A few things to know:
+
+- `isIdentityConfirmed()` returns `true` for 5 minutes after the user has confirmed who they are. Set `webAuthn.confirmationExpires` to change it. The confirmation only counts for the session it was made in, so it's gone when the user logs out.
+- It doesn't check who the user is. Keep using `@requireAuth` and `requireAuth()` for that.
+- Users without a passkey can't confirm who they are this way, and `client.confirmIdentity()` throws. If you have such users, let them do it in some other way, for example with their password.
+- The error that `client.confirmIdentity()` throws has a `code`. It's `canceled` if the user closed the prompt, if it timed out, or if none of their passkeys are on the device. For anything else it's `failed`.
+- dbAuth's own functions, like `changePassword()` and `client.deletePasskey()`, don't ask for a confirmation.
+- The confirmation is stored in an encrypted, `HttpOnly` cookie named `passkey-confirmation`. It has the attributes you configure in [`cookie`](#cookie-config).
 
 ## OAuth
 

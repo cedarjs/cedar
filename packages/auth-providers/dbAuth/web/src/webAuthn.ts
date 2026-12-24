@@ -45,6 +45,25 @@ class WebAuthnSignupCanceledError extends WebAuthnSignupError {
   }
 }
 
+/**
+ * Why a user couldn't confirm who they are:
+ * - `canceled`: the user closed the prompt, or it timed out. Browsers don't
+ *   tell which, and they also give this error when the device doesn't have any of
+ *   the user's passkeys
+ * - `failed`: anything else, for example that the user doesn't have a passkey
+ */
+export type WebAuthnConfirmErrorCode = 'canceled' | 'failed'
+
+class WebAuthnConfirmError extends Error {
+  code: WebAuthnConfirmErrorCode
+
+  constructor(message: string, code: WebAuthnConfirmErrorCode = 'failed') {
+    super(message)
+    this.name = 'WebAuthnConfirmError'
+    this.code = code
+  }
+}
+
 class WebAuthnPasskeyError extends Error {
   constructor(message: string) {
     super(message)
@@ -474,6 +493,58 @@ export default class WebAuthnClient {
     this.onAuthenticated?.()
 
     return response
+  }
+
+  /**
+   * Asks the logged in user to confirm who they are with one of their passkeys.
+   * After that `isIdentityConfirmed()` returns `true` on the api side for a few
+   * minutes. That's what has to be checked before the api side does something
+   * sensitive, because the browser can't be trusted to have called this.
+   */
+  async confirmIdentity() {
+    this.stopAutofill?.()
+
+    const optionsResponse = await fetch(
+      `${this.getAuthApiUrl()}?method=webAuthnConfirmOptions`,
+      { credentials: 'include' },
+    )
+    const optionsJSON = await optionsResponse.json()
+
+    if (!optionsResponse.ok) {
+      throw new WebAuthnConfirmError(optionsJSON.error)
+    }
+
+    const { startAuthentication } = await import('@simplewebauthn/browser')
+
+    let assertion: AuthenticationResponseJSON
+
+    try {
+      assertion = await startAuthentication({ optionsJSON })
+    } catch (e) {
+      // Browsers don't tell why, to protect the user's privacy
+      if (e instanceof Error && e.name === 'NotAllowedError') {
+        throw new WebAuthnConfirmError(
+          'The confirmation was canceled or timed out',
+          'canceled',
+        )
+      }
+
+      throw new WebAuthnConfirmError(
+        `Could not use the passkey: ${e instanceof Error ? e.message : String(e)}`,
+      )
+    }
+
+    const response = await this.post({
+      ...assertion,
+      method: 'webAuthnConfirm',
+    })
+    const json = await response.json()
+
+    if (!response.ok) {
+      throw new WebAuthnConfirmError(json.error)
+    }
+
+    return true
   }
 
   /** Gets the logged in user's passkeys */
