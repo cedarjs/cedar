@@ -936,10 +936,9 @@ export class DbAuthHandler<
     const [legacyHashedPassword] = legacyHashPassword(password, salt)
 
     if (
-      (!(this.options.resetPassword as ResetPasswordFlowOptions)
+      !(this.options.resetPassword as ResetPasswordFlowOptions)
         .allowReusedPassword &&
-        storedHash === hashedPassword) ||
-      storedHash === legacyHashedPassword
+      (storedHash === hashedPassword || storedHash === legacyHashedPassword)
     ) {
       throw new DbAuthError.ReusedPasswordError(
         (this.options.resetPassword as ResetPasswordFlowOptions)?.errors
@@ -1719,7 +1718,9 @@ export class DbAuthHandler<
 
         // update user's hash to the new algorithm
         await this.dbAccessor.update({
-          where: { id: user.id },
+          where: {
+            [this.options.authFields.id]: user[this.options.authFields.id],
+          },
           data: { [this.options.authFields.hashedPassword]: newHashedPassword },
         })
         return user

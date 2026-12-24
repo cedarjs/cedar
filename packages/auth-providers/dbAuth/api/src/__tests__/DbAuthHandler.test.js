@@ -58,7 +58,14 @@ const TableMock = class {
   }
 
   update({ where, data }) {
-    let record = this.records.find((r) => r.id === where.id)
+    const [[key, value]] = Object.entries(where)
+
+    // Prisma doesn't accept a missing value for the unique field
+    if (value === undefined) {
+      throw new Error(`Argument \`where\` needs a value for \`${key}\``)
+    }
+
+    let record = this.records.find((r) => r[key] === value)
     const index = this.records.indexOf(record)
     const newRecord = Object.assign(record, data)
     this.records[index] = newRecord
@@ -2493,6 +2500,21 @@ describe('dbAuth', () => {
         ).resolves.toMatchObject({ id: user.id })
       })
 
+      it('allows reusing a legacy hashed password if allowReusedPassword is true', async () => {
+        const user = await createUserWithResetToken(LEGACY_PASSWORD)
+        options.resetPassword.allowReusedPassword = true
+        const dbAuth = await createDbAuth('password')
+
+        expectLoggedInResponse(await dbAuth.resetPassword())
+
+        // the password is now hashed by node:crypto
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser.hashedPassword).toMatch(/^[0-9a-f]{64}\|16384\|8\|1$/)
+        await expect(
+          dbAuth._verifyUser(user.email, 'password'),
+        ).resolves.toMatchObject({ id: user.id })
+      })
+
       it('throws if the new password is the same as a legacy hashed one', async () => {
         await createUserWithResetToken(LEGACY_PASSWORD)
         const dbAuth = await createDbAuth('password')
@@ -3609,6 +3631,28 @@ describe('dbAuth', () => {
       const user = await dbAuth._verifyUser(dbUser.email, 'password')
 
       expect(user.id).toEqual(dbUser.id)
+    })
+
+    it('updates a legacy hash when the id field is renamed', async () => {
+      options.authFields.id = 'userId'
+      const dbUser = await createDbUser({
+        userId: 7,
+        // CryptoJS hashed password
+        hashedPassword:
+          '0c2b24e20ee76a887eac1415cc2c175ff961e7a0f057cead74789c43399dd5ba',
+        salt: '2ef27f4073c603ba8b7807c6de6d6a89',
+      })
+      // The mock db always adds an `id`
+      delete db.user.records[0].id
+      const dbAuth = new DbAuthHandler(event, context, options)
+      await dbAuth.init()
+
+      const user = await dbAuth._verifyUser(dbUser.email, 'password')
+
+      expect(user.userId).toEqual(7)
+      expect(db.user.records[0].hashedPassword).toEqual(
+        'f20d69d478fa1afc85057384e21bd457a76b23b23e2a94f5bd982976f700a552|16384|8|1',
+      )
     })
 
     it('updates the user hashPassword to the new algorithm', async () => {

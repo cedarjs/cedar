@@ -20,7 +20,7 @@ And potentially one large drawback:
 
 However, we're following best practices for storing these credentials:
 
-1. Users' passwords are [salted and hashed](https://auth0.com/blog/adding-salt-to-hashing-a-better-way-to-store-passwords/) with PBKDF2 before being stored
+1. Users' passwords are [salted and hashed](https://auth0.com/blog/adding-salt-to-hashing-a-better-way-to-store-passwords/) with scrypt before being stored
 2. Plaintext passwords are never stored anywhere, and only transferred between client and server during the login/signup phase (and hopefully only over HTTPS)
 3. Our logger scrubs sensitive parameters (like `password`) before they are output
 4. We only store the hashes of reset tokens
