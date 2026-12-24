@@ -701,9 +701,14 @@ passkeys:
 ```tsx
 const { client } = useAuth()
 
-const passkeys = await client.getPasskeys()
-await client.register()
-await client.deletePasskey(passkeys[0].id)
+// The logged in user's passkeys. Each one has an `id`
+const passkeys = await client?.getPasskeys()
+
+// Lets the user add one
+await client?.register()
+
+// Deletes one of them
+await client?.deletePasskey(id)
 ```
 
 `client.register()` throws if the device already has a passkey for the user.
@@ -725,7 +730,7 @@ changing their email address. Call `client.confirmIdentity()` on the web side:
 ```tsx
 const { client } = useAuth()
 
-await client.confirmIdentity()
+await client?.confirmIdentity()
 await changeEmail({ variables: { email } })
 ```
 
