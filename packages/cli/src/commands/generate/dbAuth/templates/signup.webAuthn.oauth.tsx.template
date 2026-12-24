@@ -21,6 +21,7 @@ const SignupPage = () => {
   const { isAuthenticated, client: webAuthn, loading, signUp } = useAuth()
   const formMethods = useForm<Record<string, string>>()
   const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
 
   useEffect(() => {
     webAuthn?.isSupported().then(setPasskeysSupported)
@@ -41,14 +42,20 @@ const SignupPage = () => {
   // the user is only created when they have created a passkey, so they can cancel
   // and sign up some other way
   const onPasskeySignUp = async () => {
-    // a passkey is used instead of a ${passwordLowerCase}, so only the ${usernameLowerCase} is needed
-    if (!(await formMethods.trigger('${usernameCamelCase}'))) {
-      return
+    setPasskeyPending(true)
+
+    try {
+      // a passkey is used instead of a ${passwordLowerCase}, so only the ${usernameLowerCase} is needed
+      if (!(await formMethods.trigger('${usernameCamelCase}'))) {
+        return
+      }
+
+      const username = formMethods.getValues('${usernameCamelCase}')
+
+      onResponse(await signUp({ username, webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
     }
-
-    const username = formMethods.getValues('${usernameCamelCase}')
-
-    onResponse(await signUp({ username, webAuthn: true }))
   }
 
   const onResponse = (response: { message?: string; error?: string }) => {
@@ -145,6 +152,7 @@ const SignupPage = () => {
                       type="button"
                       className="rw-button"
                       onClick={onPasskeySignUp}
+                      disabled={passkeyPending}
                     >
                       Sign up with a passkey
                     </button>

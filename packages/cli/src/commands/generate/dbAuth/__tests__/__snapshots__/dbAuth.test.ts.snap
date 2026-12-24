@@ -2233,6 +2233,7 @@ const LoginPage = ({ type }) => {
   const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
   const [passkeyFailures, setPasskeyFailures] = useState(0)
   const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
   const [shouldShowWebAuthn, setShouldShowWebAuthn] = useState(false)
   const [showWebAuthn, setShowWebAuthn] = useState(
     !!webAuthn?.isEnabled() && type !== 'password'
@@ -2303,7 +2304,13 @@ const LoginPage = ({ type }) => {
   }
 
   const onPasskeyLogIn = async () => {
-    onPasskeyResponse(await logIn({ webAuthn: true }))
+    setPasskeyPending(true)
+
+    try {
+      onPasskeyResponse(await logIn({ webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
+    }
   }
 
   const onPasskeyResponse = (response) => {
@@ -2450,6 +2457,7 @@ const LoginPage = ({ type }) => {
                 type="button"
                 className="rw-button"
                 onClick={onPasskeyLogIn}
+                disabled={passkeyPending}
               >
                 Sign in with a passkey
               </button>
@@ -2666,6 +2674,7 @@ const SignupPage = () => {
   const { isAuthenticated, client: webAuthn, loading, signUp } = useAuth()
   const formMethods = useForm()
   const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
 
   useEffect(() => {
     webAuthn?.isSupported().then(setPasskeysSupported)
@@ -2689,14 +2698,20 @@ const SignupPage = () => {
   // the user is only created when they have created a passkey, so they can cancel
   // and sign up some other way
   const onPasskeySignUp = async () => {
-    // a passkey is used instead of a secret, so only the email is needed
-    if (!(await formMethods.trigger('email'))) {
-      return
+    setPasskeyPending(true)
+
+    try {
+      // a passkey is used instead of a secret, so only the email is needed
+      if (!(await formMethods.trigger('email'))) {
+        return
+      }
+
+      const username = formMethods.getValues('email')
+
+      onResponse(await signUp({ username, webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
     }
-
-    const username = formMethods.getValues('email')
-
-    onResponse(await signUp({ username, webAuthn: true }))
   }
 
   const onResponse = (response) => {
@@ -2793,6 +2808,7 @@ const SignupPage = () => {
                       type="button"
                       className="rw-button"
                       onClick={onPasskeySignUp}
+                      disabled={passkeyPending}
                     >
                       Sign up with a passkey
                     </button>
@@ -2938,6 +2954,7 @@ const LoginPage = ({ type }) => {
   const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
   const [passkeyFailures, setPasskeyFailures] = useState(0)
   const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
   const [shouldShowWebAuthn, setShouldShowWebAuthn] = useState(false)
   const [showWebAuthn, setShowWebAuthn] = useState(
     !!webAuthn?.isEnabled() && type !== 'password'
@@ -3008,7 +3025,13 @@ const LoginPage = ({ type }) => {
   }
 
   const onPasskeyLogIn = async () => {
-    onPasskeyResponse(await logIn({ webAuthn: true }))
+    setPasskeyPending(true)
+
+    try {
+      onPasskeyResponse(await logIn({ webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
+    }
   }
 
   const onPasskeyResponse = (response) => {
@@ -3155,6 +3178,7 @@ const LoginPage = ({ type }) => {
                 type="button"
                 className="rw-button"
                 onClick={onPasskeyLogIn}
+                disabled={passkeyPending}
               >
                 Sign in with a passkey
               </button>
@@ -3371,6 +3395,7 @@ const SignupPage = () => {
   const { isAuthenticated, client: webAuthn, loading, signUp } = useAuth()
   const formMethods = useForm()
   const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
 
   useEffect(() => {
     webAuthn?.isSupported().then(setPasskeysSupported)
@@ -3394,14 +3419,20 @@ const SignupPage = () => {
   // the user is only created when they have created a passkey, so they can cancel
   // and sign up some other way
   const onPasskeySignUp = async () => {
-    // a passkey is used instead of a secret, so only the email is needed
-    if (!(await formMethods.trigger('email'))) {
-      return
+    setPasskeyPending(true)
+
+    try {
+      // a passkey is used instead of a secret, so only the email is needed
+      if (!(await formMethods.trigger('email'))) {
+        return
+      }
+
+      const username = formMethods.getValues('email')
+
+      onResponse(await signUp({ username, webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
     }
-
-    const username = formMethods.getValues('email')
-
-    onResponse(await signUp({ username, webAuthn: true }))
   }
 
   const onResponse = (response) => {
@@ -3498,6 +3529,7 @@ const SignupPage = () => {
                       type="button"
                       className="rw-button"
                       onClick={onPasskeySignUp}
+                      disabled={passkeyPending}
                     >
                       Sign up with a passkey
                     </button>
