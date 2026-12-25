@@ -1021,10 +1021,9 @@ export class DbAuthHandler<
     const [legacyHashedPassword] = legacyHashPassword(password, salt)
 
     if (
-      (!(this.options.resetPassword as ResetPasswordFlowOptions)
+      !(this.options.resetPassword as ResetPasswordFlowOptions)
         .allowReusedPassword &&
-        storedHash === hashedPassword) ||
-      storedHash === legacyHashedPassword
+      (storedHash === hashedPassword || storedHash === legacyHashedPassword)
     ) {
       throw new DbAuthError.ReusedPasswordError(
         (this.options.resetPassword as ResetPasswordFlowOptions)?.errors
