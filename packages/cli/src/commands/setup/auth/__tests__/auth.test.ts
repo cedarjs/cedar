@@ -124,6 +124,25 @@ describe('setup auth dbAuth', () => {
     )
   })
 
+  it('passes on a repeated `--oauth` as a list', async () => {
+    await run('--oauth', 'google', '--oauth', 'github')
+
+    expect(setupHandler).toHaveBeenCalledWith(
+      expect.objectContaining({ oauth: ['google', 'github'] }),
+    )
+  })
+
+  it('passes on `--no-oauth` as `false`, and records nothing about it', async () => {
+    await run('--no-oauth')
+
+    expect(setupHandler).toHaveBeenCalledWith(
+      expect.objectContaining({ oauth: false }),
+    )
+    expect(recordTelemetryAttributes).toHaveBeenCalledWith(
+      expect.objectContaining({ oauth: undefined }),
+    )
+  })
+
   it('rejects `--oauth` without a value', async () => {
     await expect(run('--oauth')).rejects.toThrow(
       'Not enough arguments following: oauth',

@@ -23,22 +23,29 @@ function isKnownOAuthProvider(value: string): value is OAuthProviderName {
 }
 
 /**
- * Parses the comma-separated value of `--oauth` into a deduped list of
- * provider names, validating every entry against `KNOWN_OAUTH_PROVIDERS`.
+ * What yargs can give us for `--oauth`: a string when it's passed once, an
+ * array when it's repeated (`--oauth google --oauth github`) and `false` for
+ * `--no-oauth`.
  *
- * Returns an empty array when `oauth` is nullish (the flag wasn't passed).
  * Some callers pass `null` explicitly for "flag absent"; others invoke the
  * setup handler programmatically and simply omit the argument, which comes
- * through as `undefined`. Both mean "OAuth disabled".
+ * through as `undefined`.
  */
-export function parseOAuthProviders(
-  oauth: string | null | undefined,
-): OAuthProviderName[] {
-  if (oauth === null || oauth === undefined) {
+export type OAuthArg = string | string[] | false | null | undefined
+
+/**
+ * Parses the value of `--oauth` into a deduped list of provider names,
+ * validating every entry against `KNOWN_OAUTH_PROVIDERS`.
+ *
+ * Returns an empty array, which means "OAuth disabled", when `oauth` is
+ * nullish (the flag wasn't passed) or `false` (`--no-oauth`).
+ */
+export function parseOAuthProviders(oauth: OAuthArg): OAuthProviderName[] {
+  if (oauth === null || oauth === undefined || oauth === false) {
     return []
   }
 
-  const requested = oauth
+  const requested = (Array.isArray(oauth) ? oauth.join(',') : oauth)
     .split(',')
     .map((provider) => provider.trim().toLowerCase())
     .filter(Boolean)
@@ -386,12 +393,54 @@ function escapeRegExp(str: string) {
 }
 
 /**
+ * The notes to print when the user kept their `functions/auth.ts` (or `.js`),
+ * and it doesn't have the same providers as `--oauth`. Empty if it does.
+ */
+function keptAuthFunctionNotes(
+  content: string,
+  fileName: string,
+  providers: OAuthProviderName[],
+) {
+  const configured = KNOWN_OAUTH_PROVIDERS.filter((provider) =>
+    content.includes(`${provider}Provider(`),
+  )
+  const missing = providers.filter((provider) => !configured.includes(provider))
+  const extra = configured.filter((provider) => !providers.includes(provider))
+
+  if (missing.length === 0 && extra.length === 0) {
+    return []
+  }
+
+  return [
+    '',
+    colors.warning(
+      `Your OAuth providers were not changed, because ${fileName} was not ` +
+        'overwritten.',
+    ),
+    ...(missing.length > 0
+      ? [`Users can't log in with these yet: ${missing.join(', ')}`]
+      : []),
+    ...(extra.length > 0
+      ? [`Users can still log in with these: ${extra.join(', ')}`]
+      : []),
+    'Edit the providers in that file, or run the command again and overwrite it.',
+    'Overwriting it also removes any changes you have made to it.',
+  ]
+}
+
+/**
  * Rewrites the generated `functions/auth.ts` (or `.js`) in place so it only
  * configures the OAuth providers the user selected with `--oauth`. Runs
  * after `generateAuthApiFiles` has written the fresh, unpruned template, so
  * every run starts from the same source and produces the same result.
+ *
+ * If the user chose to keep their existing file it's left alone, and `notes`
+ * gets a message about the providers that differ from the selected ones.
  */
-export function configureOAuthProvidersTask(providers: OAuthProviderName[]) {
+export function configureOAuthProvidersTask(
+  providers: OAuthProviderName[],
+  notes: string[] = [],
+) {
   return {
     title: 'Configuring selected OAuth providers...',
     task: () => {
@@ -406,11 +455,24 @@ export function configureOAuthProvidersTask(providers: OAuthProviderName[]) {
       }
 
       const content = fs.readFileSync(authFunctionPath, 'utf-8')
-      const prunedContent = pruneOAuthProviders(content, providers)
 
-      if (prunedContent !== content) {
-        fs.writeFileSync(authFunctionPath, prunedContent)
+      // Only a file that was just generated from the template has the markers
+      if (!content.includes('// @oauth-provider:')) {
+        notes.push(
+          ...keptAuthFunctionNotes(
+            content,
+            `api/src/functions/auth.${ext}`,
+            providers,
+          ),
+        )
+
+        return
       }
+
+      fs.writeFileSync(
+        authFunctionPath,
+        pruneOAuthProviders(content, providers),
+      )
     },
   }
 }

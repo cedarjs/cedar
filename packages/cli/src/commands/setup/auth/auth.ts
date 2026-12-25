@@ -135,8 +135,9 @@ export async function builder(yargs: Argv) {
           verbose: args.verbose,
           // `--webauthn` defaults to `null`, which isn't a telemetry value
           webauthn: args.webauthn ?? undefined,
-          // Only records that the option was used. Its value is free-form text
-          oauth: args.oauth === null ? undefined : true,
+          // Only records that OAuth is used. The value is free-form text. It's
+          // `null` without the option, and `false` for `--no-oauth`
+          oauth: args.oauth ? true : undefined,
         })
         const handler = await getAuthSetupHandler('@cedarjs/auth-dbauth-setup')
         console.log()

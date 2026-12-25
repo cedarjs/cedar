@@ -100,6 +100,74 @@ describe('configureOAuthProvidersTask', () => {
     expect(run2).toEqual(run1)
   })
 
+  describe('when the user keeps their existing auth function', () => {
+    function setupExisting(providers: ('google' | 'github')[]) {
+      vol.fromJSON({ [authFunctionPath]: pristineTemplate })
+      configureOAuthProvidersTask(providers).task()
+
+      return memfs.readFileSync(authFunctionPath, 'utf-8').toString()
+    }
+
+    it('says which providers are missing and which are still there', () => {
+      const existing = setupExisting(['google'])
+      const notes: string[] = []
+
+      configureOAuthProvidersTask(['github'], notes).task()
+
+      expect(memfs.readFileSync(authFunctionPath, 'utf-8').toString()).toEqual(
+        existing,
+      )
+      expect(notes.join('\n')).toMatchInlineSnapshot(`
+        "
+        Your OAuth providers were not changed, because api/src/functions/auth.ts was not overwritten.
+        Users can't log in with these yet: github
+        Users can still log in with these: google
+        Edit the providers in that file, or run the command again and overwrite it.
+        Overwriting it also removes any changes you have made to it."
+      `)
+    })
+
+    it('does not mention missing providers when there are only extra ones', () => {
+      setupExisting(['google', 'github'])
+      const notes: string[] = []
+
+      configureOAuthProvidersTask(['google'], notes).task()
+
+      expect(notes).toContain('Users can still log in with these: github')
+      expect(notes.join('\n')).not.toContain("can't log in")
+    })
+
+    it('says so when the file has no OAuth support at all', () => {
+      vol.fromJSON({ [authFunctionPath]: 'export const handler = () => {}' })
+      const notes: string[] = []
+
+      configureOAuthProvidersTask(['google', 'github'], notes).task()
+
+      expect(notes).toContain(
+        "Users can't log in with these yet: google, github",
+      )
+      expect(notes.join('\n')).not.toContain('can still log in')
+    })
+
+    it('says nothing when the file already has the selected providers', () => {
+      setupExisting(['google', 'github'])
+      const notes: string[] = []
+
+      configureOAuthProvidersTask(['github', 'google'], notes).task()
+
+      expect(notes).toEqual([])
+    })
+  })
+
+  it('adds no notes when the auth function was just generated', () => {
+    vol.fromJSON({ [authFunctionPath]: pristineTemplate })
+    const notes: string[] = []
+
+    configureOAuthProvidersTask(['github'], notes).task()
+
+    expect(notes).toEqual([])
+  })
+
   it('does nothing if the auth function has not been generated yet', () => {
     expect(() => configureOAuthProvidersTask(['google']).task()).not.toThrow()
     expect(memfs.existsSync(authFunctionPath)).toBe(false)

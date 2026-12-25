@@ -149,7 +149,9 @@ export async function handler({
       webAuthn ? webAuthnExtraTask : extraTask,
       createDbUserModelTask,
       createAuthDecoderFunction,
-      includeOAuth ? configureOAuthProvidersTask(oauthProviders) : undefined,
+      includeOAuth
+        ? configureOAuthProvidersTask(oauthProviders, oneMoreThing)
+        : undefined,
       generateDbAuthPages
         ? generateAuthPagesTask(createDbUserModel)
         : undefined,
