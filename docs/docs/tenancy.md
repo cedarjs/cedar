@@ -22,7 +22,8 @@ yarn cedar setup tenancy
 | `--tenant-field <name>` | `organizationId` | The column name the Prisma extension scopes tenant-owned models on.            |
 | `--force`               | off              | Overwrite generated files that already exist, and see below for schema.prisma. |
 
-Requires a `User` model in `api/db/schema.prisma` (set up auth first). If
+Requires a `User` model with a string `id` in `api/db/schema.prisma` (set up
+auth first, and see [String user ids](#string-user-ids)). If
 `Organization` or `Membership` already exist there with a shape that differs
 from Cedar's, the default (no `--force`) is to leave them untouched, print the
 canonical models so you can add the missing fields/relations by hand, and
@@ -36,6 +37,63 @@ generated data migration and the setup output's
 `data-migrate up` step both need it. See
 [What `setup tenancy` changes](how-to/multi-tenancy.md#what-setup-tenancy-changes)
 in the how-to for the full list of generated and modified files.
+
+### String user ids
+
+Tenancy only works with string user ids, such as
+`id String @id @default(uuid())` or `@default(cuid())`. `Membership.userId` is
+a `String` that relates to `User.id`, and the web side keys each organization's
+Apollo client by `currentUser.id`. Ids that count up would also tell people how
+many users you have, and can be guessed.
+
+An integer id is refused rather than worked around: `setup tenancy` stops
+before it changes anything when `User.id` is an `Int` or a `BigInt`, and on the
+web a `currentUser.id` that isn't a string throws. Your other models can keep
+integer ids.
+
+To change an `Int` `User.id` to a string:
+
+1. In `api/db/schema.prisma`, make `User.id` a
+   `String @id @default(uuid())`, and every field that relates to it (such as
+   `Post.userId`) a `String`.
+2. If you have no users to keep, reset the database with
+   `yarn cedar prisma migrate reset`, which deletes all its data, and run
+   `yarn cedar prisma migrate dev`.
+
+   If you do have users to keep, run
+   `yarn cedar prisma migrate dev --create-only` and check the migration before
+   you apply it. It has to convert the columns, not drop and recreate them,
+   which would lose their values. If it drops them, replace its statements for
+   those columns and their foreign keys with ones that convert. On PostgreSQL,
+   for a required `Post.userId` that relates to `User.id`:
+
+   ```sql
+   ALTER TABLE "Post" DROP CONSTRAINT "Post_userId_fkey";
+
+   ALTER TABLE "User" ALTER COLUMN "id" DROP DEFAULT;
+   ALTER TABLE "User" ALTER COLUMN "id" TYPE TEXT USING "id"::text;
+   ALTER TABLE "Post" ALTER COLUMN "userId" TYPE TEXT USING "userId"::text;
+   DROP SEQUENCE IF EXISTS "User_id_seq";
+
+   ALTER TABLE "Post" ADD CONSTRAINT "Post_userId_fkey"
+     FOREIGN KEY ("userId") REFERENCES "User"("id")
+     ON DELETE RESTRICT ON UPDATE CASCADE;
+   ```
+
+   Converted ids are still the old numbers, as text. To give existing users ids
+   that can't be guessed, add this at the end of the migration.
+   `ON UPDATE CASCADE` changes the fields that relate to them too:
+
+   ```sql
+   UPDATE "User" SET "id" = gen_random_uuid()::text;
+   ```
+
+   Back up the database and try the migration on a copy of it first.
+
+3. Update code that treats the user id as a number, such as a
+   `typeof session.id !== 'number'` check in `api/src/lib/auth`, and `Int` user
+   ids in your SDLs and routes. With dbAuth, users who were signed in have to
+   sign in again, since their session holds the old id.
 
 ## The Prisma extension
 

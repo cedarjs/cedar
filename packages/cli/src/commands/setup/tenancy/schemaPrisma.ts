@@ -73,6 +73,16 @@ export function hasModel(schema: string, modelName: string): boolean {
   return new RegExp(`\\bmodel\\s+${modelName}\\s*\\{`).test(schema)
 }
 
+/**
+ * True when the `User` model's `id` is an integer. `Membership.userId` is a
+ * `String` that relates to it, so it has to be a string.
+ */
+export function hasIntegerUserId(schema: string): boolean {
+  const body = schema.match(/^\s*model\s+User\s*\{([\s\S]*?)\n\s*\}/m)?.[1]
+
+  return /^\s*id\s+(Int|BigInt)\b/m.test(body ?? '')
+}
+
 /** Appends the `Organization` and `Membership` models to the end of `schema`. */
 export function addTenancyModels(schema: string): string {
   return [ORGANIZATION_MODEL, MEMBERSHIP_MODEL].reduce(appendModel, schema)
@@ -140,7 +150,8 @@ export interface EditSchemaResult {
  * field is missing, since the generated `getCurrentUser` selects it.
  *
  * Throws `CEDAR_TENANCY_ERR_NO_USER_MODEL` when there is no `User` model
- * (auth has not been set up yet). A customized `Organization`/`Membership`
+ * (auth has not been set up yet), and `CEDAR_TENANCY_ERR_INTEGER_USER_ID`
+ * when `User.id` is an integer. A customized `Organization`/`Membership`
  * that already exists is not an error: see `ModelsExistOutcome`.
  * `RW_DataMigration` is added whenever it is absent, regardless of `force` or
  * the models-exist outcome.
@@ -151,6 +162,10 @@ export function editSchema(
 ): EditSchemaResult {
   if (!hasModel(schema, 'User')) {
     throw new Error('CEDAR_TENANCY_ERR_NO_USER_MODEL')
+  }
+
+  if (hasIntegerUserId(schema)) {
+    throw new Error('CEDAR_TENANCY_ERR_INTEGER_USER_ID')
   }
 
   // Models this command wrote itself are not a clash: appending skips them,

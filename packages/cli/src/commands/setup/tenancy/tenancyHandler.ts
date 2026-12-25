@@ -32,11 +32,13 @@ import type { PermissionsPackageCtx } from '../permissions/permissionsPackage.js
 import {
   authNotSetUpMessage,
   hasWebAuthFile,
+  integerUserIdMessage,
   noUserModelMessage,
 } from './preflight.js'
 import {
   addRequiredUserFields,
   editSchema,
+  hasIntegerUserId,
   hasModel,
   MEMBERSHIP_MODEL,
   ORGANIZATION_MODEL,
@@ -112,8 +114,8 @@ export const handler = async ({ tenantField, force }: TenancyOptions) => {
   const paths = getPaths()
 
   // Checked before anything is written, including with `--force`: without
-  // auth and a `User` model there is nothing for memberships to hang off, so
-  // every file this command writes would be wrong.
+  // auth and a `User` model with a string id there is nothing for memberships
+  // to hang off, so every file this command writes would be wrong.
   if (!hasWebAuthFile(paths.web.src)) {
     console.error(c.error(authNotSetUpMessage()))
     process.exit(1)
@@ -121,10 +123,21 @@ export const handler = async ({ tenantField, force }: TenancyOptions) => {
 
   const preflightSchemaPath = await getSchemaPath(paths.api.prismaConfig)
 
-  if (!hasModel(fs.readFileSync(preflightSchemaPath, 'utf-8'), 'User')) {
+  const preflightSchema = fs.readFileSync(preflightSchemaPath, 'utf-8')
+
+  if (!hasModel(preflightSchema, 'User')) {
     console.error(
       c.error(
         noUserModelMessage(path.relative(paths.base, preflightSchemaPath)),
+      ),
+    )
+    process.exit(1)
+  }
+
+  if (hasIntegerUserId(preflightSchema)) {
+    console.error(
+      c.error(
+        integerUserIdMessage(path.relative(paths.base, preflightSchemaPath)),
       ),
     )
     process.exit(1)
@@ -225,6 +238,12 @@ export const handler = async ({ tenantField, force }: TenancyOptions) => {
                 'No `User` model found in schema.prisma. Set up ' +
                   `authentication first (e.g. \`${authSetup}\`) before ` +
                   `running \`${tenancySetup}\`.`,
+              )
+            }
+
+            if (message === 'CEDAR_TENANCY_ERR_INTEGER_USER_ID') {
+              throw new Error(
+                integerUserIdMessage(path.relative(paths.base, schemaPath)),
               )
             }
 

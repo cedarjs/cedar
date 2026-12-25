@@ -63,3 +63,38 @@ export function noUserModelMessage(schemaPath: string): string {
     '  }',
   ].join('\n')
 }
+
+/**
+ * Shown when `User.id` is an integer, such as
+ * `Int @id @default(autoincrement())`.
+ */
+export function integerUserIdMessage(schemaPath: string): string {
+  return [
+    `\`User.id\` in ${schemaPath} is an integer.`,
+    '',
+    'Tenancy needs string user ids: `Membership.userId` is a `String` that',
+    "relates to `User.id`, and the web side keys each organization's data by",
+    'it. Integer ids that count up also tell people how many users you have,',
+    'and can be guessed.',
+    '',
+    'Change the id to a string:',
+    '',
+    '  model User {',
+    '    id String @id @default(uuid())',
+    '    // ...your other fields',
+    '  }',
+    '',
+    '(`cuid()` works too.) Change every field that relates to `User.id`, such',
+    'as `userId Int`, to `String` as well. Then:',
+    '',
+    '- If you have no users to keep, reset the database (this deletes all its',
+    `  data) with \`${formatCedarCommand(['prisma', 'migrate', 'reset'])}\`, and run`,
+    `  \`${formatCedarCommand(['prisma', 'migrate', 'dev'])}\`.`,
+    '- If you do, create the migration with',
+    `  \`${formatCedarCommand(['prisma', 'migrate', 'dev', '--create-only'])}\`, and check`,
+    '  that it converts the columns instead of dropping them. See',
+    '  https://cedarjs.com/docs/tenancy#string-user-ids',
+    '',
+    `Run \`${formatCedarCommand(['setup', 'tenancy'])}\` again afterwards.`,
+  ].join('\n')
+}

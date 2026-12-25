@@ -6,6 +6,7 @@ import {
   addRequiredUserFields,
   addTenancyModels,
   editSchema,
+  hasIntegerUserId,
   hasModel,
   MEMBERSHIP_MODEL,
   ORGANIZATION_MODEL,
@@ -42,6 +43,46 @@ describe('hasModel', () => {
   })
 })
 
+describe('hasIntegerUserId', () => {
+  it.each(['Int', 'BigInt'])('is true for a User with an %s id', (type) => {
+    const schema = `model User {\n  id    ${type} @id @default(autoincrement())\n  email String @unique\n}\n`
+
+    expect(hasIntegerUserId(schema)).toBe(true)
+  })
+
+  it("is false for a string id, whatever other models' ids and User fields are", () => {
+    const schema = dedent`
+      // model User {
+      //   id Int @id
+      // }
+      model Contact {
+        id Int @id @default(autoincrement())
+      }
+
+      model User {
+        // id Int @id
+        id     String @id @default(uuid())
+        idCard Int
+        age    Int
+      }
+
+      model Post {
+        id Int @id @default(autoincrement())
+      }
+    `
+
+    expect(hasIntegerUserId(schema)).toBe(false)
+  })
+
+  it('only looks at User when its closing brace is indented', () => {
+    const user = (type: string) => `  model User {\n    id ${type} @id\n  }\n`
+    const post = 'model Post {\n  id Int @id\n}\n'
+
+    expect(hasIntegerUserId(user('Int'))).toBe(true)
+    expect(hasIntegerUserId(`${user('String')}\n${post}`)).toBe(false)
+  })
+})
+
 describe('addTenancyModels', () => {
   it('appends Organization and Membership after the existing models', () => {
     const result = addTenancyModels(BASE_SCHEMA)
@@ -63,6 +104,20 @@ describe('editSchema', () => {
       'CEDAR_TENANCY_ERR_NO_USER_MODEL',
     )
   })
+
+  it.each([false, true])(
+    'throws CEDAR_TENANCY_ERR_INTEGER_USER_ID for an Int User.id when force is %s',
+    (force) => {
+      const schema = BASE_SCHEMA.replace(
+        'id    String @id @default(uuid())',
+        'id    Int    @id @default(autoincrement())',
+      )
+
+      expect(() => editSchema(schema, { force })).toThrow(
+        'CEDAR_TENANCY_ERR_INTEGER_USER_ID',
+      )
+    },
+  )
 
   it('leaves a customized Organization model untouched, and reports "skipped", when force is false', () => {
     const schemaWithOrg = `${BASE_SCHEMA}\nmodel Organization {\n  id String @id\n}\n`

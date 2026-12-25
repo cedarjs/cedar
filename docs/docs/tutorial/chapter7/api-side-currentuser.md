@@ -38,13 +38,13 @@ model Post {
   comments  Comment[]
   // highlight-start
   user      User     @relation(fields: [userId], references: [id])
-  userId    Int
+  userId    String
   // highlight-end
   createdAt DateTime @default(now())
 }
 
 model User {
-  id                  Int @id @default(autoincrement())
+  id                  String @id @default(uuid())
   name                String?
   email               String @unique
   hashedPassword      String
@@ -56,6 +56,8 @@ model User {
   posts               Post[]
 }
 ```
+
+`userId` has the same type as the `id` it references, so it's a `String`, even though the post's own `id` is an `Int`.
 
 :::info[User SDL]
 We created a User model in Chapter 4 when we set up authentication for our blog. Cedar's `setup auth dbAuth` command generated two files for us that manage authentication: the `auth` file in `api/src/lib/`, and the `auth` file in `api/src/functions/`. Both of these files use our PrismaClient directly to work with the User model, so we didn't need to set up an SDL or services for the User model.
@@ -116,9 +118,9 @@ Whoops!
 
 Similar to what happened when we added `roles` to `User`, We made `userId` a required field, but we already have several posts in our development database. Since we don't have a default value for `userId` defined, it's impossible to add this column to the database.
 
-:::warning[Why don't we just set `@default(1)` in the schema?]
+:::warning[Why don't we just set a `@default()` user in the schema?]
 
-This would get us past this problem, but could cause hard-to-track-down bugs in the future: if you ever forget to assign a `post` to a `user`, rather than fail it'll happily just set `userId` to `1`, which may or may not even exist some day! It's best to take the extra time to do things The Right Way and avoid the quick hacks to get past an annoyance like this. Your future self will thank you!
+This would get us past this problem, but could cause hard-to-track-down bugs in the future: if you ever forget to assign a `post` to a `user`, rather than fail it'll happily just set `userId` to the id of that default user, which may or may not even exist some day! It's best to take the extra time to do things The Right Way and avoid the quick hacks to get past an annoyance like this. Your future self will thank you!
 
 :::
 
@@ -130,7 +132,7 @@ yarn cedar prisma migrate reset
 
 :::info[Database Seeds]
 
-If you started the second half the tutorial from the [Cedar Tutorial repo](https://github.com/cedarjs/cedar-tutorial) you'll get an error after resetting the database—Prisma attempts to seed the database with a user and some posts to get you started, but the posts in that seed do not have the new required `userId` field! Open up `scripts/seed.js` and edit each post to add `userId: 1` to each:
+If you started the second half the tutorial from the [Cedar Tutorial repo](https://github.com/cedarjs/cedar-tutorial) you'll get an error after resetting the database—Prisma attempts to seed the database with a user and some posts to get you started, but the posts in that seed do not have the new required `userId` field! Open up `scripts/seed.js`, change `id: 1` to `id: 'john-doe'` for the user it creates (in both `where` and `create`), and add `userId: 'john-doe'` to each post:
 
 ```javascript title="scripts/seed.js"
 {
@@ -140,7 +142,7 @@ If you started the second half the tutorial from the [Cedar Tutorial repo](https
   body:
     "I'm baby single- origin coffee kickstarter lo - fi paleo skateboard.Tumblr hashtag austin whatever DIY plaid knausgaard fanny pack messenger bag blog next level woke.Ethical bitters fixie freegan,helvetica pitchfork 90's tbh chillwave mustache godard subway tile ramps art party. Hammock sustainable twee yr bushwick disrupt unicorn, before they sold out direct trade chicharrones etsy polaroid hoodie. Gentrify offal hoodie fingerstache.",
   // highlight-next-line
-  userId: 1,
+  userId: 'john-doe',
 },
 ```
 

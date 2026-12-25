@@ -28,7 +28,7 @@ If you followed the tutorial you'll have a `User` model. Here's is what it looks
 
 ```jsx {4-6}
 model User {
-  id                  Int       @id @default(autoincrement())
+  id                  String    @id @default(uuid())
   name                String?
   email               String    @unique
   loginToken          String
@@ -110,7 +110,7 @@ In addition to the new function, we need to add it to the sdl file. While we're 
 ```javascript title="/api/src/graphql/users.sdl.js"
 export const schema = gql`
   type User {
-    id: Int!
+    id: String!
     name: String
     email: String!
   }
@@ -133,8 +133,8 @@ export const schema = gql`
 
   type Mutation {
     createUser(input: CreateUserInput!): User! @requireAuth
-    updateUser(id: Int!, input: UpdateUserInput!): User! @requireAuth
-    deleteUser(id: Int!): User! @requireAuth
+    updateUser(id: String!, input: UpdateUserInput!): User! @requireAuth
+    deleteUser(id: String!): User! @requireAuth
     // highlight-next-line
     generateLoginToken(email: String!): UserTokenResponse! @skipAuth
   }

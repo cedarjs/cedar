@@ -57,7 +57,7 @@ This says that we want a table called `Post` and it should have:
 
 :::info[Integer vs. String IDs]
 
-For the tutorial we're keeping things simple and using an integer for our ID column. Some apps may want to use a CUID or a UUID, which Prisma supports. In that case you would use `String` for the datatype instead of `Int` and use `cuid()` or `uuid()` instead of `autoincrement()`:
+For the tutorial we're keeping things simple and using an integer for the ID columns of our content. (Users will get string IDs when we add them in [chapter 4](../chapter4/authentication.md#create-a-user-model).) Some apps may want to use a CUID or a UUID, which Prisma supports. In that case you would use `String` for the datatype instead of `Int` and use `cuid()` or `uuid()` instead of `autoincrement()`:
 
 `id String @id @default(cuid())`
 

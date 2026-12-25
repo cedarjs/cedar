@@ -175,16 +175,17 @@ Flags:
 | `--tenant-field <name>` | `organizationId` | The column name the extension scopes on, on every tenant-owned model.          |
 | `--force`               | off              | Overwrite generated files that already exist, and see below for schema.prisma. |
 
-The command requires a `User` model to already exist (run
-`yarn cedar setup auth` first). If `Organization` or `Membership` already
-exist in `schema.prisma` with a shape that differs from Cedar's, the default
-(no `--force`) is to leave them untouched, print the canonical models so you
-can add the missing fields/relations by hand, and continue with the rest of
-setup. `--force` instead appends Cedar's versions beside your existing ones
-and keeps going even though the resulting schema is invalid Prisma until you
-merge them &mdash; the "Next steps" output says so explicitly. A byte-for-byte
-match (running the command twice with no changes in between) is always a
-no-op, `--force` or not.
+The command requires a `User` model with a string `id` to already exist (run
+`yarn cedar setup auth` first). It stops when `User.id` is an `Int`: see [String
+user ids](../tenancy.md#string-user-ids) for why, and how to change it. If
+`Organization` or `Membership` already exist in `schema.prisma` with a shape
+that differs from Cedar's, the default (no `--force`) is to leave them
+untouched, print the canonical models so you can add the missing
+fields/relations by hand, and continue with the rest of setup. `--force` instead
+appends Cedar's versions beside your existing ones and keeps going even though
+the resulting schema is invalid Prisma until you merge them &mdash; the "Next
+steps" output says so explicitly. A byte-for-byte match (running the command
+twice with no changes in between) is always a no-op, `--force` or not.
 
 ### What `setup tenancy` changes
 
