@@ -100,6 +100,77 @@ describe('configureOAuthProvidersTask', () => {
     expect(run2).toEqual(run1)
   })
 
+  describe('when the user keeps their existing auth function', () => {
+    it('leaves the file alone and says so', () => {
+      const existing = 'new OAuthHandler(event, context, { providers })'
+      vol.fromJSON({ [authFunctionPath]: existing })
+      const notes: string[] = []
+
+      configureOAuthProvidersTask(['google', 'github'], notes).task()
+
+      expect(memfs.readFileSync(authFunctionPath, 'utf-8').toString()).toEqual(
+        existing,
+      )
+      expect(notes.join('\n')).toMatchInlineSnapshot(`
+        "
+        Your OAuth providers were not changed, because api/src/functions/auth.ts was not overwritten.
+        Users can log in with the providers that are in that file.
+        Make sure that it has these, and no others: google, github
+        You can also run the command again and overwrite the file. That removes any
+        changes you have made to it."
+      `)
+    })
+
+    it('says so when the user wants no providers', () => {
+      vol.fromJSON({ [authFunctionPath]: 'new OAuthHandler(event)' })
+      const notes: string[] = []
+
+      configureOAuthProvidersTask([], notes).task()
+
+      expect(memfs.readFileSync(authFunctionPath, 'utf-8').toString()).toEqual(
+        'new OAuthHandler(event)',
+      )
+      expect(notes.join('\n')).toMatchInlineSnapshot(`
+        "
+        Your OAuth providers were not changed, because api/src/functions/auth.ts was not overwritten.
+        Users can log in with the providers that are in that file.
+        Remove \`OAuthHandler\` from it if you do not want any.
+        You can also run the command again and overwrite the file. That removes any
+        changes you have made to it."
+      `)
+    })
+
+    it('leaves a file from an unfinished setup alone when the user wants no providers', () => {
+      vol.fromJSON({ [authFunctionPath]: pristineTemplate })
+      const notes: string[] = []
+
+      configureOAuthProvidersTask([], notes).task()
+
+      expect(memfs.readFileSync(authFunctionPath, 'utf-8').toString()).toEqual(
+        pristineTemplate,
+      )
+      expect(notes.join('\n')).toContain('were not changed')
+    })
+
+    it('says nothing when the user wants no providers and has none', () => {
+      vol.fromJSON({ [authFunctionPath]: 'new DbAuthHandler(event)' })
+      const notes: string[] = []
+
+      configureOAuthProvidersTask([], notes).task()
+
+      expect(notes).toEqual([])
+    })
+  })
+
+  it('adds no notes when the auth function was just generated', () => {
+    vol.fromJSON({ [authFunctionPath]: pristineTemplate })
+    const notes: string[] = []
+
+    configureOAuthProvidersTask(['github'], notes).task()
+
+    expect(notes).toEqual([])
+  })
+
   it('does nothing if the auth function has not been generated yet', () => {
     expect(() => configureOAuthProvidersTask(['google']).task()).not.toThrow()
     expect(memfs.existsSync(authFunctionPath)).toBe(false)

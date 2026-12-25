@@ -2767,6 +2767,7 @@ __metadata:
     typescript: "catalog:"
     vite: "catalog:"
     vitest: "catalog:"
+    yargs: "catalog:"
   languageName: unknown
   linkType: soft
 

@@ -1097,6 +1097,8 @@ webAuthn: {
 },
 ```
 
+If you add the field to an app that already has passkeys, those get the time of the migration, not the time they were added.
+
 A few things to know:
 
 - Users have to [confirm who they are](#confirming-who-the-user-is) every time they add or delete a passkey. If they haven't, `client.register()` and `client.deletePasskey()` throw an error that has `confirmation_required` as its `code`. A user who closes the prompt that creates the passkey has to confirm again.
@@ -1257,7 +1259,7 @@ This section is a reference for the shape of the feature. For a full setup walkt
 yarn cedar setup auth dbAuth --oauth google,github
 ```
 
-`--oauth` (alias `-o`) takes a comma-separated list of providers. Cedar ships built-in support for `google` and `github`; any other provider is served by a [custom strategy](#oauth-custom-strategies) or, if it's OIDC-compliant, by `createOidcStrategy` and an issuer URL — no CLI flag needed for those, since they're configured directly in code. Setup adds an `OAuth` identity model to your Prisma schema, makes `hashedPassword`/`salt` on `User` optional, stubs the provider env vars into `.env`, and generates a variant of `api/src/functions/auth.ts` that dispatches `/auth/oauth` requests to an `OAuthHandler`. Re-running setup with a different `--oauth` list is idempotent — it doesn't require manual surgery on `auth.ts`.
+`--oauth` (alias `-o`) takes a comma-separated list of providers. Cedar ships built-in support for `google` and `github`; any other provider is served by a [custom strategy](#oauth-custom-strategies) or, if it's OIDC-compliant, by `createOidcStrategy` and an issuer URL — no CLI flag needed for those, since they're configured directly in code. Setup adds an `OAuth` identity model to your Prisma schema, makes `hashedPassword`/`salt` on `User` optional, stubs the provider env vars into `.env`, and generates a variant of `api/src/functions/auth.ts` that dispatches `/auth/oauth` requests to an `OAuthHandler`. To change the providers later, re-run setup with a different `--oauth` list and let it overwrite `auth.ts`, which also replaces the changes you've made to that file. If you keep the file, the providers in it stay as they are.
 
 ### `OAuthHandler` and `OAuthHandlerOptions`
 

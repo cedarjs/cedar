@@ -175,7 +175,7 @@ export const handler = async (event, context) => {
 }
 ```
 
-The only part you're expected to edit by hand is that `signup.handler` — decide what to do when the provider doesn't return an email (some GitHub accounts keep theirs private), and add any other user fields you want to populate on first sign-in. If you want to keep some users out, do that in `login.handler` (see [Keeping users out](#keeping-users-out)). Everything else — routing, redirect URIs, provider config — is generated so that re-running setup with a different `--oauth` list stays idempotent instead of requiring manual surgery.
+The only part you're expected to edit by hand is that `signup.handler` — decide what to do when the provider doesn't return an email (some GitHub accounts keep theirs private), and add any other user fields you want to populate on first sign-in. If you want to keep some users out, do that in `login.handler` (see [Keeping users out](#keeping-users-out)). Everything else — routing, redirect URIs, provider config — is generated. To change the providers later, either edit them in this file, or re-run setup with a different `--oauth` list and let it overwrite the file. Overwriting replaces your own changes too, so copy them back afterwards.
 
 Update `apiUrl` at the top of the file (or however you already derive your deployed api URL) once you know your production host — it's used to build every provider's redirect URI.
 
