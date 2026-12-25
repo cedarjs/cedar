@@ -67,6 +67,14 @@ export interface CedarGraphQLServer {
   buildRequestContext: (request: Request) => Promise<CedarRequestContext>
 }
 
+interface SchemaErrorOptions {
+  /**
+   * Exit the process if the schema can't be created. The dev server turns this
+   * off, so that it can keep running until the schema is fixed.
+   */
+  exitOnSchemaError?: boolean
+}
+
 export const createGraphQLServer = async ({
   healthCheckId = 'yoga',
   loggerConfig,
@@ -91,7 +99,8 @@ export const createGraphQLServer = async ({
   trustedDocuments,
   openTelemetryOptions,
   includeScalars,
-}: GraphQLYogaOptions): Promise<CedarGraphQLServer> => {
+  exitOnSchemaError = true,
+}: GraphQLYogaOptions & SchemaErrorOptions): Promise<CedarGraphQLServer> => {
   let schema: GraphQLSchema
   let cedarDirectivePlugins: Plugin[] = []
   const logger = loggerConfig.logger
@@ -131,6 +140,10 @@ export const createGraphQLServer = async ({
 
     if (onException) {
       onException()
+    }
+
+    if (!exitOnSchemaError) {
+      throw e
     }
 
     // Forcefully crash the graphql server

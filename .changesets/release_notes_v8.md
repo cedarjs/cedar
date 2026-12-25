@@ -915,6 +915,13 @@ The page gets the value as a prop, and links to the page have to include it:
 For optional trailing slashes, use the router's
 [`trailingSlashes`](https://cedarjs.com/docs/router#trailing-slashes) prop.
 
+## `yarn cedar dev --ud` keeps running when the GraphQL schema has errors
+
+If you save an SDL file with an error in it, the dev server logs the error and
+keeps running. GraphQL requests get a 503 response that says what's wrong. Fix the
+file and save it, and GraphQL works again. It's the same if the schema already has
+an error when you start the dev server.
+
 ## `mockCurrentUser()` only lasts for one web test
 
 A user you mock with `mockCurrentUser()` in a web test is logged out again when
