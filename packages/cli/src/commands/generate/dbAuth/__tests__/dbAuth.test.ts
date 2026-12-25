@@ -155,9 +155,7 @@ describe('dbAuth', () => {
       })
 
       expect(files[passkeysPagePath]).toMatchSnapshot()
-      expect(files[passkeysPagePath]).toContain(
-        "getOAuthUrl('google', { flow: 'confirm' })",
-      )
+      expect(files[passkeysPagePath]).toContain('returnTo: routes.passkeys()')
     })
 
     it('uses the password label', async () => {

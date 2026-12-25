@@ -28,6 +28,14 @@ describe('getOAuthUrl', () => {
     )
   })
 
+  it('passes on the page to come back to', () => {
+    expect(
+      getOAuthUrl('github', { flow: 'confirm', returnTo: '/account?a=b&c=d' }),
+    ).toBe(
+      '/.redwood/functions/auth/oauth/github/authorize?flow=confirm&returnTo=%2Faccount%3Fa%3Db%26c%3Dd',
+    )
+  })
+
   it('uses a custom dbAuthUrl when provided', () => {
     expect(
       getOAuthUrl('github', { dbAuthUrl: '/.redwood/functions/dbauth' }),

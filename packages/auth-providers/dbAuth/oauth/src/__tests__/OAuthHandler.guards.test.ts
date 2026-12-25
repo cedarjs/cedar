@@ -11,6 +11,11 @@ import {
 } from '@cedarjs/auth-dbauth-api'
 
 import { OAuthHandler } from '../OAuthHandler'
+import { MAX_RETURN_TO_LENGTH } from '../request'
+import {
+  decodeTransactionCookie,
+  getTransactionCookieValue,
+} from '../transactionCookie'
 import type {
   OAuthFlow,
   OAuthHandlerOptions,
@@ -1306,6 +1311,211 @@ describe('OAuthHandler guards', () => {
           'account_changed',
         )
       })
+    })
+  })
+
+  describe('returnTo', () => {
+    const redirects = {
+      afterLogin: '/dashboard',
+      afterLink: '/account',
+      error: '/auth/error',
+    }
+
+    /**
+     * Goes through the whole flow, with the cookies from the first response in the
+     * second request
+     */
+    async function run({
+      flow,
+      returnTo,
+      callbackQuery = { code: 'abc' },
+      options = {},
+    }: {
+      flow: 'login' | 'link' | 'confirm'
+      returnTo?: string
+      callbackQuery?: Record<string, string>
+      options?: Partial<OAuthHandlerOptions<any>>
+    }) {
+      const user = db.user.create({
+        data: { id: 1, email: '1@example.com', hashedPassword: 'hashed' },
+      })
+      db.oAuth.create({
+        data: { provider: 'mock', providerUserId: 'a', userId: 1 },
+      })
+      const cookie = confirmedCookieHeaderFor(user)
+      const handlerOptions = {
+        ...baseOptions,
+        redirects,
+        providers: { mock: mockStrategy({ profile: { providerUserId: 'a' } }) },
+        ...options,
+      }
+
+      const start = authorizeEvent({ provider: 'mock', flow, cookie })
+      start.queryStringParameters = {
+        ...start.queryStringParameters,
+        ...(returnTo && { returnTo }),
+      }
+      const authorize = await new OAuthHandler(
+        start,
+        lambdaContext,
+        handlerOptions,
+      ).invoke()
+      const transactionCookie = setCookiesOf(authorize)
+        .find((c) => c.startsWith('oauth-transaction='))
+        ?.split(';')[0]
+      const state = decodeTransactionCookie(
+        getTransactionCookieValue(transactionCookie),
+      )?.state
+
+      const callback = await new OAuthHandler(
+        callbackEvent({
+          provider: 'mock',
+          query: { ...callbackQuery, state: state ?? '' },
+          cookie: cookieHeader(cookie, transactionCookie),
+        }),
+        lambdaContext,
+        handlerOptions,
+      ).invoke()
+
+      return locationOf(callback)
+    }
+
+    const cancel = { error: 'access_denied' }
+
+    describe.each(['link', 'confirm'] as const)('%s', (flow) => {
+      it('comes back to the page when it succeeds', async () => {
+        expect(await run({ flow, returnTo: '/passkeys?a=b#c' })).toBe(
+          '/passkeys?a=b#c',
+        )
+      })
+
+      it('comes back to the page with the error when the user cancels', async () => {
+        const location = await run({
+          flow,
+          returnTo: '/passkeys?a=b#c',
+          callbackQuery: cancel,
+        })
+
+        expect(location).toBe(
+          '/passkeys?a=b&error=provider_error&provider=mock#c',
+        )
+      })
+
+      it('uses `redirects` when there is no returnTo', async () => {
+        expect(await run({ flow })).toBe('/account')
+      })
+
+      it('goes to the error page when there is no returnTo', async () => {
+        expect(await run({ flow, callbackQuery: cancel })).toBe(
+          '/auth/error?error=provider_error&provider=mock',
+        )
+      })
+
+      it('uses the domain that is set in `redirects`', async () => {
+        const location = await run({
+          flow,
+          returnTo: '/passkeys',
+          options: {
+            redirects: {
+              ...redirects,
+              afterLogin: 'https://app.example.com/dashboard',
+            },
+          },
+        })
+
+        expect(location).toBe('https://app.example.com/passkeys')
+      })
+
+      it('goes to the error page when the user is not logged in', async () => {
+        const event = authorizeEvent({ provider: 'mock', flow })
+        event.queryStringParameters = { flow, returnTo: '/passkeys' }
+
+        const response = await new OAuthHandler(event, lambdaContext, {
+          ...baseOptions,
+          providers: { mock: mockStrategy() },
+        }).invoke()
+
+        expect(locationOf(response)).toBe(
+          '/auth/error?error=not_authenticated&provider=mock',
+        )
+      })
+
+      it('ignores another site', async () => {
+        const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+        expect(await run({ flow, returnTo: '//example.com' })).toBe('/account')
+        expect(warn).toHaveBeenCalledWith(
+          expect.stringContaining('Ignored `returnTo`'),
+        )
+
+        warn.mockRestore()
+      })
+    })
+
+    it('comes back with the error when linking needs a confirmation', async () => {
+      const user = db.user.create({ data: { id: 1, email: '1@example.com' } })
+      const event = authorizeEvent({
+        provider: 'mock',
+        flow: 'link',
+        cookie: sessionCookieHeaderFor(user),
+      })
+      event.queryStringParameters = { flow: 'link', returnTo: '/account' }
+
+      const response = await new OAuthHandler(event, lambdaContext, {
+        ...baseOptions,
+        providers: { mock: mockStrategy() },
+      }).invoke()
+
+      expect(locationOf(response)).toBe(
+        '/account?error=confirmation_required&provider=mock',
+      )
+    })
+
+    it('goes to the error page when the user has logged out before they cancel', async () => {
+      const response = await new OAuthHandler(
+        callbackEvent({
+          provider: 'mock',
+          query: { error: 'access_denied', state: 'test-state' },
+          cookie: transactionCookieHeader({
+            provider: 'mock',
+            flow: 'confirm',
+            sessionUserId: 1,
+            returnTo: '/passkeys',
+          }),
+        }),
+        lambdaContext,
+        { ...baseOptions, providers: { mock: mockStrategy() } },
+      ).invoke()
+
+      expect(locationOf(response)).toBe(
+        '/auth/error?error=provider_error&provider=mock',
+      )
+    })
+
+    it('fits in a cookie when it has the maximum length', async () => {
+      const user = db.user.create({ data: { id: 1, email: '1@example.com' } })
+      const event = authorizeEvent({
+        provider: 'mock',
+        flow: 'confirm',
+        cookie: sessionCookieHeaderFor(user),
+      })
+      const returnTo = '/' + 'a'.repeat(MAX_RETURN_TO_LENGTH - 1)
+      event.queryStringParameters = { flow: 'confirm', returnTo }
+
+      const response = await new OAuthHandler(event, lambdaContext, {
+        ...baseOptions,
+        providers: { mock: mockStrategy() },
+      }).invoke()
+      const [cookie] = setCookiesOf(response)
+
+      expect(cookie).toMatch(/^oauth-transaction=./)
+      expect(cookie.length).toBeLessThan(4096)
+    })
+
+    it('is not used by the other flows', async () => {
+      expect(await run({ flow: 'login', returnTo: '/passkeys' })).toBe(
+        '/dashboard',
+      )
     })
   })
 

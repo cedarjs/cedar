@@ -35,9 +35,11 @@ import {
 import type { OAuthErrorCode } from './errors.js'
 import { resolveIdentityFields, IdentityModel } from './identity.js'
 import {
+  MAX_RETURN_TO_LENGTH,
   normalizeOAuthRequest,
   parseAuthorizeFlow,
   parseOAuthRoute,
+  parseReturnTo,
 } from './request.js'
 import type { NormalizedOAuthRequest } from './request.js'
 import {
@@ -62,12 +64,22 @@ type HandlerResult = {
   headers: Headers
 }
 
+interface RedirectWithErrorOptions {
+  headers?: Headers
+  /** Where to go instead of `redirects.error` */
+  returnTo?: string
+}
+
 function appendQueryParams(
   path: string,
   params: Record<string, string>,
 ): string {
-  const separator = path.includes('?') ? '&' : '?'
-  return `${path}${separator}${new URLSearchParams(params).toString()}`
+  const hashIndex = path.indexOf('#')
+  const base = hashIndex === -1 ? path : path.slice(0, hashIndex)
+  const hash = hashIndex === -1 ? '' : path.slice(hashIndex)
+  const separator = base.includes('?') ? '&' : '?'
+
+  return `${base}${separator}${new URLSearchParams(params).toString()}${hash}`
 }
 
 function getLoginHandler<TUser extends UserType>(
@@ -216,12 +228,19 @@ export class OAuthHandler<
 
   private async _authorize(providerKey: string): Promise<HandlerResult> {
     const strategy = this.options.providers[providerKey]
+    const flow = parseAuthorizeFlow(this.normalizedRequest.query)
+    // The other flows log the user in, and always end at the page that's set in
+    // `redirects`
+    const returnTo =
+      flow === 'link' || flow === 'confirm'
+        ? this._parseReturnTo(this.normalizedRequest.query.returnTo)
+        : undefined
 
     if (!strategy) {
-      return this._redirectWithError('unknown_provider', providerKey)
+      return this._redirectWithError('unknown_provider', providerKey, {
+        returnTo,
+      })
     }
-
-    const flow = parseAuthorizeFlow(this.normalizedRequest.query)
 
     if (flow === 'signup' && this.options.signup.enabled === false) {
       return this._redirectWithError('flow_not_enabled', providerKey)
@@ -276,6 +295,7 @@ export class OAuthHandler<
             codeVerifier,
             nonce,
             sessionUserId,
+            returnTo,
             createdAt: Date.now(),
           },
           cookieConfig: this._transactionCookieConfig,
@@ -285,7 +305,7 @@ export class OAuthHandler<
 
       return { body: '', statusCode: 302, headers }
     } catch (e) {
-      return this._handleUnexpectedError(e, providerKey)
+      return this._handleUnexpectedError(e, providerKey, { returnTo })
     }
   }
 
@@ -304,19 +324,18 @@ export class OAuthHandler<
       this.options.transactionExpires ?? DEFAULT_TRANSACTION_EXPIRES_SECONDS
 
     if (!txn || txn?.provider !== providerKey) {
-      return this._redirectWithError(
-        'invalid_state',
-        providerKey,
-        clearCookieHeaders,
-      )
+      return this._redirectWithError('invalid_state', providerKey, {
+        headers: clearCookieHeaders,
+      })
+    }
+
+    const errorOptions = {
+      headers: clearCookieHeaders,
+      returnTo: txn.returnTo,
     }
 
     if (isTransactionExpired(txn, transactionExpires)) {
-      return this._redirectWithError(
-        'invalid_state',
-        providerKey,
-        clearCookieHeaders,
-      )
+      return this._redirectWithError('invalid_state', providerKey, errorOptions)
     }
 
     const strategy = this.options.providers[providerKey]
@@ -324,7 +343,7 @@ export class OAuthHandler<
       return this._redirectWithError(
         'unknown_provider',
         providerKey,
-        clearCookieHeaders,
+        errorOptions,
       )
     }
 
@@ -334,17 +353,13 @@ export class OAuthHandler<
       return this._redirectWithError(
         'provider_error',
         providerKey,
-        clearCookieHeaders,
+        errorOptions,
       )
     }
 
     const state = query.state ?? form.state
     if (!state || state !== txn.state) {
-      return this._redirectWithError(
-        'invalid_state',
-        providerKey,
-        clearCookieHeaders,
-      )
+      return this._redirectWithError('invalid_state', providerKey, errorOptions)
     }
 
     let profile: OAuthUserInfo
@@ -360,7 +375,7 @@ export class OAuthHandler<
         form,
       })
     } catch (e) {
-      return this._handleUnexpectedError(e, providerKey, clearCookieHeaders)
+      return this._handleUnexpectedError(e, providerKey, errorOptions)
     }
 
     try {
@@ -371,13 +386,9 @@ export class OAuthHandler<
       } else if (txn.flow === 'signup') {
         result = await this._handleSignup(providerKey, profile)
       } else if (txn.flow === 'confirm') {
-        result = await this._handleConfirm(
-          providerKey,
-          profile,
-          txn.sessionUserId,
-        )
+        result = await this._handleConfirm(providerKey, profile, txn)
       } else {
-        result = await this._handleLink(providerKey, profile, txn.sessionUserId)
+        result = await this._handleLink(providerKey, profile, txn)
       }
 
       result.headers.append(
@@ -387,9 +398,9 @@ export class OAuthHandler<
       return result
     } catch (e) {
       if (e instanceof OAuthError) {
-        return this._redirectWithError(e.code, providerKey, clearCookieHeaders)
+        return this._redirectWithError(e.code, providerKey, errorOptions)
       }
-      return this._handleUnexpectedError(e, providerKey, clearCookieHeaders)
+      return this._handleUnexpectedError(e, providerKey, errorOptions)
     }
   }
 
@@ -463,7 +474,7 @@ export class OAuthHandler<
   private async _handleLink(
     providerKey: string,
     profile: OAuthUserInfo,
-    sessionUserId: OAuthTransactionData['sessionUserId'],
+    { sessionUserId, returnTo }: OAuthTransactionData,
   ): Promise<HandlerResult> {
     const userId = this._requireSameAccount(sessionUserId)
     const existingIdentity = await this.identities.findByProviderUserId(
@@ -482,17 +493,14 @@ export class OAuthHandler<
     }
 
     const headers = new Headers()
-    headers.set(
-      'Location',
-      this.options.redirects.afterLink ?? this.options.redirects.afterLogin,
-    )
+    headers.set('Location', this._afterLinkLocation(returnTo))
     return { body: '', statusCode: 302, headers }
   }
 
   private async _handleConfirm(
     providerKey: string,
     profile: OAuthUserInfo,
-    sessionUserId: OAuthTransactionData['sessionUserId'],
+    { sessionUserId, returnTo }: OAuthTransactionData,
   ): Promise<HandlerResult> {
     const userId = this._requireSameAccount(sessionUserId)
     const identity = await this.identities.findByProviderUserId(
@@ -506,9 +514,8 @@ export class OAuthHandler<
       throw new UnknownIdentityError(providerKey)
     }
 
-    const { afterConfirm, afterLink, afterLogin } = this.options.redirects
     const headers = new Headers()
-    headers.set('Location', afterConfirm ?? afterLink ?? afterLogin)
+    headers.set('Location', this._afterLinkLocation(returnTo))
     headers.append(
       'set-cookie',
       createIdentityConfirmationCookie({
@@ -753,6 +760,45 @@ export class OAuthHandler<
 
   // -- response helpers -------------------------------------------------
 
+  private _isLoggedIn(): boolean {
+    try {
+      return !!dbAuthSession(this.event, this.options.cookie?.name)
+    } catch {
+      // The session cookie can't be decrypted
+      return false
+    }
+  }
+
+  private _parseReturnTo(value: string | undefined): string | undefined {
+    if (!value) {
+      return undefined
+    }
+
+    const returnTo = parseReturnTo(value)
+
+    if (!returnTo) {
+      console.warn(
+        '[@cedarjs/auth-dbauth-oauth] Ignored `returnTo`. It has to be a path ' +
+          `in your app, like "/account", of at most ${MAX_RETURN_TO_LENGTH} ` +
+          'characters',
+      )
+      return undefined
+    }
+
+    // Apps that have their web and api sides on different domains use absolute
+    // URLs in `redirects`. A path would end up on the api side's domain
+    const { afterLogin } = this.options.redirects
+    const origin = URL.canParse(afterLogin) ? new URL(afterLogin).origin : ''
+
+    return origin + returnTo
+  }
+
+  private _afterLinkLocation(returnTo: string | undefined): string {
+    const { afterLink, afterLogin } = this.options.redirects
+
+    return returnTo ?? afterLink ?? afterLogin
+  }
+
   private _json(
     data: Record<string, unknown>,
     statusCode: number,
@@ -769,12 +815,19 @@ export class OAuthHandler<
   private _redirectWithError(
     code: OAuthErrorCode,
     providerKey: string,
-    extraHeaders?: Headers,
+    options: RedirectWithErrorOptions = {},
   ): HandlerResult {
-    const headers = extraHeaders ? new Headers(extraHeaders) : new Headers()
+    const headers = new Headers(options.headers)
+    const { error } = this.options.redirects
+
+    // The page to return to is for users who are logged in. They can log out in
+    // another tab while the provider's page is open
+    const location =
+      options.returnTo && this._isLoggedIn() ? options.returnTo : error
+
     headers.set(
       'Location',
-      appendQueryParams(this.options.redirects.error, {
+      appendQueryParams(location, {
         error: code,
         provider: providerKey,
       }),
@@ -785,13 +838,13 @@ export class OAuthHandler<
   private _handleUnexpectedError(
     e: unknown,
     providerKey: string,
-    extraHeaders?: Headers,
+    options?: RedirectWithErrorOptions,
   ): HandlerResult {
     const message = e instanceof Error ? e.message : String(e)
     console.error('[@cedarjs/auth-dbauth-oauth]', message)
 
     const code: OAuthErrorCode =
       e instanceof OAuthError ? e.code : 'server_error'
-    return this._redirectWithError(code, providerKey, extraHeaders)
+    return this._redirectWithError(code, providerKey, options)
   }
 }
