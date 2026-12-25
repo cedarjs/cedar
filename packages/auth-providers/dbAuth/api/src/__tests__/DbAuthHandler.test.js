@@ -3107,6 +3107,10 @@ describe('dbAuth', () => {
   })
 
   describe('webAuthnRegOptions', () => {
+    beforeEach(() => {
+      options.identityConfirmation = { isConfirmed: () => true }
+    })
+
     it('throws an error if user is not logged in', async () => {
       event = {
         headers: {},
@@ -3202,14 +3206,17 @@ describe('dbAuth', () => {
       const response = await dbAuth.webAuthnRegOptions()
       user = await db.user.findFirst({ where: { id: user.id } })
 
-      expect(user.webAuthnChallenge).toEqual(response[0].challenge)
+      expect(user.webAuthnChallenge).toEqual(
+        `register:${response[0].challenge}`,
+      )
     })
   })
 
   describe('webAuthnRegister', () => {
     it('saves a credential record to the database', async () => {
       const user = await createDbUser({
-        webAuthnChallenge: 'HuGPrQqK7f53NLwMZMst_DL9Dig2BBivDYWWpawIPVM',
+        webAuthnChallenge:
+          'register:HuGPrQqK7f53NLwMZMst_DL9Dig2BBivDYWWpawIPVM',
       })
       event = {
         headers: {
@@ -3238,7 +3245,8 @@ describe('dbAuth', () => {
 
     it('works if event body is base64 encoded', async () => {
       const user = await createDbUser({
-        webAuthnChallenge: 'HuGPrQqK7f53NLwMZMst_DL9Dig2BBivDYWWpawIPVM',
+        webAuthnChallenge:
+          'register:HuGPrQqK7f53NLwMZMst_DL9Dig2BBivDYWWpawIPVM',
       })
       event = {
         headers: {
@@ -3581,6 +3589,28 @@ describe('dbAuth', () => {
       )
       // salt should remain the same
       expect(user.salt).toEqual('2ef27f4073c603ba8b7807c6de6d6a89')
+    })
+
+    it('finds the user to update by the configured id field', async () => {
+      options.authFields.id = 'userId'
+      const dbAuth = new DbAuthHandler(event, context, options)
+      await dbAuth.init()
+      const update = vi.spyOn(dbAuth.dbAccessor, 'update').mockResolvedValue({})
+
+      await dbAuth._verifyPassword(
+        {
+          userId: 7,
+          // CryptoJS hashed password
+          hashedPassword:
+            '0c2b24e20ee76a887eac1415cc2c175ff961e7a0f057cead74789c43399dd5ba',
+          salt: '2ef27f4073c603ba8b7807c6de6d6a89',
+        },
+        'password',
+      )
+
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { userId: 7 } }),
+      )
     })
   })
 

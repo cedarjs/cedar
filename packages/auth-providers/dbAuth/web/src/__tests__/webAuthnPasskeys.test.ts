@@ -70,6 +70,19 @@ describe('deletePasskey()', () => {
       'This passkey is the only way to log in',
     )
   })
+
+  it('tells when the user has to confirm who they are', async () => {
+    respondWith(403, { error: 'Confirm', errorCode: 'confirmation_required' })
+    await expect(createClient().deletePasskey('id')).rejects.toMatchObject({
+      message: 'Confirm',
+      code: 'confirmation_required',
+    })
+
+    respondWith(400, { error: 'Other' })
+    await expect(createClient().deletePasskey('id')).rejects.toMatchObject({
+      code: 'failed',
+    })
+  })
 })
 
 describe('confirmIdentity()', () => {
@@ -97,6 +110,34 @@ describe('confirmIdentity()', () => {
         }),
       ],
     ])
+  })
+
+  it('sends the password to the server when it gets one', async () => {
+    respondWith(200, true)
+    expect(await createClient().confirmIdentity({ password: 'pw' })).toBe(true)
+
+    respondWith(400, { error: 'Incorrect password' })
+    await expect(
+      createClient().confirmIdentity({ password: '' }),
+    ).rejects.toMatchObject({ message: 'Incorrect password', code: 'failed' })
+
+    expect(mockFetch.mock.calls.map(([, init]) => init?.body)).toEqual([
+      '{"password":"pw","method":"confirmPassword"}',
+      '{"password":"","method":"confirmPassword"}',
+    ])
+    expect(startAuthentication).not.toHaveBeenCalled()
+  })
+
+  it('throws when the server logs the user out', async () => {
+    mockFetch.mockResolvedValueOnce(new Response(''))
+
+    await expect(
+      createClient().confirmIdentity({ password: 'pw' }),
+    ).rejects.toMatchObject({
+      name: 'WebAuthnConfirmError',
+      message: 'You are not logged in',
+      code: 'failed',
+    })
   })
 
   it('does not open the prompt when the server says no', async () => {

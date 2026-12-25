@@ -765,28 +765,27 @@ describe('8.x: @cedarjs/web/ssr-middleware imports', () => {
   })
 })
 
-describe('8.x: the dbAuth webAuthn cookie', () => {
-  function run(files: Record<string, string>) {
-    const projectPath = fs.mkdtempSync(
-      path.join(os.tmpdir(), 'cedar-8x-webauthn-cookie-'),
-    )
+// Runs the script in a project that only has these files
+function runWithFiles(files: Record<string, string>) {
+  const projectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'cedar-8x-dbauth-'))
 
-    fs.writeFileSync(path.join(projectPath, 'cedar.toml'), '')
+  fs.writeFileSync(path.join(projectPath, 'cedar.toml'), '')
 
-    for (const [file, content] of Object.entries(files)) {
-      fs.mkdirSync(path.dirname(path.join(projectPath, file)), {
-        recursive: true,
-      })
-      fs.writeFileSync(path.join(projectPath, file), content)
-    }
-
-    try {
-      return runScriptIn(projectPath)
-    } finally {
-      fs.rmSync(projectPath, { recursive: true, force: true })
-    }
+  for (const [file, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(projectPath, file)), {
+      recursive: true,
+    })
+    fs.writeFileSync(path.join(projectPath, file), content)
   }
 
+  try {
+    return runScriptIn(projectPath)
+  } finally {
+    fs.rmSync(projectPath, { recursive: true, force: true })
+  }
+}
+
+describe('8.x: the dbAuth webAuthn cookie', () => {
   const authFunction = (webAuthn: string, login = 'expires: 60') =>
     'export const handler = async (event, context) => {\n' +
     '  const authHandler = new DbAuthHandler(event, context, {\n' +
@@ -798,7 +797,7 @@ describe('8.x: the dbAuth webAuthn cookie', () => {
     '}\n'
 
   test('reports isEnabled() and webAuthn.expires without aborting', () => {
-    const { status, stdout, stderr } = run({
+    const { status, stdout, stderr } = runWithFiles({
       'web/src/pages/LoginPage/LoginPage.tsx':
         "import { useAuth } from 'src/auth'\n\n" +
         'const LoginPage = () => {\n' +
@@ -821,7 +820,7 @@ describe('8.x: the dbAuth webAuthn cookie', () => {
   })
 
   test('reports nothing for other expires options and isEnabled functions', () => {
-    const { status, stdout } = run({
+    const { status, stdout } = runWithFiles({
       'web/src/lib/flags.ts':
         'export const showBeta = () => flags.isEnabled("beta")\n',
       'api/src/functions/auth.ts': authFunction('enabled: true'),
@@ -832,5 +831,34 @@ describe('8.x: the dbAuth webAuthn cookie', () => {
     assert.equal(status, 0)
     assert.doesNotMatch(stdout, /isEnabled/)
     assert.doesNotMatch(stdout, /webAuthn\.expires/)
+  })
+})
+
+describe('8.x: confirming who the user is for dbAuth', () => {
+  const TITLE = /dbAuth users have to confirm who they are to add a passkey/
+
+  test('reports code that adds passkeys', () => {
+    const { status, stdout, stderr } = runWithFiles({
+      'web/src/pages/PasskeysPage/PasskeysPage.tsx':
+        'const add = async () => {\n  await client?.register()\n}\n',
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.match(stdout, TITLE)
+    assert.match(
+      stdout,
+      /^ {2}web\/src\/pages\/PasskeysPage\/PasskeysPage\.tsx$/m,
+    )
+  })
+
+  test('reports nothing for other register functions', () => {
+    const { status, stdout } = runWithFiles({
+      'web/src/components/Field/Field.tsx':
+        "const field = formMethods.register('name')\n",
+    })
+
+    assert.equal(status, 0)
+    assert.doesNotMatch(stdout, TITLE)
   })
 })

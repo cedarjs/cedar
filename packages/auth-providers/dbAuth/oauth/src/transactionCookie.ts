@@ -38,11 +38,11 @@ export interface OAuthTransactionData {
   codeVerifier: string
   nonce?: string
   /**
-   * Id of the user who started a `link` flow. The callback only links the
-   * identity if this user is still the one who's logged in. Not set for other
-   * flows.
+   * Id of the logged in user who started a `link` or `confirm` flow. The
+   * callback only accepts the identity if this user is still the one who's logged
+   * in. Not set for other flows.
    */
-  linkUserId?: string | number
+  sessionUserId?: string | number
   /** Epoch milliseconds the transaction was created at, checked independently of the cookie's `Expires` attribute (which the browser, not the server, enforces). */
   createdAt: number
 }

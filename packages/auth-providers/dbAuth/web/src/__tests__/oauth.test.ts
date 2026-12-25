@@ -1,6 +1,11 @@
 import { vi, beforeEach, describe, it, expect } from 'vitest'
 
-import { getOAuthUrl, unlinkOAuthProvider, getOAuthError } from '../oauth.js'
+import {
+  confirmPassword,
+  getOAuthError,
+  getOAuthUrl,
+  unlinkOAuthProvider,
+} from '../oauth.js'
 
 globalThis.RWJS_API_URL = '/.redwood/functions'
 
@@ -98,6 +103,47 @@ describe('unlinkOAuthProvider', () => {
     const result = await unlinkOAuthProvider('google')
 
     expect(result).toEqual({ error: 'server_error' })
+  })
+})
+
+describe('confirmPassword', () => {
+  const fetchMock = vi.fn()
+
+  beforeEach(() => {
+    fetchMock.mockReset()
+    globalThis.fetch = fetchMock
+  })
+
+  it('sends the password to the dbAuth function', async () => {
+    fetchMock.mockResolvedValue(new Response('true'))
+
+    expect(await confirmPassword('pw')).toEqual({ ok: true })
+    expect(fetchMock).toHaveBeenCalledWith('/.redwood/functions/auth', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"method":"confirmPassword","password":"pw"}',
+    })
+  })
+
+  it('returns the error', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response('{"error":"Incorrect password"}', { status: 400 }),
+    )
+    expect(await confirmPassword('pw')).toEqual({ error: 'Incorrect password' })
+
+    fetchMock.mockResolvedValueOnce(new Response('<p>', { status: 502 }))
+    expect(await confirmPassword('pw')).toEqual({
+      error: 'Could not confirm who you are',
+    })
+  })
+
+  it('returns an error when the server logs the user out', async () => {
+    fetchMock.mockResolvedValue(new Response(''))
+
+    expect(await confirmPassword('pw')).toEqual({
+      error: 'Could not confirm who you are',
+    })
   })
 })
 

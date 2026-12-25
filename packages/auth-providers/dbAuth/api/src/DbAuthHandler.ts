@@ -22,8 +22,12 @@ import {
 
 import * as DbAuthError from './errors.js'
 import {
-  encodeIdentityConfirmation,
-  IDENTITY_CONFIRMATION_COOKIE_NAME,
+  createIdentityConfirmationCookie,
+  requireIdentityConfirmation,
+} from './identityConfirmation.js'
+import type {
+  ConfirmedOperation,
+  IdentityConfirmationOptions,
 } from './identityConfirmation.js'
 import {
   decodeLoginChallenge,
@@ -70,7 +74,9 @@ import {
 // passkey, so it needs more time than a login that opens a prompt right away
 const AUTOFILL_TIMEOUT = 10 * 60 * 1000
 
-const DEFAULT_CONFIRMATION_EXPIRES = 5 * 60
+// Tells the challenge of a registration apart from the one of a confirmation. Both
+// are saved in the same field
+const REGISTRATION_CHALLENGE_PREFIX = 'register:'
 
 interface SignupFlowOptions<TUserAttributes = Record<string, unknown>> {
   /**
@@ -236,11 +242,6 @@ interface WebAuthnFlowOptions<TUser = UserType> {
    * that `DbAuthHandler` doesn't know about, like OAuth, to let them delete it
    */
   hasOtherLoginMethod?: (user: TUser) => boolean | Promise<boolean>
-  /**
-   * How long, in seconds, `isIdentityConfirmed()` returns `true` after a user has
-   * confirmed who they are with their passkey. Defaults to 5 minutes
-   */
-  confirmationExpires?: number
 }
 
 export type UserType = Record<string | number, any>
@@ -323,6 +324,11 @@ export interface DbAuthHandlerOptions<
    */
   forgotPassword: ForgotPasswordFlowOptions<TUser> | { enabled: false }
   /**
+   * How logged in users confirm who they are before they add or delete a passkey.
+   * By default they have to do it every time
+   */
+  identityConfirmation?: IdentityConfirmationOptions<TUser>
+  /**
    * Object containing login options
    */
   login: LoginFlowOptions<TUser> | { enabled: false }
@@ -386,6 +392,7 @@ export interface SignupPasskey {
 
 export type AuthMethodNames =
   | 'changePassword'
+  | 'confirmPassword'
   | 'forgotPassword'
   | 'getToken'
   | 'login'
@@ -473,6 +480,7 @@ export class DbAuthHandler<
   static get METHODS(): AuthMethodNames[] {
     return [
       'changePassword',
+      'confirmPassword',
       'forgotPassword',
       'getToken',
       'login',
@@ -497,6 +505,7 @@ export class DbAuthHandler<
   static get VERBS() {
     return {
       changePassword: 'POST',
+      confirmPassword: 'POST',
       forgotPassword: 'POST',
       getToken: 'GET',
       login: 'POST',
@@ -691,6 +700,11 @@ export class DbAuthHandler<
         return this.createResponse(this._notFound(), corsHeaders)
       } else if (e instanceof DbAuthError.UntrustedOriginError) {
         return this.createResponse(this._forbidden(e.message), corsHeaders)
+      } else if (e instanceof DbAuthError.IdentityNotConfirmedError) {
+        return this.createResponse(
+          this._forbidden(e.message, 'confirmation_required'),
+          corsHeaders,
+        )
       } else {
         return this.createResponse(
           this._badRequest((e instanceof Error && e.message) || String(e)),
@@ -1396,7 +1410,7 @@ export class DbAuthHandler<
   }
 
   // Verifies that the logged in user has used one of their own passkeys. The
-  // cookie in the response is what makes `isIdentityConfirmed()` return `true`
+  // cookie in the response is what lets them do something sensitive
   async webAuthnConfirm(): Promise<AuthMethodOutput> {
     if (!this.options.webAuthn?.enabled) {
       throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
@@ -1405,7 +1419,7 @@ export class DbAuthHandler<
     const { authFields } = this.options
     const user = await this._getCurrentUser()
     const savedChallenge: string = user[authFields.challenge as string] ?? ''
-    // The challenge of a registration is saved without a time
+    // The time isn't a number for the challenge of a registration
     const [expiresAt, expectedChallenge] = savedChallenge.split(':')
 
     // Whether it works or fails, the challenge can only be used once
@@ -1440,20 +1454,73 @@ export class DbAuthHandler<
 
     await this._updateCounter(credential, authenticationInfo)
 
+    return this._confirmedResponse()
+  }
+
+  // Verifies the password of the logged in user. Does the same as
+  // `webAuthnConfirm` for users who have a password
+  async confirmPassword(): Promise<AuthMethodOutput> {
+    const loginOptions = this.options.login
+
+    // Someone who can't log in with a password can't confirm with it either
+    if (loginOptions.enabled === false) {
+      throw new DbAuthError.FlowNotEnabledError('Login flow is not enabled')
+    }
+
+    const { password } = this.normalizedRequest.jsonBody || {}
+
+    if (typeof password !== 'string' || password.trim() === '') {
+      throw new DbAuthError.PasswordRequiredError()
+    }
+
+    const user = await this._findFullUser(await this._getCurrentUser())
+
+    if (!user?.[this.options.authFields.hashedPassword]) {
+      throw new DbAuthError.PasswordNotSetError()
+    }
+
+    await this._verifyPassword(user, password)
+
+    return this._confirmedResponse()
+  }
+
+  // The cookie in the response is the confirmation
+  _confirmedResponse(): AuthMethodOutput {
+    const cookie = createIdentityConfirmationCookie({
+      request: this.event,
+      cookie: this.options.cookie,
+      identityConfirmation: this.options.identityConfirmation,
+    })
+
     return [
       true,
-      this._temporaryCookieHeaders(
-        IDENTITY_CONFIRMATION_COOKIE_NAME,
-        // `_getCurrentUser` has already checked that there is a session
-        (expiresAt) =>
-          encodeIdentityConfirmation(
-            this.encryptedSession as string,
-            expiresAt,
-          ),
-        (this.options.webAuthn.confirmationExpires ||
-          DEFAULT_CONFIRMATION_EXPIRES) * 1000,
-      ),
+      new Headers([
+        ['cache-control', 'no-store'],
+        ['set-cookie', cookie],
+      ]),
     ]
+  }
+
+  // Throws if the logged in user has to confirm who they are before `operation`.
+  // The headers it returns have to be in the response
+  _requireConfirmation(
+    operation: ConfirmedOperation,
+    user: Record<string, any>,
+  ) {
+    return requireIdentityConfirmation<TUser>({
+      operation,
+      request: this.event,
+      cookie: this.options.cookie,
+      identityConfirmation: this.options.identityConfirmation,
+      getUser: () => this._findFullUser(user),
+    })
+  }
+
+  // `_getCurrentUser` only returns some of the fields
+  _findFullUser(user: Record<string, any>): Promise<TUser | null> {
+    const { id } = this.options.authFields
+
+    return this.dbAccessor.findUnique({ where: { [id]: user[id] } })
   }
 
   // Get options for creating a passkey for a user that doesn't exist yet. The
@@ -1674,6 +1741,7 @@ export class DbAuthHandler<
     }
 
     const user = await this._getCurrentUser()
+    const headers = await this._requireConfirmation('addPasskey', user)
     const regOptions = await this._registrationOptions({
       userHandle: this._userHandle(user),
       username: user[this.options.authFields.username],
@@ -1682,10 +1750,12 @@ export class DbAuthHandler<
 
     await this._saveChallenge(
       user[this.options.authFields.id],
-      regOptions.challenge,
+      `${REGISTRATION_CHALLENGE_PREFIX}${regOptions.challenge}`,
     )
 
-    return [regOptions]
+    headers.set('cache-control', 'no-store')
+
+    return [regOptions, headers]
   }
 
   // The browser refuses to create a passkey on a device that has one of these. If
@@ -1772,6 +1842,7 @@ export class DbAuthHandler<
     }
 
     const user = await this._getCurrentUser()
+    const headers = await this._requireConfirmation('deletePasskey', user)
     const where = {
       [credentialFields.id]: id,
       [credentialFields.userId]: user[this.options.authFields.id],
@@ -1807,7 +1878,7 @@ export class DbAuthHandler<
       throw new DbAuthError.LastPasskeyError()
     }
 
-    return [true]
+    return [true, headers]
   }
 
   async _canLogInWithoutPasskey(currentUser: Record<string, any>) {
@@ -1815,9 +1886,7 @@ export class DbAuthHandler<
     // The caller has already checked that WebAuthn is enabled
     const webAuthnOptions = this.options.webAuthn as WebAuthnFlowOptions<TUser>
 
-    const user = await this.dbAccessor.findUnique({
-      where: { [authFields.id]: currentUser[authFields.id] },
-    })
+    const user = await this._findFullUser(currentUser)
 
     if (login.enabled !== false && user?.[authFields.hashedPassword]) {
       return true
@@ -1881,9 +1950,21 @@ export class DbAuthHandler<
     const { credentialFields } = this.options.webAuthn
     const user = await this._getCurrentUser()
 
+    const savedChallenge: string =
+      user[this.options.authFields.challenge as string] ?? ''
+
+    // `webAuthnRegOptions` only saves this challenge, and sends it to the browser,
+    // when the user has confirmed who they are. That's why it isn't checked again
+    // here. The user has already created the passkey, so it would be too late
+    if (!savedChallenge.startsWith(REGISTRATION_CHALLENGE_PREFIX)) {
+      throw new DbAuthError.WebAuthnError(
+        'The registration has expired, please try again',
+      )
+    }
+
     const credential = await this._verifyRegistration(
       this.normalizedRequest.jsonBody,
-      user[this.options.authFields.challenge as string],
+      savedChallenge.slice(REGISTRATION_CHALLENGE_PREFIX.length),
     )
 
     const existingDevice = await this.dbCredentialAccessor.findFirst({
@@ -2328,7 +2409,9 @@ export class DbAuthHandler<
 
         // update user's hash to the new algorithm
         await this.dbAccessor.update({
-          where: { id: user.id },
+          where: {
+            [this.options.authFields.id]: user[this.options.authFields.id],
+          },
           data: { [this.options.authFields.hashedPassword]: newHashedPassword },
         })
         return user
@@ -2525,10 +2608,10 @@ export class DbAuthHandler<
     }
   }
 
-  _forbidden(message: string) {
+  _forbidden(message: string, errorCode?: string) {
     return {
       statusCode: 403,
-      body: JSON.stringify({ error: message }),
+      body: JSON.stringify({ error: message, errorCode }),
       headers: new Headers({ 'content-type': 'application/json' }),
     }
   }

@@ -4,10 +4,25 @@ import type {
   RegistrationResponseJSON,
 } from '@simplewebauthn/browser'
 
+/**
+ * Why a passkey couldn't be added, listed or deleted:
+ * - `confirmation_required`: the user has to confirm who they are first, for
+ *   example with `confirmIdentity()`
+ * - `failed`: anything else
+ */
+export type WebAuthnPasskeyErrorCode = 'confirmation_required' | 'failed'
+
+function getPasskeyErrorCode(errorCode: unknown): WebAuthnPasskeyErrorCode {
+  return errorCode === 'confirmation_required' ? errorCode : 'failed'
+}
+
 class WebAuthnRegistrationError extends Error {
-  constructor(message: string) {
+  code: WebAuthnPasskeyErrorCode
+
+  constructor(message: string, code: WebAuthnPasskeyErrorCode = 'failed') {
     super(message)
     this.name = 'WebAuthnRegistrationError'
+    this.code = code
   }
 }
 
@@ -50,7 +65,8 @@ class WebAuthnSignupCanceledError extends WebAuthnSignupError {
  * - `canceled`: the user closed the prompt, or it timed out. Browsers don't
  *   tell which, and they also give this error when the device doesn't have any of
  *   the user's passkeys
- * - `failed`: anything else, for example that the user doesn't have a passkey
+ * - `failed`: anything else, for example that the user doesn't have a passkey, or
+ *   that the password is wrong
  */
 export type WebAuthnConfirmErrorCode = 'canceled' | 'failed'
 
@@ -65,9 +81,12 @@ class WebAuthnConfirmError extends Error {
 }
 
 class WebAuthnPasskeyError extends Error {
-  constructor(message: string) {
+  code: WebAuthnPasskeyErrorCode
+
+  constructor(message: string, code: WebAuthnPasskeyErrorCode = 'failed') {
     super(message)
     this.name = 'WebAuthnPasskeyError'
+    this.code = code
   }
 }
 
@@ -390,9 +409,18 @@ export default class WebAuthnClient {
       if (xhr.status !== 200) {
         throw new WebAuthnRegistrationError(
           `Could not start registration: ${options.error}`,
+          getPasskeyErrorCode(options.errorCode),
         )
       }
     } catch (e) {
+      // The app can ask the user to confirm who they are, and then try again
+      if (
+        e instanceof WebAuthnRegistrationError &&
+        e.code === 'confirmation_required'
+      ) {
+        throw e
+      }
+
       console.error(e)
       throw new WebAuthnRegistrationError(
         `Could not start registration: ${e instanceof Error ? e.message : String(e)}`,
@@ -402,6 +430,10 @@ export default class WebAuthnClient {
     return options
   }
 
+  /**
+   * Creates a passkey for the logged in user. They have to confirm who they are
+   * first, for example with `confirmIdentity()`.
+   */
   async register() {
     this.stopAutofill?.()
 
@@ -488,15 +520,41 @@ export default class WebAuthnClient {
   }
 
   /**
-   * Asks the logged in user to confirm who they are with one of their passkeys.
-   * After that `isIdentityConfirmed()` returns `true` on the api side for a few
-   * minutes. That's what has to be checked before the api side does something
-   * sensitive, because the browser can't be trusted to have called this.
+   * Lets the logged in user confirm who they are with one of their passkeys, or
+   * with their password if you pass one.
+   *
+   * They have to do this before `register()` and `deletePasskey()`. It also makes
+   * `isIdentityConfirmed()` return `true` on the api side for a short time. That's
+   * what your own code has to check there before it does something sensitive,
+   * because the browser can't be trusted to have called this.
    */
-  async confirmIdentity() {
+  async confirmIdentity({ password }: { password?: string } = {}) {
     this.stopAutofill?.()
 
     try {
+      if (password !== undefined) {
+        const response = await this.post({
+          password,
+          method: 'confirmPassword',
+        })
+
+        const text = await response.text()
+
+        // The body is empty when the session is invalid. Then the server logs the
+        // user out, without checking the password
+        if (!text) {
+          throw new WebAuthnConfirmError('You are not logged in')
+        }
+
+        const json = JSON.parse(text)
+
+        if (!response.ok) {
+          throw new WebAuthnConfirmError(json.error)
+        }
+
+        return true
+      }
+
       const optionsResponse = await fetch(
         `${this.getAuthApiUrl()}?method=webAuthnConfirmOptions`,
         { credentials: 'include' },
@@ -557,14 +615,18 @@ export default class WebAuthnClient {
 
   /**
    * Deletes one of the logged in user's passkeys, so that nobody can log in with
-   * it. Throws if it's the only way the user can log in.
+   * it. They have to confirm who they are first, for example with
+   * `confirmIdentity()`. Throws if it's the only way the user can log in.
    */
   async deletePasskey(id: string) {
     const response = await this.post({ id, method: 'webAuthnDeleteCredential' })
     const json = await response.json()
 
     if (!response.ok) {
-      throw new WebAuthnPasskeyError(json.error)
+      throw new WebAuthnPasskeyError(
+        json.error,
+        getPasskeyErrorCode(json.errorCode),
+      )
     }
 
     return true

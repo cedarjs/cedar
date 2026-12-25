@@ -728,7 +728,6 @@ export const handler = async (event, context) => {
 - `webAuthn.timeout`: how long to wait for a device to be used in milliseconds (defaults to 60 seconds). It's also how long the server accepts a [login](#signing-in-with-a-passkey) after it has started. Logins that use the browser's [autofill](#passkeys-in-the-browsers-autofill) get at least 10 minutes
 - `webAuthn.allowedCredentialFields`: an optional list of extra fields in your credential model that users get when they [list their passkeys](#managing-passkeys)
 - `webAuthn.hasOtherLoginMethod`: an optional function that tells if a user can log in without a password or a passkey. See [Managing Passkeys](#managing-passkeys)
-- `webAuthn.confirmationExpires`: how long, in seconds, it counts that a user has [confirmed who they are](#confirming-who-the-user-is) (defaults to 5 minutes)
 - `webAuthn.credentialFields`: lists the expected field names that dbAuth uses internally mapped to what they're actually called in your model. This includes 5 fields total: `id`, `userId`, `publicKey`, `transports`, `counter`.
 
 ### WebAuthn `type` Option
@@ -862,13 +861,13 @@ const { isAuthenticated, client, logIn } = useAuth()
 `client` gives you access to eight functions for working with WebAuthn:
 
 - `client.isSupported()`: returns a Promise which resolves to a boolean—whether or not WebAuthn is supported in the current browser browser
-- `client.register()`: returns a Promise which gets options from the server, presents the prompt to scan your fingerprint/face, and then sends the result up to the server. It will either resolve successfully with an object `{ verified: true }` or throw an error. The user has to be logged in. Use it to let them add their first passkey, or [another one](#managing-passkeys)
+- `client.register()`: returns a Promise which gets options from the server, presents the prompt to scan your fingerprint/face, and then sends the result up to the server. It will either resolve successfully with an object `{ verified: true }` or throw an error. The user has to be logged in. Use it to let them add their first passkey, or [another one](#managing-passkeys) The user has to [confirm who they are](#confirming-who-the-user-is) first
 - `client.authenticate()`: returns a Promise which gets options from the server, presents the prompt to scan the user's fingerprint/face, and then sends the result up to the server. It will either resolve successfully with `true` or throw an error. The user can pick any passkey they have for your site. See the next section
 - `client.signUp({ username, ...userAttributes })`: returns a Promise which presents the prompt to create a passkey, and then creates a user that logs in with it. It will either resolve with the response from the server or throw an error. See [Signing Up with a Passkey](#signing-up-with-a-passkey)
 - `client.authenticateWithAutofill({ signal })`: like `client.authenticate()`, but the user picks the passkey in the browser's autofill. See [Passkeys in the Browser's Autofill](#passkeys-in-the-browsers-autofill)
 - `client.getPasskeys()`: returns a Promise which resolves to a list of the logged in user's passkeys. See [Managing Passkeys](#managing-passkeys)
-- `client.deletePasskey(id)`: returns a Promise which deletes one of the logged in user's passkeys. It will either resolve with `true` or throw an error. See [Managing Passkeys](#managing-passkeys)
-- `client.confirmIdentity()`: returns a Promise which presents the prompt to scan the logged in user's fingerprint/face. It will either resolve with `true` or throw an error. See [Confirming Who the User Is](#confirming-who-the-user-is)
+- `client.deletePasskey(id)`: returns a Promise which deletes one of the logged in user's passkeys. It will either resolve with `true` or throw an error. See [Managing Passkeys](#managing-passkeys). The user has to [confirm who they are](#confirming-who-the-user-is) first
+- `client.confirmIdentity()`: returns a Promise which presents the prompt to scan the logged in user's fingerprint/face. With `client.confirmIdentity({ password })` it checks their password instead. It will either resolve with `true` or throw an error. See [Confirming Who the User Is](#confirming-who-the-user-is)
 
 ### Signing In with a Passkey
 
@@ -914,7 +913,7 @@ For example, use `if (response.error && response.errorCode !== 'canceled')` to n
 
 A few things to know:
 
-- Users have to have a passkey first. They get one when they [sign up with a passkey](#signing-up-with-a-passkey), or with `client.register()` while they are logged in.
+- Users have to have a passkey first. They get one when they [sign up with a passkey](#signing-up-with-a-passkey), or with `client.register()` while they are logged in. See [Managing Passkeys](#managing-passkeys).
 - A credential that isn't discoverable can't be used, because the browser can't find it. That can be the case for security keys registered with Cedar v7 or earlier. Users with such a key have to log in some other way and register it again with `client.register()`.
 - [`login.handler()`](#loginhandler) is called before the user is logged in, like when they log in with a password. If it throws, `logIn({ webAuthn: true })` returns an `error` that includes the message, and `client.authenticate()` throws.
 - The challenge that the passkey signs is stored in an encrypted, `HttpOnly` cookie named `passkey-login-challenge`. It has the attributes you configure in [`cookie`](#cookie-config), and it's valid for `webAuthn.timeout`, or at least 10 minutes for a login that uses the browser's autofill. A browser has one such cookie, so the login that was started last is the one that works. If the user has the login page open in two tabs, the first try in the older tab can fail. The generated login page then starts over, so trying again works.
@@ -1061,39 +1060,60 @@ import { toast } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
+const showError = (e: unknown) => {
+  toast.error(e instanceof Error ? e.message : String(e))
+}
+
 const Passkeys = () => {
   const { client } = useAuth()
   const [passkeys, setPasskeys] = useState<Passkey[]>([])
 
-  const run = useCallback(
-    async (action?: () => Promise<unknown> | undefined) => {
-      try {
-        await action?.()
-        setPasskeys((await client?.getPasskeys()) ?? [])
-      } catch (e) {
-        toast.error(e instanceof Error ? e.message : String(e))
-      }
-    },
-    [client]
-  )
+  const [password, setPassword] = useState('')
+
+  const loadPasskeys = useCallback(async () => {
+    setPasskeys((await client?.getPasskeys()) ?? [])
+  }, [client])
 
   useEffect(() => {
-    run()
-  }, [run])
+    loadPasskeys().catch(showError)
+  }, [loadPasskeys])
+
+  const confirmAnd = async (action: () => Promise<unknown> | undefined) => {
+    try {
+      // Users confirm with their password if they have typed it, and otherwise
+      // with one of their passkeys
+      await client?.confirmIdentity(password ? { password } : undefined)
+      await action()
+      await loadPasskeys()
+    } catch (e) {
+      showError(e)
+    } finally {
+      setPassword('')
+    }
+  }
 
   return (
     <>
+      <label>
+        Password (leave empty to use a passkey)
+        <input
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={(event) => setPassword(event.target.value)}
+        />
+      </label>
       <ul>
         {passkeys.map(({ id, createdAt }) => (
           <li key={id}>
             Passkey added {new Date(String(createdAt)).toLocaleDateString()}
-            <button onClick={() => run(() => client?.deletePasskey(id))}>
+            <button onClick={() => confirmAnd(() => client?.deletePasskey(id))}>
               Delete
             </button>
           </li>
         ))}
       </ul>
-      <button onClick={() => run(() => client?.register())}>
+      <button onClick={() => confirmAnd(() => client?.register())}>
         Add a passkey
       </button>
     </>
@@ -1121,6 +1141,7 @@ webAuthn: {
 
 A few things to know:
 
+- Users have to [confirm who they are](#confirming-who-the-user-is) every time they add or delete a passkey. If they haven't, `client.register()` and `client.deletePasskey()` throw an error that has `confirmation_required` as its `code`. A user who closes the prompt that creates the passkey has to confirm again.
 - Users can only see and delete their own passkeys. The public key and the signature counter aren't sent to the browser.
 - `client.register()` throws if the device already has a passkey for the user. Credentials registered with Cedar v7 or earlier don't count, because they might not work for logins.
 - `client.deletePasskey()` throws if the user has no password and this is their last passkey, because then they couldn't log in. They can add another passkey first, or set a password with the [forgot password](#forgotpasswordhandler) flow. Credentials registered with Cedar v7 or earlier don't count here either.
@@ -1140,9 +1161,28 @@ A few things to know:
 
 ### Confirming Who the User Is
 
-You can ask a logged in user for their fingerprint/face again before they do something sensitive, like changing their email address. It makes it harder for someone who finds the computer unlocked to do it.
+Logged in users have to confirm who they are every time they:
 
-On the web side, call `client.confirmIdentity()` first. The browser only offers the user's own passkeys:
+- add or delete a passkey
+- link or unlink an [OAuth](#oauth) account
+
+Without this, anyone who gets hold of a logged in session could add a login method of their own, and keep access to the account for good.
+
+Users can confirm in three ways:
+
+| The user has     | On the web side                                                                                                                                                |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| A passkey        | `await client.confirmIdentity()`                                                                                                                               |
+| A password       | `await client.confirmIdentity({ password })`, or [`confirmPassword(password)`](../how-to/oauth.md#confirming-who-the-user-is) if your app doesn't use WebAuthn |
+| An OAuth account | Navigate to `getOAuthUrl('google', { flow: 'confirm' })`. See [the OAuth how-to](../how-to/oauth.md#confirming-who-the-user-is)                                |
+
+Then do what the user asked for. One confirmation is for one operation, and it has to be used within a minute. Logging in doesn't count as a confirmation.
+
+#### Your Own Sensitive Operations
+
+You can ask for the same confirmation before users do something sensitive in your app, like changing their email address. If you use the forgot password flow, that's one you should protect, because whoever controls the email address can reset the password.
+
+On the web side, call `client.confirmIdentity()` first:
 
 ```tsx
 const { client } = useAuth()
@@ -1183,15 +1223,69 @@ export const changeEmail = ({ email }: { email: string }) => {
 
 `cookieName` is the `cookie.name` that you give to `DbAuthHandler`. In a function, pass the event or request that the function gets instead of `context.request`.
 
+`isIdentityConfirmed()` doesn't use up the confirmation. It returns `true` until the confirmation expires, or until it's used to add or delete a passkey, or to link or unlink an OAuth account. It doesn't check who the user is either. Keep using `@requireAuth` and `requireAuth()` for that.
+
+#### Changing When Users Have to Confirm
+
+Pass `identityConfirmation` to `DbAuthHandler` to decide for yourself. If you use OAuth, pass the same object to `OAuthHandler`:
+
+- `expires`: how long a confirmation is valid, in seconds. The default is 60.
+- `isConfirmed()`: called before each of the four operations. Return `true` to let the user go ahead, or `false` to make them confirm. It replaces the default rule completely, so a confirmation is then valid until it expires, and not only once.
+
+`isConfirmed()` gets an object with:
+
+| Property      | Description                                                                                                                                     |
+| ------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- |
+| `operation`   | `'addPasskey'`, `'deletePasskey'`, `'linkOAuthAccount'` or `'unlinkOAuthAccount'`                                                               |
+| `user`        | The logged in user, from your database                                                                                                          |
+| `session`     | What the session cookie holds: the fields in `allowedUserFields`, with the values they had when the user logged in                              |
+| `request`     | The request, or the Lambda event                                                                                                                |
+| `confirmedAt` | A `Date` with when the user last confirmed who they are in this session, or `undefined` if they haven't, or if it was longer ago than `expires` |
+
+For example, this doesn't ask users who have logged in or confirmed who they are in the last five minutes:
+
+```ts title="api/src/functions/auth.ts"
+import type { IdentityConfirmationOptions } from '@cedarjs/auth-dbauth-api'
+
+const FIVE_MINUTES = 5 * 60 * 1000
+
+const loginOptions = {
+  // Saves the time in the session, together with the user
+  handler: (user) => ({ ...user, loggedInAt: Date.now() }),
+  // ...
+}
+
+const identityConfirmation: IdentityConfirmationOptions = {
+  expires: FIVE_MINUTES / 1000,
+  isConfirmed: ({ session, confirmedAt }) => {
+    const loggedInAt = Number(session.loggedInAt ?? 0)
+    const lastSeen = Math.max(loggedInAt, confirmedAt?.getTime() ?? 0)
+
+    return Date.now() - lastSeen < FIVE_MINUTES
+  },
+}
+
+const authHandler = new DbAuthHandler(event, context, {
+  // ...
+  // Only these fields are saved in the session
+  allowedUserFields: ['id', 'email', 'loggedInAt'],
+  login: loginOptions,
+  identityConfirmation,
+})
+```
+
+If you use OAuth, also pass `allowedUserFields`, `login` and `identityConfirmation` to `OAuthHandler`.
+
+Save the time in the session, like here, and not on the user in your database. A time in the database is the same for all of the user's sessions, so when the user logs in, someone with an old, stolen session could add a passkey too.
+
 A few things to know:
 
-- `isIdentityConfirmed()` returns `true` for 5 minutes after the user has confirmed who they are. Set `webAuthn.confirmationExpires` to change it. The confirmation only counts for the session it was made in, so it's gone when the user logs out.
-- It doesn't check who the user is. Keep using `@requireAuth` and `requireAuth()` for that.
-- Users without a passkey can't confirm who they are this way, and `client.confirmIdentity()` throws. If you have such users, let them do it in some other way, for example with their password.
-- The error that `client.confirmIdentity()` throws has a `code`. It's `canceled` if the user closed the prompt, if it timed out, or if none of their passkeys are on the device. For anything else it's `failed`.
-- dbAuth's own functions, like `changePassword()`, `client.register()` and `client.deletePasskey()`, don't ask for a confirmation.
-- It doesn't protect against someone who has taken over the user's session, for example with a stolen session cookie. Anyone with a logged in session can add a passkey of their own, and then confirm with that one.
-- The confirmation is stored in an encrypted, `HttpOnly` cookie named `passkey-confirmation`. It has the attributes you configure in [`cookie`](#cookie-config).
+- The confirmation only counts for the session it was made in, so it's gone when the user logs out.
+- The error that `client.confirmIdentity()` throws has a `code`. It's `canceled` if the user closed the prompt, if it timed out, or if none of their passkeys are on the device. For anything else, like a wrong password, it's `failed`.
+- `changePassword()` doesn't need a confirmation, because it asks for the current password.
+- Users who can't confirm in any of these ways, for example because they've lost their only passkey, can set a password with the [forgot password](#forgotpasswordhandler) flow and confirm with that.
+- It doesn't protect against someone who can run code in the user's browser. They can wait for the user to confirm.
+- The confirmation is stored in an encrypted, `HttpOnly` cookie named `identity-confirmation`. It has the attributes you configure in [`cookie`](#cookie-config), and `Path` defaults to `/`. The browser is told to remove it when it has been used, but the server doesn't keep track of used confirmations. Someone who copies both this cookie and the session cookie could use them until the confirmation expires.
 
 ## OAuth
 
@@ -1236,43 +1330,44 @@ return await oauthHandler.invoke()
 
 `OAuthHandlerOptions` fields:
 
-| Option                | Description                                                                                                                                                                                                                                                                                     |
-| --------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `db`                  | Prisma client (or a compatible mock in tests).                                                                                                                                                                                                                                                  |
-| `authModelAccessor`   | Property on `db` for the user table, e.g. `'user'` for `db.user`.                                                                                                                                                                                                                               |
-| `oauthModelAccessor`  | Property on `db` for the identity table, e.g. `'oAuth'` for `db.oAuth`.                                                                                                                                                                                                                         |
-| `oauthFields?`        | Field name mapping on the identity model. Unset fields default to `provider`, `providerUserId`, `userId`, `providerUsername`, `providerEmail`.                                                                                                                                                  |
-| `authFields`          | `{ id, username, hashedPassword }` — matches the same fields used by `DbAuthHandler`. `hashedPassword` lets the `unlink` guard tell a password-protected account from a provider-only one.                                                                                                      |
-| `allowedUserFields?`  | Fields allowed back to the client in the session cookie payload. Defaults to `['id', 'email']`.                                                                                                                                                                                                 |
-| `providers`           | Configured providers, keyed by the path segment used in `/auth/oauth/{key}/...`.                                                                                                                                                                                                                |
-| `basePath?`           | Defaults to `/auth/oauth`.                                                                                                                                                                                                                                                                      |
-| `redirects`           | `{ afterLogin, afterSignup?, afterLink?, error }`. `afterSignup`/`afterLink` default to `afterLogin`. The error redirect gets `?error=<code>&provider=<name>` appended.                                                                                                                         |
-| `login`               | The same `login` options that you pass to `DbAuthHandler`. [`login.handler()`](#loginhandler) is called when an existing user logs in. The other options are ignored.                                                                                                                           |
-| `signup`              | `{ enabled?, handler }` or `{ enabled: false }` to disable the signup flow entirely.                                                                                                                                                                                                            |
-| `sessionExpires`      | How long the minted session lasts, in seconds. Mirrors `DbAuthHandlerOptions['login'].expires`.                                                                                                                                                                                                 |
-| `transactionExpires?` | How long the OAuth transaction cookie (carrying `state`/PKCE/`nonce`) is valid for, in seconds. Defaults to 600 (10 minutes).                                                                                                                                                                   |
-| `cookie?`             | Cookie config applied to both the session cookie and the transaction cookie.                                                                                                                                                                                                                    |
-| `transactionCookie?`  | Cookie config for just the OAuth transaction cookie, overriding `cookie` for that cookie only. Needed for a provider with a cross-site `form_post` callback (e.g. Apple), which requires `SameSite: 'None'` on the transaction cookie without loosening the session cookie's `SameSite` policy. |
-| `cors?`               | CORS config, same shape as `DbAuthHandlerOptions.cors`.                                                                                                                                                                                                                                         |
-| `trustedOrigins?`     | Extra origins trusted for the `unlink` route's `POST` request, on top of the request's own host and any origins already listed in `cors.origin`. Same shape and semantics as `DbAuthHandlerOptions.trustedOrigins` — see [`trustedOrigins`](#trustedorigins).                                   |
+| Option                  | Description                                                                                                                                                                                                                                                                                     |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `db`                    | Prisma client (or a compatible mock in tests).                                                                                                                                                                                                                                                  |
+| `authModelAccessor`     | Property on `db` for the user table, e.g. `'user'` for `db.user`.                                                                                                                                                                                                                               |
+| `oauthModelAccessor`    | Property on `db` for the identity table, e.g. `'oAuth'` for `db.oAuth`.                                                                                                                                                                                                                         |
+| `oauthFields?`          | Field name mapping on the identity model. Unset fields default to `provider`, `providerUserId`, `userId`, `providerUsername`, `providerEmail`.                                                                                                                                                  |
+| `authFields`            | `{ id, username, hashedPassword }` — matches the same fields used by `DbAuthHandler`. `hashedPassword` lets the `unlink` guard tell a password-protected account from a provider-only one.                                                                                                      |
+| `allowedUserFields?`    | Fields allowed back to the client in the session cookie payload. Defaults to `['id', 'email']`.                                                                                                                                                                                                 |
+| `providers`             | Configured providers, keyed by the path segment used in `/auth/oauth/{key}/...`.                                                                                                                                                                                                                |
+| `basePath?`             | Defaults to `/auth/oauth`.                                                                                                                                                                                                                                                                      |
+| `redirects`             | `{ afterLogin, afterSignup?, afterLink?, afterConfirm?, error }`. `afterSignup`/`afterLink` default to `afterLogin`, and `afterConfirm` defaults to `afterLink`. The error redirect gets `?error=<code>&provider=<name>` appended.                                                              |
+| `login`                 | The same `login` options that you pass to `DbAuthHandler`. [`login.handler()`](#loginhandler) is called when an existing user logs in. The other options are ignored.                                                                                                                           |
+| `signup`                | `{ enabled?, handler }` or `{ enabled: false }` to disable the signup flow entirely.                                                                                                                                                                                                            |
+| `sessionExpires`        | How long the minted session lasts, in seconds. Mirrors `DbAuthHandlerOptions['login'].expires`.                                                                                                                                                                                                 |
+| `identityConfirmation?` | When users have to confirm who they are before they link or unlink an account. Pass the same object as to `DbAuthHandler`. See [Changing When Users Have to Confirm](#changing-when-users-have-to-confirm).                                                                                     |
+| `transactionExpires?`   | How long the OAuth transaction cookie (carrying `state`/PKCE/`nonce`) is valid for, in seconds. Defaults to 600 (10 minutes).                                                                                                                                                                   |
+| `cookie?`               | Cookie config applied to both the session cookie and the transaction cookie.                                                                                                                                                                                                                    |
+| `transactionCookie?`    | Cookie config for just the OAuth transaction cookie, overriding `cookie` for that cookie only. Needed for a provider with a cross-site `form_post` callback (e.g. Apple), which requires `SameSite: 'None'` on the transaction cookie without loosening the session cookie's `SameSite` policy. |
+| `cors?`                 | CORS config, same shape as `DbAuthHandlerOptions.cors`.                                                                                                                                                                                                                                         |
+| `trustedOrigins?`       | Extra origins trusted for the `unlink` route's `POST` request, on top of the request's own host and any origins already listed in `cors.origin`. Same shape and semantics as `DbAuthHandlerOptions.trustedOrigins` — see [`trustedOrigins`](#trustedorigins).                                   |
 
 ### Routes
 
 Every route lives under `basePath` (`/auth/oauth` by default), keyed by provider:
 
-| Route                                                      | Method          | Behavior                                                                                                                                                                                                           |
-| ---------------------------------------------------------- | --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| `{basePath}/{provider}/authorize?flow=login\|signup\|link` | `GET`           | Redirects to the provider's authorization endpoint. `flow` defaults to `login`.                                                                                                                                    |
-| `{basePath}/{provider}/callback`                           | `GET` or `POST` | The provider's registered redirect URI. `POST` supports `form_post` callbacks (Apple-shaped providers). Redirects to `redirects.afterLogin`/`afterSignup`/`afterLink` on success, or `redirects.error` on failure. |
-| `{basePath}/{provider}/unlink`                             | `POST`          | Removes a linked identity from the current session's user. Requires a valid session cookie and a trusted request `Origin` — see [`trustedOrigins`](#trustedorigins). Returns JSON, not a redirect.                 |
+| Route                                                               | Method          | Behavior                                                                                                                                                                                                                                                                     |
+| ------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `{basePath}/{provider}/authorize?flow=login\|signup\|link\|confirm` | `GET`           | Redirects to the provider's authorization endpoint. `flow` defaults to `login`.                                                                                                                                                                                              |
+| `{basePath}/{provider}/callback`                                    | `GET` or `POST` | The provider's registered redirect URI. `POST` supports `form_post` callbacks (Apple-shaped providers). Redirects to `redirects.afterLogin`/`afterSignup`/`afterLink`/`afterConfirm` on success, or `redirects.error` on failure.                                            |
+| `{basePath}/{provider}/unlink`                                      | `POST`          | Removes a linked identity from the current session's user. Requires a valid session cookie, that the user has [confirmed who they are](#confirming-who-the-user-is), and a trusted request `Origin` — see [`trustedOrigins`](#trustedorigins). Returns JSON, not a redirect. |
 
-The web client (`@cedarjs/auth-dbauth-web/oauth`) builds these URLs for you — see the [how-to](../how-to/oauth.md#generated-pages-and-the-web-client-api) for `getOAuthUrl`, `unlinkOAuthProvider`, and `getOAuthError`.
+The web client (`@cedarjs/auth-dbauth-web/oauth`) builds these URLs for you — see the [how-to](../how-to/oauth.md#generated-pages-and-the-web-client-api) for `getOAuthUrl`, `confirmPassword`, `unlinkOAuthProvider`, and `getOAuthError`.
 
 ### Error codes
 
 Every `OAuthErrorCode` that can appear on the error redirect's `?error=` param, or in the `unlink` route's JSON body:
 
-`unknown_provider`, `invalid_state`, `provider_error`, `unknown_identity`, `login_rejected`, `email_in_use`, `identity_in_use`, `not_authenticated`, `account_changed`, `flow_not_enabled`, `cannot_unlink_last_identity`, `untrusted_origin`, `server_error`.
+`unknown_provider`, `invalid_state`, `provider_error`, `unknown_identity`, `login_rejected`, `email_in_use`, `identity_in_use`, `not_authenticated`, `account_changed`, `confirmation_required`, `flow_not_enabled`, `cannot_unlink_last_identity`, `untrusted_origin`, `server_error`.
 
 Exception text from a strategy, `login.handler()` or an unexpected error is never sent to the client — only one of these stable codes is. See the [how-to's error table](../how-to/oauth.md#how-the-flows-work) for what triggers each one.
 

@@ -14,12 +14,16 @@ import {
 
 import { DbAuthHandler } from '../DbAuthHandler.js'
 import type { DbAuthHandlerOptions, SignupPasskey } from '../DbAuthHandler.js'
-import { isIdentityConfirmed } from '../identityConfirmation.js'
+import {
+  createIdentityConfirmationCookie,
+  isIdentityConfirmed,
+} from '../identityConfirmation.js'
 import {
   dbAuthSession,
   decryptSession,
   encryptSession,
   getSession,
+  hashPassword,
 } from '../shared.js'
 
 import { SoftwarePasskey } from './softwareAuthenticator.js'
@@ -227,6 +231,21 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       }
     }
 
+    /** Does what a successful `client.confirmIdentity()` does */
+    confirmIdentity() {
+      const setCookie = createIdentityConfirmationCookie({
+        request: createEvent({ method: 'POST', cookies: this.cookieHeader }),
+        cookie: options.cookie,
+        identityConfirmation: options.identityConfirmation,
+      })
+      const [nameAndValue] = setCookie.split(';')
+      const separator = nameAndValue.indexOf('=')
+      this.cookies.set(
+        nameAndValue.slice(0, separator),
+        nameAndValue.slice(separator + 1),
+      )
+    }
+
     getOptions(query: Record<string, string> = {}) {
       return this.send({
         method: 'GET',
@@ -269,6 +288,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       'session',
       encryptSession(JSON.stringify({ id: userId }) + ';token'),
     )
+    browser.confirmIdentity()
 
     const regOptions = await browser.send({
       method: 'GET',
@@ -805,6 +825,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     const LAST_PASSKEY = 'This passkey is the only way to log in'
 
     const getOptions = (browser: Browser) => {
+      browser.confirmIdentity()
       return browser.send({
         method: 'GET',
         query: { method: 'webAuthnRegOptions' },
@@ -833,6 +854,10 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     }
 
     const remove = (browser: Browser, id: unknown) => {
+      if (browser.cookies.has('session')) {
+        browser.confirmIdentity()
+      }
+
       return browser.send({
         method: 'POST',
         body: { method: 'webAuthnDeleteCredential', id },
@@ -1069,7 +1094,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
   })
 
   describe('confirming who a logged in user is', () => {
-    const CONFIRMATION_COOKIE = 'passkey-confirmation'
+    const CONFIRMATION_COOKIE = 'identity-confirmation'
 
     const getConfirmOptions = (browser: Browser) => {
       return browser.send({
@@ -1132,7 +1157,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       expect(response.statusCode).toBe(200)
       expect(response.setCookies).toEqual([
         expect.stringMatching(
-          /^passkey-confirmation=[^;]+;HttpOnly;Path=\/;SameSite=Strict;Expires=[^;]+;Max-Age=300$/,
+          /^identity-confirmation=[^;]+;HttpOnly;Path=\/;SameSite=Strict;Expires=[^;]+;Max-Age=60$/,
         ),
       ])
       expect(isConfirmed(browser)).toBe(true)
@@ -1140,22 +1165,23 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     })
 
     it.each([
-      [undefined, 5 * 60],
-      [60, 60],
-    ])('expires, with confirmationExpires %j', async (expires, seconds) => {
-      vi.useFakeTimers({ toFake: ['Date'] })
-      Object.assign(options.webAuthn as object, {
-        confirmationExpires: expires,
-      })
-      const passkey = await registerPasskey()
-      const browser = logInAs(1)
-      await confirmWith(browser, passkey)
+      [undefined, 60],
+      [5 * 60, 5 * 60],
+    ])(
+      'expires, with identityConfirmation.expires %j',
+      async (expires, seconds) => {
+        vi.useFakeTimers({ toFake: ['Date'] })
+        options.identityConfirmation = { expires }
+        const passkey = await registerPasskey()
+        const browser = logInAs(1)
+        await confirmWith(browser, passkey)
 
-      vi.advanceTimersByTime(seconds * 1000 - 1)
-      expect(isConfirmed(browser)).toBe(true)
-      vi.advanceTimersByTime(1)
-      expect(isConfirmed(browser)).toBe(false)
-    })
+        vi.advanceTimersByTime(seconds * 1000 - 1)
+        expect(isConfirmed(browser)).toBe(true)
+        vi.advanceTimersByTime(1)
+        expect(isConfirmed(browser)).toBe(false)
+      },
+    )
 
     it('is only valid for the session it was made in', async () => {
       const passkey = await registerPasskey()
@@ -1333,10 +1359,12 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     it('does not accept the challenge of a registration', async () => {
       const passkey = await registerPasskey()
       const browser = logInAs(1)
+      browser.confirmIdentity()
       const regOptions = await browser.send({
         method: 'GET',
         query: { method: 'webAuthnRegOptions' },
       })
+      expect(regOptions.statusCode).toBe(200)
 
       const response = await confirm(
         browser,
@@ -1379,6 +1407,240 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       await confirmWith(logInAs(1), passkey)
 
       expect(db.userCredential.records[0].counter).toBe(1)
+    })
+  })
+
+  describe('what a user has to confirm who they are for', () => {
+    const PASSWORD = 'correct horse'
+
+    const startAdding = (browser: Browser) => {
+      return browser.send({
+        method: 'GET',
+        query: { method: 'webAuthnRegOptions' },
+      })
+    }
+
+    const finishAdding = (browser: Browser, registration: object) => {
+      return browser.send({
+        method: 'POST',
+        body: { method: 'webAuthnRegister', ...registration },
+      })
+    }
+
+    const remove = (browser: Browser, id: string) => {
+      return browser.send({
+        method: 'POST',
+        body: { method: 'webAuthnDeleteCredential', id },
+      })
+    }
+
+    const confirmPassword = (browser: Browser, password: unknown) => {
+      return browser.send({
+        method: 'POST',
+        body: { method: 'confirmPassword', password },
+      })
+    }
+
+    const createUserWithPassword = async (id = 1) => {
+      const [hashedPassword, salt] = hashPassword(PASSWORD)
+      return Object.assign(await createUser(id), { hashedPassword, salt })
+    }
+
+    const expectNotConfirmed = (response: TestResponse) => {
+      expect(response.statusCode).toBe(403)
+      expect(response.body).toEqual({
+        error: 'Confirm who you are and try again',
+        errorCode: 'confirmation_required',
+      })
+      expect(response.setCookies).toEqual([])
+    }
+
+    it('is adding and deleting passkeys, also right after a login', async () => {
+      await createUserWithPassword()
+      const passkey = await registerPasskey(2)
+      db.userCredential.records[0].ownerId = 1
+      const browser = new Browser()
+      const login = await browser.send({
+        method: 'POST',
+        body: {
+          method: 'login',
+          username: '1@example.com',
+          password: PASSWORD,
+        },
+      })
+      expect(login.statusCode).toBe(200)
+
+      expectNotConfirmed(await startAdding(browser))
+      expectNotConfirmed(await remove(browser, passkey.id))
+      expect(db.user.records[0].webAuthnChallenge).toBeNull()
+      expect(db.userCredential.records).toHaveLength(1)
+    })
+
+    it('needs a new confirmation every time', async () => {
+      await createUserWithPassword()
+      const browser = logInAs(1)
+      expect((await confirmPassword(browser, PASSWORD)).body).toBe(true)
+
+      const regOptions = await startAdding(browser)
+      expect(regOptions.statusCode).toBe(200)
+      expect(regOptions.headers['cache-control']).toBe('no-store')
+      expectNotConfirmed(await startAdding(browser))
+
+      // The user has already confirmed that they want to add this one
+      const passkey = new SoftwarePasskey()
+      const registration = passkey.register(regOptions.body)
+      expect((await finishAdding(browser, registration)).statusCode).toBe(200)
+
+      expectNotConfirmed(await remove(browser, passkey.id))
+      await confirmPassword(browser, PASSWORD)
+      expect((await remove(browser, passkey.id)).body).toBe(true)
+      expect(browser.cookies.has('identity-confirmation')).toBe(false)
+    })
+
+    it('can not be skipped with the challenge of a confirmation', async () => {
+      await registerPasskey()
+      const browser = logInAs(1)
+      const { body } = await browser.send({
+        method: 'GET',
+        query: { method: 'webAuthnConfirmOptions' },
+      })
+      const saved = db.user.records[0].webAuthnChallenge
+
+      for (const challenge of [body.challenge, saved]) {
+        const response = await finishAdding(
+          browser,
+          new SoftwarePasskey().register({
+            ...body,
+            challenge,
+            rp: { id: 'localhost' },
+            user: { id: 'MQ' },
+          }),
+        )
+        expect(response.body.error).toMatch('registration has expired')
+      }
+      expect(db.userCredential.records).toHaveLength(1)
+    })
+
+    it('can only be confirmed with the right password', async () => {
+      await createUserWithPassword()
+      const browser = logInAs(1)
+
+      for (const password of ['wrong', '', undefined, { not: '' }]) {
+        const response = await confirmPassword(browser, password)
+        expect(response.statusCode).toBe(400)
+        expect(response.setCookies).toEqual([])
+      }
+      expectNotConfirmed(await startAdding(browser))
+
+      const visitor = await confirmPassword(new Browser(), PASSWORD)
+      expect(visitor.body.error).toMatch('without being logged in')
+    })
+
+    it('can not be confirmed with a password that can not be used to log in', async () => {
+      await createUserWithPassword(1)
+      await createUser(2)
+
+      const noPassword = await confirmPassword(logInAs(2), PASSWORD)
+      expect(noPassword.body.error).toMatch('does not have a password')
+
+      options.login = { enabled: false }
+      const noLogin = await confirmPassword(logInAs(1), PASSWORD)
+      expect(noLogin.body.error).toBe('Login flow is not enabled')
+      expect(noLogin.setCookies).toEqual([])
+    })
+
+    describe('with isConfirmed()', () => {
+      it('gets what it needs to decide', async () => {
+        const isConfirmed = vi.fn(() => true)
+        options.identityConfirmation = { isConfirmed }
+        const user = await createUserWithPassword()
+        const browser = logInAs(1)
+
+        await startAdding(browser)
+        expect(isConfirmed).toHaveBeenLastCalledWith({
+          operation: 'addPasskey',
+          user,
+          session: { id: 1 },
+          request: expect.objectContaining({ headers: expect.anything() }),
+          confirmedAt: undefined,
+        })
+
+        await confirmPassword(browser, PASSWORD)
+        await remove(browser, 'the-id')
+        expect(isConfirmed).toHaveBeenLastCalledWith(
+          expect.objectContaining({
+            operation: 'deletePasskey',
+            confirmedAt: expect.any(Date),
+          }),
+        )
+      })
+
+      it.each([
+        ['returns false', () => false],
+        ['resolves to false', async () => false],
+        // Only JavaScript apps can do this
+        ['returns nothing', (() => {}) as unknown as () => boolean],
+      ])('stops the user when it %s, also if confirmed', async (_, check) => {
+        await createUser(1)
+        options.identityConfirmation = { isConfirmed: check }
+        const browser = logInAs(1)
+        browser.confirmIdentity()
+
+        expectNotConfirmed(await startAdding(browser))
+      })
+
+      // The example in the docs
+      it('can give users five minutes after a login or confirmation', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] })
+        const FIVE_MINUTES = 5 * 60 * 1000
+        options.allowedUserFields = ['id', 'email', 'loggedInAt']
+        options.login = {
+          handler: (user) => ({ ...user, loggedInAt: Date.now() }),
+          expires: 60 * 60,
+        }
+        options.identityConfirmation = {
+          expires: FIVE_MINUTES / 1000,
+          isConfirmed: ({ session, confirmedAt }) => {
+            const loggedInAt = Number(session.loggedInAt ?? 0)
+            const lastSeen = Math.max(loggedInAt, confirmedAt?.getTime() ?? 0)
+
+            return Date.now() - lastSeen < FIVE_MINUTES
+          },
+        }
+        await createUserWithPassword()
+        const logIn = async () => {
+          const browser = new Browser()
+          await browser.send({
+            method: 'POST',
+            body: {
+              method: 'login',
+              username: '1@example.com',
+              password: PASSWORD,
+            },
+          })
+          return browser
+        }
+
+        const browser = await logIn()
+        vi.advanceTimersByTime(FIVE_MINUTES - 1)
+        expect((await startAdding(browser)).statusCode).toBe(200)
+        expect((await startAdding(browser)).statusCode).toBe(200)
+
+        vi.advanceTimersByTime(1)
+        expectNotConfirmed(await startAdding(browser))
+
+        // A login somewhere else doesn't help someone with an old session
+        const other = await logIn()
+        expect((await startAdding(other)).statusCode).toBe(200)
+        expectNotConfirmed(await startAdding(browser))
+
+        await confirmPassword(browser, PASSWORD)
+        vi.advanceTimersByTime(FIVE_MINUTES - 1)
+        expect((await startAdding(browser)).statusCode).toBe(200)
+        expect((await startAdding(browser)).statusCode).toBe(200)
+        vi.advanceTimersByTime(1)
+        expectNotConfirmed(await startAdding(browser))
+      })
     })
   })
 
@@ -1542,6 +1804,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         username: '7@example.com',
         passkey: passkey.register(signupOptions.body),
       })
+      browser.confirmIdentity()
 
       const regOptions = await browser.send({
         method: 'GET',
