@@ -253,7 +253,7 @@ getOAuthUrl('github', { flow: 'link', returnTo: routes.account() })
 
 The browser comes back to that page when the user is done. If they cancel, or something goes wrong, the page gets `?error=<code>&provider=<name>`. Show the error with `getOAuthError()`, like the [generated login page](#generated-pages-and-the-web-client-api) does.
 
-`returnTo` has to be a path in your app, like `/account`. Other URLs are ignored, so that nobody can use your app to send people to another site. Without `returnTo`, users go to `redirects.afterLink`, and errors go to `redirects.error`. That's usually the login page, which sends users who are logged in somewhere else. Errors also go there if the user has been logged out, or took so long that the flow expired.
+`returnTo` has to be a path in your app, like `/account`, of at most 1000 characters. Other URLs are ignored, so that nobody can use your app to send people to another site. Without `returnTo`, users go to `redirects.afterLink`, and errors go to `redirects.error`. That's usually the login page, which sends users who are logged in somewhere else. Errors also go there if the user has been logged out, or took so long that the flow expired.
 
 ### Confirming who the user is
 

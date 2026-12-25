@@ -205,6 +205,12 @@ export function parseAuthorizeFlow(
 }
 
 /**
+ * It's stored in the transaction cookie, which gets almost twice as long as its
+ * content when it's encrypted. Browsers ignore cookies that are over 4096 bytes.
+ */
+export const MAX_RETURN_TO_LENGTH = 1000
+
+/**
  * Returns `returnTo` if it's a path in the app, and `null` if it isn't. It comes
  * from the URL, so without this check anyone could make a link to the app that
  * ends at a site of their choice.
@@ -230,6 +236,10 @@ export function parseReturnTo(returnTo: string): string | null {
 
   // The pathname of `/.//example.com` is `//example.com`
   if (url.origin !== placeholderOrigin || path.startsWith('//')) {
+    return null
+  }
+
+  if (path.length > MAX_RETURN_TO_LENGTH) {
     return null
   }
 

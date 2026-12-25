@@ -127,6 +127,12 @@ describe('parseReturnTo()', () => {
     expect(parseReturnTo(returnTo)).toBeNull()
   })
 
+  it('has a maximum length, counted after encoding', () => {
+    expect(parseReturnTo('/' + 'a'.repeat(999))).toHaveLength(1000)
+    expect(parseReturnTo('/' + 'a'.repeat(1000))).toBeNull()
+    expect(parseReturnTo('/' + 'å'.repeat(200))).toBeNull()
+  })
+
   it('never contains a line break', () => {
     expect(parseReturnTo('/a\r\nSet-Cookie: b=c')).toBe('/aSet-Cookie:%20b=c')
   })

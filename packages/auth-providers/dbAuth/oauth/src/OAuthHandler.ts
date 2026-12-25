@@ -35,6 +35,7 @@ import {
 import type { OAuthErrorCode } from './errors.js'
 import { resolveIdentityFields, IdentityModel } from './identity.js'
 import {
+  MAX_RETURN_TO_LENGTH,
   normalizeOAuthRequest,
   parseAuthorizeFlow,
   parseOAuthRoute,
@@ -759,6 +760,15 @@ export class OAuthHandler<
 
   // -- response helpers -------------------------------------------------
 
+  private _isLoggedIn(): boolean {
+    try {
+      return !!dbAuthSession(this.event, this.options.cookie?.name)
+    } catch {
+      // The session cookie can't be decrypted
+      return false
+    }
+  }
+
   private _parseReturnTo(value: string | undefined): string | undefined {
     if (!value) {
       return undefined
@@ -769,7 +779,8 @@ export class OAuthHandler<
     if (!returnTo) {
       console.warn(
         '[@cedarjs/auth-dbauth-oauth] Ignored `returnTo`. It has to be a path ' +
-          'in your app, like "/account"',
+          `in your app, like "/account", of at most ${MAX_RETURN_TO_LENGTH} ` +
+          'characters',
       )
       return undefined
     }
@@ -809,9 +820,10 @@ export class OAuthHandler<
     const headers = new Headers(options.headers)
     const { error } = this.options.redirects
 
-    // The page to return to is for users who are logged in
+    // The page to return to is for users who are logged in. They can log out in
+    // another tab while the provider's page is open
     const location =
-      code === 'not_authenticated' ? error : (options.returnTo ?? error)
+      options.returnTo && this._isLoggedIn() ? options.returnTo : error
 
     headers.set(
       'Location',

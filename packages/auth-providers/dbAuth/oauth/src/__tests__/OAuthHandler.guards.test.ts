@@ -11,6 +11,7 @@ import {
 } from '@cedarjs/auth-dbauth-api'
 
 import { OAuthHandler } from '../OAuthHandler'
+import { MAX_RETURN_TO_LENGTH } from '../request'
 import {
   decodeTransactionCookie,
   getTransactionCookieValue,
@@ -1468,6 +1469,47 @@ describe('OAuthHandler guards', () => {
       expect(locationOf(response)).toBe(
         '/account?error=confirmation_required&provider=mock',
       )
+    })
+
+    it('goes to the error page when the user has logged out before they cancel', async () => {
+      const response = await new OAuthHandler(
+        callbackEvent({
+          provider: 'mock',
+          query: { error: 'access_denied', state: 'test-state' },
+          cookie: transactionCookieHeader({
+            provider: 'mock',
+            flow: 'confirm',
+            sessionUserId: 1,
+            returnTo: '/passkeys',
+          }),
+        }),
+        lambdaContext,
+        { ...baseOptions, providers: { mock: mockStrategy() } },
+      ).invoke()
+
+      expect(locationOf(response)).toBe(
+        '/auth/error?error=provider_error&provider=mock',
+      )
+    })
+
+    it('fits in a cookie when it has the maximum length', async () => {
+      const user = db.user.create({ data: { id: 1, email: '1@example.com' } })
+      const event = authorizeEvent({
+        provider: 'mock',
+        flow: 'confirm',
+        cookie: sessionCookieHeaderFor(user),
+      })
+      const returnTo = '/' + 'a'.repeat(MAX_RETURN_TO_LENGTH - 1)
+      event.queryStringParameters = { flow: 'confirm', returnTo }
+
+      const response = await new OAuthHandler(event, lambdaContext, {
+        ...baseOptions,
+        providers: { mock: mockStrategy() },
+      }).invoke()
+      const [cookie] = setCookiesOf(response)
+
+      expect(cookie).toMatch(/^oauth-transaction=./)
+      expect(cookie.length).toBeLessThan(4096)
     })
 
     it('is not used by the other flows', async () => {
