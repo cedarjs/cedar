@@ -34,11 +34,14 @@ function graphqlModule(fieldType: string) {
 }
 
 /** Loads the api functions, with `loadGraphql` as graphql.ts */
-async function load(loadGraphql: () => unknown) {
+async function load(
+  loadGraphql: () => unknown,
+  ssrFixStacktrace: () => void = () => {},
+) {
   const viteServer = {
     ssrLoadModule: async (url: string) =>
       url.endsWith('/graphql.ts') ? loadGraphql() : { handler: () => {} },
-    ssrFixStacktrace: () => {},
+    ssrFixStacktrace,
   }
 
   // These are the only parts of the Vite server that loading functions uses
@@ -110,6 +113,22 @@ describe('GraphQL in the api dev middleware', () => {
         },
       ],
     })
+  })
+
+  it('handles errors with a stack trace that Vite cannot fix', async () => {
+    await load(
+      () => {
+        throw new Error('Syntax Error: Expected Name')
+      },
+      () => {
+        throw new Error('`line` must be greater than 0')
+      },
+    )
+
+    const { response, body } = await queryGreeting()
+
+    expect(response.status).toBe(503)
+    expect(body.errors[0].message).toContain('Syntax Error: Expected Name')
   })
 
   it('says that there is no GraphQL server when graphql.ts has no options', async () => {

@@ -179,7 +179,13 @@ async function internalLoadApiFunctions(viteServer: ViteDevServer) {
       }
     } catch (err) {
       if (err instanceof Error) {
-        viteServer.ssrFixStacktrace(err)
+        try {
+          viteServer.ssrFixStacktrace(err)
+        } catch {
+          // Vite throws when it can't map a position in the stack trace, like
+          // the first line of an SDL file, where `gql` syntax errors come from.
+          // The error is logged with the stack trace it has
+        }
       }
       console.error(
         `[apiDevMiddleware] Failed to load function "${routeName}" from ${fnPath}:`,
