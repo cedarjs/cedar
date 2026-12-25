@@ -10,6 +10,7 @@ export function builder(yargs: Argv) {
 
 export interface Args {
   force: boolean
+  verbose?: boolean
 }
 
 export async function handler(options: Args) {

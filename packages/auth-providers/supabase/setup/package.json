@@ -33,7 +33,9 @@
     "build:types": "tsc -p ./tsconfig.build.json",
     "build:watch": "nodemon --watch src --ext \"js,jsx,ts,tsx,template\" --ignore dist --exec \"yarn build\"",
     "check:attw": "yarn cedar-fwtools-attw",
-    "check:package": "concurrently npm:check:attw yarn:publint"
+    "check:package": "concurrently npm:check:attw yarn:publint",
+    "test": "vitest run",
+    "test:watch": "vitest watch"
   },
   "dependencies": {
     "@cedarjs/cli-helpers": "workspace:*"
@@ -43,7 +45,9 @@
     "@types/yargs": "catalog:",
     "concurrently": "catalog:",
     "publint": "catalog:",
-    "typescript": "catalog:"
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:"
   },
   "engines": {
     "node": ">=24"

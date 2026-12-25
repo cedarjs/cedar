@@ -12,10 +12,11 @@ const { version } = JSON.parse(
   ),
 )
 
-export async function handler({ force: forceArg }: Args) {
+export async function handler({ force: forceArg, verbose }: Args) {
   standardAuthHandler({
     basedir: import.meta.dirname,
     forceArg,
+    verbose,
     provider: 'netlify',
     authDecoderImport: `import { authDecoder } from '@cedarjs/auth-netlify-api'`,
     apiPackages: [`@cedarjs/auth-netlify-api@${version}`],

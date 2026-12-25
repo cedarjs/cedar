@@ -12,10 +12,11 @@ const { version } = JSON.parse(
   ),
 )
 
-export const handler = async ({ force: forceArg }: Args) => {
+export const handler = async ({ force: forceArg, verbose }: Args) => {
   standardAuthHandler({
     basedir: import.meta.dirname,
     forceArg,
+    verbose,
     provider: 'supabase',
     authDecoderImport: `import { authDecoder } from '@cedarjs/auth-supabase-api'`,
     apiPackages: [`@cedarjs/auth-supabase-api@${version}`],

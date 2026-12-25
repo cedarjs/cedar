@@ -48,6 +48,7 @@ export async function handler({
   createUserModel,
   generateAuthPages,
   force: forceArg,
+  verbose,
 }: Args) {
   const { version } = JSON.parse(
     fs.readFileSync(
@@ -127,6 +128,7 @@ export async function handler({
   await standardAuthHandler({
     basedir: import.meta.dirname,
     forceArg,
+    verbose,
     provider: 'dbAuth',
     authDecoderImport:
       "import { createAuthDecoder } from '@cedarjs/auth-dbauth-api'",

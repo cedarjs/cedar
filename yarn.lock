@@ -2641,6 +2641,8 @@ __metadata:
     concurrently: "catalog:"
     publint: "catalog:"
     typescript: "catalog:"
+    vite: "catalog:"
+    vitest: "catalog:"
   languageName: unknown
   linkType: soft
 
@@ -2932,6 +2934,8 @@ __metadata:
     concurrently: "catalog:"
     publint: "catalog:"
     typescript: "catalog:"
+    vite: "catalog:"
+    vitest: "catalog:"
   languageName: unknown
   linkType: soft
 
