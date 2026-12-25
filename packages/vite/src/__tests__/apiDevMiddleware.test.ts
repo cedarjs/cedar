@@ -1,10 +1,16 @@
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createLogger } from '@cedarjs/api/logger'
 
-import { createApiFetchHandler, loadApiFunctions } from '../apiDevMiddleware.js'
+import {
+  createApiFetchHandler,
+  createApiViteServer,
+  loadApiFunctions,
+} from '../apiDevMiddleware.js'
 
 const FIXTURE_PATH = path.resolve(
   __dirname,
@@ -138,5 +144,56 @@ describe('GraphQL in the api dev middleware', () => {
 
     expect(response.status).toBe(503)
     expect(body.errors[0].message).toContain('There is no GraphQL server')
+  })
+})
+
+describe('graphql.ts in the api Vite server', () => {
+  let projectPath: string
+
+  beforeEach(() => {
+    projectPath = fs.realpathSync(
+      fs.mkdtempSync(path.join(os.tmpdir(), 'cedar-api-dev-')),
+    )
+    fs.mkdirSync(path.join(projectPath, 'api/src/functions'), {
+      recursive: true,
+    })
+    fs.writeFileSync(path.join(projectPath, 'cedar.toml'), '')
+    fs.writeFileSync(
+      path.join(projectPath, 'api/src/functions/graphql.ts'),
+      "import { createGraphQLHandler } from '@cedarjs/graphql-server'\n" +
+        'export const handler = createGraphQLHandler({ sdls: {} })\n',
+    )
+    vi.stubEnv('CEDAR_CWD', projectPath)
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    fs.rmSync(projectPath, { recursive: true, force: true })
+  })
+
+  it('does not create a server on load when the custom Babel config fails', async () => {
+    fs.writeFileSync(
+      path.join(projectPath, 'api/babel.config.js'),
+      "throw new Error('broken Babel config')\n",
+    )
+
+    const viteServer = await createApiViteServer()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+    try {
+      const result = await viteServer.transformRequest(
+        path.join(projectPath, 'api/src/functions/graphql.ts'),
+        { ssr: true },
+      )
+
+      expect(result?.code).toContain('__cedar_graphqlOptions')
+      expect(result?.code).toContain('??= ')
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining('[cedar-api-babel-transform] Failed'),
+      )
+    } finally {
+      warn.mockRestore()
+      await viteServer.close()
+    }
   })
 })

@@ -381,8 +381,8 @@ export async function createApiViteServer(): Promise<ViteDevServer> {
             // Without a user Babel config there is nothing left for Babel to
             // do — Vite's own pipeline strips TypeScript — so only return the
             // string-transformed code (if it changed at all). When no exact
-            // map is available (gqlorm injection or OTel wrapping changed the
-            // code), derive one by diffing input and output so that line
+            // map is available (another transform than the options extract
+            // changed the code), derive one by diffing input and output so that line
             // insertions still map every unchanged line — and therefore
             // ssrFixStacktrace positions — correctly.
             if (!babelPlugins) {
@@ -437,7 +437,16 @@ export async function createApiViteServer(): Promise<ViteDevServer> {
               `[cedar-api-babel-transform] Failed to transform ${id}: ${String(err)}`,
             )
 
-            return null
+            if (sourceCode === code) {
+              return null
+            }
+
+            // Keep the transforms that worked. Without them, graphql.ts would
+            // create a GraphQL server that exits the process on schema errors
+            return {
+              code: sourceCode,
+              map: sourceMap ?? generateDiffSourceMap(code, sourceCode),
+            }
           }
         },
       },
