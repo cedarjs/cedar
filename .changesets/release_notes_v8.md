@@ -713,8 +713,7 @@ yarn cedar g dbAuth --webauthn --skip-change --skip-forgot --skip-login \
 The page shows when each passkey was added if you add
 `createdAt DateTime @default(now())` to your `UserCredential` model, and
 `allowedCredentialFields: ['createdAt']` to the `webAuthn` options in
-`api/src/functions/auth.ts`. Passkeys that your users already have get the time of
-the migration. If your app also uses OAuth, set
+`api/src/functions/auth.ts`. If your app also uses OAuth, set
 `redirects.afterConfirm` to `/passkeys` in the `OAuthHandler` options. That's where
 users come back to when they confirm who they are with their provider.
 

@@ -395,40 +395,26 @@ function escapeRegExp(str: string) {
 }
 
 /**
- * The notes to print when the user kept their `functions/auth.ts` (or `.js`),
- * and it doesn't have the same providers as `--oauth`. Empty if it does.
+ * The notes to print when the user kept their `functions/auth.ts` (or `.js`).
+ * It can have been edited in any way, so this doesn't try to tell which providers
+ * are in it.
  */
 function keptAuthFunctionNotes(
-  content: string,
   fileName: string,
   providers: OAuthProviderName[],
 ) {
-  // Looks for the key in `providers`, because its value can be any strategy.
-  // A key that's commented out doesn't match
-  const configured = KNOWN_OAUTH_PROVIDERS.filter((provider) =>
-    new RegExp(`(?:^|[{,])[ \\t]*${provider}[ \\t]*:`, 'm').test(content),
-  )
-  const missing = providers.filter((provider) => !configured.includes(provider))
-  const extra = configured.filter((provider) => !providers.includes(provider))
-
-  if (missing.length === 0 && extra.length === 0) {
-    return []
-  }
-
   return [
     '',
     colors.warning(
       `Your OAuth providers were not changed, because ${fileName} was not ` +
         'overwritten.',
     ),
-    ...(missing.length > 0
-      ? [`Users can't log in with these yet: ${missing.join(', ')}`]
-      : []),
-    ...(extra.length > 0
-      ? [`Users can still log in with these: ${extra.join(', ')}`]
-      : []),
-    'Edit the providers in that file, or run the command again and overwrite it.',
-    'Overwriting it also removes any changes you have made to it.',
+    'Users can log in with the providers that are in that file.',
+    providers.length > 0
+      ? `Make sure that it has these, and no others: ${providers.join(', ')}`
+      : 'Remove `OAuthHandler` from it if you do not want any.',
+    'You can also run the command again and overwrite the file. That removes any',
+    'changes you have made to it.',
   ]
 }
 
@@ -439,7 +425,8 @@ function keptAuthFunctionNotes(
  * every run starts from the same source and produces the same result.
  *
  * If the user chose to keep their existing file it's left alone, and `notes`
- * gets a message about the providers that differ from the selected ones.
+ * gets a message about it. With no `providers` that's only for a file that uses
+ * OAuth.
  */
 export function configureOAuthProvidersTask(
   providers: OAuthProviderName[],
@@ -462,13 +449,14 @@ export function configureOAuthProvidersTask(
 
       // Only a file that was just generated from the template has the markers
       if (!content.includes('// @oauth-provider:')) {
-        notes.push(
-          ...keptAuthFunctionNotes(
-            content,
-            `api/src/functions/auth.${ext}`,
-            providers,
-          ),
-        )
+        if (providers.length > 0 || content.includes('OAuthHandler')) {
+          notes.push(
+            ...keptAuthFunctionNotes(
+              `api/src/functions/auth.${ext}`,
+              providers,
+            ),
+          )
+        }
 
         return
       }

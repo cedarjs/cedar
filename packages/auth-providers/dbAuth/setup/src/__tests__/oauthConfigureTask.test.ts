@@ -101,18 +101,12 @@ describe('configureOAuthProvidersTask', () => {
   })
 
   describe('when the user keeps their existing auth function', () => {
-    function setupExisting(providers: ('google' | 'github')[]) {
-      vol.fromJSON({ [authFunctionPath]: pristineTemplate })
-      configureOAuthProvidersTask(providers).task()
-
-      return memfs.readFileSync(authFunctionPath, 'utf-8').toString()
-    }
-
-    it('says which providers are missing and which are still there', () => {
-      const existing = setupExisting(['google'])
+    it('leaves the file alone and says so', () => {
+      const existing = 'new OAuthHandler(event, context, { providers })'
+      vol.fromJSON({ [authFunctionPath]: existing })
       const notes: string[] = []
 
-      configureOAuthProvidersTask(['github'], notes).task()
+      configureOAuthProvidersTask(['google', 'github'], notes).task()
 
       expect(memfs.readFileSync(authFunctionPath, 'utf-8').toString()).toEqual(
         existing,
@@ -120,68 +114,34 @@ describe('configureOAuthProvidersTask', () => {
       expect(notes.join('\n')).toMatchInlineSnapshot(`
         "
         Your OAuth providers were not changed, because api/src/functions/auth.ts was not overwritten.
-        Users can't log in with these yet: github
-        Users can still log in with these: google
-        Edit the providers in that file, or run the command again and overwrite it.
-        Overwriting it also removes any changes you have made to it."
+        Users can log in with the providers that are in that file.
+        Make sure that it has these, and no others: google, github
+        You can also run the command again and overwrite the file. That removes any
+        changes you have made to it."
       `)
     })
 
-    it('does not mention missing providers when there are only extra ones', () => {
-      setupExisting(['google', 'github'])
+    it('says so when the user wants no providers', () => {
+      vol.fromJSON({ [authFunctionPath]: 'new OAuthHandler(event)' })
       const notes: string[] = []
 
-      configureOAuthProvidersTask(['google'], notes).task()
+      configureOAuthProvidersTask([], notes).task()
 
-      expect(notes).toContain('Users can still log in with these: github')
-      expect(notes.join('\n')).not.toContain("can't log in")
+      expect(notes.join('\n')).toMatchInlineSnapshot(`
+        "
+        Your OAuth providers were not changed, because api/src/functions/auth.ts was not overwritten.
+        Users can log in with the providers that are in that file.
+        Remove \`OAuthHandler\` from it if you do not want any.
+        You can also run the command again and overwrite the file. That removes any
+        changes you have made to it."
+      `)
     })
 
-    it('says so when the file has no OAuth support at all', () => {
-      vol.fromJSON({ [authFunctionPath]: 'export const handler = () => {}' })
+    it('says nothing when the user wants no providers and has none', () => {
+      vol.fromJSON({ [authFunctionPath]: 'new DbAuthHandler(event)' })
       const notes: string[] = []
 
-      configureOAuthProvidersTask(['google', 'github'], notes).task()
-
-      expect(notes).toContain(
-        "Users can't log in with these yet: google, github",
-      )
-      expect(notes.join('\n')).not.toContain('can still log in')
-    })
-
-    it('finds providers that have been edited by hand', () => {
-      vol.fromJSON({
-        [authFunctionPath]: [
-          'const providers = {',
-          '  google: createOidcStrategy(GOOGLE_PRESET, credentials),',
-          '  // github: githubProvider({}),',
-          '}',
-        ].join('\n'),
-      })
-      const notes: string[] = []
-
-      configureOAuthProvidersTask(['github'], notes).task()
-
-      expect(notes).toContain("Users can't log in with these yet: github")
-      expect(notes).toContain('Users can still log in with these: google')
-    })
-
-    it('finds providers that are all on one line', () => {
-      vol.fromJSON({
-        [authFunctionPath]: 'const p = { google: a(), github: b() }',
-      })
-      const notes: string[] = []
-
-      configureOAuthProvidersTask(['google', 'github'], notes).task()
-
-      expect(notes).toEqual([])
-    })
-
-    it('says nothing when the file already has the selected providers', () => {
-      setupExisting(['google', 'github'])
-      const notes: string[] = []
-
-      configureOAuthProvidersTask(['github', 'google'], notes).task()
+      configureOAuthProvidersTask([], notes).task()
 
       expect(notes).toEqual([])
     })
