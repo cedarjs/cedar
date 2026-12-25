@@ -123,7 +123,8 @@ export const handler = async (
       redirects: {
         afterLogin: '/',
         // Where users come back to when they've confirmed who they are with a
-        // provider. This is the page where they manage their passkeys
+        // provider. `yarn cedar generate dbAuth` generates this page, where
+        // they manage their passkeys. Change this if you use another page
         afterConfirm: '/passkeys',
         error: '/login',
       },

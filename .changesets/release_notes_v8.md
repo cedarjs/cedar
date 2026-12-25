@@ -620,7 +620,8 @@ don't need it. This affects three things:
 
   This overwrites the page, including changes you've made to it. It also generates
   a page where users [manage their passkeys](#users-can-manage-their-passkeys-in-dbauth).
-  Add `--skip-passkeys` if you don't want that one. If your app uses
+  Add `--skip-passkeys` if you don't want that one, or if your app already has a
+  `PasskeysPage`, because the command overwrites that too. If your app uses
   dbAuth's OAuth, the new page has buttons for Google and GitHub. Delete the ones
   you don't use, and add buttons for other providers again.
 

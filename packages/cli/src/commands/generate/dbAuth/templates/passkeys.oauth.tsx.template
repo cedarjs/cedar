@@ -39,7 +39,7 @@ const PasskeysPage = () => {
   const [pending, setPending] = useState(false)
 
   useEffect(() => {
-    webAuthn?.isSupported().then(setPasskeysSupported)
+    webAuthn?.isSupported().then(setPasskeysSupported).catch(showError)
   }, [webAuthn])
 
   const loadPasskeys = useCallback(async () => {

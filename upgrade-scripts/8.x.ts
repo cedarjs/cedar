@@ -910,7 +910,8 @@ async function main() {
       'The command also generates a page where logged in users add and delete\n' +
         'their passkeys, at /passkeys. It is how existing users get a passkey,\n' +
         'because the login page does not ask them to add one. Use\n' +
-        '`--skip-passkeys` if you do not want it.',
+        '`--skip-passkeys` if you do not want it, or if your app already has a\n' +
+        '`PasskeysPage`, because the command overwrites that too.',
       'The command overwrites the login page, including changes you have made to it.\n' +
         'If your app uses the OAuth support in dbAuth, the new page has buttons\n' +
         'for Google and GitHub. Delete the ones you do not use, and add buttons\n' +
