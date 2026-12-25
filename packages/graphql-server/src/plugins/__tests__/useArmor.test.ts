@@ -27,10 +27,12 @@ vi.mock('../../makeMergedSchema', () => {
             author: Author
           }
 
+          directive @skipAuth on FIELD_DEFINITION
+
           type Query {
-            author: Author
-            posts: [Post!]!
-            post(id: Int!): Post
+            author: Author @skipAuth
+            posts: [Post!]! @skipAuth
+            post(id: Int!): Post @skipAuth
           }
         `,
         resolvers: {

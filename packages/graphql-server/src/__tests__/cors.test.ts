@@ -18,13 +18,15 @@ vi.mock('../makeMergedSchema', () => {
     makeMergedSchema: () =>
       makeExecutableSchema({
         typeDefs: /* GraphQL */ `
+          directive @skipAuth on FIELD_DEFINITION
+
           type Query {
-            me: User!
+            me: User! @skipAuth
           }
 
           type Query {
-            forbiddenUser: User!
-            getUser(id: Int!): User!
+            forbiddenUser: User! @skipAuth
+            getUser(id: Int!): User! @skipAuth
           }
 
           type User {

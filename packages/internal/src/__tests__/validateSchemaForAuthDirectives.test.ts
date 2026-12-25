@@ -4,6 +4,7 @@ import { CodeFileLoader } from '@graphql-tools/code-file-loader'
 import { loadTypedefs } from '@graphql-tools/load'
 import { mergeTypeDefs } from '@graphql-tools/merge'
 import type { DocumentNode } from 'graphql'
+import { gql } from 'graphql-tag'
 import { describe, beforeAll, afterAll, test, expect } from 'vitest'
 
 import { getPaths } from '@cedarjs/project-config'
@@ -69,17 +70,46 @@ describe('SDL uses auth directives', () => {
       ).resolves.not.toThrowError()
     })
 
-    test('with a built-in @deprecated directive', async () => {
-      await expect(
-        validateSdlFile('todosWithBuiltInDirectives'),
-      ).resolves.not.toThrowError()
-    })
+    test.each(['@requireAuth', '@skipAuth', '@custom'])(
+      'with a built-in directive together with %s',
+      (directive) => {
+        const document = gql`
+          type Query {
+            oldTodos: String @deprecated(reason: "Use todos") ${directive}
+          }
+        `
+
+        expect(() => validateSchema(document)).not.toThrowError()
+      },
+    )
   })
 
   describe('SDL is invalid', () => {
     test('because missing directives', async () => {
       await expect(validateSdlFile('todos')).rejects.toThrowError(
         DIRECTIVE_REQUIRED_ERROR_MESSAGE,
+      )
+    })
+
+    test('because the only directive is a built-in one', async () => {
+      await expect(
+        validateSdlFile('todosWithBuiltInDirectives'),
+      ).rejects.toThrowError(
+        `${DIRECTIVE_REQUIRED_ERROR_MESSAGE} for\n- todosWithBuiltInDeprecatedDirective Query`,
+      )
+    })
+
+    // The fixture project doesn't have Realtime set up
+    test('because a subscription is missing a directive', () => {
+      const document = gql`
+        type Subscription {
+          newTodo: String
+          newPublicTodo: String @skipAuth
+        }
+      `
+
+      expect(() => validateSchema(document)).toThrowError(
+        `${DIRECTIVE_REQUIRED_ERROR_MESSAGE} for\n- newTodo Subscription \n`,
       )
     })
 
