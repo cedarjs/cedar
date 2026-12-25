@@ -1,4 +1,3 @@
-import fs from 'node:fs'
 import { glob } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -42,6 +41,7 @@ import {
   createPrismaClientFileMatcher,
   getConfig,
   getPaths,
+  resolveImportPath,
 } from '@cedarjs/project-config'
 
 import { describeThrown } from './lib/describeThrown.js'
@@ -57,24 +57,6 @@ import {
 } from './plugins/vite-plugin-cedar-log-formatter-dev.js'
 import { applyOtelWrapping } from './plugins/vite-plugin-cedar-otel-wrapping.js'
 import { cedarjsJobPathInjectorPlugin } from './plugins/vite-plugin-cedarjs-job-path-injector.js'
-
-function resolveWithExtensions(id: string): string {
-  // A bare `fs.existsSync(id)` also returns true for directories (e.g. a
-  // directory-named-import target). Since this plugin's resolveId return
-  // short-circuits Vite's resolveId chain, that would incorrectly claim the
-  // bare directory path as fully resolved instead of letting a later plugin
-  // (e.g. one resolving directory-named imports) handle it.
-  if (fs.existsSync(id) && fs.statSync(id).isFile()) {
-    return id
-  }
-  for (const ext of ['.js', '.ts', '.jsx', '.tsx', '.mjs', '.mts']) {
-    const withExt = id + ext
-    if (fs.existsSync(withExt)) {
-      return withExt
-    }
-  }
-  return id
-}
 
 const LAMBDA_FUNCTIONS: Record<string, CedarHandler> = {}
 
@@ -270,9 +252,8 @@ export async function createApiViteServer(): Promise<ViteDevServer> {
           }
 
           if (id.startsWith('src/')) {
-            return resolveWithExtensions(
-              path.join(cedarPaths.api.src, id.slice(4)),
-            )
+            const importPath = path.join(cedarPaths.api.src, id.slice(4))
+            return resolveImportPath(importPath) ?? importPath
           }
 
           return null

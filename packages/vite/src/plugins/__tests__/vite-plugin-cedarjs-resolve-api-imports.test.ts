@@ -70,4 +70,13 @@ describe('api/ bare-specifier imports', () => {
       "
     `)
   })
+
+  it('resolves names with dots in them to the right file', async () => {
+    // There's also a `users.ts`, which neither of the imports refer to
+    const code = await testTransformation('dottedImports.ts')
+
+    expect(code).toContain('"users.service.ts"')
+    expect(code).toContain('"users.json"')
+    expect(code).not.toContain('"users.ts"')
+  })
 })

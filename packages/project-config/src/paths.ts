@@ -121,6 +121,49 @@ export const resolveFile = (
   return null
 }
 
+/**
+ * Finds the module that a directory import refers to: the directory's index
+ * file or, if it doesn't have one, the file with the same name as the
+ * directory (`services/users` is `services/users/users.ts`).
+ */
+export function resolveDirectoryModule(dirPath: string): string | null {
+  return (
+    resolveFile(path.join(dirPath, 'index')) ??
+    resolveFile(path.join(dirPath, path.basename(dirPath)))
+  )
+}
+
+/**
+ * Finds the file that an import refers to. `importPath` is the absolute path of
+ * the import, and can be:
+ *
+ * - the path to a file
+ * - a path without an extension
+ * - a path with a JS extension for a TS file (`users.js` is `users.ts`)
+ * - a directory, see `resolveDirectoryModule`
+ */
+export function resolveImportPath(importPath: string): string | null {
+  // `statSync` throws for bundlers' virtual modules, which have a null byte in
+  // their id. `existsSync` returns false for them.
+  if (fs.existsSync(importPath) && fs.statSync(importPath).isFile()) {
+    return importPath
+  }
+
+  // Only JS extensions are removed, because names can have dots in them.
+  // `users.service` doesn't refer to `users.ts`.
+  const withoutJsExtension = importPath.replace(/\.(?:[cm]?js|jsx)$/, '')
+
+  for (const candidate of [importPath, withoutJsExtension]) {
+    const filePath = resolveFile(candidate) ?? resolveDirectoryModule(candidate)
+
+    if (filePath) {
+      return filePath
+    }
+  }
+
+  return null
+}
+
 /** Path constants that are relevant to a Cedar project */
 const getPathsCache = new Map<string, Paths>()
 export function getPaths(BASE_DIR: string = getBaseDir()) {
