@@ -23,6 +23,11 @@ export function applyLazyGraphqlHandler(code: string): string | null {
     sourceType: 'module',
   })
 
+  // The call can use any name the file has in scope, so the names added around
+  // it must not shadow one of them
+  const cached = unusedName('cachedHandler', code)
+  const args = unusedName('handlerArgs', code)
+
   const s = new MagicString(code)
 
   new Visitor({
@@ -36,11 +41,15 @@ export function applyLazyGraphqlHandler(code: string): string | null {
       ) {
         s.appendLeft(
           node.start,
-          '((handler) => (...args) => (handler ??= ',
-        ).appendRight(node.end, ')(...args))()')
+          `((${cached}) => (...${args}) => (${cached} ??= `,
+        ).appendRight(node.end, `)(...${args}))()`)
       }
     },
   }).visit(program)
 
   return s.hasChanged() ? s.toString() : null
+}
+
+function unusedName(name: string, code: string): string {
+  return code.includes(name) ? unusedName(`_${name}`, code) : name
 }

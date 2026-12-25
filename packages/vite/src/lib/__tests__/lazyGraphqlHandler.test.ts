@@ -17,8 +17,9 @@ describe('applyLazyGraphqlHandler', () => {
     expect(code).toBe(
       "import { createGraphQLHandler } from '@cedarjs/graphql-server'\n" +
         'export const __cedar_graphqlOptions = { services }\n' +
-        'export const handler = ((handler) => (...args) => (handler ??= ' +
-        'createGraphQLHandler(__cedar_graphqlOptions))(...args))()\n',
+        'export const handler = ((cachedHandler) => (...handlerArgs) => ' +
+        '(cachedHandler ??= createGraphQLHandler(__cedar_graphqlOptions))' +
+        '(...handlerArgs))()\n',
     )
   })
 
@@ -29,8 +30,23 @@ describe('applyLazyGraphqlHandler', () => {
     )
 
     expect(code).toContain(
-      'export const handler = wrap(((handler) => (...args) => (handler ??= ' +
-        'create(__cedar_graphqlOptions))(...args))())\n',
+      'export const handler = wrap(((cachedHandler) => (...handlerArgs) => ' +
+        '(cachedHandler ??= create(__cedar_graphqlOptions))' +
+        '(...handlerArgs))())\n',
+    )
+  })
+
+  it('does not shadow names that the file uses', () => {
+    const code = transform(
+      "import { createGraphQLHandler as handlerArgs } from '@cedarjs/graphql-server'\n" +
+        'const cachedHandler = 1\n' +
+        'export const handler = handlerArgs({ services })\n',
+    )
+
+    expect(code).toContain(
+      'export const handler = ((_cachedHandler) => (..._handlerArgs) => ' +
+        '(_cachedHandler ??= handlerArgs(__cedar_graphqlOptions))' +
+        '(..._handlerArgs))()\n',
     )
   })
 
