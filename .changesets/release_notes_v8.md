@@ -967,11 +967,11 @@ If you pass `--build-directory`, Storybook is built to that path in `web/`. So
 
 ## The GraphQL server checks auth directives when it starts
 
-Every query and mutation needs `@requireAuth`, `@skipAuth` or a custom
-directive. The same goes for subscriptions if you use Realtime. `yarn cedar build`
-checks the SDL files in your project, and the GraphQL server checks the complete
-schema when it starts. If a field is missing a directive, the server logs which
-one and exits:
+Every query, mutation and subscription needs `@requireAuth`, `@skipAuth` or a
+custom directive. GraphQL's own directives, like `@deprecated`, don't count.
+`yarn cedar build` checks the SDL files in your project, and the GraphQL server
+checks the complete schema when it starts. If a field is missing a directive, the
+server logs which one and exits:
 
 ```
 You must specify one of @requireAuth, @skipAuth or a custom directive for
@@ -1007,3 +1007,6 @@ field: `extensions: { directives: { requireAuth: {} } }`.
 
 It also matters for tests and scripts that call `createGraphQLHandler` or
 `createGraphQLServer` with a schema of their own.
+
+If the build fails for a field that only has `@deprecated`, add `@requireAuth` to
+it, or `@skipAuth` if it should be public.

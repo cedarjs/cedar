@@ -12,8 +12,6 @@ import {
 import type { RootField } from '@cedarjs/graphql-server'
 import { getPaths } from '@cedarjs/project-config'
 
-import { isServerFileSetup, isRealtimeSetup } from './project.js'
-
 export { DIRECTIVE_REQUIRED_ERROR_MESSAGE } from '@cedarjs/graphql-server'
 
 export const DIRECTIVE_INVALID_ROLE_TYPES_ERROR_MESSAGE =
@@ -39,18 +37,11 @@ export const RESERVED_TYPES = [
 
 export function validateSchema(
   schemaDocumentNode: DocumentNode,
-  typesToCheck: string[] = ['Query', 'Mutation'],
+  typesToCheck: string[] = ['Query', 'Mutation', 'Subscription'],
 ) {
   const rootFields: RootField[] = []
   const reservedNameValidationOutput: Record<string, any> = []
   const directiveRoleValidationOutput: Record<string, any> = []
-
-  // If subscriptions are enabled with Cedar Realtime, then enforce a rule
-  // that a Subscription type needs to have an authentication directive applied,
-  // just as Query and Mutation require
-  if (isServerFileSetup() && isRealtimeSetup()) {
-    typesToCheck.push('Subscription')
-  }
 
   visit(schemaDocumentNode, {
     InterfaceTypeDefinition(typeNode) {

@@ -625,7 +625,7 @@ For production, make a request wherever your `/graphql` function exists.
 
 ## Verifying GraphQL Schema
 
-In order to keep your GraphQL endpoint and services secure, you must specify one of `@requireAuth`, `@skipAuth` or a custom directive on **every** query and mutation defined in your SDL. If you use [Realtime](realtime.md), the same goes for every subscription.
+In order to keep your GraphQL endpoint and services secure, you must specify one of `@requireAuth`, `@skipAuth` or a custom directive on **every** query, mutation and subscription defined in your SDL. GraphQL's own directives, like `@deprecated`, don't count, because they don't protect the field.
 
 Cedar will verify that your schema complies with these rules when:
 
@@ -640,7 +640,7 @@ If any fail this check, you will see:
 
 ### Build-time Verification
 
-When building via the `yarn cedar build` command and the SDL fails verification, you will see output that lists each query or mutation missing the directive:
+When building via the `yarn cedar build` command and the SDL fails verification, you will see output that lists each query, mutation or subscription missing the directive:
 
 ```bash
 ✔ Generating Prisma Client...
@@ -663,7 +663,7 @@ You must specify one of @requireAuth, @skipAuth or a custom directive for
 
 ### Dev Server Verification
 
-When launching the dev server via the `yarn cedar dev` command, you will see output that lists each query or mutation missing the directive:
+When launching the dev server via the `yarn cedar dev` command, you will see output that lists each query, mutation or subscription missing the directive:
 
 ```bash
 gen | Generating TypeScript definitions and GraphQL schemas...
@@ -1525,7 +1525,7 @@ Whatever types and fields are defined in your SDL is data that anyone can access
 
 Cedar [encourages being secure by default](directives) by defaulting all queries and mutations to have the `@requireAuth` directive when generating SDL or a service.
 
-When your app builds and your server starts up, Cedar checks that **all** queries and mutations have `@requireAuth`, `@skipAuth` or a custom directive applied. If you use [Realtime](realtime.md), it checks subscriptions too. See [Verifying GraphQL Schema](#verifying-graphql-schema) for what's checked when.
+When your app builds and your server starts up, Cedar checks that **all** queries, mutations and subscriptions have `@requireAuth`, `@skipAuth` or a custom directive applied. See [Verifying GraphQL Schema](#verifying-graphql-schema) for what's checked when.
 
 If not, then your build will fail:
 

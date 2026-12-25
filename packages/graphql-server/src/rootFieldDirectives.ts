@@ -1,3 +1,4 @@
+import { specifiedDirectives } from 'graphql'
 import type { DirectiveNode, GraphQLSchema } from 'graphql'
 
 export const DIRECTIVE_REQUIRED_ERROR_MESSAGE =
@@ -13,6 +14,8 @@ export interface RootField {
 // schema
 const EXEMPT_QUERIES = ['cedar', 'cedarjs', 'redwood', 'currentUser']
 
+const BUILT_IN_DIRECTIVES = specifiedDirectives.map(({ name }) => name)
+
 /**
  * The queries that expose Cedar's own details, and `currentUser`, don't need a
  * directive.
@@ -25,12 +28,22 @@ export function isExemptRootField({
 }
 
 /**
- * Throws an error that lists every root field without a directive. Both the
- * build and the GraphQL server use this, so they enforce the same rule.
+ * GraphQL's own directives, like `@deprecated`, don't protect a field.
+ */
+function hasCedarDirective({ directives = [] }: RootField) {
+  return directives.some(
+    ({ name }) => !BUILT_IN_DIRECTIVES.includes(name.value),
+  )
+}
+
+/**
+ * Throws an error that lists every root field that doesn't have `@requireAuth`,
+ * `@skipAuth` or a custom directive. Both the build and the GraphQL server use
+ * this, so they enforce the same rule.
  */
 export function assertRootFieldsHaveDirectives(rootFields: RootField[]) {
   const unprotectedFields = rootFields.filter(
-    (field) => !isExemptRootField(field) && !field.directives?.length,
+    (field) => !isExemptRootField(field) && !hasCedarDirective(field),
   )
 
   if (unprotectedFields.length > 0) {
@@ -49,14 +62,11 @@ export function assertRootFieldsHaveDirectives(rootFields: RootField[]) {
  * `useCedarDirective` finds the directives it runs. No directive can run for a
  * field without an AST node, so such a field counts as unprotected.
  */
-export function assertSchemaHasDirectives(
-  schema: GraphQLSchema,
-  { includeSubscriptions }: { includeSubscriptions: boolean },
-) {
+export function assertSchemaHasDirectives(schema: GraphQLSchema) {
   const rootTypes = [
     schema.getQueryType(),
     schema.getMutationType(),
-    includeSubscriptions ? schema.getSubscriptionType() : undefined,
+    schema.getSubscriptionType(),
   ]
 
   const rootFields = rootTypes.flatMap((type) =>

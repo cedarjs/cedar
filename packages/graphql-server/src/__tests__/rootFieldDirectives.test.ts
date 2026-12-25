@@ -151,6 +151,32 @@ describe('starting a server with unprotected root fields', () => {
     expect(message).toContain('- currentUser Mutation')
   })
 
+  it("does not count GraphQL's built-in directives as protection", async () => {
+    const message = await getStartError({
+      sdls: sdlsFor(gql`
+        type Query {
+          oldPosts: String @deprecated(reason: "Use posts")
+          oldPublicPosts: String @deprecated(reason: "Use posts") @skipAuth
+        }
+      `),
+    })
+
+    expect(message).toContain('- oldPosts Query')
+    expect(message).not.toContain('- oldPublicPosts Query')
+  })
+
+  it('crashes for unprotected subscriptions when realtime is not set up', async () => {
+    const message = await getStartError({
+      sdls: sdlsFor(gql`
+        type Subscription {
+          newMessage: String
+        }
+      `),
+    })
+
+    expect(message).toContain('- newMessage Subscription')
+  })
+
   it('crashes for unprotected subscriptions when realtime is set up', async () => {
     const message = await getStartError({
       realtime: {
@@ -213,19 +239,6 @@ describe('starting a server with protected root fields', () => {
     expect(yoga).toBeTruthy()
     expect(process.exit).not.toHaveBeenCalled()
   })
-
-  it('does not check subscriptions when realtime is not set up', async () => {
-    const { yoga } = await startServer({
-      sdls: sdlsFor(gql`
-        type Subscription {
-          newMessage: String
-        }
-      `),
-    })
-
-    expect(yoga).toBeTruthy()
-    expect(process.exit).not.toHaveBeenCalled()
-  })
 })
 
 describe('assertSchemaHasDirectives', () => {
@@ -238,8 +251,6 @@ describe('assertSchemaHasDirectives', () => {
     })
 
     expect(schema.getQueryType()?.getFields().fromCode.astNode).toBeUndefined()
-    expect(() =>
-      assertSchemaHasDirectives(schema, { includeSubscriptions: false }),
-    ).toThrow('- fromCode Query')
+    expect(() => assertSchemaHasDirectives(schema)).toThrow('- fromCode Query')
   })
 })

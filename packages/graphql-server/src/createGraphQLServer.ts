@@ -128,9 +128,7 @@ export const createGraphQLServer = async ({
       includeScalars,
     })
 
-    assertSchemaHasDirectives(schema, {
-      includeSubscriptions: Boolean(realtime),
-    })
+    assertSchemaHasDirectives(schema)
   } catch (e) {
     logger.fatal(e, '\n ⚠️ GraphQL server crashed \n')
 
