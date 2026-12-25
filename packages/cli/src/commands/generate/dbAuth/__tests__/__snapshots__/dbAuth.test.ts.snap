@@ -5966,8 +5966,7 @@ const PasskeysPage = () => {
                  * \`cedar setup auth dbAuth --oauth\`. Each link is a full-page
                  * navigation to the provider's authorize route — it must not
                  * be turned into a fetch/XHR call. The provider sends the user
-                 * back to \`redirects.afterConfirm\` in api/src/functions/auth.js,
-                 * also when they cancel
+                 * back to \`returnTo\`, also when they cancel
                  */}
                 <p>
                   You can also confirm with a linked account. When you come
@@ -5978,13 +5977,19 @@ const PasskeysPage = () => {
                 </p>
                 <div className="rw-button-group">
                   <a
-                    href={getOAuthUrl('google', { flow: 'confirm' })}
+                    href={getOAuthUrl('google', {
+                      flow: 'confirm',
+                      returnTo: routes.passkeys(),
+                    })}
                     className="rw-button rw-button-blue"
                   >
                     Google
                   </a>
                   <a
-                    href={getOAuthUrl('github', { flow: 'confirm' })}
+                    href={getOAuthUrl('github', {
+                      flow: 'confirm',
+                      returnTo: routes.passkeys(),
+                    })}
                     className="rw-button rw-button-blue"
                   >
                     GitHub

@@ -203,3 +203,35 @@ export function parseAuthorizeFlow(
 
   return 'login'
 }
+
+/**
+ * Returns `returnTo` if it's a path in the app, and `null` if it isn't. It comes
+ * from the URL, so without this check anyone could make a link to the app that
+ * ends at a site of their choice.
+ */
+export function parseReturnTo(returnTo: string): string | null {
+  const placeholderOrigin = 'http://cedar.invalid'
+
+  if (!returnTo.startsWith('/') || !URL.canParse(returnTo, placeholderOrigin)) {
+    return null
+  }
+
+  // Parsed the way browsers do it, because they read some paths as another site,
+  // like `//example.com` and `/\example.com`
+  const url = new URL(returnTo, placeholderOrigin)
+
+  // A page that passes its own URL can have the error from an earlier attempt
+  if (url.searchParams.has('error')) {
+    url.searchParams.delete('error')
+    url.searchParams.delete('provider')
+  }
+
+  const path = url.pathname + url.search + url.hash
+
+  // The pathname of `/.//example.com` is `//example.com`
+  if (url.origin !== placeholderOrigin || path.startsWith('//')) {
+    return null
+  }
+
+  return path
+}

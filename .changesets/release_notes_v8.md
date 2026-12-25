@@ -713,9 +713,7 @@ yarn cedar g dbAuth --webauthn --skip-change --skip-forgot --skip-login \
 The page shows when each passkey was added if you add
 `createdAt DateTime @default(now())` to your `UserCredential` model, and
 `allowedCredentialFields: ['createdAt']` to the `webAuthn` options in
-`api/src/functions/auth.ts`. If your app also uses OAuth, set
-`redirects.afterConfirm` to `/passkeys` in the `OAuthHandler` options. That's where
-users come back to when they confirm who they are with their provider.
+`api/src/functions/auth.ts`.
 
 You can also build your own page with the WebAuthn client:
 
@@ -770,11 +768,11 @@ await client?.register()
 - In an app that uses OAuth but not WebAuthn, call `confirmPassword(password)` from
   `@cedarjs/auth-dbauth-web/oauth`.
 - Users who only have an OAuth account confirm with their provider, at
-  `getOAuthUrl('google', { flow: 'confirm' })`. They come back to
-  `redirects.afterConfirm`, with an `error` param if they cancel or it fails.
+  `getOAuthUrl('google', { flow: 'confirm', returnTo: routes.account() })`. They come
+  back to `returnTo`, with an `error` param if they cancel or it fails.
 - Without a confirmation, `client.register()` and `client.deletePasskey()` throw an
-  error with `code: 'confirmation_required'`. Linking redirects to
-  `redirects.error` with `?error=confirmation_required`, and
+  error with `code: 'confirmation_required'`. Linking redirects to `returnTo`, or to
+  `redirects.error` without it, with `?error=confirmation_required`, and
   `unlinkOAuthProvider()` returns that error.
 
 The upgrade script lists the files that call `client.register()`.

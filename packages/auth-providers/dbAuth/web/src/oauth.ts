@@ -67,10 +67,26 @@ export interface OAuthClientOptions {
   dbAuthUrl?: string
 }
 
-export interface GetOAuthUrlOptions extends OAuthClientOptions {
-  /** Which account flow to start. Defaults to `'login'`. */
-  flow?: OAuthFlow
-}
+export type GetOAuthUrlOptions = OAuthClientOptions &
+  (
+    | {
+        /** Which account flow to start. Defaults to `'login'`. */
+        flow?: Extract<OAuthFlow, 'login' | 'signup'>
+        returnTo?: never
+      }
+    | {
+        flow: Extract<OAuthFlow, 'link' | 'confirm'>
+        /**
+         * The path of the page to come back to, for example `routes.account()`.
+         * If the flow fails, or the user cancels it, the page gets the error in
+         * its URL. Read it with `getOAuthError()`.
+         *
+         * Defaults to `redirects.afterLink` in the `OAuthHandler` options, and to
+         * `redirects.error` for errors.
+         */
+        returnTo?: string
+      }
+  )
 
 export interface UnlinkOAuthProviderSuccess {
   ok: true
@@ -96,10 +112,15 @@ export function getOAuthUrl(
   provider: string,
   options?: GetOAuthUrlOptions,
 ): string {
-  const flow = options?.flow ?? 'login'
+  const params = new URLSearchParams({ flow: options?.flow ?? 'login' })
+
+  if (options?.returnTo) {
+    params.set('returnTo', options.returnTo)
+  }
+
   const baseUrl = getDbAuthUrl(options?.dbAuthUrl)
 
-  return `${baseUrl}/oauth/${encodeURIComponent(provider)}/authorize?flow=${flow}`
+  return `${baseUrl}/oauth/${encodeURIComponent(provider)}/authorize?${params}`
 }
 
 /**

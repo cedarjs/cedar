@@ -1062,7 +1062,7 @@ To get only that page, for example in an app that already has the others, run:
 yarn cedar g dbAuth --webauthn --skip-change --skip-forgot --skip-login --skip-reset --skip-signup
 ```
 
-The page sends users who aren't logged in to the login page. When a user adds or deletes a passkey, it asks them to [confirm who they are](#confirming-who-the-user-is) with a passkey or their password. In apps that use dbAuth's [OAuth](#oauth), they can also confirm with their provider. The provider then sends them to `redirects.afterConfirm`, so set that to `/passkeys` in your `OAuthHandler` options. Delete the buttons for providers you don't use.
+The page sends users who aren't logged in to the login page. When a user adds or deletes a passkey, it asks them to [confirm who they are](#confirming-who-the-user-is) with a passkey or their password. In apps that use dbAuth's [OAuth](#oauth), they can also confirm with their provider. Delete the buttons for providers you don't use.
 
 To build your own page, use these functions:
 
@@ -1132,7 +1132,7 @@ Users can confirm in three ways:
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A passkey        | `await client.confirmIdentity()`                                                                                                                               |
 | A password       | `await client.confirmIdentity({ password })`, or [`confirmPassword(password)`](../how-to/oauth.md#confirming-who-the-user-is) if your app doesn't use WebAuthn |
-| An OAuth account | Navigate to `getOAuthUrl('google', { flow: 'confirm' })`. See [the OAuth how-to](../how-to/oauth.md#confirming-who-the-user-is)                                |
+| An OAuth account | Navigate to `getOAuthUrl('google', { flow: 'confirm', returnTo })`. See [the OAuth how-to](../how-to/oauth.md#confirming-who-the-user-is)                      |
 
 Then do what the user asked for. One confirmation is for one operation, and it has to be used within a minute. Logging in doesn't count as a confirmation.
 
@@ -1298,7 +1298,7 @@ return await oauthHandler.invoke()
 | `allowedUserFields?`    | Fields allowed back to the client in the session cookie payload. Defaults to `['id', 'email']`.                                                                                                                                                                                                 |
 | `providers`             | Configured providers, keyed by the path segment used in `/auth/oauth/{key}/...`.                                                                                                                                                                                                                |
 | `basePath?`             | Defaults to `/auth/oauth`.                                                                                                                                                                                                                                                                      |
-| `redirects`             | `{ afterLogin, afterSignup?, afterLink?, afterConfirm?, error }`. `afterSignup`/`afterLink` default to `afterLogin`, and `afterConfirm` defaults to `afterLink`. The error redirect gets `?error=<code>&provider=<name>` appended.                                                              |
+| `redirects`             | `{ afterLogin, afterSignup?, afterLink?, error }`. `afterSignup`/`afterLink` default to `afterLogin`. The error redirect gets `?error=<code>&provider=<name>` appended.                                                                                                                         |
 | `login`                 | The same `login` options that you pass to `DbAuthHandler`. [`login.handler()`](#loginhandler) is called when an existing user logs in. The other options are ignored.                                                                                                                           |
 | `signup`                | `{ enabled?, handler }` or `{ enabled: false }` to disable the signup flow entirely.                                                                                                                                                                                                            |
 | `sessionExpires`        | How long the minted session lasts, in seconds. Mirrors `DbAuthHandlerOptions['login'].expires`.                                                                                                                                                                                                 |
@@ -1316,10 +1316,10 @@ Every route lives under `basePath` (`/auth/oauth` by default), keyed by provider
 | Route                                                               | Method          | Behavior                                                                                                                                                                                                                                                                     |
 | ------------------------------------------------------------------- | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `{basePath}/{provider}/authorize?flow=login\|signup\|link\|confirm` | `GET`           | Redirects to the provider's authorization endpoint. `flow` defaults to `login`.                                                                                                                                                                                              |
-| `{basePath}/{provider}/callback`                                    | `GET` or `POST` | The provider's registered redirect URI. `POST` supports `form_post` callbacks (Apple-shaped providers). Redirects to `redirects.afterLogin`/`afterSignup`/`afterLink`/`afterConfirm` on success, or `redirects.error` on failure.                                            |
+| `{basePath}/{provider}/callback`                                    | `GET` or `POST` | The provider's registered redirect URI. `POST` supports `form_post` callbacks (Apple-shaped providers). Redirects to `redirects.afterLogin`/`afterSignup`/`afterLink` on success, or `redirects.error` on failure.                                                           |
 | `{basePath}/{provider}/unlink`                                      | `POST`          | Removes a linked identity from the current session's user. Requires a valid session cookie, that the user has [confirmed who they are](#confirming-who-the-user-is), and a trusted request `Origin` — see [`trustedOrigins`](#trustedorigins). Returns JSON, not a redirect. |
 
-When a logged-in user cancels a `confirm` flow, or it fails, the browser goes to `redirects.afterConfirm` or `redirects.afterLink` with the error, if you've set one of them. The error page is often the login page, which sends logged-in users somewhere else.
+The `link` and `confirm` flows come back to the page in the `returnTo` query param if there is one, both when they succeed and when they fail. It has to be a path in your app. See [Coming back to the same page](../how-to/oauth.md#coming-back-to-the-same-page).
 
 The web client (`@cedarjs/auth-dbauth-web/oauth`) builds these URLs for you — see the [how-to](../how-to/oauth.md#generated-pages-and-the-web-client-api) for `getOAuthUrl`, `confirmPassword`, `unlinkOAuthProvider`, and `getOAuthError`.
 

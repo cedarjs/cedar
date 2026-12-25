@@ -43,6 +43,11 @@ export interface OAuthTransactionData {
    * in. Not set for other flows.
    */
   sessionUserId?: string | number
+  /**
+   * Where a `link` or `confirm` flow ends, both when it succeeds and when it
+   * fails. It has been validated.
+   */
+  returnTo?: string
   /** Epoch milliseconds the transaction was created at, checked independently of the cookie's `Expires` attribute (which the browser, not the server, enforces). */
   createdAt: number
 }

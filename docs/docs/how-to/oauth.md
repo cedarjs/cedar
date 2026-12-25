@@ -199,7 +199,7 @@ Every provider supports five distinct account flows, and the whole point of sepa
 - **`confirm`** — lets the logged-in user [confirm who they are](#confirming-who-the-user-is) with a provider they have already linked. It doesn't change anything in your database, or who is logged in. If the provider identity isn't linked to the logged-in user's account, it fails with `unknown_identity`.
 - **`unlink`** — removes a provider identity from the current user's account. It needs the same confirmation as `link`. Unlike the other flows, this is a JSON `POST`, not a redirect round trip. It refuses to remove the last identity from an account that has no password set, or from any account if password logins are disabled with `login.enabled: false` (`cannot_unlink_last_identity`) — otherwise there would be no way left to log in to the account. If password logins are enabled, a user who wants to do that can set a password first, with the [forgot password](../auth/dbauth.md#forgotpasswordhandler) flow. It also requires the request to come from a trusted `Origin` — the app's own origin by default, or one listed in `trustedOrigins`/`cors.origin` (see [`trustedOrigins`](../auth/dbauth.md#trustedorigins)) — as a CSRF defense; a request from an untrusted origin fails with `untrusted_origin`.
 
-`login`, `signup`, `link`, and `confirm` are started by navigating the full page to the provider's `authorize` URL (`?flow=login|signup|link|confirm`, default `login`) and end with a `302` redirect back into your app — either to `redirects.afterLogin` / `afterSignup` / `afterLink` / `afterConfirm` on success, or to `redirects.error` with `?error=<code>&provider=<name>` appended on failure. When a logged-in user fails to [confirm who they are](#confirming-who-the-user-is), they go to `redirects.afterConfirm` with the same params instead. `unlink` returns `{ ok: true }` or `{ error: <code> }` directly.
+`login`, `signup`, `link`, and `confirm` are started by navigating the full page to the provider's `authorize` URL (`?flow=login|signup|link|confirm`, default `login`) and end with a `302` redirect back into your app — either to `redirects.afterLogin` / `afterSignup` / `afterLink` on success, or to `redirects.error` with `?error=<code>&provider=<name>` appended on failure. `link` and `confirm` can also [come back to the page that started them](#coming-back-to-the-same-page). `unlink` returns `{ ok: true }` or `{ error: <code> }` directly.
 
 The full set of error codes that can appear on the error redirect (or in the `unlink` JSON body):
 
@@ -243,6 +243,18 @@ The browser is redirected to `redirects.error` with the `login_rejected` code. T
 
 It's not called for the `link` and `confirm` flows, where the user is already logged in, or when `signup` creates a new account. Throw in `signup.handler()` to stop a signup.
 
+### Coming back to the same page
+
+Pass `returnTo` when a logged-in user links an account or [confirms who they are](#confirming-who-the-user-is):
+
+```tsx
+getOAuthUrl('github', { flow: 'link', returnTo: routes.account() })
+```
+
+The browser comes back to that page when the user is done. If they cancel, or something goes wrong, the page gets `?error=<code>&provider=<name>`. Show the error with `getOAuthError()`, like the [generated login page](#generated-pages-and-the-web-client-api) does.
+
+`returnTo` has to be a path in your app, like `/account`. Other URLs are ignored, so that nobody can use your app to send people to another site. Without `returnTo`, users go to `redirects.afterLink`, and errors go to `redirects.error`. That's usually the login page, which sends users who are logged in somewhere else. Errors also go there if the user has been logged out, or took so long that the flow expired.
+
 ### Confirming who the user is
 
 Users have to confirm who they are every time they link or unlink an account. Otherwise someone with a stolen session could link their own Google account, and use it to log in from then on. Logging in doesn't count as a confirmation.
@@ -255,6 +267,7 @@ import {
   getOAuthUrl,
   unlinkOAuthProvider,
 } from '@cedarjs/auth-dbauth-web/oauth'
+import { routes } from '@cedarjs/router'
 
 const linkGitHub = async (password: string) => {
   const result = await confirmPassword(password)
@@ -264,7 +277,10 @@ const linkGitHub = async (password: string) => {
     return
   }
 
-  window.location.href = getOAuthUrl('github', { flow: 'link' })
+  window.location.href = getOAuthUrl('github', {
+    flow: 'link',
+    returnTo: routes.account(),
+  })
 }
 ```
 
@@ -273,12 +289,17 @@ Do the same before you call `unlinkOAuthProvider()`. In an app that uses passkey
 Users without a password or a passkey confirm with a provider they have already linked. That's a link, like the ones for logging in:
 
 ```tsx
-<a href={getOAuthUrl('google', { flow: 'confirm' })}>Confirm with Google</a>
+<a
+  href={getOAuthUrl('google', {
+    flow: 'confirm',
+    returnTo: routes.account(),
+  })}
+>
+  Confirm with Google
+</a>
 ```
 
-The browser comes back to `redirects.afterConfirm`, and the user then has a minute to link or unlink an account. `afterConfirm` defaults to `afterLink`, so set at least one of them to the page where users manage their accounts. If you set up dbAuth with both OAuth and WebAuthn, `afterConfirm` is `/passkeys`, the generated page where users [manage their passkeys](../auth/dbauth.md#managing-passkeys).
-
-If the user cancels, or the confirmation fails for some other reason, the browser comes back to the same page with `?error=<code>&provider=<name>`. Show the error there with `getOAuthError()`, like the [generated login page](#generated-pages-and-the-web-client-api) does.
+When they come back, they have a minute to link or unlink an account.
 
 The provider decides if the user has to log in there. Someone who is already logged in to Google or GitHub in the same browser usually doesn't have to. That stops someone who has stolen the session, but not someone who is using the user's computer. A custom strategy can ask the provider for a new login when `ctx.flow` is `'confirm'`, if the provider supports that.
 
@@ -314,7 +335,7 @@ The signup page uses the same buttons with `{ flow: 'signup' }`. These have to b
 
 The web client exports four functions:
 
-- **`getOAuthUrl(provider, options?)`** — builds the absolute `authorize` URL for a provider. `options.flow` defaults to `'login'`; pass `'signup'`, `'link'` or `'confirm'` as needed.
+- **`getOAuthUrl(provider, options?)`** — builds the absolute `authorize` URL for a provider. `options.flow` defaults to `'login'`; pass `'signup'`, `'link'` or `'confirm'` as needed. For `'link'` and `'confirm'`, `options.returnTo` is [the page to come back to](#coming-back-to-the-same-page).
 - **`confirmPassword(password, options?)`** — lets the logged-in user [confirm who they are](#confirming-who-the-user-is) with their password, and resolves to `{ ok: true }` or `{ error: <message> }`.
 - **`unlinkOAuthProvider(provider, options?)`** — `POST`s to the `unlink` route with credentials included, and resolves to `{ ok: true }` or `{ error: <code> }`.
 - **`getOAuthError(searchParams)`** — extracts and narrows the `?error=<code>` query param from `window.location.search` (or a `URLSearchParams`) after a failed redirect; returns `null` if there's no recognized error code present.

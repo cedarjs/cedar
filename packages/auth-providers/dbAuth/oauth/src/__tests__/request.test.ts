@@ -4,6 +4,7 @@ import {
   normalizeOAuthRequest,
   parseAuthorizeFlow,
   parseOAuthRoute,
+  parseReturnTo,
 } from '../request'
 
 describe('parseOAuthRoute()', () => {
@@ -92,6 +93,42 @@ describe('parseAuthorizeFlow()', () => {
   it('falls back to login for unrecognized values', () => {
     expect(parseAuthorizeFlow({ flow: 'unlink' })).toBe('login')
     expect(parseAuthorizeFlow({ flow: 'nonsense' })).toBe('login')
+  })
+})
+
+describe('parseReturnTo()', () => {
+  it.each([
+    ['/', '/'],
+    ['/passkeys', '/passkeys'],
+    ['/account?tab=security#passkeys', '/account?tab=security#passkeys'],
+    ['/search?q=https://example.com', '/search?q=https://example.com'],
+    // The error from an earlier attempt
+    ['/account?tab=a&error=provider_error&provider=google', '/account?tab=a'],
+    ['/account?provider=google', '/account?provider=google'],
+  ])('accepts %s', (returnTo, expected) => {
+    expect(parseReturnTo(returnTo)).toBe(expected)
+  })
+
+  it.each([
+    '',
+    'account',
+    'https://example.com',
+    'javascript:alert(1)',
+    '//example.com',
+    '///example.com',
+    '/\\example.com',
+    '/\t/example.com',
+    '/\n/example.com',
+    '/.//example.com',
+    '/a/..//example.com',
+    '/%2e//example.com',
+    '//cedar.invalid//example.com',
+  ])('rejects %j', (returnTo) => {
+    expect(parseReturnTo(returnTo)).toBeNull()
+  })
+
+  it('never contains a line break', () => {
+    expect(parseReturnTo('/a\r\nSet-Cookie: b=c')).toBe('/aSet-Cookie:%20b=c')
   })
 })
 
