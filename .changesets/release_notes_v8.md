@@ -980,8 +980,9 @@ You must specify one of @requireAuth, @skipAuth or a custom directive for
 
 ### Upgrading
 
-If `yarn cedar build` passes and all your GraphQL fields are defined in
-`api/src/graphql` and `api/src/subscriptions`, you don't have to do anything.
+If `yarn cedar build` passes, and all your queries, mutations and subscriptions
+are in `type Query`, `type Mutation` and `type Subscription` in `api/src/graphql`
+and `api/src/subscriptions`, you don't have to do anything.
 
 This matters if you add queries, mutations or subscriptions in a way the build
 doesn't see. Examples are `typeDefs` in `schemaOptions`, or SDL that you import

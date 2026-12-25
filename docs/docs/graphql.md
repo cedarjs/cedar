@@ -688,7 +688,7 @@ api | - deletePost Mutation
 
 ### Server Start Verification
 
-The build reads the SDL files in your project. When the GraphQL server starts, it checks the complete schema it's about to serve. That includes what the build can't see, like fields you add with `schemaOptions`. If a query, mutation or subscription is missing a directive, the server logs which ones and exits:
+The build reads the SDL files in your project. When the GraphQL server starts, it checks the complete schema it's about to serve. That includes what the build can't see, like fields you add with `schemaOptions`. If any of the fields that need a directive don't have one, the server logs which ones and exits:
 
 ```bash
 ⚠️ GraphQL server crashed
