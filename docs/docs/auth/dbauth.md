@@ -429,7 +429,7 @@ To protect against CSRF, dbAuth rejects state-changing requests (any method othe
 
 - it has no `Origin` header at all (non-browser clients, like server-to-server calls, don't carry ambient cookies and aren't CSRF vectors)
 - the browser marks it as same-origin with a `Sec-Fetch-Site` header, which current browsers do for `https` and `localhost`
-- its `Origin` matches the host the request was sent to, which covers the standard Cedar setup where the web side proxies API requests through its own origin
+- its `Origin` matches the host the request was sent to, which covers the standard Cedar setup where the web side proxies API requests through its own origin. This doesn't apply if the browser's `Sec-Fetch-Site` header says the request comes from another origin
 - its `Origin` is listed in `trustedOrigins`
 - its `Origin` is listed in [`cors.origin`](#cors-config)
 

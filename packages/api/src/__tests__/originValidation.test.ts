@@ -37,6 +37,23 @@ describe('isRequestOriginTrusted', () => {
     },
   )
 
+  it.each(['same-site', 'cross-site'])(
+    'trusts a %s request from an origin in trustedOrigins',
+    (site) => {
+      const headers = new Headers({
+        origin: 'https://app.example.com',
+        'sec-fetch-site': site,
+      })
+
+      expect(
+        isRequestOriginTrusted(
+          { method: 'POST', headers, host: 'api.example.com' },
+          { trustedOrigins: 'https://app.example.com' },
+        ),
+      ).toBe(true)
+    },
+  )
+
   it('does not trust another origin when the browser says nothing', () => {
     expect(isTrusted({ origin: 'https://app.example.com' })).toBe(false)
   })

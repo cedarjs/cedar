@@ -116,6 +116,26 @@ beforeEach(() => {
 })
 
 describe('origin check', () => {
+  it.each(['cross-site', 'same-site'])(
+    'rejects a %s request that claims to be forwarded from its own origin',
+    async (site) => {
+      const response = await send(
+        { cors: { origin: true, credentials: true } },
+        {
+          headers: {
+            ...evil,
+            'sec-fetch-site': site,
+            'x-forwarded-host': 'evil.example',
+            'x-forwarded-proto': 'https',
+          },
+        },
+      )
+
+      expect(response.status).toBe(403)
+      expect(changeEmail).not.toHaveBeenCalled()
+    },
+  )
+
   it.each(['json', 'form', 'multipart'] as const)(
     'rejects a %s request with cookies from another site',
     async (body) => {
