@@ -30,6 +30,9 @@ export function builder(yargs: Argv) {
       description:
         'Include OAuth support for the given comma-separated providers ' +
         '(google, github), e.g. --oauth google,github',
+      // yargs falls back to the default for a bare `--oauth`, which would
+      // silently set up dbAuth without OAuth
+      requiresArg: true,
       type: 'string',
     })
     .option('createUserModel', {

@@ -1949,6 +1949,7 @@ yarn cedar setup auth <provider>
 | :------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `provider`          | Auth provider to configure. Choices are `auth0`, `azureActiveDirectory`, `clerk`, `dbAuth`, `ethereum`, `firebase`, `goTrue`, `magicLink`, `netlify`, `nhost`, and `supabase` |
 | `--force, -f`       | Overwrite existing configuration                                                                                                                                              |
+| `--verbose, -v`     | Log each setup step on its own line as it starts and finishes                                                                                                                 |
 
 `dbAuth` takes these additional options. You'll be prompted for the ones that apply to your project if you leave them out, except for `--oauth`.
 
