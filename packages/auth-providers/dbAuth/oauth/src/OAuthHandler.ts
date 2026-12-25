@@ -673,11 +673,11 @@ export class OAuthHandler<
       )
 
       const user = await this._findUserById(userId)
-      const hasPassword = Boolean(
-        user?.[this.options.authFields.hashedPassword],
-      )
+      const canLogInWithPassword =
+        this.options.login.enabled !== false &&
+        Boolean(user?.[this.options.authFields.hashedPassword])
 
-      if (!hasPassword) {
+      if (!canLogInWithPassword) {
         const allIdentities = await this.identities.findAllForUser(userId)
         if (allIdentities.length <= 1) {
           throw new CannotUnlinkLastIdentityError()
@@ -686,13 +686,13 @@ export class OAuthHandler<
 
       await this.identities.delete(userId, providerKey)
 
-      if (!hasPassword) {
+      if (!canLogInWithPassword) {
         // The guard above is advisory under concurrency: two simultaneous
-        // unlink requests from a passwordless user with exactly two
-        // identities can each observe two identities, both pass the guard,
-        // and both delete, leaving the account with zero login methods.
-        // Re-check the count after this delete and restore the row just
-        // removed if a concurrent unlink already took the account to zero.
+        // unlink requests from a user with exactly two identities, who can't
+        // log in with a password, can each observe two identities, both pass
+        // the guard, and both delete, leaving the account with zero login
+        // methods. Re-check the count after this delete and restore the row
+        // just removed if a concurrent unlink already took the account to zero.
         const remaining = await this.identities.findAllForUser(userId)
         if (remaining.length === 0) {
           await this.identities.create(
