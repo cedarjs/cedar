@@ -1,6 +1,5 @@
 import { pathToFileURL } from 'node:url'
 
-import fastifyMultiPart from '@fastify/multipart'
 import fastifyUrlData from '@fastify/url-data'
 import fg from 'fast-glob'
 import type {
@@ -36,9 +35,14 @@ export async function cedarFastifyGraphQLServer(
   cedarOptions.apiRootPath = coerceRootPath(cedarOptions.apiRootPath)
 
   fastify.register(fastifyUrlData)
-  // We register the multiPart plugin, but not the raw body plugin.
-  // This is to allow multi-part form data to be parsed - otherwise you get errors
-  fastify.register(fastifyMultiPart)
+  // GraphQL file uploads are sent as multipart form data, which Yoga parses. So
+  // the body is only read here, with Fastify's body limit applied. It has to be
+  // a buffer, because files can contain bytes that aren't valid text
+  fastify.addContentTypeParser(
+    'multipart/form-data',
+    { parseAs: 'buffer' },
+    (_req, body, done) => done(null, body),
+  )
 
   const method: HTTPMethods[] = ['GET', 'POST', 'OPTIONS']
 
@@ -195,6 +199,12 @@ export function isClientDisconnectError(e: unknown): boolean {
   return false
 }
 
+// `Buffer.isBuffer` doesn't say what kind of memory the buffer uses, but a
+// request body can't be shared memory. Fastify never creates such buffers
+function isBuffer(body: unknown): body is Buffer<ArrayBuffer> {
+  return Buffer.isBuffer(body)
+}
+
 function createFetchRequest(req: FastifyRequest, reply: FastifyReply) {
   const controller = new AbortController()
 
@@ -217,7 +227,7 @@ function createFetchRequest(req: FastifyRequest, reply: FastifyReply) {
   const requestBody =
     req.method === 'GET' || req.method === 'HEAD'
       ? undefined
-      : typeof req.body === 'string'
+      : typeof req.body === 'string' || isBuffer(req.body)
         ? req.body
         : req.body
           ? JSON.stringify(req.body)

@@ -2,7 +2,6 @@ import path from 'path'
 import { gunzipSync } from 'zlib'
 
 import fastifyCompress from '@fastify/compress'
-import fastifyMultipart from '@fastify/multipart'
 import {
   vi,
   beforeAll,
@@ -67,38 +66,6 @@ beforeAll(async () => {
 
 afterAll(() => {
   process.env.CEDAR_CWD = original_CEDAR_CWD
-})
-
-describe('CedarFastifyGraphqlServer Fastify Plugin', () => {
-  beforeAll(async () => {
-    vi.spyOn(console, 'warn').mockImplementation(() => {})
-    vi.spyOn(console, 'log').mockImplementation(() => {})
-  })
-
-  afterEach(() => {
-    vi.clearAllMocks()
-  })
-
-  afterAll(async () => {
-    vi.mocked(console.log).mockRestore()
-    vi.mocked(console.warn).mockRestore()
-  })
-
-  it('registers the fastify multipart plugin to support graphql-uploads', async () => {
-    const fastifyInstance = await createFastifyInstance()
-
-    const registerSpy = vi.spyOn(fastifyInstance, 'register')
-
-    // Although this is not how you normally register a plugin, we're going to
-    // doing it this way gives us the ability to spy on the register method
-    await cedarFastifyGraphQLServer(fastifyInstance, {
-      cedar: {},
-    })
-
-    expect(registerSpy).toHaveBeenCalledWith(fastifyMultipart)
-
-    await fastifyInstance.close()
-  })
 })
 
 describe('isClientDisconnectError', () => {

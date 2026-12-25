@@ -2424,7 +2424,6 @@ __metadata:
     "@cedarjs/project-config": "workspace:*"
     "@cedarjs/web-server": "workspace:*"
     "@fastify/compress": "catalog:"
-    "@fastify/multipart": "catalog:"
     "@fastify/url-data": "catalog:"
     "@types/aws-lambda": "catalog:"
     "@types/dotenv-defaults": "catalog:"
