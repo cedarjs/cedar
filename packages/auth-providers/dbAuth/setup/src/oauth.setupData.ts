@@ -447,8 +447,12 @@ export function configureOAuthProvidersTask(
 
       const content = fs.readFileSync(authFunctionPath, 'utf-8')
 
-      // Only a file that was just generated from the template has the markers
-      if (!content.includes('// @oauth-provider:')) {
+      // A newly generated file has the markers, but so does one that's left from
+      // a setup that failed before it got here. Without `providers` there's
+      // nothing to configure in a new file, so then it's always a kept one
+      const hasMarkers = content.includes('// @oauth-provider:')
+
+      if (providers.length === 0 || !hasMarkers) {
         if (providers.length > 0 || content.includes('OAuthHandler')) {
           notes.push(
             ...keptAuthFunctionNotes(

@@ -127,6 +127,9 @@ describe('configureOAuthProvidersTask', () => {
 
       configureOAuthProvidersTask([], notes).task()
 
+      expect(memfs.readFileSync(authFunctionPath, 'utf-8').toString()).toEqual(
+        'new OAuthHandler(event)',
+      )
       expect(notes.join('\n')).toMatchInlineSnapshot(`
         "
         Your OAuth providers were not changed, because api/src/functions/auth.ts was not overwritten.
@@ -135,6 +138,18 @@ describe('configureOAuthProvidersTask', () => {
         You can also run the command again and overwrite the file. That removes any
         changes you have made to it."
       `)
+    })
+
+    it('leaves a file from an unfinished setup alone when the user wants no providers', () => {
+      vol.fromJSON({ [authFunctionPath]: pristineTemplate })
+      const notes: string[] = []
+
+      configureOAuthProvidersTask([], notes).task()
+
+      expect(memfs.readFileSync(authFunctionPath, 'utf-8').toString()).toEqual(
+        pristineTemplate,
+      )
+      expect(notes.join('\n')).toContain('were not changed')
     })
 
     it('says nothing when the user wants no providers and has none', () => {
