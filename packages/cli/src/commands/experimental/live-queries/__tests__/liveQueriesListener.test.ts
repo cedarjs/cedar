@@ -30,10 +30,14 @@ const FIXTURE_PATH = path.resolve(
 
 type NotificationHandler = (msg: { payload?: string }) => Promise<void> | void
 
-const mocks = vi.hoisted(() => ({
+const mocks: {
+  invalidate: ReturnType<typeof vi.fn<(keys: string[]) => Promise<void>>>
+  loggerError: ReturnType<typeof vi.fn>
+  notificationHandler: NotificationHandler | undefined
+} = vi.hoisted(() => ({
   invalidate: vi.fn<(keys: string[]) => Promise<void>>(),
   loggerError: vi.fn(),
-  notificationHandler: undefined as NotificationHandler | undefined,
+  notificationHandler: undefined,
 }))
 
 vi.mock('pg', () => {
@@ -109,9 +113,13 @@ describe('liveQueriesListener template', () => {
     }
 
     await listenerModule.startLiveQueryListener()
-    expect(mocks.notificationHandler).toBeTypeOf('function')
+    const notify = mocks.notificationHandler
+    expect(notify).toBeTypeOf('function')
+    if (!notify) {
+      throw new Error('Expected notification handler to be registered')
+    }
 
-    await mocks.notificationHandler?.({
+    await notify({
       payload: JSON.stringify({
         table: 'User',
         operation: 'UPDATE',
@@ -124,7 +132,7 @@ describe('liveQueriesListener template', () => {
       'User:1',
     ])
 
-    await mocks.notificationHandler?.({
+    await notify({
       payload: JSON.stringify({
         table: 'BlogPost',
         operation: 'UPDATE',
@@ -137,7 +145,7 @@ describe('liveQueriesListener template', () => {
       'BlogPost:42',
     ])
 
-    await mocks.notificationHandler?.({
+    await notify({
       payload: JSON.stringify({
         table: 'Category',
         operation: 'DELETE',
@@ -150,7 +158,7 @@ describe('liveQueriesListener template', () => {
       'Category:abc',
     ])
 
-    await mocks.notificationHandler?.({
+    await notify({
       payload: JSON.stringify({
         table: 'Person',
         operation: 'INSERT',
