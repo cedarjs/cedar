@@ -1,6 +1,11 @@
 import { vi, beforeEach, describe, it, expect } from 'vitest'
 
-import { getOAuthUrl, unlinkOAuthProvider, getOAuthError } from '../oauth.js'
+import {
+  confirmPassword,
+  getOAuthError,
+  getOAuthUrl,
+  unlinkOAuthProvider,
+} from '../oauth.js'
 
 globalThis.RWJS_API_URL = '/.redwood/functions'
 
@@ -20,6 +25,14 @@ describe('getOAuthUrl', () => {
   it('builds a link flow URL', () => {
     expect(getOAuthUrl('github', { flow: 'link' })).toBe(
       '/.redwood/functions/auth/oauth/github/authorize?flow=link',
+    )
+  })
+
+  it('passes on the page to come back to', () => {
+    expect(
+      getOAuthUrl('github', { flow: 'confirm', returnTo: '/account?a=b&c=d' }),
+    ).toBe(
+      '/.redwood/functions/auth/oauth/github/authorize?flow=confirm&returnTo=%2Faccount%3Fa%3Db%26c%3Dd',
     )
   })
 
@@ -101,6 +114,55 @@ describe('unlinkOAuthProvider', () => {
   })
 })
 
+describe('confirmPassword', () => {
+  const fetchMock = vi.fn()
+
+  beforeEach(() => {
+    fetchMock.mockReset()
+    globalThis.fetch = fetchMock
+  })
+
+  it('sends the password to the dbAuth function', async () => {
+    fetchMock.mockResolvedValue(new Response('true'))
+
+    expect(await confirmPassword('pw')).toEqual({ ok: true })
+    expect(fetchMock).toHaveBeenCalledWith('/.redwood/functions/auth', {
+      method: 'POST',
+      credentials: 'include',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{"method":"confirmPassword","password":"pw"}',
+    })
+  })
+
+  it('returns the error', async () => {
+    fetchMock.mockResolvedValueOnce(
+      new Response(
+        '{"error":"Incorrect password","errorCode":"invalid_credentials"}',
+        { status: 400 },
+      ),
+    )
+    expect(await confirmPassword('pw')).toEqual({
+      error: 'Incorrect password',
+      errorCode: 'invalid_credentials',
+    })
+
+    fetchMock.mockResolvedValueOnce(new Response('<p>', { status: 502 }))
+    expect(await confirmPassword('pw')).toEqual({
+      error: 'Could not confirm who you are',
+      errorCode: 'failed',
+    })
+  })
+
+  it('returns an error when the server logs the user out', async () => {
+    fetchMock.mockResolvedValue(new Response(''))
+
+    expect(await confirmPassword('pw')).toEqual({
+      error: 'Could not confirm who you are',
+      errorCode: 'failed',
+    })
+  })
+})
+
 describe('getOAuthError', () => {
   it('returns null when there is no error param', () => {
     expect(getOAuthError(new URLSearchParams(''))).toBeNull()
@@ -119,6 +181,8 @@ describe('getOAuthError', () => {
 
   it('extracts a known error code from a query string', () => {
     expect(getOAuthError('?error=email_in_use')).toBe('email_in_use')
+    expect(getOAuthError('?error=account_changed')).toBe('account_changed')
+    expect(getOAuthError('?error=login_rejected')).toBe('login_rejected')
   })
 
   it('extracts a known error code alongside other params', () => {

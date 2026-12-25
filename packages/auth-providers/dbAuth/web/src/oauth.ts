@@ -7,12 +7,17 @@
  * the same `dbAuthUrl` override affordance.
  */
 
+import { toErrorCode } from './errorCode.js'
+import type { DbAuthErrorCode } from './errorCode.js'
+
 /**
- * The three account flows the server distinguishes between, so a user can
- * never accidentally create a duplicate account by logging in with a
- * provider.
+ * The account flows the server distinguishes between, so a user can never
+ * accidentally create a duplicate account by logging in with a provider.
+ *
+ * `link` requires that the logged in user has confirmed who they are. `confirm`
+ * is how they do that with a provider they have already linked.
  */
-export type OAuthFlow = 'login' | 'signup' | 'link'
+export type OAuthFlow = 'login' | 'signup' | 'link' | 'confirm'
 
 /**
  * Error codes the OAuth handler's redirect can carry as `?error=<code>`.
@@ -22,9 +27,12 @@ export type OAuthErrorCode =
   | 'invalid_state'
   | 'provider_error'
   | 'unknown_identity'
+  | 'login_rejected'
   | 'email_in_use'
   | 'identity_in_use'
   | 'not_authenticated'
+  | 'account_changed'
+  | 'confirmation_required'
   | 'flow_not_enabled'
   | 'cannot_unlink_last_identity'
   | 'untrusted_origin'
@@ -35,9 +43,12 @@ const OAUTH_ERROR_CODES: readonly OAuthErrorCode[] = [
   'invalid_state',
   'provider_error',
   'unknown_identity',
+  'login_rejected',
   'email_in_use',
   'identity_in_use',
   'not_authenticated',
+  'account_changed',
+  'confirmation_required',
   'flow_not_enabled',
   'cannot_unlink_last_identity',
   'untrusted_origin',
@@ -59,10 +70,26 @@ export interface OAuthClientOptions {
   dbAuthUrl?: string
 }
 
-export interface GetOAuthUrlOptions extends OAuthClientOptions {
-  /** Which account flow to start. Defaults to `'login'`. */
-  flow?: OAuthFlow
-}
+export type GetOAuthUrlOptions = OAuthClientOptions &
+  (
+    | {
+        /** Which account flow to start. Defaults to `'login'`. */
+        flow?: Extract<OAuthFlow, 'login' | 'signup'>
+        returnTo?: never
+      }
+    | {
+        flow: Extract<OAuthFlow, 'link' | 'confirm'>
+        /**
+         * The path of the page to come back to, for example `routes.account()`.
+         * If the flow fails, or the user cancels it, the page gets the error in
+         * its URL. Read it with `getOAuthError()`.
+         *
+         * Defaults to `redirects.afterLink` in the `OAuthHandler` options, and to
+         * `redirects.error` for errors.
+         */
+        returnTo?: string
+      }
+  )
 
 export interface UnlinkOAuthProviderSuccess {
   ok: true
@@ -88,15 +115,22 @@ export function getOAuthUrl(
   provider: string,
   options?: GetOAuthUrlOptions,
 ): string {
-  const flow = options?.flow ?? 'login'
+  const params = new URLSearchParams({ flow: options?.flow ?? 'login' })
+
+  if (options?.returnTo) {
+    params.set('returnTo', options.returnTo)
+  }
+
   const baseUrl = getDbAuthUrl(options?.dbAuthUrl)
 
-  return `${baseUrl}/oauth/${encodeURIComponent(provider)}/authorize?flow=${flow}`
+  return `${baseUrl}/oauth/${encodeURIComponent(provider)}/authorize?${params}`
 }
 
 /**
  * Unlinks a provider identity from the current dbAuth session. Requires the
  * dbAuth session cookie, so the request is sent with credentials included.
+ * The user has to confirm who they are first, or the result has the error
+ * `confirmation_required`.
  *
  * The server only accepts this request from a trusted `Origin` (the app's
  * own origin by default, or one listed in `trustedOrigins`/`cors.origin`) —
@@ -124,6 +158,42 @@ export async function unlinkOAuthProvider(
     // treat that the same as the server's own `server_error` code rather
     // than throwing out of this function.
     return { error: 'server_error' }
+  }
+}
+
+export interface ConfirmPasswordFailure {
+  /** A message that can be shown to the user */
+  error: string
+  /** Tells the reasons apart, for example `invalid_credentials` */
+  errorCode: DbAuthErrorCode
+}
+
+/**
+ * Lets the logged in user confirm who they are with their password, before they
+ * link or unlink a provider. If your app uses passkeys you can also call
+ * `client.confirmIdentity()`.
+ */
+export async function confirmPassword(
+  password: string,
+  options?: OAuthClientOptions,
+): Promise<{ ok: true } | ConfirmPasswordFailure> {
+  const response = await fetch(getDbAuthUrl(options?.dbAuthUrl), {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ method: 'confirmPassword', password }),
+  })
+
+  try {
+    // The body is empty when the session is invalid. Then the server logs the user
+    // out, without checking the password, and this throws
+    const json = await response.json()
+
+    return response.ok
+      ? { ok: true }
+      : { error: json.error, errorCode: toErrorCode(json.errorCode) }
+  } catch {
+    return { error: 'Could not confirm who you are', errorCode: 'failed' }
   }
 }
 

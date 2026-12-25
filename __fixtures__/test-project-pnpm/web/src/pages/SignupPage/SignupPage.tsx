@@ -8,26 +8,20 @@ import {
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on username box on page load
   const usernameRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     usernameRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data: Record<string, string>) => {
     const response = await signUp({
@@ -44,6 +38,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -72,6 +74,7 @@ const SignupPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -93,7 +96,7 @@ const SignupPage = () => {
                     name="password"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -114,6 +117,7 @@ const SignupPage = () => {
                     name="full-name"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="name"
                     validation={{
                       required: {
                         value: true,

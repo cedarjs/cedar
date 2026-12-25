@@ -4,21 +4,28 @@ import type { CorsContext, PartialRequest } from '@cedarjs/api'
 import { createCorsContext, isFetchApiRequest } from '@cedarjs/api'
 import {
   createExpiresAtDate,
+  createIdentityConfirmationCookie,
   createLoginResponse,
   dbAuthSession,
   extractCookie,
   getDbAuthResponseBuilder,
+  IdentityNotConfirmedError,
   isProxiedRequest,
   isRequestOriginTrusted,
+  requireIdentityConfirmation,
   resolveRequestHost,
   resolveRequestProtocol,
 } from '@cedarjs/auth-dbauth-api'
+import type { ConfirmedOperation } from '@cedarjs/auth-dbauth-api'
 
 import {
+  AccountChangedError,
   CannotUnlinkLastIdentityError,
+  ConfirmationRequiredError,
   EmailInUseError,
   FlowNotEnabledError,
   IdentityInUseError,
+  LoginRejectedError,
   NotAuthenticatedError,
   OAuthError,
   UnknownIdentityError,
@@ -28,9 +35,11 @@ import {
 import type { OAuthErrorCode } from './errors.js'
 import { resolveIdentityFields, IdentityModel } from './identity.js'
 import {
+  MAX_RETURN_TO_LENGTH,
   normalizeOAuthRequest,
   parseAuthorizeFlow,
   parseOAuthRoute,
+  parseReturnTo,
 } from './request.js'
 import type { NormalizedOAuthRequest } from './request.js'
 import {
@@ -41,7 +50,13 @@ import {
   getTransactionCookieValue,
   isTransactionExpired,
 } from './transactionCookie.js'
-import type { OAuthHandlerOptions, OAuthUserInfo, UserType } from './types.js'
+import type { OAuthTransactionData } from './transactionCookie.js'
+import type {
+  OAuthHandlerOptions,
+  OAuthLoginOptions,
+  OAuthUserInfo,
+  UserType,
+} from './types.js'
 
 type HandlerResult = {
   body?: string
@@ -49,17 +64,33 @@ type HandlerResult = {
   headers: Headers
 }
 
+interface RedirectWithErrorOptions {
+  headers?: Headers
+  /** Where to go instead of `redirects.error` */
+  returnTo?: string
+}
+
 function appendQueryParams(
   path: string,
   params: Record<string, string>,
 ): string {
-  const separator = path.includes('?') ? '&' : '?'
-  return `${path}${separator}${new URLSearchParams(params).toString()}`
+  const hashIndex = path.indexOf('#')
+  const base = hashIndex === -1 ? path : path.slice(0, hashIndex)
+  const hash = hashIndex === -1 ? '' : path.slice(hashIndex)
+  const separator = base.includes('?') ? '&' : '?'
+
+  return `${base}${separator}${new URLSearchParams(params).toString()}${hash}`
+}
+
+function getLoginHandler<TUser extends UserType>(
+  login: OAuthLoginOptions<TUser> | undefined,
+) {
+  return login && 'handler' in login ? login.handler : undefined
 }
 
 /**
- * Handles the redirect-based OAuth flow (`login`/`signup`/`link`/`unlink`)
- * for dbAuth, under its own base path (`/auth/oauth` by default) rather
+ * Handles the redirect-based OAuth flow (`login`/`signup`/`link`/`confirm`/
+ * `unlink`) for dbAuth, under its own base path (`/auth/oauth` by default) rather
  * than `DbAuthHandler`'s `METHODS`/`VERBS` dispatch table — see the
  * "Endpoint shape" decision in the implementation plan.
  *
@@ -67,9 +98,12 @@ function appendQueryParams(
  * both a Lambda-style event and a Fetch `Request` so it works from a
  * function handler and from `@cedarjs/auth-dbauth-middleware`.
  */
-export class OAuthHandler<TDb extends object = Record<string, unknown>> {
+export class OAuthHandler<
+  TDb extends object = Record<string, unknown>,
+  TUser extends UserType = UserType,
+> {
   event: Request | APIGatewayProxyEvent
-  options: OAuthHandlerOptions<TDb>
+  options: OAuthHandlerOptions<TDb, TUser>
   basePath: string
   corsContext: CorsContext | undefined
   createResponse: ReturnType<typeof getDbAuthResponseBuilder>
@@ -80,8 +114,17 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
   constructor(
     event: APIGatewayProxyEvent | Request,
     _context: LambdaContext,
-    options: OAuthHandlerOptions<TDb>,
+    options: OAuthHandlerOptions<TDb, TUser>,
   ) {
+    // The types require this too, but JavaScript apps don't have those. Without
+    // this check their users could get around `login.handler()`
+    if (options.login?.enabled !== false && !getLoginHandler(options.login)) {
+      throw new Error(
+        'OAuthHandler requires a login handler in order to log in a user. ' +
+          'Pass it the same `login` options as DbAuthHandler',
+      )
+    }
+
     this.event = event
     this.options = options
     this.basePath = options.basePath ?? '/auth/oauth'
@@ -185,25 +228,42 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
 
   private async _authorize(providerKey: string): Promise<HandlerResult> {
     const strategy = this.options.providers[providerKey]
+    const flow = parseAuthorizeFlow(this.normalizedRequest.query)
+    // The other flows log the user in, and always end at the page that's set in
+    // `redirects`
+    const returnTo =
+      flow === 'link' || flow === 'confirm'
+        ? this._parseReturnTo(this.normalizedRequest.query.returnTo)
+        : undefined
 
     if (!strategy) {
-      return this._redirectWithError('unknown_provider', providerKey)
+      return this._redirectWithError('unknown_provider', providerKey, {
+        returnTo,
+      })
     }
-
-    const flow = parseAuthorizeFlow(this.normalizedRequest.query)
 
     if (flow === 'signup' && this.options.signup.enabled === false) {
       return this._redirectWithError('flow_not_enabled', providerKey)
     }
 
-    if (flow === 'link') {
+    let sessionUserId: OAuthTransactionData['sessionUserId']
+
+    if (flow === 'link' || flow === 'confirm') {
       const session = dbAuthSession(this.event, this.options.cookie?.name)
       if (!session) {
         return this._redirectWithError('not_authenticated', providerKey)
       }
+      sessionUserId = session[this.options.authFields.id]
     }
 
     try {
+      // `_callback` doesn't check this again. It only links the identity when it
+      // gets the encrypted transaction cookie that's created below
+      const headers =
+        flow === 'link'
+          ? await this._requireConfirmation('linkOAuthAccount', sessionUserId)
+          : new Headers()
+
       const oauth = await import('oauth4webapi')
 
       const state = oauth.generateRandomState()
@@ -224,7 +284,6 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
       const transactionExpires =
         this.options.transactionExpires ?? DEFAULT_TRANSACTION_EXPIRES_SECONDS
 
-      const headers = new Headers()
       headers.set('Location', authorizationUrl.toString())
       headers.append(
         'set-cookie',
@@ -235,6 +294,8 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
             state,
             codeVerifier,
             nonce,
+            sessionUserId,
+            returnTo,
             createdAt: Date.now(),
           },
           cookieConfig: this._transactionCookieConfig,
@@ -244,7 +305,7 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
 
       return { body: '', statusCode: 302, headers }
     } catch (e) {
-      return this._handleUnexpectedError(e, providerKey)
+      return this._handleUnexpectedError(e, providerKey, { returnTo })
     }
   }
 
@@ -263,19 +324,18 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
       this.options.transactionExpires ?? DEFAULT_TRANSACTION_EXPIRES_SECONDS
 
     if (!txn || txn?.provider !== providerKey) {
-      return this._redirectWithError(
-        'invalid_state',
-        providerKey,
-        clearCookieHeaders,
-      )
+      return this._redirectWithError('invalid_state', providerKey, {
+        headers: clearCookieHeaders,
+      })
+    }
+
+    const errorOptions = {
+      headers: clearCookieHeaders,
+      returnTo: txn.returnTo,
     }
 
     if (isTransactionExpired(txn, transactionExpires)) {
-      return this._redirectWithError(
-        'invalid_state',
-        providerKey,
-        clearCookieHeaders,
-      )
+      return this._redirectWithError('invalid_state', providerKey, errorOptions)
     }
 
     const strategy = this.options.providers[providerKey]
@@ -283,7 +343,7 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
       return this._redirectWithError(
         'unknown_provider',
         providerKey,
-        clearCookieHeaders,
+        errorOptions,
       )
     }
 
@@ -293,17 +353,13 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
       return this._redirectWithError(
         'provider_error',
         providerKey,
-        clearCookieHeaders,
+        errorOptions,
       )
     }
 
     const state = query.state ?? form.state
     if (!state || state !== txn.state) {
-      return this._redirectWithError(
-        'invalid_state',
-        providerKey,
-        clearCookieHeaders,
-      )
+      return this._redirectWithError('invalid_state', providerKey, errorOptions)
     }
 
     let profile: OAuthUserInfo
@@ -319,7 +375,7 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
         form,
       })
     } catch (e) {
-      return this._handleUnexpectedError(e, providerKey, clearCookieHeaders)
+      return this._handleUnexpectedError(e, providerKey, errorOptions)
     }
 
     try {
@@ -329,8 +385,10 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
         result = await this._handleLogin(providerKey, profile)
       } else if (txn.flow === 'signup') {
         result = await this._handleSignup(providerKey, profile)
+      } else if (txn.flow === 'confirm') {
+        result = await this._handleConfirm(providerKey, profile, txn)
       } else {
-        result = await this._handleLink(providerKey, profile)
+        result = await this._handleLink(providerKey, profile, txn)
       }
 
       result.headers.append(
@@ -340,9 +398,9 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
       return result
     } catch (e) {
       if (e instanceof OAuthError) {
-        return this._redirectWithError(e.code, providerKey, clearCookieHeaders)
+        return this._redirectWithError(e.code, providerKey, errorOptions)
       }
-      return this._handleUnexpectedError(e, providerKey, clearCookieHeaders)
+      return this._handleUnexpectedError(e, providerKey, errorOptions)
     }
   }
 
@@ -363,7 +421,7 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
       throw new UnknownIdentityError(providerKey)
     }
 
-    return this._loginRedirect(user, this.options.redirects.afterLogin)
+    return this._loginExistingUser(user)
   }
 
   private async _handleSignup(
@@ -385,7 +443,7 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
         this.identities.userIdOf(existingIdentity),
       )
       if (user) {
-        return this._loginRedirect(user, this.options.redirects.afterLogin)
+        return this._loginExistingUser(user)
       }
     }
 
@@ -416,13 +474,9 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
   private async _handleLink(
     providerKey: string,
     profile: OAuthUserInfo,
+    { sessionUserId, returnTo }: OAuthTransactionData,
   ): Promise<HandlerResult> {
-    const session = dbAuthSession(this.event, this.options.cookie?.name)
-    if (!session) {
-      throw new NotAuthenticatedError()
-    }
-    const userId = session[this.options.authFields.id]
-
+    const userId = this._requireSameAccount(sessionUserId)
     const existingIdentity = await this.identities.findByProviderUserId(
       providerKey,
       profile.providerUserId,
@@ -439,11 +493,122 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
     }
 
     const headers = new Headers()
-    headers.set(
-      'Location',
-      this.options.redirects.afterLink ?? this.options.redirects.afterLogin,
+    headers.set('Location', this._afterLinkLocation(returnTo))
+    return { body: '', statusCode: 302, headers }
+  }
+
+  private async _handleConfirm(
+    providerKey: string,
+    profile: OAuthUserInfo,
+    { sessionUserId, returnTo }: OAuthTransactionData,
+  ): Promise<HandlerResult> {
+    const userId = this._requireSameAccount(sessionUserId)
+    const identity = await this.identities.findByProviderUserId(
+      providerKey,
+      profile.providerUserId,
+    )
+
+    // The error is the same when the identity belongs to someone else, to not
+    // tell that they have an account
+    if (!identity || this.identities.userIdOf(identity) !== userId) {
+      throw new UnknownIdentityError(providerKey)
+    }
+
+    const headers = new Headers()
+    headers.set('Location', this._afterLinkLocation(returnTo))
+    headers.append(
+      'set-cookie',
+      createIdentityConfirmationCookie({
+        request: this.event,
+        cookie: this.options.cookie,
+        identityConfirmation: this.options.identityConfirmation,
+      }),
     )
     return { body: '', statusCode: 302, headers }
+  }
+
+  /**
+   * Returns the id of the logged-in user, if they are the one who started the
+   * flow.
+   *
+   * Someone else can log in, in the same browser, while the provider's consent
+   * screen is open. The identity belongs to whoever started the flow, so it must
+   * not be used for the account that's logged in now. Both ids have been through
+   * JSON, so integer and string ids keep their type and can be compared directly.
+   */
+  private _requireSameAccount(
+    sessionUserId: OAuthTransactionData['sessionUserId'],
+  ) {
+    const session = dbAuthSession(this.event, this.options.cookie?.name)
+    if (!session) {
+      throw new NotAuthenticatedError()
+    }
+    const userId = session[this.options.authFields.id]
+
+    if (sessionUserId == null || sessionUserId !== userId) {
+      throw new AccountChangedError()
+    }
+
+    return userId
+  }
+
+  /**
+   * Throws if the logged-in user has to confirm who they are before `operation`.
+   * The headers it returns have to be in the response.
+   */
+  private async _requireConfirmation(
+    operation: ConfirmedOperation,
+    userId: unknown,
+  ): Promise<Headers> {
+    try {
+      return await requireIdentityConfirmation<TUser>({
+        operation,
+        request: this.event,
+        cookie: this.options.cookie,
+        identityConfirmation: this.options.identityConfirmation,
+        getUser: () => this._findUserById(userId),
+      })
+    } catch (e) {
+      if (e instanceof IdentityNotConfirmedError) {
+        throw new ConfirmationRequiredError()
+      }
+
+      throw e
+    }
+  }
+
+  /**
+   * Logs in a user who already has an account, if `login.handler()` lets them
+   * in. It has the same contract as when `DbAuthHandler` calls it: throwing
+   * keeps the user out, and the returned user is the one who is logged in.
+   */
+  private async _loginExistingUser(user: TUser): Promise<HandlerResult> {
+    const handler = getLoginHandler(this.options.login)
+    let handlerUser: UserType | null | undefined = user
+
+    if (handler) {
+      try {
+        handlerUser = await handler(user)
+      } catch (e) {
+        // Only the code is sent to the browser, so without this there would be
+        // no way to tell a user who is kept out from a bug in the handler
+        const message = e instanceof Error ? e.message : String(e)
+        console.error(
+          '[@cedarjs/auth-dbauth-oauth] login.handler() threw:',
+          message,
+        )
+        throw new LoginRejectedError()
+      }
+    }
+
+    if (handlerUser?.[this.options.authFields.id] == null) {
+      throw new Error(
+        'login.handler() must return an object with the user id field that ' +
+          'is set in `authFields.id`',
+      )
+    }
+
+    return this._loginRedirect(handlerUser, this.options.redirects.afterLogin)
   }
 
   private _loginRedirect(user: UserType, redirectTo: string): HandlerResult {
@@ -458,7 +623,7 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
     return { body: '', statusCode: 302, headers }
   }
 
-  private async _findUserById(userId: unknown): Promise<UserType | null> {
+  private async _findUserById(userId: unknown): Promise<TUser | null> {
     const user = await this.userAccessor.findFirst({
       where: { [this.options.authFields.id]: userId },
     })
@@ -509,12 +674,17 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
         return this._json({ error: 'unknown_identity' }, 404)
       }
 
-      const user = await this._findUserById(userId)
-      const hasPassword = Boolean(
-        user?.[this.options.authFields.hashedPassword],
+      const confirmationHeaders = await this._requireConfirmation(
+        'unlinkOAuthAccount',
+        userId,
       )
 
-      if (!hasPassword) {
+      const user = await this._findUserById(userId)
+      const canLogInWithPassword =
+        this.options.login.enabled !== false &&
+        Boolean(user?.[this.options.authFields.hashedPassword])
+
+      if (!canLogInWithPassword) {
         const allIdentities = await this.identities.findAllForUser(userId)
         if (allIdentities.length <= 1) {
           throw new CannotUnlinkLastIdentityError()
@@ -523,13 +693,13 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
 
       await this.identities.delete(userId, providerKey)
 
-      if (!hasPassword) {
+      if (!canLogInWithPassword) {
         // The guard above is advisory under concurrency: two simultaneous
-        // unlink requests from a passwordless user with exactly two
-        // identities can each observe two identities, both pass the guard,
-        // and both delete, leaving the account with zero login methods.
-        // Re-check the count after this delete and restore the row just
-        // removed if a concurrent unlink already took the account to zero.
+        // unlink requests from a user with exactly two identities, who can't
+        // log in with a password, can each observe two identities, both pass
+        // the guard, and both delete, leaving the account with zero login
+        // methods. Re-check the count after this delete and restore the row
+        // just removed if a concurrent unlink already took the account to zero.
         const remaining = await this.identities.findAllForUser(userId)
         if (remaining.length === 0) {
           await this.identities.create(
@@ -541,7 +711,7 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
         }
       }
 
-      return this._json({ ok: true }, 200)
+      return this._json({ ok: true }, 200, confirmationHeaders)
     } catch (e) {
       if (e instanceof OAuthError) {
         return this._json({ error: e.code }, this._statusForError(e.code))
@@ -558,6 +728,7 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
       case 'not_authenticated':
         return 401
       case 'untrusted_origin':
+      case 'confirmation_required':
         return 403
       case 'unknown_provider':
         return 404
@@ -589,15 +760,52 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
 
   // -- response helpers -------------------------------------------------
 
+  private _isLoggedIn(): boolean {
+    try {
+      return !!dbAuthSession(this.event, this.options.cookie?.name)
+    } catch {
+      // The session cookie can't be decrypted
+      return false
+    }
+  }
+
+  private _parseReturnTo(value: string | undefined): string | undefined {
+    if (!value) {
+      return undefined
+    }
+
+    const returnTo = parseReturnTo(value)
+
+    if (!returnTo) {
+      console.warn(
+        '[@cedarjs/auth-dbauth-oauth] Ignored `returnTo`. It has to be a path ' +
+          `in your app, like "/account", of at most ${MAX_RETURN_TO_LENGTH} ` +
+          'characters',
+      )
+      return undefined
+    }
+
+    // Apps that have their web and api sides on different domains use absolute
+    // URLs in `redirects`. A path would end up on the api side's domain
+    const { afterLogin } = this.options.redirects
+    const origin = URL.canParse(afterLogin) ? new URL(afterLogin).origin : ''
+
+    return origin + returnTo
+  }
+
+  private _afterLinkLocation(returnTo: string | undefined): string {
+    const { afterLink, afterLogin } = this.options.redirects
+
+    return returnTo ?? afterLink ?? afterLogin
+  }
+
   private _json(
     data: Record<string, unknown>,
     statusCode: number,
+    headers = new Headers(),
   ): HandlerResult {
-    return {
-      body: JSON.stringify(data),
-      statusCode,
-      headers: new Headers({ 'content-type': 'application/json' }),
-    }
+    headers.set('content-type', 'application/json')
+    return { body: JSON.stringify(data), statusCode, headers }
   }
 
   private _notFound(): HandlerResult {
@@ -607,12 +815,19 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
   private _redirectWithError(
     code: OAuthErrorCode,
     providerKey: string,
-    extraHeaders?: Headers,
+    options: RedirectWithErrorOptions = {},
   ): HandlerResult {
-    const headers = extraHeaders ? new Headers(extraHeaders) : new Headers()
+    const headers = new Headers(options.headers)
+    const { error } = this.options.redirects
+
+    // The page to return to is for users who are logged in. They can log out in
+    // another tab while the provider's page is open
+    const location =
+      options.returnTo && this._isLoggedIn() ? options.returnTo : error
+
     headers.set(
       'Location',
-      appendQueryParams(this.options.redirects.error, {
+      appendQueryParams(location, {
         error: code,
         provider: providerKey,
       }),
@@ -623,13 +838,13 @@ export class OAuthHandler<TDb extends object = Record<string, unknown>> {
   private _handleUnexpectedError(
     e: unknown,
     providerKey: string,
-    extraHeaders?: Headers,
+    options?: RedirectWithErrorOptions,
   ): HandlerResult {
     const message = e instanceof Error ? e.message : String(e)
     console.error('[@cedarjs/auth-dbauth-oauth]', message)
 
     const code: OAuthErrorCode =
       e instanceof OAuthError ? e.code : 'server_error'
-    return this._redirectWithError(code, providerKey, extraHeaders)
+    return this._redirectWithError(code, providerKey, options)
   }
 }

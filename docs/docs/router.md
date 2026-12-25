@@ -501,6 +501,14 @@ Here we've created a custom `slug` route parameter type. It is defined by `match
 
 In the route we've specified a route parameter of `{name:slug}` which will invoke our custom route parameter type and if we have a request for `/post/redwood-router`, the resulting `name` prop delivered to `PostPage` will be `['redwood', 'router']`.
 
+Only route parameters are patterns. All other text in a path is matched literally, so `/sitemap.xml` only matches `/sitemap.xml`. If you need a regexp in a path, use a custom type. This route matches `/en/about` and `/sv/about`, and sends the language to `AboutPage` as the `lang` prop:
+
+```jsx title="Routes.jsx"
+<Router paramTypes={{ language: { match: /en|sv/ } }}>
+  <Route path="/{lang:language}/about" page={AboutPage} name="about" />
+</Router>
+```
+
 ## Trailing slashes
 
 The router by default removes all trailing slashes before attempting to match the route you are trying to navigate to.

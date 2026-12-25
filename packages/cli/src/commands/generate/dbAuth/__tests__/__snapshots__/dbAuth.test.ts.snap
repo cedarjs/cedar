@@ -136,29 +136,261 @@ exports[`dbAuth > handler > process.exit behavior > exits when all files are ski
 ]
 `;
 
+exports[`dbAuth > handler > produces the correct files with both webAuthn and oauth enabled 1`] = `
+"import { useEffect, useRef, useState } from 'react'
+
+import {
+  Form,
+  Label,
+  TextField,
+  PasswordField,
+  Submit,
+  FieldError,
+} from '@cedarjs/forms'
+import { Link, Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
+
+import { useAuth } from 'src/auth'
+
+const WELCOME_MESSAGE = 'Welcome back!'
+
+const LoginPage = () => {
+  const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
+  const [passkeyFailures, setPasskeyFailures] = useState(0)
+  const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
+
+  // Surface an error that the OAuth provider redirect sent back, e.g.
+  // after the user cancels the provider's consent screen.
+  useEffect(() => {
+    const oauthError = getOAuthError(window.location.search)
+
+    if (oauthError) {
+      toast.error('Could not log in: ' + oauthError)
+    }
+  }, [])
+
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
+
+  // offer the user's passkeys in the browser's autofill, and again after a
+  // passkey login that failed
+  useEffect(() => {
+    if (loading || isAuthenticated) {
+      return
+    }
+
+    const controller = new AbortController()
+
+    logIn({ webAuthn: 'autofill', signal: controller.signal }).then(
+      onPasskeyResponse,
+      () => {
+        // the browser doesn't support this, or it was stopped. The user can
+        // still use the form and the button
+      }
+    )
+
+    return () => controller.abort()
+  }, [loading, isAuthenticated, passkeyFailures])
+
+  const usernameRef = useRef(null)
+  useEffect(() => {
+    usernameRef.current?.focus()
+  }, [loading])
+
+  const onSubmit = async (data) => {
+    const response = await logIn({
+      username: data.username,
+      password: data.password,
+    })
+
+    if (response.message) {
+      toast(response.message)
+    } else if (response.error) {
+      toast.error(response.error)
+    } else {
+      toast.success(WELCOME_MESSAGE)
+    }
+  }
+
+  const onPasskeyLogIn = async () => {
+    setPasskeyPending(true)
+
+    try {
+      onPasskeyResponse(await logIn({ webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
+    }
+  }
+
+  const onPasskeyResponse = (response) => {
+    if (response.error) {
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
+      }
+
+      setPasskeyFailures((failures) => failures + 1)
+    } else {
+      toast.success(WELCOME_MESSAGE)
+    }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Login" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">Login</h2>
+            </header>
+
+            <div className="rw-segment-main">
+              <div className="rw-form-wrapper">
+                <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  <Label
+                    name="username"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Username
+                  </Label>
+                  <TextField
+                    name="username"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="username webauthn"
+                    ref={usernameRef}
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Username is required',
+                      },
+                    }}
+                  />
+
+                  <FieldError name="username" className="rw-field-error" />
+
+                  <Label
+                    name="password"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Password
+                  </Label>
+                  <PasswordField
+                    name="password"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="current-password"
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Password is required',
+                      },
+                    }}
+                  />
+
+                  <div className="rw-forgot-link">
+                    <Link
+                      to={routes.forgotPassword()}
+                      className="rw-forgot-link"
+                    >
+                      Forgot Password?
+                    </Link>
+                  </div>
+
+                  <FieldError name="password" className="rw-field-error" />
+
+                  <div className="rw-button-group">
+                    <Submit className="rw-button rw-button-blue">Login</Submit>
+                  </div>
+                </Form>
+                {passkeysSupported && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={onPasskeyLogIn}
+                      disabled={passkeyPending}
+                    >
+                      Sign in with a passkey
+                    </button>
+                  </div>
+                )}
+
+                {/*
+                 * OAuth login buttons. Delete the ones for providers you
+                 * haven't configured in \`cedar setup auth dbAuth --oauth\`.
+                 * Each link is a full-page navigation to the provider's
+                 * authorize route — it must not be turned into a fetch/XHR
+                 * call.
+                 */}
+                <div className="rw-button-group">
+                  <a
+                    href={getOAuthUrl('google', { flow: 'login' })}
+                    className="rw-button rw-button-blue"
+                  >
+                    Continue with Google
+                  </a>
+                  <a
+                    href={getOAuthUrl('github', { flow: 'login' })}
+                    className="rw-button rw-button-blue"
+                  >
+                    Continue with GitHub
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="rw-login-link">
+            <span>Don&apos;t have an account?</span>{' '}
+            <Link to={routes.signup()} className="rw-link">
+              Sign up!
+            </Link>
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default LoginPage
+"
+`;
+
 exports[`dbAuth > handler > produces the correct files with custom password set via flag 1`] = `
 "import { useEffect, useRef } from 'react'
 
 import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.username)
@@ -172,6 +404,14 @@ const ForgotPasswordPage = () => {
       toast.success('A link to reset your secret was sent to ' + response.email)
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -201,6 +441,7 @@ const ForgotPasswordPage = () => {
                       name="username"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={usernameRef}
                       validation={{
                         required: {
@@ -241,25 +482,19 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const LoginPage = () => {
-  const { isAuthenticated, logIn } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, logIn } = useAuth()
 
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await logIn({
@@ -274,6 +509,14 @@ const LoginPage = () => {
     } else {
       toast.success('Welcome back!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -302,6 +545,7 @@ const LoginPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -371,22 +615,21 @@ exports[`dbAuth > handler > produces the correct files with custom password set 
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -404,7 +647,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const secretRef = useRef(null)
   useEffect(() => {
     secretRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -419,6 +662,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -495,26 +746,20 @@ import {
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on username box on page load
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -530,6 +775,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -558,6 +811,7 @@ const SignupPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -579,7 +833,7 @@ const SignupPage = () => {
                     name="secret"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -618,25 +872,19 @@ exports[`dbAuth > handler > produces the correct files with custom password set 
 "import { useEffect, useRef } from 'react'
 
 import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.username)
@@ -650,6 +898,14 @@ const ForgotPasswordPage = () => {
       toast.success('A link to reset your secret was sent to ' + response.email)
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -679,6 +935,7 @@ const ForgotPasswordPage = () => {
                       name="username"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={usernameRef}
                       validation={{
                         required: {
@@ -719,25 +976,19 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const LoginPage = () => {
-  const { isAuthenticated, logIn } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, logIn } = useAuth()
 
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await logIn({
@@ -752,6 +1003,14 @@ const LoginPage = () => {
     } else {
       toast.success('Welcome back!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -780,6 +1039,7 @@ const LoginPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -849,22 +1109,21 @@ exports[`dbAuth > handler > produces the correct files with custom password set 
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -882,7 +1141,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const secretRef = useRef(null)
   useEffect(() => {
     secretRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -897,6 +1156,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -973,26 +1240,20 @@ import {
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on username box on page load
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -1008,6 +1269,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -1036,6 +1305,7 @@ const SignupPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -1057,7 +1327,7 @@ const SignupPage = () => {
                     name="secret"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -1095,26 +1365,20 @@ export default SignupPage
 exports[`dbAuth > handler > produces the correct files with custom username and password set via flag 1`] = `
 "import { useEffect, useRef } from 'react'
 
-import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { Form, Label, EmailField, Submit, FieldError } from '@cedarjs/forms'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.email)
@@ -1128,6 +1392,14 @@ const ForgotPasswordPage = () => {
       toast.success('A link to reset your secret was sent to ' + response.email)
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -1153,10 +1425,11 @@ const ForgotPasswordPage = () => {
                     >
                       Email
                     </Label>
-                    <TextField
+                    <EmailField
                       name="email"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={emailRef}
                       validation={{
                         required: {
@@ -1192,30 +1465,24 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const LoginPage = () => {
-  const { isAuthenticated, logIn } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, logIn } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await logIn({
@@ -1230,6 +1497,14 @@ const LoginPage = () => {
     } else {
       toast.success('Welcome back!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -1254,10 +1529,11 @@ const LoginPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -1327,22 +1603,21 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -1360,7 +1635,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const secretRef = useRef(null)
   useEffect(() => {
     secretRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -1375,6 +1650,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -1446,31 +1729,25 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on email box on page load
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -1486,6 +1763,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -1510,10 +1795,11 @@ const SignupPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -1535,7 +1821,7 @@ const SignupPage = () => {
                     name="secret"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -1573,26 +1859,20 @@ export default SignupPage
 exports[`dbAuth > handler > produces the correct files with custom username and password set via prompt 1`] = `
 "import { useEffect, useRef } from 'react'
 
-import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { Form, Label, EmailField, Submit, FieldError } from '@cedarjs/forms'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.email)
@@ -1606,6 +1886,14 @@ const ForgotPasswordPage = () => {
       toast.success('A link to reset your secret was sent to ' + response.email)
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -1631,10 +1919,11 @@ const ForgotPasswordPage = () => {
                     >
                       Email
                     </Label>
-                    <TextField
+                    <EmailField
                       name="email"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={emailRef}
                       validation={{
                         required: {
@@ -1670,30 +1959,24 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const LoginPage = () => {
-  const { isAuthenticated, logIn } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, logIn } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await logIn({
@@ -1708,6 +1991,14 @@ const LoginPage = () => {
     } else {
       toast.success('Welcome back!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -1732,10 +2023,11 @@ const LoginPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -1805,22 +2097,21 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -1838,7 +2129,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const secretRef = useRef(null)
   useEffect(() => {
     secretRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -1853,6 +2144,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -1924,31 +2223,25 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on email box on page load
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -1964,6 +2257,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -1988,10 +2289,11 @@ const SignupPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -2013,7 +2315,7 @@ const SignupPage = () => {
                     name="secret"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -2051,26 +2353,20 @@ export default SignupPage
 exports[`dbAuth > handler > produces the correct files with custom username and password set via prompt and with webauthn enabled via flag 1`] = `
 "import { useEffect, useRef } from 'react'
 
-import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { Form, Label, EmailField, Submit, FieldError } from '@cedarjs/forms'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.email)
@@ -2084,6 +2380,14 @@ const ForgotPasswordPage = () => {
       toast.success('A link to reset your secret was sent to ' + response.email)
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -2109,10 +2413,11 @@ const ForgotPasswordPage = () => {
                     >
                       Email
                     </Label>
-                    <TextField
+                    <EmailField
                       name="email"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={emailRef}
                       validation={{
                         required: {
@@ -2148,250 +2453,98 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const WELCOME_MESSAGE = 'Welcome back!'
-const REDIRECT = routes.home()
 
-const LoginPage = ({ type }) => {
-  const {
-    isAuthenticated,
-    client: webAuthn,
-    loading,
-    logIn,
-    reauthenticate,
-  } = useAuth()
-  const [shouldShowWebAuthn, setShouldShowWebAuthn] = useState(false)
-  const [showWebAuthn, setShowWebAuthn] = useState(
-    !!webAuthn?.isEnabled() && type !== 'password'
-  )
+const LoginPage = () => {
+  const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
+  const [passkeyFailures, setPasskeyFailures] = useState(0)
+  const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
 
-  // should redirect right after login or wait to show the webAuthn prompts?
   useEffect(() => {
-    if (isAuthenticated && (!shouldShowWebAuthn || webAuthn?.isEnabled())) {
-      navigate(REDIRECT)
-    }
-  }, [isAuthenticated, shouldShowWebAuthn])
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
 
-  // if WebAuthn is enabled, show the prompt as soon as the page loads
+  // offer the user's passkeys in the browser's autofill, and again after a
+  // passkey login that failed
   useEffect(() => {
-    if (!loading && !isAuthenticated && showWebAuthn) {
-      onAuthenticate()
+    if (loading || isAuthenticated) {
+      return
     }
-  }, [loading, isAuthenticated])
 
-  // focus on the email field as soon as the page loads
+    const controller = new AbortController()
+
+    logIn({ webAuthn: 'autofill', signal: controller.signal }).then(
+      onPasskeyResponse,
+      () => {
+        // the browser doesn't support this, or it was stopped. The user can
+        // still use the form and the button
+      }
+    )
+
+    return () => controller.abort()
+  }, [loading, isAuthenticated, passkeyFailures])
+
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
-    const webAuthnSupported = !!(await webAuthn?.isSupported())
-
-    if (webAuthnSupported) {
-      setShouldShowWebAuthn(true)
-    }
     const response = await logIn({
       username: data.email,
       password: data.secret,
     })
 
     if (response.message) {
-      // auth details good, but user not logged in
       toast(response.message)
     } else if (response.error) {
-      // error while authenticating
       toast.error(response.error)
     } else {
-      // user logged in
-      if (webAuthnSupported) {
-        setShowWebAuthn(true)
-      } else {
-        toast.success(WELCOME_MESSAGE)
-      }
+      toast.success(WELCOME_MESSAGE)
     }
   }
 
-  const onAuthenticate = async () => {
-    if (!webAuthn) {
-      return
-    }
+  const onPasskeyLogIn = async () => {
+    setPasskeyPending(true)
 
     try {
-      await webAuthn.authenticate()
-      await reauthenticate()
-      toast.success(WELCOME_MESSAGE)
-      navigate(REDIRECT)
-    } catch (e) {
-      if (e instanceof Error && e.name === 'WebAuthnDeviceNotFoundError') {
-        toast.error('Device not found, log in with Email/Secret to continue')
-        setShowWebAuthn(false)
-      } else {
-        toast.error(e instanceof Error ? e.message : String(e))
+      onPasskeyResponse(await logIn({ webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
+    }
+  }
+
+  const onPasskeyResponse = (response) => {
+    if (response.error) {
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
       }
-    }
-  }
 
-  const onRegister = async () => {
-    if (!webAuthn) {
-      return
-    }
-
-    try {
-      await webAuthn.register()
-      toast.success(WELCOME_MESSAGE)
-      navigate(REDIRECT)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e))
-    }
-  }
-
-  const onSkip = () => {
-    toast.success(WELCOME_MESSAGE)
-    setShouldShowWebAuthn(false)
-  }
-
-  const AuthWebAuthnPrompt = () => {
-    return (
-      <div className="rw-webauthn-wrapper">
-        <h2>WebAuthn Login Enabled</h2>
-        <p>Log in with your fingerprint, face or PIN</p>
-        <div className="rw-button-group">
-          <button className="rw-button rw-button-blue" onClick={onAuthenticate}>
-            Open Authenticator
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  const RegisterWebAuthnPrompt = () => (
-    <div className="rw-webauthn-wrapper">
-      <h2>No more Secrets!</h2>
-      <p>
-        Depending on your device you can log in with your fingerprint, face or
-        PIN next time.
-      </p>
-      <div className="rw-button-group">
-        <button className="rw-button rw-button-blue" onClick={onRegister}>
-          Turn On
-        </button>
-        <button className="rw-button" onClick={onSkip}>
-          Skip for now
-        </button>
-      </div>
-    </div>
-  )
-
-  // Called as a function, not rendered as a component. A component defined in
-  // here is a new one on every render, which would clear the form's fields.
-  const renderPasswordForm = () => (
-    <Form onSubmit={onSubmit} className="rw-form-wrapper">
-      <Label
-        name="email"
-        className="rw-label"
-        errorClassName="rw-label rw-label-error"
-      >
-        Email
-      </Label>
-      <TextField
-        name="email"
-        className="rw-input"
-        errorClassName="rw-input rw-input-error"
-        ref={emailRef}
-        autoFocus
-        validation={{
-          required: {
-            value: true,
-            message: 'Email is required',
-          },
-        }}
-      />
-
-      <FieldError name="email" className="rw-field-error" />
-
-      <Label
-        name="secret"
-        className="rw-label"
-        errorClassName="rw-label rw-label-error"
-      >
-        Secret
-      </Label>
-      <PasswordField
-        name="secret"
-        className="rw-input"
-        errorClassName="rw-input rw-input-error"
-        autoComplete="current-password"
-        validation={{
-          required: {
-            value: true,
-            message: 'Secret is required',
-          },
-        }}
-      />
-
-      <div className="rw-forgot-link">
-        <Link to={routes.forgotPassword()} className="rw-forgot-link">
-          Forgot Secret?
-        </Link>
-      </div>
-
-      <FieldError name="secret" className="rw-field-error" />
-
-      <div className="rw-button-group">
-        <Submit className="rw-button rw-button-blue">Login</Submit>
-      </div>
-    </Form>
-  )
-
-  const formToRender = () => {
-    if (showWebAuthn) {
-      if (webAuthn?.isEnabled()) {
-        return <AuthWebAuthnPrompt />
-      } else {
-        return <RegisterWebAuthnPrompt />
-      }
+      setPasskeyFailures((failures) => failures + 1)
     } else {
-      return renderPasswordForm()
-    }
-  }
-
-  const linkToRender = () => {
-    if (showWebAuthn) {
-      if (webAuthn?.isEnabled()) {
-        return (
-          <div className="rw-login-link">
-            <span>or login with </span>{' '}
-            <a href="?type=password" className="rw-link">
-              email and secret
-            </a>
-          </div>
-        )
-      }
-    } else {
-      return (
-        <div className="rw-login-link">
-          <span>Don&apos;t have an account?</span>{' '}
-          <Link to={routes.signup()} className="rw-link">
-            Sign up!
-          </Link>
-        </div>
-      )
+      toast.success(WELCOME_MESSAGE)
     }
   }
 
   if (loading) {
     return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -2407,10 +2560,87 @@ const LoginPage = ({ type }) => {
             </header>
 
             <div className="rw-segment-main">
-              <div className="rw-form-wrapper">{formToRender()}</div>
+              <div className="rw-form-wrapper">
+                <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  <Label
+                    name="email"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Email
+                  </Label>
+                  <EmailField
+                    name="email"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="username webauthn"
+                    ref={emailRef}
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Email is required',
+                      },
+                    }}
+                  />
+
+                  <FieldError name="email" className="rw-field-error" />
+
+                  <Label
+                    name="secret"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Secret
+                  </Label>
+                  <PasswordField
+                    name="secret"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="current-password"
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Secret is required',
+                      },
+                    }}
+                  />
+
+                  <div className="rw-forgot-link">
+                    <Link
+                      to={routes.forgotPassword()}
+                      className="rw-forgot-link"
+                    >
+                      Forgot Secret?
+                    </Link>
+                  </div>
+
+                  <FieldError name="secret" className="rw-field-error" />
+
+                  <div className="rw-button-group">
+                    <Submit className="rw-button rw-button-blue">Login</Submit>
+                  </div>
+                </Form>
+                {passkeysSupported && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={onPasskeyLogIn}
+                      disabled={passkeyPending}
+                    >
+                      Sign in with a passkey
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-          {linkToRender()}
+          <div className="rw-login-link">
+            <span>Don&apos;t have an account?</span>{' '}
+            <Link to={routes.signup()} className="rw-link">
+              Sign up!
+            </Link>
+          </div>
         </div>
       </main>
     </>
@@ -2425,22 +2655,21 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -2458,7 +2687,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const secretRef = useRef(null)
   useEffect(() => {
     secretRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -2473,6 +2702,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -2539,36 +2776,38 @@ export default ResetPasswordPage
 `;
 
 exports[`dbAuth > handler > produces the correct files with custom username and password set via prompt and with webauthn enabled via flag 4`] = `
-"import { useEffect, useRef } from 'react'
+"import { useEffect, useRef, useState } from 'react'
 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   FieldError,
   Submit,
+  useForm,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
+  const { isAuthenticated, client: webAuthn, loading, signUp } = useAuth()
+  const formMethods = useForm()
+  const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
 
   useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
 
   // focus on email box on page load
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -2576,14 +2815,54 @@ const SignupPage = () => {
       password: data.secret,
     })
 
+    onResponse(response)
+  }
+
+  // the user is only created when they have created a passkey, so they can cancel
+  // and sign up some other way
+  const onPasskeySignUp = async () => {
+    setPasskeyPending(true)
+
+    try {
+      // a passkey is used instead of a secret, so only the email is needed
+      if (!(await formMethods.trigger('email'))) {
+        return
+      }
+
+      // this doesn't submit the form, so the browser has to be asked to validate
+      // the field
+      if (!emailRef.current?.reportValidity()) {
+        return
+      }
+
+      const username = formMethods.getValues('email')
+
+      onResponse(await signUp({ username, webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
+    }
+  }
+
+  const onResponse = (response) => {
     if (response.message) {
       toast(response.message)
     } else if (response.error) {
-      toast.error(response.error)
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
+      }
     } else {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -2600,7 +2879,11 @@ const SignupPage = () => {
 
             <div className="rw-segment-main">
               <div className="rw-form-wrapper">
-                <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                <Form
+                  formMethods={formMethods}
+                  onSubmit={onSubmit}
+                  className="rw-form-wrapper"
+                >
                   <Label
                     name="email"
                     className="rw-label"
@@ -2608,10 +2891,11 @@ const SignupPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -2633,7 +2917,7 @@ const SignupPage = () => {
                     name="secret"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -2649,6 +2933,19 @@ const SignupPage = () => {
                     </Submit>
                   </div>
                 </Form>
+
+                {passkeysSupported && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={onPasskeySignUp}
+                      disabled={passkeyPending}
+                    >
+                      Sign up with a passkey
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -2671,26 +2968,20 @@ export default SignupPage
 exports[`dbAuth > handler > produces the correct files with custom username and password set via prompt and with webauthn enabled via prompt 1`] = `
 "import { useEffect, useRef } from 'react'
 
-import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { Form, Label, EmailField, Submit, FieldError } from '@cedarjs/forms'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.email)
@@ -2704,6 +2995,14 @@ const ForgotPasswordPage = () => {
       toast.success('A link to reset your secret was sent to ' + response.email)
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -2729,10 +3028,11 @@ const ForgotPasswordPage = () => {
                     >
                       Email
                     </Label>
-                    <TextField
+                    <EmailField
                       name="email"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={emailRef}
                       validation={{
                         required: {
@@ -2768,250 +3068,98 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const WELCOME_MESSAGE = 'Welcome back!'
-const REDIRECT = routes.home()
 
-const LoginPage = ({ type }) => {
-  const {
-    isAuthenticated,
-    client: webAuthn,
-    loading,
-    logIn,
-    reauthenticate,
-  } = useAuth()
-  const [shouldShowWebAuthn, setShouldShowWebAuthn] = useState(false)
-  const [showWebAuthn, setShowWebAuthn] = useState(
-    !!webAuthn?.isEnabled() && type !== 'password'
-  )
+const LoginPage = () => {
+  const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
+  const [passkeyFailures, setPasskeyFailures] = useState(0)
+  const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
 
-  // should redirect right after login or wait to show the webAuthn prompts?
   useEffect(() => {
-    if (isAuthenticated && (!shouldShowWebAuthn || webAuthn?.isEnabled())) {
-      navigate(REDIRECT)
-    }
-  }, [isAuthenticated, shouldShowWebAuthn])
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
 
-  // if WebAuthn is enabled, show the prompt as soon as the page loads
+  // offer the user's passkeys in the browser's autofill, and again after a
+  // passkey login that failed
   useEffect(() => {
-    if (!loading && !isAuthenticated && showWebAuthn) {
-      onAuthenticate()
+    if (loading || isAuthenticated) {
+      return
     }
-  }, [loading, isAuthenticated])
 
-  // focus on the email field as soon as the page loads
+    const controller = new AbortController()
+
+    logIn({ webAuthn: 'autofill', signal: controller.signal }).then(
+      onPasskeyResponse,
+      () => {
+        // the browser doesn't support this, or it was stopped. The user can
+        // still use the form and the button
+      }
+    )
+
+    return () => controller.abort()
+  }, [loading, isAuthenticated, passkeyFailures])
+
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
-    const webAuthnSupported = !!(await webAuthn?.isSupported())
-
-    if (webAuthnSupported) {
-      setShouldShowWebAuthn(true)
-    }
     const response = await logIn({
       username: data.email,
       password: data.secret,
     })
 
     if (response.message) {
-      // auth details good, but user not logged in
       toast(response.message)
     } else if (response.error) {
-      // error while authenticating
       toast.error(response.error)
     } else {
-      // user logged in
-      if (webAuthnSupported) {
-        setShowWebAuthn(true)
-      } else {
-        toast.success(WELCOME_MESSAGE)
-      }
+      toast.success(WELCOME_MESSAGE)
     }
   }
 
-  const onAuthenticate = async () => {
-    if (!webAuthn) {
-      return
-    }
+  const onPasskeyLogIn = async () => {
+    setPasskeyPending(true)
 
     try {
-      await webAuthn.authenticate()
-      await reauthenticate()
-      toast.success(WELCOME_MESSAGE)
-      navigate(REDIRECT)
-    } catch (e) {
-      if (e instanceof Error && e.name === 'WebAuthnDeviceNotFoundError') {
-        toast.error('Device not found, log in with Email/Secret to continue')
-        setShowWebAuthn(false)
-      } else {
-        toast.error(e instanceof Error ? e.message : String(e))
+      onPasskeyResponse(await logIn({ webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
+    }
+  }
+
+  const onPasskeyResponse = (response) => {
+    if (response.error) {
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
       }
-    }
-  }
 
-  const onRegister = async () => {
-    if (!webAuthn) {
-      return
-    }
-
-    try {
-      await webAuthn.register()
-      toast.success(WELCOME_MESSAGE)
-      navigate(REDIRECT)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e))
-    }
-  }
-
-  const onSkip = () => {
-    toast.success(WELCOME_MESSAGE)
-    setShouldShowWebAuthn(false)
-  }
-
-  const AuthWebAuthnPrompt = () => {
-    return (
-      <div className="rw-webauthn-wrapper">
-        <h2>WebAuthn Login Enabled</h2>
-        <p>Log in with your fingerprint, face or PIN</p>
-        <div className="rw-button-group">
-          <button className="rw-button rw-button-blue" onClick={onAuthenticate}>
-            Open Authenticator
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  const RegisterWebAuthnPrompt = () => (
-    <div className="rw-webauthn-wrapper">
-      <h2>No more Secrets!</h2>
-      <p>
-        Depending on your device you can log in with your fingerprint, face or
-        PIN next time.
-      </p>
-      <div className="rw-button-group">
-        <button className="rw-button rw-button-blue" onClick={onRegister}>
-          Turn On
-        </button>
-        <button className="rw-button" onClick={onSkip}>
-          Skip for now
-        </button>
-      </div>
-    </div>
-  )
-
-  // Called as a function, not rendered as a component. A component defined in
-  // here is a new one on every render, which would clear the form's fields.
-  const renderPasswordForm = () => (
-    <Form onSubmit={onSubmit} className="rw-form-wrapper">
-      <Label
-        name="email"
-        className="rw-label"
-        errorClassName="rw-label rw-label-error"
-      >
-        Email
-      </Label>
-      <TextField
-        name="email"
-        className="rw-input"
-        errorClassName="rw-input rw-input-error"
-        ref={emailRef}
-        autoFocus
-        validation={{
-          required: {
-            value: true,
-            message: 'Email is required',
-          },
-        }}
-      />
-
-      <FieldError name="email" className="rw-field-error" />
-
-      <Label
-        name="secret"
-        className="rw-label"
-        errorClassName="rw-label rw-label-error"
-      >
-        Secret
-      </Label>
-      <PasswordField
-        name="secret"
-        className="rw-input"
-        errorClassName="rw-input rw-input-error"
-        autoComplete="current-password"
-        validation={{
-          required: {
-            value: true,
-            message: 'Secret is required',
-          },
-        }}
-      />
-
-      <div className="rw-forgot-link">
-        <Link to={routes.forgotPassword()} className="rw-forgot-link">
-          Forgot Secret?
-        </Link>
-      </div>
-
-      <FieldError name="secret" className="rw-field-error" />
-
-      <div className="rw-button-group">
-        <Submit className="rw-button rw-button-blue">Login</Submit>
-      </div>
-    </Form>
-  )
-
-  const formToRender = () => {
-    if (showWebAuthn) {
-      if (webAuthn?.isEnabled()) {
-        return <AuthWebAuthnPrompt />
-      } else {
-        return <RegisterWebAuthnPrompt />
-      }
+      setPasskeyFailures((failures) => failures + 1)
     } else {
-      return renderPasswordForm()
-    }
-  }
-
-  const linkToRender = () => {
-    if (showWebAuthn) {
-      if (webAuthn?.isEnabled()) {
-        return (
-          <div className="rw-login-link">
-            <span>or login with </span>{' '}
-            <a href="?type=password" className="rw-link">
-              email and secret
-            </a>
-          </div>
-        )
-      }
-    } else {
-      return (
-        <div className="rw-login-link">
-          <span>Don&apos;t have an account?</span>{' '}
-          <Link to={routes.signup()} className="rw-link">
-            Sign up!
-          </Link>
-        </div>
-      )
+      toast.success(WELCOME_MESSAGE)
     }
   }
 
   if (loading) {
     return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -3027,10 +3175,87 @@ const LoginPage = ({ type }) => {
             </header>
 
             <div className="rw-segment-main">
-              <div className="rw-form-wrapper">{formToRender()}</div>
+              <div className="rw-form-wrapper">
+                <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  <Label
+                    name="email"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Email
+                  </Label>
+                  <EmailField
+                    name="email"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="username webauthn"
+                    ref={emailRef}
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Email is required',
+                      },
+                    }}
+                  />
+
+                  <FieldError name="email" className="rw-field-error" />
+
+                  <Label
+                    name="secret"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Secret
+                  </Label>
+                  <PasswordField
+                    name="secret"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="current-password"
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Secret is required',
+                      },
+                    }}
+                  />
+
+                  <div className="rw-forgot-link">
+                    <Link
+                      to={routes.forgotPassword()}
+                      className="rw-forgot-link"
+                    >
+                      Forgot Secret?
+                    </Link>
+                  </div>
+
+                  <FieldError name="secret" className="rw-field-error" />
+
+                  <div className="rw-button-group">
+                    <Submit className="rw-button rw-button-blue">Login</Submit>
+                  </div>
+                </Form>
+                {passkeysSupported && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={onPasskeyLogIn}
+                      disabled={passkeyPending}
+                    >
+                      Sign in with a passkey
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-          {linkToRender()}
+          <div className="rw-login-link">
+            <span>Don&apos;t have an account?</span>{' '}
+            <Link to={routes.signup()} className="rw-link">
+              Sign up!
+            </Link>
+          </div>
         </div>
       </main>
     </>
@@ -3045,22 +3270,21 @@ exports[`dbAuth > handler > produces the correct files with custom username and 
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -3078,7 +3302,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const secretRef = useRef(null)
   useEffect(() => {
     secretRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -3093,6 +3317,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -3159,36 +3391,38 @@ export default ResetPasswordPage
 `;
 
 exports[`dbAuth > handler > produces the correct files with custom username and password set via prompt and with webauthn enabled via prompt 4`] = `
-"import { useEffect, useRef } from 'react'
+"import { useEffect, useRef, useState } from 'react'
 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   FieldError,
   Submit,
+  useForm,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
+  const { isAuthenticated, client: webAuthn, loading, signUp } = useAuth()
+  const formMethods = useForm()
+  const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
 
   useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
 
   // focus on email box on page load
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -3196,14 +3430,54 @@ const SignupPage = () => {
       password: data.secret,
     })
 
+    onResponse(response)
+  }
+
+  // the user is only created when they have created a passkey, so they can cancel
+  // and sign up some other way
+  const onPasskeySignUp = async () => {
+    setPasskeyPending(true)
+
+    try {
+      // a passkey is used instead of a secret, so only the email is needed
+      if (!(await formMethods.trigger('email'))) {
+        return
+      }
+
+      // this doesn't submit the form, so the browser has to be asked to validate
+      // the field
+      if (!emailRef.current?.reportValidity()) {
+        return
+      }
+
+      const username = formMethods.getValues('email')
+
+      onResponse(await signUp({ username, webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
+    }
+  }
+
+  const onResponse = (response) => {
     if (response.message) {
       toast(response.message)
     } else if (response.error) {
-      toast.error(response.error)
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
+      }
     } else {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -3220,7 +3494,11 @@ const SignupPage = () => {
 
             <div className="rw-segment-main">
               <div className="rw-form-wrapper">
-                <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                <Form
+                  formMethods={formMethods}
+                  onSubmit={onSubmit}
+                  className="rw-form-wrapper"
+                >
                   <Label
                     name="email"
                     className="rw-label"
@@ -3228,10 +3506,11 @@ const SignupPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -3253,7 +3532,7 @@ const SignupPage = () => {
                     name="secret"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -3269,6 +3548,19 @@ const SignupPage = () => {
                     </Submit>
                   </div>
                 </Form>
+
+                {passkeysSupported && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={onPasskeySignUp}
+                      disabled={passkeyPending}
+                    >
+                      Sign up with a passkey
+                    </button>
+                  </div>
+                )}
               </div>
             </div>
           </div>
@@ -3291,26 +3583,20 @@ export default SignupPage
 exports[`dbAuth > handler > produces the correct files with custom username set via flag 1`] = `
 "import { useEffect, useRef } from 'react'
 
-import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { Form, Label, EmailField, Submit, FieldError } from '@cedarjs/forms'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.email)
@@ -3326,6 +3612,14 @@ const ForgotPasswordPage = () => {
       )
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -3353,10 +3647,11 @@ const ForgotPasswordPage = () => {
                     >
                       Email
                     </Label>
-                    <TextField
+                    <EmailField
                       name="email"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={emailRef}
                       validation={{
                         required: {
@@ -3392,30 +3687,24 @@ exports[`dbAuth > handler > produces the correct files with custom username set 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const LoginPage = () => {
-  const { isAuthenticated, logIn } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, logIn } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await logIn({
@@ -3430,6 +3719,14 @@ const LoginPage = () => {
     } else {
       toast.success('Welcome back!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -3454,10 +3751,11 @@ const LoginPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -3527,22 +3825,21 @@ exports[`dbAuth > handler > produces the correct files with custom username set 
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -3560,7 +3857,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const passwordRef = useRef(null)
   useEffect(() => {
     passwordRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -3575,6 +3872,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -3648,31 +3953,25 @@ exports[`dbAuth > handler > produces the correct files with custom username set 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on email box on page load
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -3688,6 +3987,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -3712,10 +4019,11 @@ const SignupPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -3737,7 +4045,7 @@ const SignupPage = () => {
                     name="password"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -3775,26 +4083,20 @@ export default SignupPage
 exports[`dbAuth > handler > produces the correct files with custom username set via prompt 1`] = `
 "import { useEffect, useRef } from 'react'
 
-import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { Form, Label, EmailField, Submit, FieldError } from '@cedarjs/forms'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.email)
@@ -3810,6 +4112,14 @@ const ForgotPasswordPage = () => {
       )
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -3837,10 +4147,11 @@ const ForgotPasswordPage = () => {
                     >
                       Email
                     </Label>
-                    <TextField
+                    <EmailField
                       name="email"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={emailRef}
                       validation={{
                         required: {
@@ -3876,30 +4187,24 @@ exports[`dbAuth > handler > produces the correct files with custom username set 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const LoginPage = () => {
-  const { isAuthenticated, logIn } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, logIn } = useAuth()
 
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await logIn({
@@ -3914,6 +4219,14 @@ const LoginPage = () => {
     } else {
       toast.success('Welcome back!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -3938,10 +4251,11 @@ const LoginPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -4011,22 +4325,21 @@ exports[`dbAuth > handler > produces the correct files with custom username set 
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -4044,7 +4357,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const passwordRef = useRef(null)
   useEffect(() => {
     passwordRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -4059,6 +4372,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -4132,31 +4453,25 @@ exports[`dbAuth > handler > produces the correct files with custom username set 
 import {
   Form,
   Label,
-  TextField,
+  EmailField,
   PasswordField,
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on email box on page load
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -4172,6 +4487,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -4196,10 +4519,11 @@ const SignupPage = () => {
                   >
                     Email
                   </Label>
-                  <TextField
+                  <EmailField
                     name="email"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={emailRef}
                     validation={{
                       required: {
@@ -4221,7 +4545,7 @@ const SignupPage = () => {
                     name="password"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -4260,25 +4584,19 @@ exports[`dbAuth > handler > produces the correct files with default labels 1`] =
 "import { useEffect, useRef } from 'react'
 
 import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await forgotPassword(data.username)
@@ -4294,6 +4612,14 @@ const ForgotPasswordPage = () => {
       )
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -4325,6 +4651,7 @@ const ForgotPasswordPage = () => {
                       name="username"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={usernameRef}
                       validation={{
                         required: {
@@ -4365,25 +4692,19 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const LoginPage = () => {
-  const { isAuthenticated, logIn } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, logIn } = useAuth()
 
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await logIn({
@@ -4398,6 +4719,14 @@ const LoginPage = () => {
     } else {
       toast.success('Welcome back!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -4426,6 +4755,7 @@ const LoginPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -4495,22 +4825,21 @@ exports[`dbAuth > handler > produces the correct files with default labels 3`] =
 "import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
 
   useEffect(() => {
     const validateToken = async () => {
@@ -4528,7 +4857,7 @@ const ResetPasswordPage = ({ resetToken }) => {
   const passwordRef = useRef(null)
   useEffect(() => {
     passwordRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await resetPassword({
@@ -4543,6 +4872,14 @@ const ResetPasswordPage = ({ resetToken }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -4746,26 +5083,20 @@ import {
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on username box on page load
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -4781,6 +5112,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -4809,6 +5148,7 @@ const SignupPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -4830,7 +5170,7 @@ const SignupPage = () => {
                     name="password"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -4876,7 +5216,7 @@ import {
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
@@ -4885,13 +5225,7 @@ import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
 import { useAuth } from 'src/auth'
 
 const LoginPage = () => {
-  const { isAuthenticated, logIn } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, logIn } = useAuth()
 
   // Surface an error that the OAuth provider redirect sent back, e.g.
   // after the user cancels the provider's consent screen.
@@ -4906,7 +5240,7 @@ const LoginPage = () => {
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await logIn({
@@ -4921,6 +5255,14 @@ const LoginPage = () => {
     } else {
       toast.success('Welcome back!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -4949,6 +5291,7 @@ const LoginPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -5047,7 +5390,7 @@ import {
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
@@ -5056,19 +5399,13 @@ import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on username box on page load
   const usernameRef = useRef(null)
   useEffect(() => {
     usernameRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -5084,6 +5421,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -5112,6 +5457,7 @@ const SignupPage = () => {
                     name="username"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={usernameRef}
                     validation={{
                       required: {
@@ -5133,7 +5479,7 @@ const SignupPage = () => {
                     name="password"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,
@@ -5187,5 +5533,554 @@ const SignupPage = () => {
 }
 
 export default SignupPage
+"
+`;
+
+exports[`dbAuth > passkeys page > is created with WebAuthn support 1`] = `
+"import { useCallback, useEffect, useState } from 'react'
+
+import type { Passkey } from '@cedarjs/auth-dbauth-web/webAuthn'
+import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
+import { Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+type Action = { type: 'add' } | { type: 'delete'; id: string }
+
+const hasErrorCode = (error: unknown, code: string) => {
+  return error instanceof Error && 'code' in error && error.code === code
+}
+
+const showError = (error: unknown) => {
+  // users who close the passkey prompt know that they did
+  if (!hasErrorCode(error, 'canceled')) {
+    toast.error(error instanceof Error ? error.message : String(error))
+  }
+}
+
+const PasskeysPage = () => {
+  const { isAuthenticated, client: webAuthn, loading } = useAuth()
+  const [passkeys, setPasskeys] = useState<Passkey[]>()
+  // \`undefined\` until the browser has answered
+  const [passkeysSupported, setPasskeysSupported] = useState<boolean>()
+  // what to do when the user has confirmed who they are
+  const [unconfirmedAction, setUnconfirmedAction] = useState<Action>()
+  const [pending, setPending] = useState(false)
+
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported).catch(showError)
+  }, [webAuthn])
+
+  const loadPasskeys = useCallback(async () => {
+    setPasskeys(await webAuthn?.getPasskeys())
+  }, [webAuthn])
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      loadPasskeys().catch(showError)
+    }
+  }, [isAuthenticated, loadPasskeys])
+
+  const run = async (action: Action) => {
+    setPending(true)
+
+    try {
+      if (action.type === 'add') {
+        await webAuthn?.register()
+        toast.success('Passkey added!')
+      } else {
+        await webAuthn?.deletePasskey(action.id)
+        toast.success('Passkey deleted!')
+      }
+
+      setUnconfirmedAction(undefined)
+      await loadPasskeys()
+    } catch (error) {
+      // The server decides when users have to confirm who they are. See
+      // https://cedarjs.com/docs/auth/dbauth#changing-when-users-have-to-confirm
+      if (hasErrorCode(error, 'confirmation_required')) {
+        setUnconfirmedAction(action)
+      } else {
+        setUnconfirmedAction(undefined)
+        showError(error)
+      }
+    } finally {
+      setPending(false)
+    }
+  }
+
+  // without a password, the user confirms with one of their passkeys
+  const confirmAndRun = async (action: Action, password?: string) => {
+    setPending(true)
+
+    try {
+      await webAuthn?.confirmIdentity(password ? { password } : undefined)
+    } catch (error) {
+      showError(error)
+      setPending(false)
+      return
+    }
+
+    await run(action)
+  }
+
+  if (loading) {
+    return null
+  }
+
+  // Only a logged in user has passkeys to manage
+  if (!isAuthenticated) {
+    return <Redirect to={routes.login()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Passkeys" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">
+                {unconfirmedAction ? 'Confirm who you are' : 'Passkeys'}
+              </h2>
+            </header>
+
+            {unconfirmedAction ? (
+              <div className="rw-segment-main">
+                <p>
+                  {unconfirmedAction.type === 'add'
+                    ? 'You have to confirm who you are to add a passkey.'
+                    : 'You have to confirm who you are to delete the passkey.'}
+                </p>
+                {passkeysSupported && !!passkeys?.length && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button rw-button-blue"
+                      onClick={() => confirmAndRun(unconfirmedAction)}
+                      disabled={pending}
+                    >
+                      Confirm with a passkey
+                    </button>
+                  </div>
+                )}
+                <Form
+                  onSubmit={(data: Record<string, string>) =>
+                    confirmAndRun(unconfirmedAction, data.password)
+                  }
+                  className="rw-form-wrapper"
+                >
+                  <Label
+                    name="password"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Password
+                  </Label>
+                  <PasswordField
+                    name="password"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="current-password"
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Password is required',
+                      },
+                    }}
+                  />
+
+                  <FieldError name="password" className="rw-field-error" />
+
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={() => setUnconfirmedAction(undefined)}
+                      disabled={pending}
+                    >
+                      Cancel
+                    </button>
+                    <Submit
+                      className="rw-button rw-button-blue"
+                      disabled={pending}
+                    >
+                      Confirm with password
+                    </Submit>
+                  </div>
+                </Form>
+              </div>
+            ) : (
+              <div className="rw-segment-main">
+                {passkeys?.length === 0 && (
+                  <p>You don&apos;t have any passkeys.</p>
+                )}
+                {!!passkeys?.length && (
+                  <table className="rw-table">
+                    <tbody>
+                      {passkeys.map(({ id, createdAt }, index) => {
+                        // \`createdAt\` is only there if it's in
+                        // \`webAuthn.allowedCredentialFields\` in
+                        // api/src/functions/auth.js
+                        const name = createdAt
+                          ? 'Added ' +
+                            new Date(String(createdAt)).toLocaleString()
+                          : 'Passkey ' + (index + 1)
+
+                        return (
+                          <tr key={id}>
+                            <td>{name}</td>
+                            <td>
+                              <nav className="rw-table-actions">
+                                <button
+                                  type="button"
+                                  title={'Delete passkey: ' + name}
+                                  className="rw-button rw-button-small rw-button-red"
+                                  onClick={() => run({ type: 'delete', id })}
+                                  disabled={pending}
+                                >
+                                  Delete
+                                </button>
+                              </nav>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                )}
+                {passkeysSupported && (
+                  <>
+                    <p>
+                      With a passkey you log in with your fingerprint, your face
+                      or your screen lock.
+                    </p>
+                    <div className="rw-button-group">
+                      <button
+                        type="button"
+                        className="rw-button rw-button-blue"
+                        onClick={() => run({ type: 'add' })}
+                        disabled={pending}
+                      >
+                        Add a passkey
+                      </button>
+                    </div>
+                  </>
+                )}
+                {passkeysSupported === false && (
+                  <p>This browser doesn&apos;t support passkeys.</p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default PasskeysPage
+"
+`;
+
+exports[`dbAuth > passkeys page > lets users confirm with an OAuth provider in apps that use OAuth 1`] = `
+"import { useCallback, useEffect, useState } from 'react'
+
+import { getOAuthError, getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
+import type { Passkey } from '@cedarjs/auth-dbauth-web/webAuthn'
+import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
+import { Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+type Action = { type: 'add' } | { type: 'delete'; id: string }
+
+const hasErrorCode = (error: unknown, code: string) => {
+  return error instanceof Error && 'code' in error && error.code === code
+}
+
+const showError = (error: unknown) => {
+  // users who close the passkey prompt know that they did
+  if (!hasErrorCode(error, 'canceled')) {
+    toast.error(error instanceof Error ? error.message : String(error))
+  }
+}
+
+const PasskeysPage = () => {
+  const { isAuthenticated, client: webAuthn, loading } = useAuth()
+  const [passkeys, setPasskeys] = useState<Passkey[]>()
+  // \`undefined\` until the browser has answered
+  const [passkeysSupported, setPasskeysSupported] = useState<boolean>()
+  // what to do when the user has confirmed who they are
+  const [unconfirmedAction, setUnconfirmedAction] = useState<Action>()
+  const [pending, setPending] = useState(false)
+
+  // Surface an error that the OAuth provider redirect sent back, e.g. after the
+  // user cancels when they confirm who they are
+  useEffect(() => {
+    const oauthError = getOAuthError(window.location.search)
+
+    if (oauthError) {
+      toast.error('Could not confirm who you are: ' + oauthError)
+    }
+  }, [])
+
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported).catch(showError)
+  }, [webAuthn])
+
+  const loadPasskeys = useCallback(async () => {
+    setPasskeys(await webAuthn?.getPasskeys())
+  }, [webAuthn])
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      loadPasskeys().catch(showError)
+    }
+  }, [isAuthenticated, loadPasskeys])
+
+  const run = async (action: Action) => {
+    setPending(true)
+
+    try {
+      if (action.type === 'add') {
+        await webAuthn?.register()
+        toast.success('Passkey added!')
+      } else {
+        await webAuthn?.deletePasskey(action.id)
+        toast.success('Passkey deleted!')
+      }
+
+      setUnconfirmedAction(undefined)
+      await loadPasskeys()
+    } catch (error) {
+      // The server decides when users have to confirm who they are. See
+      // https://cedarjs.com/docs/auth/dbauth#changing-when-users-have-to-confirm
+      if (hasErrorCode(error, 'confirmation_required')) {
+        setUnconfirmedAction(action)
+      } else {
+        setUnconfirmedAction(undefined)
+        showError(error)
+      }
+    } finally {
+      setPending(false)
+    }
+  }
+
+  // without a password, the user confirms with one of their passkeys
+  const confirmAndRun = async (action: Action, password?: string) => {
+    setPending(true)
+
+    try {
+      await webAuthn?.confirmIdentity(password ? { password } : undefined)
+    } catch (error) {
+      showError(error)
+      setPending(false)
+      return
+    }
+
+    await run(action)
+  }
+
+  if (loading) {
+    return null
+  }
+
+  // Only a logged in user has passkeys to manage
+  if (!isAuthenticated) {
+    return <Redirect to={routes.login()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Passkeys" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">
+                {unconfirmedAction ? 'Confirm who you are' : 'Passkeys'}
+              </h2>
+            </header>
+
+            {unconfirmedAction ? (
+              <div className="rw-segment-main">
+                <p>
+                  {unconfirmedAction.type === 'add'
+                    ? 'You have to confirm who you are to add a passkey.'
+                    : 'You have to confirm who you are to delete the passkey.'}
+                </p>
+                {passkeysSupported && !!passkeys?.length && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button rw-button-blue"
+                      onClick={() => confirmAndRun(unconfirmedAction)}
+                      disabled={pending}
+                    >
+                      Confirm with a passkey
+                    </button>
+                  </div>
+                )}
+                <Form
+                  onSubmit={(data: Record<string, string>) =>
+                    confirmAndRun(unconfirmedAction, data.password)
+                  }
+                  className="rw-form-wrapper"
+                >
+                  <Label
+                    name="password"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Password
+                  </Label>
+                  <PasswordField
+                    name="password"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="current-password"
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Password is required',
+                      },
+                    }}
+                  />
+
+                  <FieldError name="password" className="rw-field-error" />
+
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={() => setUnconfirmedAction(undefined)}
+                      disabled={pending}
+                    >
+                      Cancel
+                    </button>
+                    <Submit
+                      className="rw-button rw-button-blue"
+                      disabled={pending}
+                    >
+                      Confirm with password
+                    </Submit>
+                  </div>
+                </Form>
+
+                {/*
+                 * For users who have linked an OAuth account. Delete the ones
+                 * for providers you haven't configured in
+                 * \`cedar setup auth dbAuth --oauth\`. Each link is a full-page
+                 * navigation to the provider's authorize route — it must not
+                 * be turned into a fetch/XHR call. The provider sends the user
+                 * back to \`returnTo\`, also when they cancel
+                 */}
+                <p>
+                  You can also confirm with a linked account. When you come
+                  back, you have a minute to{' '}
+                  {unconfirmedAction.type === 'add'
+                    ? 'add the passkey.'
+                    : 'delete the passkey.'}
+                </p>
+                <div className="rw-button-group">
+                  <a
+                    href={getOAuthUrl('google', {
+                      flow: 'confirm',
+                      returnTo: routes.passkeys(),
+                    })}
+                    className="rw-button rw-button-blue"
+                  >
+                    Google
+                  </a>
+                  <a
+                    href={getOAuthUrl('github', {
+                      flow: 'confirm',
+                      returnTo: routes.passkeys(),
+                    })}
+                    className="rw-button rw-button-blue"
+                  >
+                    GitHub
+                  </a>
+                </div>
+              </div>
+            ) : (
+              <div className="rw-segment-main">
+                {passkeys?.length === 0 && (
+                  <p>You don&apos;t have any passkeys.</p>
+                )}
+                {!!passkeys?.length && (
+                  <table className="rw-table">
+                    <tbody>
+                      {passkeys.map(({ id, createdAt }, index) => {
+                        // \`createdAt\` is only there if it's in
+                        // \`webAuthn.allowedCredentialFields\` in
+                        // api/src/functions/auth.js
+                        const name = createdAt
+                          ? 'Added ' +
+                            new Date(String(createdAt)).toLocaleString()
+                          : 'Passkey ' + (index + 1)
+
+                        return (
+                          <tr key={id}>
+                            <td>{name}</td>
+                            <td>
+                              <nav className="rw-table-actions">
+                                <button
+                                  type="button"
+                                  title={'Delete passkey: ' + name}
+                                  className="rw-button rw-button-small rw-button-red"
+                                  onClick={() => run({ type: 'delete', id })}
+                                  disabled={pending}
+                                >
+                                  Delete
+                                </button>
+                              </nav>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                )}
+                {passkeysSupported && (
+                  <>
+                    <p>
+                      With a passkey you log in with your fingerprint, your face
+                      or your screen lock.
+                    </p>
+                    <div className="rw-button-group">
+                      <button
+                        type="button"
+                        className="rw-button rw-button-blue"
+                        onClick={() => run({ type: 'add' })}
+                        disabled={pending}
+                      >
+                        Add a passkey
+                      </button>
+                    </div>
+                  </>
+                )}
+                {passkeysSupported === false && (
+                  <p>This browser doesn&apos;t support passkeys.</p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default PasskeysPage
 "
 `;

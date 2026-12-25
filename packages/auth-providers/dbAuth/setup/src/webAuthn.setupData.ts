@@ -33,6 +33,7 @@ model User {
   resetToken          String?
   resetTokenExpiresAt DateTime?
   webAuthnChallenge   String? @unique
+  webAuthnUserHandle  String?
   credentials         UserCredential[]
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
@@ -45,6 +46,7 @@ model UserCredential {
   publicKey  Bytes
   transports String?
   counter    BigInt
+  createdAt  DateTime @default(now())
 }
 `)
   },
@@ -66,6 +68,7 @@ export const notes = [
   '    resetToken          String?',
   '    resetTokenExpiresAt DateTime?',
   '    webAuthnChallenge   String? @unique',
+  '    webAuthnUserHandle  String?',
   '    credentials         UserCredential[]',
   '  }',
   '',
@@ -76,6 +79,7 @@ export const notes = [
   '    publicKey  Bytes',
   '    transports String?',
   '    counter    BigInt',
+  '    createdAt  DateTime @default(now())',
   '  }',
   '',
   'If you already have existing user records you will need to provide',
@@ -103,7 +107,8 @@ export const notes = [
   "    salt: 'salt',",
   "    resetToken: 'resetToken',",
   "    resetTokenExpiresAt: 'resetTokenExpiresAt',",
-  "    challenge: 'webAuthnChallenge'",
+  "    challenge: 'webAuthnChallenge',",
+  "    userHandle: 'webAuthnUserHandle',",
   '  },',
   '',
   "To get the actual user that's logged in, take a look at `getCurrentUser()`",

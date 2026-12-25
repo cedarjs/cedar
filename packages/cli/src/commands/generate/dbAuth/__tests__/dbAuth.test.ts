@@ -32,9 +32,14 @@ const dbAuthTemplateFiles = [
   'login.tsx.template',
   'login.webAuthn.tsx.template',
   'login.oauth.tsx.template',
+  'login.webAuthn.oauth.tsx.template',
+  'passkeys.tsx.template',
+  'passkeys.oauth.tsx.template',
   'resetPassword.tsx.template',
   'signup.tsx.template',
   'signup.oauth.tsx.template',
+  'signup.webAuthn.tsx.template',
+  'signup.webAuthn.oauth.tsx.template',
 ]
 dbAuthTemplateFiles.forEach((templateFilename) => {
   mockFiles[path.join(__dirname, `../templates/${templateFilename}`)] = actualFs
@@ -128,6 +133,210 @@ describe('dbAuth', () => {
         )
       ],
     ).toMatchSnapshot()
+  })
+
+  describe('passkeys page', () => {
+    const passkeysPagePath = path.normalize(
+      '/path/to/project/web/src/pages/PasskeysPage/PasskeysPage.tsx',
+    )
+
+    it('is created with WebAuthn support', async () => {
+      const files = await dbAuth.files({ typescript: true, webauthn: true })
+
+      expect(files[passkeysPagePath]).toMatchSnapshot()
+      expect(files[passkeysPagePath]).not.toContain('getOAuthUrl')
+    })
+
+    it('lets users confirm with an OAuth provider in apps that use OAuth', async () => {
+      const files = await dbAuth.files({
+        typescript: true,
+        webauthn: true,
+        oauth: true,
+      })
+
+      expect(files[passkeysPagePath]).toMatchSnapshot()
+      expect(files[passkeysPagePath]).toContain('returnTo: routes.passkeys()')
+    })
+
+    it('uses the password label', async () => {
+      const files = await dbAuth.files({
+        typescript: true,
+        webauthn: true,
+        passwordLabel: 'secret phrase',
+      })
+
+      expect(files[passkeysPagePath]).toContain('name="secretPhrase"')
+      expect(files[passkeysPagePath]).toContain('data.secretPhrase')
+      expect(files[passkeysPagePath]).toContain('Confirm with secret phrase')
+    })
+
+    it('is not created without WebAuthn support', async () => {
+      const files = await dbAuth.files({ typescript: true, webauthn: false })
+
+      expect(files).not.toHaveProperty([passkeysPagePath])
+    })
+
+    it('is not created with skipPasskeys', async () => {
+      const files = await dbAuth.files({
+        typescript: true,
+        webauthn: true,
+        skipPasskeys: true,
+      })
+
+      expect(files).not.toHaveProperty([passkeysPagePath])
+    })
+
+    it.each([
+      { webauthn: true, skipPasskeys: false, hasPage: true },
+      { webauthn: true, skipPasskeys: true, hasPage: false },
+      { webauthn: false, skipPasskeys: false, hasPage: false },
+    ])(
+      'has a route and is mentioned only when it is created ($webauthn, $skipPasskeys)',
+      async ({ webauthn, skipPasskeys, hasPage }) => {
+        await dbAuth.handler({
+          listr2: { silentRendererCondition: true },
+          usernameLabel: 'email',
+          passwordLabel: 'password',
+          webauthn,
+          skipPasskeys,
+        })
+
+        const routes = fs.readFileSync(getPaths().web.routes).toString()
+        const route =
+          '<Route path="/passkeys" page={PasskeysPage} name="passkeys" />'
+        const message = vi.mocked(console).log.mock.calls.at(-1)?.[0]
+
+        expect(routes.includes(route)).toBe(hasPage)
+        expect(message.includes('PasskeysPage')).toBe(hasPage)
+      },
+    )
+  })
+
+  describe('username and password fields', () => {
+    const variants = [
+      { variant: 'default', options: { webauthn: false, oauth: false } },
+      { variant: 'WebAuthn', options: { webauthn: true, oauth: false } },
+      { variant: 'OAuth', options: { webauthn: false, oauth: true } },
+      {
+        variant: 'WebAuthn and OAuth',
+        options: { webauthn: true, oauth: true },
+      },
+    ]
+
+    async function generatePages(options: dbAuth.DbAuthFilesOptions) {
+      const files = await dbAuth.files({ typescript: true, ...options })
+      const getPage = (name: string) =>
+        files[
+          path.normalize(`/path/to/project/web/src/pages/${name}/${name}.tsx`)
+        ]
+
+      return {
+        login: getPage('LoginPage'),
+        signup: getPage('SignupPage'),
+        forgotPassword: getPage('ForgotPasswordPage'),
+      }
+    }
+
+    // Returns the opening tag of the field with the given name
+    function getField(page: string, name: string) {
+      return page.match(new RegExp(`<\\w+Field\\s+name="${name}"[^>]*>`))?.[0]
+    }
+
+    it.each(variants)(
+      'uses an email field for an email label ($variant)',
+      async ({ options }) => {
+        const pages = await generatePages({
+          ...options,
+          usernameLabel: 'Email',
+        })
+
+        for (const page of Object.values(pages)) {
+          const field = getField(page, 'email')
+          expect(field).toMatch(/^<EmailField\s/)
+          expect(field).toMatch(/autoComplete="username( webauthn)?"/)
+          expect(page).not.toContain('TextField')
+        }
+      },
+    )
+
+    it.each(variants)(
+      'uses a text field for a non-email label ($variant)',
+      async ({ options }) => {
+        const pages = await generatePages({
+          ...options,
+          usernameLabel: 'Nickname',
+        })
+
+        for (const page of Object.values(pages)) {
+          const field = getField(page, 'nickname')
+          expect(field).toMatch(/^<TextField\s/)
+          expect(field).toMatch(/autoComplete="username( webauthn)?"/)
+          expect(page).not.toContain('EmailField')
+        }
+      },
+    )
+
+    it.each(variants)(
+      'asks for the current password on login and a new one on signup ($variant)',
+      async ({ options }) => {
+        const { login, signup } = await generatePages(options)
+
+        expect(getField(login, 'password')).toContain(
+          'autoComplete="current-password"',
+        )
+        expect(getField(signup, 'password')).toContain(
+          'autoComplete="new-password"',
+        )
+      },
+    )
+
+    it('lets the browser offer passkeys only on the WebAuthn login page', async () => {
+      const passkeys = 'autoComplete="username webauthn"'
+      const { login, signup, forgotPassword } = await generatePages({
+        webauthn: true,
+      })
+      const { login: passwordLogin } = await generatePages({ webauthn: false })
+
+      expect(login).toContain(passkeys)
+      expect(signup).not.toContain(passkeys)
+      expect(forgotPassword).not.toContain(passkeys)
+      expect(passwordLogin).not.toContain(passkeys)
+    })
+
+    it.each(variants)(
+      'only has the ways to log in and sign up that are enabled ($variant)',
+      async ({ options }) => {
+        const { login, signup } = await generatePages(options)
+
+        expect(login.includes('Sign in with a passkey')).toBe(options.webauthn)
+        expect(signup.includes('Sign up with a passkey')).toBe(options.webauthn)
+
+        for (const page of [login, signup]) {
+          expect(page.includes('Continue with Google')).toBe(options.oauth)
+          expect(page.includes('Continue with GitHub')).toBe(options.oauth)
+        }
+
+        expect(login.includes('getOAuthError(')).toBe(options.oauth)
+      },
+    )
+
+    it.each(['email', 'E-mail', 'Email address', 'emailAddress'])(
+      'treats "%s" as an email label',
+      async (usernameLabel) => {
+        const { login } = await generatePages({ usernameLabel })
+
+        expect(login).toContain('<EmailField')
+      },
+    )
+
+    it.each(['Username or email', 'Email or username', 'Email/phone'])(
+      'does not treat "%s" as an email label',
+      async (usernameLabel) => {
+        const { login } = await generatePages({ usernameLabel })
+
+        expect(login).not.toContain('EmailField')
+      },
+    )
   })
 
   it('creates a scaffold CSS file', async () => {
@@ -262,14 +471,17 @@ describe('dbAuth', () => {
       })
       expect(correctPrompt).toBe(true)
 
-      // Verify that the final log message is not the webauthn one
-      expect(mockConsoleLog.mock.calls.at(-1)?.[0]).toMatch(
-        /Look in LoginPage, Sign/,
+      const loginPage = fs.readFileSync(
+        path.normalize(
+          '/path/to/project/web/src/pages/LoginPage/LoginPage.jsx',
+        ),
+        'utf-8',
       )
+      expect(loginPage).not.toContain('Sign in with a passkey')
       mockConsoleLog.mockRestore()
     })
 
-    it('prints webauthn message when answering Yes', async () => {
+    it('generates a login page with passkeys when answering Yes', async () => {
       const mockConsoleLog = vi
         .spyOn(console, 'log')
         .mockImplementation(() => {})
@@ -290,10 +502,13 @@ describe('dbAuth', () => {
         listr2: { silentRendererCondition: true },
       })
 
-      // Verify that the final log message is the webauthn one
-      expect(mockConsoleLog.mock.calls.at(-1)?.[0]).toMatch(
-        /In LoginPage, look for the `REDIRECT`/,
+      const loginPage = fs.readFileSync(
+        path.normalize(
+          '/path/to/project/web/src/pages/LoginPage/LoginPage.jsx',
+        ),
+        'utf-8',
       )
+      expect(loginPage).toContain('Sign in with a passkey')
       mockConsoleLog.mockRestore()
     })
 
@@ -914,7 +1129,7 @@ describe('dbAuth', () => {
       expect(signupPage).not.toContain('Continue with Google')
     })
 
-    it('prefers the webAuthn login variant over the oauth variant when both are enabled, but still adds oauth buttons to the signup page', async () => {
+    it('produces the correct files with both webAuthn and oauth enabled', async () => {
       const customEnquirer = new Enquirer()
       customEnquirer.on('prompt', (prompt) => {
         prompt.submit()
@@ -947,8 +1162,9 @@ describe('dbAuth', () => {
           ),
         )
         .toString()
-      expect(loginPage).toContain('WebAuthn')
-      expect(loginPage).not.toContain('Continue with Google')
+      expect(loginPage).toContain('Sign in with a passkey')
+      expect(loginPage).toContain('Continue with Google')
+      expect(loginPage).toMatchSnapshot()
 
       const signupPage = fs
         .readFileSync(

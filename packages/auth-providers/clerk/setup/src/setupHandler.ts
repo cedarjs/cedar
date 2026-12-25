@@ -12,10 +12,11 @@ const { version } = JSON.parse(
   ),
 )
 
-export const handler = async ({ force: forceArg }: Args) => {
+export const handler = async ({ force: forceArg, verbose }: Args) => {
   standardAuthHandler({
     basedir: import.meta.dirname,
     forceArg,
+    verbose,
     authDecoderImport: `import { clerkAuthDecoder as authDecoder } from '@cedarjs/auth-clerk-api'`,
     provider: 'clerk',
     webPackages: ['@clerk/react@^6', `@cedarjs/auth-clerk-web@${version}`],

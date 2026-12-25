@@ -994,15 +994,6 @@ exports[`in javascript (default) mode > creates a stylesheet 1`] = `
   text-align: center;
   flex-basis: 100%;
 }
-.rw-webauthn-wrapper {
-  margin: 1.5rem 1rem 1rem;
-  line-height: 1.4;
-}
-.rw-webauthn-wrapper h2 {
-  font-size: 150%;
-  font-weight: bold;
-  margin-bottom: 1rem;
-}
 "
 `;
 
@@ -2308,15 +2299,6 @@ exports[`in typescript mode > creates a stylesheet 1`] = `
   font-size: 90%;
   text-align: center;
   flex-basis: 100%;
-}
-.rw-webauthn-wrapper {
-  margin: 1.5rem 1rem 1rem;
-  line-height: 1.4;
-}
-.rw-webauthn-wrapper h2 {
-  font-size: 150%;
-  font-weight: bold;
-  margin-bottom: 1rem;
 }
 "
 `;

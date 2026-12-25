@@ -23,22 +23,29 @@ function isKnownOAuthProvider(value: string): value is OAuthProviderName {
 }
 
 /**
- * Parses the comma-separated value of `--oauth` into a deduped list of
- * provider names, validating every entry against `KNOWN_OAUTH_PROVIDERS`.
+ * What yargs can give us for `--oauth`: a string when it's passed once, an
+ * array when it's repeated (`--oauth google --oauth github`) and `false` for
+ * `--no-oauth`.
  *
- * Returns an empty array when `oauth` is nullish (the flag wasn't passed).
  * Some callers pass `null` explicitly for "flag absent"; others invoke the
  * setup handler programmatically and simply omit the argument, which comes
- * through as `undefined`. Both mean "OAuth disabled".
+ * through as `undefined`.
  */
-export function parseOAuthProviders(
-  oauth: string | null | undefined,
-): OAuthProviderName[] {
-  if (oauth === null || oauth === undefined) {
+export type OAuthArg = string | string[] | false | null | undefined
+
+/**
+ * Parses the value of `--oauth` into a deduped list of provider names,
+ * validating every entry against `KNOWN_OAUTH_PROVIDERS`.
+ *
+ * Returns an empty array, which means "OAuth disabled", when `oauth` is
+ * nullish (the flag wasn't passed) or `false` (`--no-oauth`).
+ */
+export function parseOAuthProviders(oauth: OAuthArg): OAuthProviderName[] {
+  if (oauth === null || oauth === undefined || oauth === false) {
     return []
   }
 
-  const requested = oauth
+  const requested = (Array.isArray(oauth) ? oauth.join(',') : oauth)
     .split(',')
     .map((provider) => provider.trim().toLowerCase())
     .filter(Boolean)
@@ -135,6 +142,7 @@ model User {
   resetToken          String?
   resetTokenExpiresAt DateTime?
   webAuthnChallenge   String? @unique
+  webAuthnUserHandle  String?
   credentials         UserCredential[]
   oauthIdentities     OAuth[]
   createdAt           DateTime @default(now())
@@ -148,6 +156,7 @@ model UserCredential {
   publicKey  Bytes
   transports String?
   counter    BigInt
+  createdAt  DateTime @default(now())
 }
 ${OAUTH_MODEL}`)
   },
@@ -276,6 +285,7 @@ export function webAuthnOauthNotes() {
     '    resetToken          String?',
     '    resetTokenExpiresAt DateTime?',
     '    webAuthnChallenge   String? @unique',
+    '    webAuthnUserHandle  String?',
     '    credentials         UserCredential[]',
     '  }',
     '',
@@ -286,6 +296,7 @@ export function webAuthnOauthNotes() {
     '    publicKey  Bytes',
     '    transports String?',
     '    counter    BigInt',
+    '    createdAt  DateTime @default(now())',
     '  }',
     ...schemaNotes(),
     '',
@@ -307,7 +318,8 @@ export function webAuthnOauthNotes() {
     "    salt: 'salt',",
     "    resetToken: 'resetToken',",
     "    resetTokenExpiresAt: 'resetTokenExpiresAt',",
-    "    challenge: 'webAuthnChallenge'",
+    "    challenge: 'webAuthnChallenge',",
+    "    userHandle: 'webAuthnUserHandle',",
     '  },',
     '',
     "To get the actual user that's logged in, take a look at `getCurrentUser()`",
@@ -383,12 +395,43 @@ function escapeRegExp(str: string) {
 }
 
 /**
+ * The notes to print when the user kept their `functions/auth.ts` (or `.js`).
+ * It can have been edited in any way, so this doesn't try to tell which providers
+ * are in it.
+ */
+function keptAuthFunctionNotes(
+  fileName: string,
+  providers: OAuthProviderName[],
+) {
+  return [
+    '',
+    colors.warning(
+      `Your OAuth providers were not changed, because ${fileName} was not ` +
+        'overwritten.',
+    ),
+    'Users can log in with the providers that are in that file.',
+    providers.length > 0
+      ? `Make sure that it has these, and no others: ${providers.join(', ')}`
+      : 'Remove `OAuthHandler` from it if you do not want any.',
+    'You can also run the command again and overwrite the file. That removes any',
+    'changes you have made to it.',
+  ]
+}
+
+/**
  * Rewrites the generated `functions/auth.ts` (or `.js`) in place so it only
  * configures the OAuth providers the user selected with `--oauth`. Runs
  * after `generateAuthApiFiles` has written the fresh, unpruned template, so
  * every run starts from the same source and produces the same result.
+ *
+ * If the user chose to keep their existing file it's left alone, and `notes`
+ * gets a message about it. With no `providers` that's only for a file that uses
+ * OAuth.
  */
-export function configureOAuthProvidersTask(providers: OAuthProviderName[]) {
+export function configureOAuthProvidersTask(
+  providers: OAuthProviderName[],
+  notes: string[] = [],
+) {
   return {
     title: 'Configuring selected OAuth providers...',
     task: () => {
@@ -403,11 +446,29 @@ export function configureOAuthProvidersTask(providers: OAuthProviderName[]) {
       }
 
       const content = fs.readFileSync(authFunctionPath, 'utf-8')
-      const prunedContent = pruneOAuthProviders(content, providers)
 
-      if (prunedContent !== content) {
-        fs.writeFileSync(authFunctionPath, prunedContent)
+      // A newly generated file has the markers, but so does one that's left from
+      // a setup that failed before it got here. Without `providers` there's
+      // nothing to configure in a new file, so then it's always a kept one
+      const hasMarkers = content.includes('// @oauth-provider:')
+
+      if (providers.length === 0 || !hasMarkers) {
+        if (providers.length > 0 || content.includes('OAuthHandler')) {
+          notes.push(
+            ...keptAuthFunctionNotes(
+              `api/src/functions/auth.${ext}`,
+              providers,
+            ),
+          )
+        }
+
+        return
       }
+
+      fs.writeFileSync(
+        authFunctionPath,
+        pruneOAuthProviders(content, providers),
+      )
     },
   }
 }

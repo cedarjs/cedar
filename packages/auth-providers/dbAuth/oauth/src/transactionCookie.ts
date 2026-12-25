@@ -37,6 +37,17 @@ export interface OAuthTransactionData {
   state: string
   codeVerifier: string
   nonce?: string
+  /**
+   * Id of the logged in user who started a `link` or `confirm` flow. The
+   * callback only accepts the identity if this user is still the one who's logged
+   * in. Not set for other flows.
+   */
+  sessionUserId?: string | number
+  /**
+   * Where a `link` or `confirm` flow ends, both when it succeeds and when it
+   * fails. It has been validated.
+   */
+  returnTo?: string
   /** Epoch milliseconds the transaction was created at, checked independently of the cookie's `Expires` attribute (which the browser, not the server, enforces). */
   createdAt: number
 }

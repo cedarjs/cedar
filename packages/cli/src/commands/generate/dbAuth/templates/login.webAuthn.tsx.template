@@ -3,249 +3,103 @@ import { useEffect, useRef, useState } from 'react'
 import {
   Form,
   Label,
-  TextField,
+  ${usernameFieldComponent},
   PasswordField,
   Submit,
   FieldError,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const WELCOME_MESSAGE = 'Welcome back!'
-const REDIRECT = routes.home()
 
-const LoginPage = ({ type }: { type?: string }) => {
+const LoginPage = () => {
   const {
     isAuthenticated,
     client: webAuthn,
     loading,
     logIn,
-    reauthenticate,
   } = useAuth()
-  const [shouldShowWebAuthn, setShouldShowWebAuthn] = useState(false)
-  const [showWebAuthn, setShowWebAuthn] = useState(
-    !!webAuthn?.isEnabled() && type !== 'password'
-  )
+  const [passkeyFailures, setPasskeyFailures] = useState(0)
+  const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
 
-  // should redirect right after login or wait to show the webAuthn prompts?
   useEffect(() => {
-    if (isAuthenticated && (!shouldShowWebAuthn || webAuthn?.isEnabled())) {
-      navigate(REDIRECT)
-    }
-  }, [isAuthenticated, shouldShowWebAuthn])
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
 
-  // if WebAuthn is enabled, show the prompt as soon as the page loads
+  // offer the user's passkeys in the browser's autofill, and again after a
+  // passkey login that failed
   useEffect(() => {
-    if (!loading && !isAuthenticated && showWebAuthn) {
-      onAuthenticate()
+    if (loading || isAuthenticated) {
+      return
     }
-  }, [loading, isAuthenticated])
 
-  // focus on the ${usernameLowerCase} field as soon as the page loads
+    const controller = new AbortController()
+
+    logIn({ webAuthn: 'autofill', signal: controller.signal }).then(
+      onPasskeyResponse,
+      () => {
+        // the browser doesn't support this, or it was stopped. The user can
+        // still use the form and the button
+      }
+    )
+
+    return () => controller.abort()
+  }, [loading, isAuthenticated, passkeyFailures])
+
   const ${usernameCamelCase}Ref = useRef<HTMLInputElement>(null)
   useEffect(() => {
     ${usernameCamelCase}Ref.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data: Record<string, string>) => {
-    const webAuthnSupported = !!(await webAuthn?.isSupported())
-
-    if (webAuthnSupported) {
-      setShouldShowWebAuthn(true)
-    }
     const response = await logIn({ username: data.${usernameCamelCase}, password: data.${passwordCamelCase} })
 
     if (response.message) {
-      // auth details good, but user not logged in
       toast(response.message)
     } else if (response.error) {
-      // error while authenticating
       toast.error(response.error)
     } else {
-      // user logged in
-      if (webAuthnSupported) {
-        setShowWebAuthn(true)
-      } else {
-        toast.success(WELCOME_MESSAGE)
-      }
+      toast.success(WELCOME_MESSAGE)
     }
   }
 
-  const onAuthenticate = async () => {
-    if (!webAuthn) {
-      return
-    }
+  const onPasskeyLogIn = async () => {
+    setPasskeyPending(true)
 
     try {
-      await webAuthn.authenticate()
-      await reauthenticate()
-      toast.success(WELCOME_MESSAGE)
-      navigate(REDIRECT)
-    } catch (e) {
-      if (e instanceof Error && e.name === 'WebAuthnDeviceNotFoundError') {
-        toast.error(
-          'Device not found, log in with ${usernameTitleCase}/${passwordTitleCase} to continue'
-        )
-        setShowWebAuthn(false)
-      } else {
-        toast.error(e instanceof Error ? e.message : String(e))
+      onPasskeyResponse(await logIn({ webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
+    }
+  }
+
+  const onPasskeyResponse = (response: {
+    error?: string
+    errorCode?: string
+  }) => {
+    if (response.error) {
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
       }
-    }
-  }
 
-  const onRegister = async () => {
-    if (!webAuthn) {
-      return
-    }
-
-    try {
-      await webAuthn.register()
-      toast.success(WELCOME_MESSAGE)
-      navigate(REDIRECT)
-    } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e))
-    }
-  }
-
-  const onSkip = () => {
-    toast.success(WELCOME_MESSAGE)
-    setShouldShowWebAuthn(false)
-  }
-
-  const AuthWebAuthnPrompt = () => {
-    return (
-      <div className="rw-webauthn-wrapper">
-        <h2>WebAuthn Login Enabled</h2>
-        <p>Log in with your fingerprint, face or PIN</p>
-        <div className="rw-button-group">
-          <button className="rw-button rw-button-blue" onClick={onAuthenticate}>
-            Open Authenticator
-          </button>
-        </div>
-      </div>
-    )
-  }
-
-  const RegisterWebAuthnPrompt = () => (
-    <div className="rw-webauthn-wrapper">
-      <h2>No more ${passwordTitleCase}s!</h2>
-      <p>
-        Depending on your device you can log in with your fingerprint, face or
-        PIN next time.
-      </p>
-      <div className="rw-button-group">
-        <button className="rw-button rw-button-blue" onClick={onRegister}>
-          Turn On
-        </button>
-        <button className="rw-button" onClick={onSkip}>
-          Skip for now
-        </button>
-      </div>
-    </div>
-  )
-
-  // Called as a function, not rendered as a component. A component defined in
-  // here is a new one on every render, which would clear the form's fields.
-  const renderPasswordForm = () => (
-    <Form onSubmit={onSubmit} className="rw-form-wrapper">
-      <Label
-        name="${usernameCamelCase}"
-        className="rw-label"
-        errorClassName="rw-label rw-label-error"
-      >
-        ${usernameTitleCase}
-      </Label>
-      <TextField
-        name="${usernameCamelCase}"
-        className="rw-input"
-        errorClassName="rw-input rw-input-error"
-        ref={${usernameCamelCase}Ref}
-        autoFocus
-        validation={{
-          required: {
-            value: true,
-            message: '${usernameTitleCase} is required',
-          },
-        }}
-      />
-
-      <FieldError name="${usernameCamelCase}" className="rw-field-error" />
-
-      <Label
-        name="${passwordCamelCase}"
-        className="rw-label"
-        errorClassName="rw-label rw-label-error"
-      >
-        ${passwordTitleCase}
-      </Label>
-      <PasswordField
-        name="${passwordCamelCase}"
-        className="rw-input"
-        errorClassName="rw-input rw-input-error"
-        autoComplete="current-password"
-        validation={{
-          required: {
-            value: true,
-            message: '${passwordTitleCase} is required',
-          },
-        }}
-      />
-
-      <div className="rw-forgot-link">
-        <Link to={routes.forgotPassword()} className="rw-forgot-link">
-          Forgot ${passwordTitleCase}?
-        </Link>
-      </div>
-
-      <FieldError name="${passwordCamelCase}" className="rw-field-error" />
-
-      <div className="rw-button-group">
-        <Submit className="rw-button rw-button-blue">Login</Submit>
-      </div>
-    </Form>
-  )
-
-  const formToRender = () => {
-    if (showWebAuthn) {
-      if (webAuthn?.isEnabled()) {
-        return <AuthWebAuthnPrompt />
-      } else {
-        return <RegisterWebAuthnPrompt />
-      }
+      setPasskeyFailures((failures) => failures + 1)
     } else {
-      return renderPasswordForm()
-    }
-  }
-
-  const linkToRender = () => {
-    if (showWebAuthn) {
-      if (webAuthn?.isEnabled()) {
-        return (
-          <div className="rw-login-link">
-            <span>or login with </span>{' '}
-            <a href="?type=password" className="rw-link">
-              ${usernameLowerCase} and ${passwordLowerCase}
-            </a>
-          </div>
-        )
-      }
-    } else {
-      return (
-        <div className="rw-login-link">
-          <span>Don&apos;t have an account?</span>{' '}
-          <Link to={routes.signup()} className="rw-link">
-            Sign up!
-          </Link>
-        </div>
-      )
+      toast.success(WELCOME_MESSAGE)
     }
   }
 
   if (loading) {
     return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -261,10 +115,87 @@ const LoginPage = ({ type }: { type?: string }) => {
             </header>
 
             <div className="rw-segment-main">
-              <div className="rw-form-wrapper">{formToRender()}</div>
+              <div className="rw-form-wrapper">
+                <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  <Label
+                    name="${usernameCamelCase}"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    ${usernameTitleCase}
+                  </Label>
+                  <${usernameFieldComponent}
+                    name="${usernameCamelCase}"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="username webauthn"
+                    ref={${usernameCamelCase}Ref}
+                    validation={{
+                      required: {
+                        value: true,
+                        message: '${usernameTitleCase} is required',
+                      },
+                    }}
+                  />
+
+                  <FieldError name="${usernameCamelCase}" className="rw-field-error" />
+
+                  <Label
+                    name="${passwordCamelCase}"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    ${passwordTitleCase}
+                  </Label>
+                  <PasswordField
+                    name="${passwordCamelCase}"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="current-password"
+                    validation={{
+                      required: {
+                        value: true,
+                        message: '${passwordTitleCase} is required',
+                      },
+                    }}
+                  />
+
+                  <div className="rw-forgot-link">
+                    <Link
+                      to={routes.forgotPassword()}
+                      className="rw-forgot-link"
+                    >
+                      Forgot ${passwordTitleCase}?
+                    </Link>
+                  </div>
+
+                  <FieldError name="${passwordCamelCase}" className="rw-field-error" />
+
+                  <div className="rw-button-group">
+                    <Submit className="rw-button rw-button-blue">Login</Submit>
+                  </div>
+                </Form>
+                {passkeysSupported && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={onPasskeyLogIn}
+                      disabled={passkeyPending}
+                    >
+                      Sign in with a passkey
+                    </button>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
-          {linkToRender()}
+          <div className="rw-login-link">
+            <span>Don&apos;t have an account?</span>{' '}
+            <Link to={routes.signup()} className="rw-link">
+              Sign up!
+            </Link>
+          </div>
         </div>
       </main>
     </>

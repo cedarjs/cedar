@@ -175,8 +175,8 @@ auth function with a `POST` method in the query string, move it to the body:
   })
 ```
 
-`getToken`, `webAuthnAuthOptions` and `webAuthnRegOptions` are `GET` methods,
-and are only read from the query string, where `method` can only be given once.
+`GET` methods, like `getToken` and `webAuthnAuthOptions`, are only read from the
+query string, where `method` can only be given once.
 
 ## `logIn` doesn't set `loading`
 
@@ -599,3 +599,368 @@ import type { Middleware } from '@cedarjs/web/ssr-middleware'
 `@cedarjs/web/middleware` and `@cedarjs/web/dist/server/middleware` are not
 exports of `@cedarjs/web`. The upgrade script lists the files in `web/src` and
 `api/src` that import either of them.
+
+## dbAuth's WebAuthn logins use passkeys
+
+Users can log in with any passkey they have for your site, without typing a
+username. It also works in browsers where they have never logged in. The login
+page that `yarn cedar g dbAuth --webauthn` generates has a "Sign in with a
+passkey" button. You can add one to your own login page with `logIn()`:
+
+```tsx
+const { logIn } = useAuth()
+
+const response = await logIn({ webAuthn: true })
+```
+
+The generated page also lets the browser offer the user's passkeys in the
+autofill of the username field, next to their saved passwords. See
+[Passkeys in the Browser's Autofill](https://cedarjs.com/docs/auth/dbauth#passkeys-in-the-browsers-autofill)
+for how to add that to your own page.
+
+For passkey logins to work the browser has to be able to find the credential by
+itself. Such a credential is called discoverable, or a passkey, and it's the only
+kind that dbAuth registers (`residentKey: 'required'`).
+
+See
+[Signing In with a Passkey](https://cedarjs.com/docs/auth/dbauth#signing-in-with-a-passkey)
+in the dbAuth docs.
+
+### Upgrading
+
+There's no schema change, but dbAuth has no `webAuthn` cookie. It told the login
+page that the user had logged in with a passkey in that browser, and passkey logins
+don't need it. This affects three things:
+
+- **The login page.** `client.isEnabled()` doesn't exist. Login pages generated
+  with earlier versions call it while they render, so they crash. Generate the page
+  again, or remove everything that depends on `isEnabled()` and add the button and
+  the autofill:
+
+  ```bash
+  yarn cedar g dbAuth --webauthn --skip-change --skip-forgot --skip-reset \
+    --skip-signup --force
+  ```
+
+  This overwrites the page, including changes you've made to it. It also generates
+  a page where users [manage their passkeys](#users-can-manage-their-passkeys-in-dbauth).
+  Add `--skip-passkeys` if you don't want that one, or if your app already has a
+  `PasskeysPage`, because the command overwrites that too. If your app uses
+  dbAuth's OAuth, the new page has buttons for Google and GitHub. Delete the ones
+  you don't use, and add buttons for other providers again.
+
+- **`webAuthn.expires`.** Remove it from `api/src/functions/auth.ts`. It's a type
+  error, and it's ignored if it's there. `login.expires` still sets how long users
+  stay logged in.
+- **How users get a passkey.** The generated login page doesn't ask users to turn on
+  WebAuthn after they've logged in with a password. New users can create a passkey on
+  the signup page. Existing users can add one on the
+  [page where they manage their passkeys](#users-can-manage-their-passkeys-in-dbauth).
+
+The upgrade script lists the files that use `isEnabled()` or `webAuthn.expires`.
+
+Some users are affected too:
+
+- **Credentials that aren't discoverable can't be used to log in.** TouchID,
+  FaceID, Windows Hello and password managers usually create discoverable
+  credentials, so this is mostly about security keys. Nobody is locked out,
+  because a user must have logged in some other way to register the key. They
+  have to do that again, and then register the key once more.
+- **Registering** fails on authenticators that can't store a discoverable
+  credential, for example some security keys, or keys that are full. Those users
+  can use another device, or log in some other way.
+- **The user handle is checked.** Authenticators store the user's id when a
+  credential is registered, and usually return it on login. dbAuth rejects the
+  login if it isn't the id of the user that owns the credential. If you have
+  changed the ids of existing users, they have to log in some other way and register
+  again.
+
+## Users can sign up with a passkey and no password in dbAuth
+
+The signup page that `yarn cedar g dbAuth --webauthn` generates has a "Sign up
+with a passkey" button. You can add one to your own signup page with `signUp()`:
+
+```tsx
+const { signUp } = useAuth()
+
+const response = await signUp({ username, webAuthn: true })
+```
+
+The user is created when the browser has created the passkey, so nothing is left
+behind if the visitor cancels. They can set a password later with the forgot
+password flow.
+
+It's off until you add a field to your user model. To turn it on in an app that
+already uses WebAuthn:
+
+1. Add `webAuthnUserHandle String?` to your `User` model and run
+   `yarn cedar prisma migrate dev`.
+2. Add `userHandle: 'webAuthnUserHandle'` to `authFields` in
+   `api/src/functions/auth.ts`.
+3. Save the passkey in `signup.handler()`. It's `undefined` for users who sign up
+   with a password:
+
+   ```ts
+   handler: ({ username, hashedPassword, salt, passkey }) => {
+     return db.user.create({
+       data: {
+         email: username,
+         hashedPassword,
+         salt,
+         webAuthnUserHandle: passkey?.userHandle,
+         credentials: { create: passkey?.credential },
+       },
+     })
+   },
+   ```
+
+   `hashedPassword` is an empty string for users who sign up with a passkey. Save
+   it and `salt` for them too.
+
+4. Add the button to your signup page, or generate the page again.
+
+See
+[Signing Up with a Passkey](https://cedarjs.com/docs/auth/dbauth#signing-up-with-a-passkey)
+in the dbAuth docs.
+
+## Users can manage their passkeys in dbAuth
+
+`yarn cedar g dbAuth --webauthn` generates a page at `/passkeys` where logged in
+users add and delete their passkeys. Link to it from wherever your app lets users
+manage their account. To get only that page in an existing app:
+
+```bash
+yarn cedar g dbAuth --webauthn --skip-change --skip-forgot --skip-login \
+  --skip-reset --skip-signup
+```
+
+The page shows when each passkey was added if you add
+`createdAt DateTime @default(now())` to your `UserCredential` model, and
+`allowedCredentialFields: ['createdAt']` to the `webAuthn` options in
+`api/src/functions/auth.ts`. Passkeys that your users already have get the time of
+the migration.
+
+You can also build your own page with the WebAuthn client:
+
+```tsx
+const { client } = useAuth()
+
+// The logged in user's passkeys. Each one has an `id`
+const passkeys = await client?.getPasskeys()
+
+// Lets the user add one
+await client?.confirmIdentity()
+await client?.register()
+
+// Deletes one of them
+await client?.confirmIdentity()
+await client?.deletePasskey(id)
+```
+
+Users have to
+[confirm who they are](#users-have-to-confirm-who-they-are-before-sensitive-dbauth-operations)
+every time they add or delete a passkey.
+
+`client.register()` throws if the device already has a passkey for the user.
+
+A user without a password can't delete their last passkey, because then they
+couldn't log in. If your app also uses OAuth, add
+`webAuthn.hasOtherLoginMethod()` to `api/src/functions/auth.ts` to let users with
+a linked account delete it.
+
+See
+[Managing Passkeys](https://cedarjs.com/docs/auth/dbauth#managing-passkeys)
+in the dbAuth docs.
+
+## Users have to confirm who they are before sensitive dbAuth operations
+
+Logged in users have to confirm who they are every time they add or delete a
+passkey, or link or unlink an OAuth account. A logged in session isn't enough, so
+someone with a stolen session can't add a login method of their own.
+
+This breaks existing code that calls `client.register()`, for example on an account
+page. Let the user confirm right before:
+
+```tsx
+const { client } = useAuth()
+
+// Users confirm with their password if they have typed it, and otherwise with one
+// of their passkeys
+await client?.confirmIdentity(password ? { password } : undefined)
+await client?.register()
+```
+
+- In an app that uses OAuth but not WebAuthn, call `confirmPassword(password)` from
+  `@cedarjs/auth-dbauth-web/oauth`.
+- Users who only have an OAuth account confirm with their provider, at
+  `getOAuthUrl('google', { flow: 'confirm', returnTo: routes.account() })`. They come
+  back to `returnTo`, with an `error` param if they cancel or it fails.
+- Without a confirmation, `client.register()` and `client.deletePasskey()` throw an
+  error with `code: 'confirmation_required'`. Linking redirects to `returnTo`, or to
+  `redirects.error` without it, with `?error=confirmation_required`, and
+  `unlinkOAuthProvider()` returns that error.
+
+The upgrade script lists the files that call `client.register()`.
+
+One confirmation is for one operation, and logging in doesn't count. To use some
+other rule, like not asking users who have logged in during the last five minutes,
+pass `identityConfirmation.isConfirmed()` to `DbAuthHandler` and `OAuthHandler`.
+
+You can ask for the same confirmation before your own sensitive operations. Check it
+on the api side:
+
+```ts
+import { isIdentityConfirmed } from '@cedarjs/auth-dbauth-api'
+
+if (!isIdentityConfirmed(context.request, cookieName)) {
+  throw new ForbiddenError('Confirm who you are and try again')
+}
+```
+
+See
+[Confirming Who the User Is](https://cedarjs.com/docs/auth/dbauth#confirming-who-the-user-is)
+in the dbAuth docs.
+
+## dbAuth's `login.handler()` is called for WebAuthn and OAuth logins
+
+`login.handler()` can keep a user out by throwing an error, for example because
+they are banned or haven't verified their email address. It's called when an
+existing user logs in with a username and password, with a passkey (WebAuthn),
+or with an OAuth provider.
+
+- When it throws for a **WebAuthn** login, `logIn({ webAuthn: true })` returns the
+  message in `error`, and `webAuthn.authenticate()` throws.
+- When it throws for an **OAuth** login, the browser is redirected to
+  `redirects.error` with `?error=login_rejected`. `OAuthHandler` has a required
+  `login` option. Pass it the same options as you pass to `DbAuthHandler`.
+
+It isn't called for the automatic logins after a signup or a password reset. See
+[`login.handler()`](https://cedarjs.com/docs/auth/dbauth#loginhandler) in the
+dbAuth docs.
+
+### Upgrading
+
+This matters if your app has WebAuthn enabled:
+
+- Check that your `login.handler()` returns the user for everyone who can log in,
+  and that everything it does is also right for a WebAuthn login. Code that
+  counts or logs password logins there will include WebAuthn logins.
+- If you check in `getCurrentUser()` that a user is allowed to be logged in, keep
+  that check if it should also apply to users who are already logged in.
+
+## dbAuth tells you why a call failed
+
+When a dbAuth call fails, the result has an `errorCode` next to `error`. You can
+change the messages in `error`, but the codes are always the same, so you can use
+them to handle some failures differently:
+
+```tsx
+const response = await resetPassword({ resetToken, password })
+
+if (response.errorCode === 'reset_token_expired') {
+  navigate(routes.forgotPassword())
+} else if (response.error) {
+  toast.error(response.error)
+}
+```
+
+This works for `logIn()`, `signUp()`, `forgotPassword()`, `validateResetToken()`,
+`resetPassword()` and `changePassword()`, and the errors that the WebAuthn client
+throws have the same values in `code`. The codes don't reveal which usernames exist.
+See
+[Telling Errors Apart](https://cedarjs.com/docs/auth/dbauth#telling-errors-apart)
+in the dbAuth docs for all of them.
+
+### Upgrading
+
+The functions above have a return type, `DbAuthResponse`. The user's fields, and what
+your `forgotPassword.handler()` returns, are `unknown` in it, because your app decides
+what they are. If you get type errors for them, check the type before you use the
+value:
+
+```tsx
+const response = await logIn({ username, password })
+
+if (typeof response.email === 'string') {
+  setEmail(response.email)
+}
+```
+
+## Text in route paths is matched literally
+
+Only the `{params}` in a `<Route>` path are patterns. All other text has to match
+the URL exactly. This means paths like `/sitemap.xml`, `/c++` and
+`/files(old)/{id:Int}` match what they say.
+
+### Upgrading
+
+This matters if you have a regexp in the `path` of a route, like
+`/(en|sv)/about` or `/about/?`. Regexp syntax in paths isn't supported. Use a
+[custom route parameter type](https://cedarjs.com/docs/router#user-route-parameter-types)
+for the part that varies:
+
+```tsx
+const paramTypes = {
+  language: { match: /en|sv/ },
+}
+
+<Router paramTypes={paramTypes}>
+  <Route path="/{lang:language}/about" page={AboutPage} name="about" />
+</Router>
+```
+
+The page gets the value as a prop, and links to the page have to include it:
+`routes.about({ lang: 'en' })`.
+
+For optional trailing slashes, use the router's
+[`trailingSlashes`](https://cedarjs.com/docs/router#trailing-slashes) prop.
+
+## `mockCurrentUser()` only lasts for one web test
+
+A user you mock with `mockCurrentUser()` in a web test is logged out again when
+that test is done. Each test starts logged out, whatever the tests before it do,
+so the result of a test doesn't depend on the order the tests run in. API tests
+work the same way.
+
+A `mockCurrentUser()` at the top level of a test file, outside of any `describe`
+or `it`, sets the user that every test in the file starts with.
+
+### Upgrading
+
+This matters if a web test needs a user that an earlier test, or a `beforeAll`,
+has mocked. Mock the user in a `beforeEach` instead:
+
+```tsx
+beforeEach(() => {
+  mockCurrentUser({ name: 'Rob' })
+})
+```
+
+A test that fails after the upgrade may only have passed because a user from an
+earlier test was logged in. Mock the user it needs in the test itself.
+
+## Storybook is built to `web/public/storybook`
+
+`yarn cedar storybook --build` writes to `web/public/storybook`, and
+`--build-directory` is a path in `web/`.
+
+Everything in `web/public` is copied to `web/dist` when the web side is built. So
+if there is a Storybook build in `web/public/storybook` when you run
+`yarn cedar build`, it's published with your site, at `/storybook`. If you don't
+want that, delete `web/public/storybook` and build Storybook to a directory
+outside `web/public`:
+
+```bash
+yarn cedar storybook --build --build-directory storybook-static
+```
+
+### Upgrading
+
+If a script, CI job or `.gitignore` entry expects the built Storybook in
+`public/storybook` in the root of your project, change it to look in
+`web/public/storybook`.
+
+If you pass `--build-directory`, Storybook is built to that path in `web/`. So
+`--build-directory my-storybook` builds to `web/my-storybook`. Start the path with
+`../` to build to a directory in the root of your project, for example
+`--build-directory ../public/storybook`.

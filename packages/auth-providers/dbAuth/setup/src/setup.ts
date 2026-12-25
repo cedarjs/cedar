@@ -1,6 +1,8 @@
 import { terminalLink } from 'termi-link'
 import type { Argv } from 'yargs'
 
+import type { OAuthArg } from './oauth.setupData.js'
+
 export const command = 'dbAuth'
 export const description = 'Set up auth for for dbAuth'
 
@@ -10,6 +12,12 @@ export function builder(yargs: Argv) {
       alias: 'f',
       default: false,
       description: 'Overwrite existing configuration',
+      type: 'boolean',
+    })
+    .option('verbose', {
+      alias: 'v',
+      default: false,
+      description: 'Log setup output',
       type: 'boolean',
     })
     .option('webauthn', {
@@ -24,6 +32,9 @@ export function builder(yargs: Argv) {
       description:
         'Include OAuth support for the given comma-separated providers ' +
         '(google, github), e.g. --oauth google,github',
+      // yargs falls back to the default for a bare `--oauth`, which would
+      // silently set up dbAuth without OAuth
+      requiresArg: true,
       type: 'string',
     })
     .option('createUserModel', {
@@ -48,14 +59,11 @@ export function builder(yargs: Argv) {
 
 export interface Args {
   webauthn: boolean | null
-  // `undefined` is legal alongside `null`/a string: yargs supplies `null`
-  // when the flag is parsed from argv and absent, but a caller that invokes
-  // the setup handler directly (e.g. a test-project fixture rebuild) can
-  // omit the property entirely, which comes through as `undefined`.
-  oauth?: string | null
+  oauth?: OAuthArg
   createUserModel: boolean | null
   generateAuthPages: boolean | null
   force: boolean
+  verbose?: boolean
 }
 
 export const handler = async (options: Args) => {

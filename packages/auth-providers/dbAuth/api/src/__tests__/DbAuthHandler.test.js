@@ -25,6 +25,7 @@ import {
 
 import { DbAuthHandler } from '../DbAuthHandler'
 import * as dbAuthError from '../errors'
+import { encodeLoginChallenge } from '../loginChallenge'
 import { encryptSession, hashToken } from '../shared'
 
 // mock prisma db client
@@ -57,12 +58,28 @@ const TableMock = class {
   }
 
   update({ where, data }) {
-    let record = this.records.find((r) => r.id === where.id)
+    const [[key, value]] = Object.entries(where)
+
+    // Prisma doesn't accept a missing value for the unique field
+    if (value === undefined) {
+      throw new Error(`Argument \`where\` needs a value for \`${key}\``)
+    }
+
+    let record = this.records.find((r) => r[key] === value)
     const index = this.records.indexOf(record)
     const newRecord = Object.assign(record, data)
     this.records[index] = newRecord
 
     return JSON.parse(JSON.stringify(newRecord))
+  }
+
+  updateMany({ where, data }) {
+    const matchingRecords = this.records.filter((record) =>
+      Object.entries(where).every(([key, value]) => record[key] === value),
+    )
+    matchingRecords.forEach((record) => Object.assign(record, data))
+
+    return { count: matchingRecords.length }
   }
 
   findFirst({ where }) {
@@ -73,7 +90,8 @@ const TableMock = class {
         (record) => record[key] === where[key],
       )
     })
-    return matchingRecords[0]
+    // A copy, so that later writes don't change a record that's already been read
+    return matchingRecords[0] && { ...matchingRecords[0] }
   }
 
   findUnique({ where }) {
@@ -162,6 +180,12 @@ const expectLoggedInResponse = (response) => {
   expect(authProviderPresent).toBe(true)
 }
 
+const loginChallengeCookie = (challenge) => {
+  const expiresAt = new Date(Date.now() + 60_000)
+
+  return `passkey-login-challenge=${encodeLoginChallenge(challenge, expiresAt)}`
+}
+
 const encryptToCookie = (data) => {
   return `session=${encryptSession(data)}`
 }
@@ -235,7 +259,6 @@ describe('dbAuth', () => {
       },
       webAuthn: {
         enabled: true,
-        expires: 60 * 30,
         name: 'Webauthn Test',
         domain: 'localhost',
         origin: 'http://localhost:8910',
@@ -308,32 +331,6 @@ describe('dbAuth', () => {
       expiresAt.setSeconds(expiresAt.getSeconds() + options.login.expires)
 
       expect(dbAuth.sessionExpiresDate).toEqual(expiresAt.toUTCString())
-    })
-  })
-
-  describe('webAuthnExpiresDate', () => {
-    it('returns a date in the future as a UTCString', async () => {
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-      const expiresAt = new Date()
-      expiresAt.setSeconds(expiresAt.getSeconds() + options.webAuthn.expires)
-
-      // The test originally just looked like this:
-      // expect(dbAuth.webAuthnExpiresDate).toEqual(expiresAt.toUTCString())
-      // But we've had some flakyness because of timing, like
-      // Expected: "Sat, 15 Mar 2025 07:30:03 GMT"
-      // Received: "Sat, 15 Mar 2025 07:30:02 GMT"
-      // This happens when the test runs right at the flip of one second to the
-      // next
-
-      // If the expiration dates don't match, try subtracting one second from
-      // the time we compare to since that time is set after the webAuthn
-      // expiration date is set in the DbAuthHandler constructor
-      if (expiresAt.toUTCString() !== dbAuth.webAuthnExpiresDate) {
-        expiresAt.setSeconds(expiresAt.getSeconds() - 1)
-      }
-
-      expect(dbAuth.webAuthnExpiresDate).toEqual(expiresAt.toUTCString())
     })
   })
 
@@ -773,7 +770,9 @@ describe('dbAuth', () => {
       const response = await dbAuth.invoke()
 
       expect(response.statusCode).toEqual(400)
-      expect(response.body).toEqual('{"error":"Logout error"}')
+      expect(response.body).toEqual(
+        '{"error":"Logout error","errorCode":"failed"}',
+      )
     })
 
     it('handlers CORS OPTIONS request', async () => {
@@ -918,6 +917,7 @@ describe('dbAuth', () => {
         expect(response.statusCode).toEqual(403)
         expect(JSON.parse(response.body)).toEqual({
           error: 'Request origin is not trusted',
+          errorCode: 'untrusted_origin',
         })
       })
 
@@ -933,6 +933,7 @@ describe('dbAuth', () => {
         expect(response.statusCode).toEqual(403)
         expect(JSON.parse(response.body)).toEqual({
           error: 'Request origin is not trusted',
+          errorCode: 'untrusted_origin',
         })
       })
 
@@ -1763,6 +1764,56 @@ describe('dbAuth', () => {
     })
   })
 
+  describe('login for a user without a password', () => {
+    const login = async (username, password) => {
+      event.httpMethod = 'POST'
+      event.body = JSON.stringify({ method: 'login', username, password })
+      const dbAuth = new DbAuthHandler(event, context, options)
+
+      return dbAuth.invoke()
+    }
+
+    it.each([
+      ['null', null],
+      ['empty', ''],
+    ])(
+      'responds like it does to a wrong password when hashedPassword and salt are %s',
+      async (_description, value) => {
+        await createDbUser({ email: 'has-password@cedarjs.com' })
+        await createDbUser({
+          email: 'no-password@cedarjs.com',
+          hashedPassword: value,
+          salt: value,
+        })
+        options.login.handler = vi.fn((user) => user)
+
+        const wrongPassword = await login('has-password@cedarjs.com', 'wrong')
+        const noPassword = await login('no-password@cedarjs.com', 'wrong')
+
+        expect(wrongPassword.statusCode).toEqual(400)
+        expect(noPassword).toEqual({
+          ...wrongPassword,
+          body: wrongPassword.body.replace('has-password', 'no-password'),
+        })
+        expect(options.login.handler).not.toHaveBeenCalled()
+      },
+    )
+
+    it.each(['null', 'undefined', '|16384|8|1'])(
+      'rejects the password "%s"',
+      async (password) => {
+        const user = await createDbUser({ hashedPassword: null, salt: null })
+        event.body = JSON.stringify({ username: user.email, password })
+        const dbAuth = new DbAuthHandler(event, context, options)
+        await dbAuth.init()
+
+        await expect(dbAuth.login()).rejects.toThrow(
+          dbAuthError.IncorrectPasswordError,
+        )
+      },
+    )
+  })
+
   describe('logout', () => {
     it('returns set-cookie header for removing session', async () => {
       const dbAuth = new DbAuthHandler(event, context, options)
@@ -2263,6 +2314,7 @@ describe('dbAuth', () => {
       expect(response.statusCode).toEqual(400)
       expect(JSON.parse(response.body)).toEqual({
         error: 'Current password is incorrect',
+        errorCode: 'invalid_credentials',
       })
     })
 
@@ -2577,6 +2629,117 @@ describe('dbAuth', () => {
       expect(updatedUser.salt).toEqual(user.salt)
     })
 
+    describe('stored passwords', () => {
+      const LEGACY_PASSWORD = {
+        hashedPassword:
+          '0c2b24e20ee76a887eac1415cc2c175ff961e7a0f057cead74789c43399dd5ba',
+        salt: '2ef27f4073c603ba8b7807c6de6d6a89',
+      }
+
+      const createUserWithResetToken = (attributes) => {
+        return createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date(),
+          ...attributes,
+        })
+      }
+
+      const createDbAuth = async (password) => {
+        event.body = JSON.stringify({ resetToken: '1234', password })
+        const dbAuth = new DbAuthHandler(event, context, options)
+        await dbAuth.init()
+
+        return dbAuth
+      }
+
+      it('sets a password and a salt for a user that has neither', async () => {
+        const user = await createUserWithResetToken({
+          hashedPassword: null,
+          salt: null,
+        })
+        const dbAuth = await createDbAuth('new-password')
+
+        expectLoggedInResponse(await dbAuth.resetPassword())
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser.hashedPassword).toMatch(/^[0-9a-f]{64}\|16384\|8\|1$/)
+        expect(dbUser.salt).toMatch(/^[0-9a-f]{64}$/)
+        expect(dbUser.resetToken).toBeNull()
+
+        await expect(
+          dbAuth._verifyUser(user.email, 'new-password'),
+        ).resolves.toMatchObject({ id: user.id })
+        await expect(dbAuth._verifyUser(user.email, 'wrong')).rejects.toThrow(
+          dbAuthError.IncorrectPasswordError,
+        )
+      })
+
+      it('uses the field names in authFields', async () => {
+        options.authFields.hashedPassword = 'passwordHash'
+        options.authFields.salt = 'passwordSalt'
+        const { hashedPassword, salt, ...user } =
+          await createUserWithResetToken()
+        await db.user.deleteMany()
+        await db.user.create({
+          data: { ...user, passwordHash: hashedPassword, passwordSalt: salt },
+        })
+
+        const reusedDbAuth = await createDbAuth('password')
+        await expect(reusedDbAuth.resetPassword()).rejects.toThrow(
+          dbAuthError.ReusedPasswordError,
+        )
+
+        const dbAuth = await createDbAuth('new-password')
+        await dbAuth.resetPassword()
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser.passwordHash).not.toEqual(hashedPassword)
+        expect(dbUser.passwordSalt).toEqual(salt)
+        expect(dbUser).not.toHaveProperty('hashedPassword')
+        expect(dbUser).not.toHaveProperty('salt')
+        await expect(
+          dbAuth._verifyUser(user.email, 'new-password'),
+        ).resolves.toMatchObject({ id: user.id })
+      })
+
+      it('replaces a password hashed with the legacy algorithm', async () => {
+        const user = await createUserWithResetToken(LEGACY_PASSWORD)
+        const dbAuth = await createDbAuth('new-password')
+
+        await dbAuth.resetPassword()
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser.salt).toEqual(LEGACY_PASSWORD.salt)
+        await expect(
+          dbAuth._verifyUser(user.email, 'new-password'),
+        ).resolves.toMatchObject({ id: user.id })
+      })
+
+      it('allows reusing a legacy hashed password if allowReusedPassword is true', async () => {
+        const user = await createUserWithResetToken(LEGACY_PASSWORD)
+        options.resetPassword.allowReusedPassword = true
+        const dbAuth = await createDbAuth('password')
+
+        expectLoggedInResponse(await dbAuth.resetPassword())
+
+        // the password is now hashed by node:crypto
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser.hashedPassword).toMatch(/^[0-9a-f]{64}\|16384\|8\|1$/)
+        await expect(
+          dbAuth._verifyUser(user.email, 'password'),
+        ).resolves.toMatchObject({ id: user.id })
+      })
+
+      it('throws if the new password is the same as a legacy hashed one', async () => {
+        await createUserWithResetToken(LEGACY_PASSWORD)
+        const dbAuth = await createDbAuth('password')
+
+        await expect(dbAuth.resetPassword()).rejects.toThrow(
+          dbAuthError.ReusedPasswordError,
+        )
+      })
+    })
+
     it('clears resetToken and resetTokenExpiresAt', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
@@ -2601,6 +2764,144 @@ describe('dbAuth', () => {
 
       expect(updatedUser.resetToken).toEqual(null)
       expect(updatedUser.resetTokenExpiresAt).toEqual(null)
+    })
+
+    describe('overlapping requests', () => {
+      const NEW_TOKEN = {
+        resetToken: hashToken('5678'),
+        resetTokenExpiresAt: new Date('2100-01-01'),
+      }
+
+      const createDbAuth = async (password) => {
+        const dbAuth = new DbAuthHandler(
+          { ...event, body: JSON.stringify({ resetToken: '1234', password }) },
+          context,
+          options,
+        )
+        await dbAuth.init()
+
+        return dbAuth
+      }
+
+      // Does what a request for a new reset link does to the user, right after
+      // the first call to any of the given db methods
+      const requestNewTokenAfter = (user, methods) => {
+        let requested = false
+
+        methods.forEach((method) => {
+          const original = db.user[method].bind(db.user)
+
+          vi.spyOn(db.user, method).mockImplementation((args) => {
+            const result = original(args)
+
+            if (!requested) {
+              requested = true
+              db.user.records.forEach((record) => {
+                if (record.id === user.id) {
+                  Object.assign(record, NEW_TOKEN)
+                }
+              })
+            }
+
+            return result
+          })
+        })
+      }
+
+      afterEach(() => {
+        vi.restoreAllMocks()
+      })
+
+      it('only lets one request use the token', async () => {
+        const user = await createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date(),
+        })
+        options.resetPassword.handler = vi.fn(() => true)
+        const passwords = ['new-password-1', 'new-password-2']
+        const dbAuths = await Promise.all(passwords.map(createDbAuth))
+
+        const results = await Promise.allSettled(
+          dbAuths.map((dbAuth) => dbAuth.resetPassword()),
+        )
+
+        const winner = results.findIndex(({ status }) => status === 'fulfilled')
+        const loser = 1 - winner
+        expect(results[winner].status).toEqual('fulfilled')
+        expect(results[loser].status).toEqual('rejected')
+        expect(results[loser].reason).toBeInstanceOf(
+          dbAuthError.ResetTokenInvalidError,
+        )
+        expect(options.resetPassword.handler).toHaveBeenCalledTimes(1)
+        await expect(
+          dbAuths[winner]._verifyUser(user.email, passwords[winner]),
+        ).resolves.toMatchObject({ id: user.id })
+      })
+
+      it('uses the custom error message when the token was just used', async () => {
+        const user = await createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date(),
+        })
+        options.resetPassword.errors = {
+          ...options.resetPassword.errors,
+          resetTokenInvalid: 'Custom invalid token error',
+        }
+        const dbAuth = await createDbAuth('new-password')
+        requestNewTokenAfter(user, ['findFirst'])
+
+        await expect(dbAuth.resetPassword()).rejects.toThrow(
+          'Custom invalid token error',
+        )
+      })
+
+      it('rejects a token that is replaced before the password is saved', async () => {
+        const user = await createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date(),
+        })
+        const dbAuth = await createDbAuth('new-password')
+        requestNewTokenAfter(user, ['findFirst'])
+
+        await expect(dbAuth.resetPassword()).rejects.toThrow(
+          dbAuthError.ResetTokenInvalidError,
+        )
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser).toMatchObject(NEW_TOKEN)
+        expect(dbUser.hashedPassword).toEqual(user.hashedPassword)
+      })
+
+      it('keeps a token that is requested after the password is saved', async () => {
+        const user = await createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date(),
+        })
+        const dbAuth = await createDbAuth('new-password')
+        requestNewTokenAfter(user, ['update', 'updateMany'])
+
+        await dbAuth.resetPassword()
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser).toMatchObject(NEW_TOKEN)
+        expect(dbUser.hashedPassword).not.toEqual(user.hashedPassword)
+      })
+
+      it('keeps a token that is requested while an expired one is cleared', async () => {
+        const user = await createDbUser({
+          resetToken: hashToken('1234'),
+          resetTokenExpiresAt: new Date('2000-01-01'),
+        })
+        const dbAuth = await createDbAuth('new-password')
+        requestNewTokenAfter(user, ['findFirst'])
+
+        await expect(dbAuth.resetPassword()).rejects.toThrow(
+          dbAuthError.ResetTokenExpiredError,
+        )
+
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser).toMatchObject(NEW_TOKEN)
+      })
     })
 
     it('invokes resetPassword.handler() with the user', async () => {
@@ -3007,80 +3308,13 @@ describe('dbAuth', () => {
 
       expect.assertions(1)
       await expect(dbAuth.webAuthnAuthenticate()).rejects.toThrow(
-        dbAuthError.WebAuthnError,
+        dbAuthError.FlowNotEnabledError,
       )
     })
 
-    it('throws an error if UserCredential is not found in database', async () => {
-      event = {
-        headers: { 'Content-Type': 'application/json' },
-        body: '{"method":"webAuthnAuthenticate","id":"CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA","rawId":"CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA","response":{"authenticatorData":"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAA","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiTHRnV3BoWUtfZU41clhjX0hkdlVMdk9xcFBXeW9SdmJtbDJQbzAwVUhhZyIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","signature":"MEUCIQD3NOM7Aw0HxPw6EFGf86iwf2yd3p4NncNNLcjd-86zgwIgHuh80bLNV7EcwBi4IAcH57iueLg0X2gLtO5_Y6PMCFE","userHandle":"2"},"type":"public-key","clientExtensionResults":{}}',
-      }
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-
-      expect.assertions(1)
-      await expect(dbAuth.webAuthnAuthenticate()).rejects.toThrow(
-        'Credentials not found',
-      )
-    })
-
-    it('throws an error if signature verification fails', async () => {
+    it('sets the session cookie when the assertion verifies', async () => {
       const user = await createDbUser({
-        webAuthnChallenge: 'QGdAFmPB711UDnEelZm-OHkLs1UwX6yebPI_jLoSVo',
-      })
-      await db.userCredential.create({
-        data: {
-          id: 'CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA',
-          userId: user.id,
-          transports: null,
-          publicKey: 'foobar',
-        },
-      })
-      event = {
-        headers: { 'Content-Type': 'application/json' },
-        body: '{"method":"webAuthnAuthenticate","id":"CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA","rawId":"CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA","response":{"authenticatorData":"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAA","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiTHRnV3BoWUtfZU41clhjX0hkdlVMdk9xcFBXeW9SdmJtbDJQbzAwVUhhZyIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","signature":"MEUCIQD3NOM7Aw0HxPw6EFGf86iwf2yd3p4NncNNLcjd-86zgwIgHuh80bLNV7EcwBi4IAcH57iueLg0X2gLtO5_Y6PMCFE","userHandle":"2"},"type":"public-key","clientExtensionResults":{}}',
-      }
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-
-      expect.assertions(1)
-      await expect(dbAuth.webAuthnAuthenticate()).rejects.toThrow(
-        'Unexpected authentication response challenge',
-      )
-    })
-
-    it('sets challenge in database to null', async () => {
-      const user = await createDbUser({
-        webAuthnChallenge: 'GdAFmPB711UDnEelZm-OHkLs1UwX6yebPI_jLoSVo',
-      })
-      await db.userCredential.create({
-        data: {
-          id: 'CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA',
-          userId: user.id,
-          transports: null,
-          publicKey: 'foobar',
-        },
-      })
-      event = {
-        headers: { 'Content-Type': 'application/json' },
-        body: '{"method":"webAuthnAuthenticate","id":"CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA","rawId":"CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA","response":{"authenticatorData":"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAA","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiTHRnV3BoWUtfZU41clhjX0hkdlVMdk9xcFBXeW9SdmJtbDJQbzAwVUhhZyIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","signature":"MEUCIQD3NOM7Aw0HxPw6EFGf86iwf2yd3p4NncNNLcjd-86zgwIgHuh80bLNV7EcwBi4IAcH57iueLg0X2gLtO5_Y6PMCFE","userHandle":"2"},"type":"public-key","clientExtensionResults":{}}',
-      }
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-
-      expect.assertions(1)
-      try {
-        await dbAuth.webAuthnAuthenticate()
-      } catch (e) {
-        const savedUser = await db.user.findFirst({ where: { id: user.id } })
-        expect(savedUser.webAuthnChallenge).toEqual(null)
-      }
-    })
-
-    it('sets session and webAuthn cookies when the assertion verifies', async () => {
-      const user = await createDbUser({
-        webAuthnChallenge: '4EJvXudCemVXkW31AWUGUaKLPgdHEu0EpJjantR2FrY',
+        id: 2,
       })
       await db.userCredential.create({
         data: {
@@ -3099,8 +3333,13 @@ describe('dbAuth', () => {
       })
 
       event = {
-        headers: { 'Content-Type': 'application/json' },
-        body: '{"method":"webAuthnAuthenticate","id":"D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs","rawId":"D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs","response":{"authenticatorData":"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAA","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNEVKdlh1ZENlbVZYa1czMUFXVUdVYUtMUGdkSEV1MEVwSmphbnRSMkZyWSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZX0","signature":"MEYCIQCYlIvIr0BiYoF5GK5CX4XlpnwC5O0krNuusoeqguQFTwIhANiK9u-YKZ65eaiF_21bJWAyuDW0Zll3R0ob4oQ-KcNH","userHandle":"2"},"type":"public-key","clientExtensionResults":{}}',
+        headers: {
+          'Content-Type': 'application/json',
+          cookie: loginChallengeCookie(
+            '4EJvXudCemVXkW31AWUGUaKLPgdHEu0EpJjantR2FrY',
+          ),
+        },
+        body: '{"method":"webAuthnAuthenticate","id":"D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs","rawId":"D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs","response":{"authenticatorData":"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAA","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNEVKdlh1ZENlbVZYa1czMUFXVUdVYUtMUGdkSEV1MEVwSmphbnRSMkZyWSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZX0","signature":"MEYCIQCYlIvIr0BiYoF5GK5CX4XlpnwC5O0krNuusoeqguQFTwIhANiK9u-YKZ65eaiF_21bJWAyuDW0Zll3R0ob4oQ-KcNH","userHandle":"Mg"},"type":"public-key","clientExtensionResults":{}}',
       }
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
@@ -3109,29 +3348,11 @@ describe('dbAuth', () => {
       const cookies = headers.getSetCookie().join(';')
 
       expect(body).toEqual(true)
-      expect(cookies).toMatch(
-        'webAuthn=D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs',
-      )
       expect(cookies).toMatch('session=')
     })
   })
 
   describe('webAuthnAuthOptions', () => {
-    it('throws an error if user is not logged in', async () => {
-      event = {
-        headers: {},
-      }
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-
-      try {
-        await dbAuth.webAuthnAuthOptions()
-      } catch (e) {
-        expect(e instanceof dbAuthError.NotLoggedInError).toEqual(true)
-      }
-      expect.assertions(1)
-    })
-
     it('throws an error if WebAuthn is disabled', async () => {
       event = {
         headers: {},
@@ -3143,65 +3364,17 @@ describe('dbAuth', () => {
       try {
         await dbAuth.webAuthnAuthOptions()
       } catch (e) {
-        expect(e instanceof dbAuthError.WebAuthnError).toEqual(true)
+        expect(e instanceof dbAuthError.FlowNotEnabledError).toEqual(true)
       }
       expect.assertions(1)
-    })
-
-    it('returns options needed for webAuthn registration', async () => {
-      const user = await createDbUser()
-      event = {
-        headers: {
-          cookie: encryptToCookie(
-            JSON.stringify({ id: user.id }) + ';' + 'token',
-          ),
-        },
-      }
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-      const response = await dbAuth.webAuthnAuthOptions()
-      const regOptions = response[0]
-
-      expect(regOptions.allowCredentials).toEqual([])
-      expect(regOptions.challenge).not.toBeUndefined()
-      expect(regOptions.rpId).toEqual(options.webAuthn.domain)
-      expect(regOptions.timeout).toEqual(options.webAuthn.timeout)
-    })
-
-    it('includes existing devices', async () => {
-      const user = await createDbUser()
-      const credential = await db.userCredential.create({
-        data: {
-          id: 'qwertyuiog',
-          userId: user.id,
-          transports: null,
-        },
-      })
-
-      event = {
-        headers: {
-          cookie: encryptToCookie(
-            JSON.stringify({ id: user.id }) + ';' + 'token',
-          ),
-        },
-      }
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-      const response = await dbAuth.webAuthnAuthOptions()
-      const regOptions = response[0]
-
-      expect(regOptions.allowCredentials[0].id).toEqual(credential.id)
-      expect(regOptions.allowCredentials[0].transports).toEqual([
-        'usb',
-        'ble',
-        'nfc',
-        'internal',
-      ])
-      expect(regOptions.allowCredentials[0].type).toEqual('public-key')
     })
   })
 
   describe('webAuthnRegOptions', () => {
+    beforeEach(() => {
+      options.identityConfirmation = { isConfirmed: () => true }
+    })
+
     it('throws an error if user is not logged in', async () => {
       event = {
         headers: {},
@@ -3228,7 +3401,7 @@ describe('dbAuth', () => {
       try {
         await dbAuth.webAuthnRegOptions()
       } catch (e) {
-        expect(e instanceof dbAuthError.WebAuthnError).toEqual(true)
+        expect(e instanceof dbAuthError.FlowNotEnabledError).toEqual(true)
       }
       expect.assertions(1)
     })
@@ -3250,6 +3423,10 @@ describe('dbAuth', () => {
       expect(regOptions.attestation).toEqual('none')
       expect(regOptions.authenticatorSelection.authenticatorAttachment).toEqual(
         options.webAuthn.type,
+      )
+      expect(regOptions.authenticatorSelection.residentKey).toEqual('required')
+      expect(regOptions.authenticatorSelection.userVerification).toEqual(
+        'required',
       )
       expect(regOptions.excludeCredentials).toEqual([])
       expect(regOptions.rp.name).toEqual(options.webAuthn.name)
@@ -3293,14 +3470,17 @@ describe('dbAuth', () => {
       const response = await dbAuth.webAuthnRegOptions()
       user = await db.user.findFirst({ where: { id: user.id } })
 
-      expect(user.webAuthnChallenge).toEqual(response[0].challenge)
+      expect(user.webAuthnChallenge).toEqual(
+        `register:${response[0].challenge}`,
+      )
     })
   })
 
   describe('webAuthnRegister', () => {
     it('saves a credential record to the database', async () => {
       const user = await createDbUser({
-        webAuthnChallenge: 'HuGPrQqK7f53NLwMZMst_DL9Dig2BBivDYWWpawIPVM',
+        webAuthnChallenge:
+          'register:HuGPrQqK7f53NLwMZMst_DL9Dig2BBivDYWWpawIPVM',
       })
       event = {
         headers: {
@@ -3309,7 +3489,7 @@ describe('dbAuth', () => {
             JSON.stringify({ id: user.id }) + ';' + 'token',
           ),
         },
-        body: '{"method":"webAuthnRegister","id":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","rawId":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","response":{"attestationObject":"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVisSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAK3OAAI1vMYKZIsLJfHwVQMAKBqo2TrmGKaTmwQ3lZJ263AS5GmvYpkuRCScLQle-NGrFM9uLHQJhhalAQIDJiABIVggGIipTQt-gcoDPOpW6Zje_Av9C0-jWb2R2PBmXJJL-c8iWCC76wxo3uzG8cPqb0A8Vij-dqMbrEytEHjuFOtiQ2dt8A","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiSHVHUHJRcUs3ZjUzTkx3TVpNc3RfREw5RGlnMkJCaXZEWVdXcGF3SVBWTSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9"},"type":"public-key","clientExtensionResults":{},"transports":["internal"]}',
+        body: '{"method":"webAuthnRegister","id":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","rawId":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","response":{"attestationObject":"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVisSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAK3OAAI1vMYKZIsLJfHwVQMAKBqo2TrmGKaTmwQ3lZJ263AS5GmvYpkuRCScLQle-NGrFM9uLHQJhhalAQIDJiABIVggGIipTQt-gcoDPOpW6Zje_Av9C0-jWb2R2PBmXJJL-c8iWCC76wxo3uzG8cPqb0A8Vij-dqMbrEytEHjuFOtiQ2dt8A","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiSHVHUHJRcUs3ZjUzTkx3TVpNc3RfREw5RGlnMkJCaXZEWVdXcGF3SVBWTSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","transports":["internal"]},"type":"public-key","clientExtensionResults":{}}',
       }
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
@@ -3329,7 +3509,8 @@ describe('dbAuth', () => {
 
     it('works if event body is base64 encoded', async () => {
       const user = await createDbUser({
-        webAuthnChallenge: 'HuGPrQqK7f53NLwMZMst_DL9Dig2BBivDYWWpawIPVM',
+        webAuthnChallenge:
+          'register:HuGPrQqK7f53NLwMZMst_DL9Dig2BBivDYWWpawIPVM',
       })
       event = {
         headers: {
@@ -3339,7 +3520,7 @@ describe('dbAuth', () => {
           ),
         },
         body: Buffer.from(
-          `{"method":"webAuthnRegister","id":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","rawId":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","response":{"attestationObject":"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVisSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAK3OAAI1vMYKZIsLJfHwVQMAKBqo2TrmGKaTmwQ3lZJ263AS5GmvYpkuRCScLQle-NGrFM9uLHQJhhalAQIDJiABIVggGIipTQt-gcoDPOpW6Zje_Av9C0-jWb2R2PBmXJJL-c8iWCC76wxo3uzG8cPqb0A8Vij-dqMbrEytEHjuFOtiQ2dt8A","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiSHVHUHJRcUs3ZjUzTkx3TVpNc3RfREw5RGlnMkJCaXZEWVdXcGF3SVBWTSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9"},"type":"public-key","clientExtensionResults":{},"transports":["internal"]}`,
+          `{"method":"webAuthnRegister","id":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","rawId":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","response":{"attestationObject":"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVisSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAK3OAAI1vMYKZIsLJfHwVQMAKBqo2TrmGKaTmwQ3lZJ263AS5GmvYpkuRCScLQle-NGrFM9uLHQJhhalAQIDJiABIVggGIipTQt-gcoDPOpW6Zje_Av9C0-jWb2R2PBmXJJL-c8iWCC76wxo3uzG8cPqb0A8Vij-dqMbrEytEHjuFOtiQ2dt8A","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiSHVHUHJRcUs3ZjUzTkx3TVpNc3RfREw5RGlnMkJCaXZEWVdXcGF3SVBWTSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","transports":["internal"]},"type":"public-key","clientExtensionResults":{}}`,
           'utf8',
         ),
       }
@@ -3377,24 +3558,6 @@ describe('dbAuth', () => {
         expect(e).toBeInstanceOf(dbAuthError.NoWebAuthnConfigError)
       }
       expect.assertions(1)
-    })
-  })
-
-  describe('_webAuthnCookie', () => {
-    it('returns the parts needed for the webAuthn cookie, defaulted to future expire', async () => {
-      const dbAuth = new DbAuthHandler({ headers: {} }, context, options)
-      await dbAuth.init()
-
-      expect(dbAuth._webAuthnCookie('1234')).toMatch('webAuthn=1234;Expires=')
-    })
-
-    it('returns the parts needed for the expire the webAuthn cookie', async () => {
-      const dbAuth = new DbAuthHandler({ headers: {} }, context, options)
-      await dbAuth.init()
-
-      expect(dbAuth._webAuthnCookie('1234', 'now')).toMatch(
-        'webAuthn=1234;Expires=Thu, 01 Jan 1970 00:00:00 GMT',
-      )
     })
   })
 
@@ -3672,6 +3835,28 @@ describe('dbAuth', () => {
       expect(user.id).toEqual(dbUser.id)
     })
 
+    it('updates a legacy hash when the id field is renamed', async () => {
+      options.authFields.id = 'userId'
+      const dbUser = await createDbUser({
+        userId: 7,
+        // CryptoJS hashed password
+        hashedPassword:
+          '0c2b24e20ee76a887eac1415cc2c175ff961e7a0f057cead74789c43399dd5ba',
+        salt: '2ef27f4073c603ba8b7807c6de6d6a89',
+      })
+      // The mock db always adds an `id`
+      delete db.user.records[0].id
+      const dbAuth = new DbAuthHandler(event, context, options)
+      await dbAuth.init()
+
+      const user = await dbAuth._verifyUser(dbUser.email, 'password')
+
+      expect(user.userId).toEqual(7)
+      expect(db.user.records[0].hashedPassword).toEqual(
+        'f20d69d478fa1afc85057384e21bd457a76b23b23e2a94f5bd982976f700a552|16384|8|1',
+      )
+    })
+
     it('updates the user hashPassword to the new algorithm', async () => {
       const dbUser = await createDbUser({
         // CryptoJS hashed password
@@ -3690,6 +3875,28 @@ describe('dbAuth', () => {
       )
       // salt should remain the same
       expect(user.salt).toEqual('2ef27f4073c603ba8b7807c6de6d6a89')
+    })
+
+    it('finds the user to update by the configured id field', async () => {
+      options.authFields.id = 'userId'
+      const dbAuth = new DbAuthHandler(event, context, options)
+      await dbAuth.init()
+      const update = vi.spyOn(dbAuth.dbAccessor, 'update').mockResolvedValue({})
+
+      await dbAuth._verifyPassword(
+        {
+          userId: 7,
+          // CryptoJS hashed password
+          hashedPassword:
+            '0c2b24e20ee76a887eac1415cc2c175ff961e7a0f057cead74789c43399dd5ba',
+          salt: '2ef27f4073c603ba8b7807c6de6d6a89',
+        },
+        'password',
+      )
+
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { userId: 7 } }),
+      )
     })
   })
 

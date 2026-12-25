@@ -14,7 +14,6 @@ import {
   decryptSession,
   encryptSession,
   dbAuthSession,
-  webAuthnSession,
   extractHashingOptions,
 } from '../shared'
 
@@ -172,20 +171,6 @@ describe('dbAuthSession()', () => {
     const event = dummyEvent(`session_8911=${text}`)
 
     expect(dbAuthSession(event, 'session_%port%')).toEqual(first)
-  })
-})
-
-describe('webAuthnSession', () => {
-  it('returns null if no cookies', () => {
-    expect(webAuthnSession(dummyEvent())).toEqual(null)
-  })
-
-  it('returns the webAuthn cookie data', () => {
-    const output = webAuthnSession(
-      dummyEvent('session=abcd1234;webAuthn=zyxw9876'),
-    )
-
-    expect(output).toEqual('zyxw9876')
   })
 })
 

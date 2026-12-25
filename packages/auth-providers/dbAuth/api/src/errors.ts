@@ -1,3 +1,46 @@
+/**
+ * Tells the web side why a request failed. It's sent as `errorCode`, next to the
+ * message in `error`, which apps can change.
+ *
+ * `failed` is for everything that doesn't have a code of its own. That includes
+ * errors that would reveal if a username exists.
+ */
+export type DbAuthErrorCode =
+  | 'invalid_credentials'
+  | 'login_rejected'
+  | 'field_required'
+  | 'password_rejected'
+  | 'password_reused'
+  | 'password_not_set'
+  | 'reset_token_invalid'
+  | 'reset_token_expired'
+  | 'passkey_not_found'
+  | 'cannot_delete_last_passkey'
+  | 'confirmation_required'
+  | 'not_authenticated'
+  | 'flow_not_enabled'
+  | 'untrusted_origin'
+  | 'failed'
+
+/** Base class for the errors that have a code */
+export class DbAuthError extends Error {
+  code: DbAuthErrorCode
+
+  constructor(code: DbAuthErrorCode, message: string) {
+    super(message)
+    this.name = 'DbAuthError'
+    this.code = code
+  }
+}
+
+/**
+ * Apps can throw any error from their handlers, and those can have a `code` that
+ * means something else, like the ones from Prisma. Only dbAuth's own are used
+ */
+export function getErrorCode(error: unknown): DbAuthErrorCode {
+  return error instanceof DbAuthError ? error.code : 'failed'
+}
+
 export class NoSessionSecretError extends Error {
   constructor() {
     super(
@@ -81,34 +124,50 @@ export class WrongVerbError extends Error {
   }
 }
 
-export class NotLoggedInError extends Error {
+export class NotLoggedInError extends DbAuthError {
   constructor() {
-    super(`Cannot retrieve user details without being logged in`)
+    super(
+      'not_authenticated',
+      `Cannot retrieve user details without being logged in`,
+    )
     this.name = 'NotLoggedInError'
   }
 }
 
-export class UserNotFoundError extends Error {
+export class UserNotFoundError extends DbAuthError {
   constructor(
     username: string | undefined = undefined,
     message: string | undefined = 'Username ${username} not found',
   ) {
     if (username) {
-      super(message.replace(/\$\{username\}/g, username))
+      // The same code as for a wrong password. Apps can use the same message for
+      // both, to not reveal which usernames exist
+      super('invalid_credentials', message.replace(/\$\{username\}/g, username))
     } else {
-      super(`User not found`)
+      // The user that the session belongs to doesn't exist
+      super('not_authenticated', `User not found`)
     }
 
     this.name = 'UserNotFoundError'
   }
 }
 
-export class UsernameAndPasswordRequiredError extends Error {
+export class UsernameAndPasswordRequiredError extends DbAuthError {
   constructor(
     message: string | undefined = 'Both username and password are required',
   ) {
-    super(message)
+    super('field_required', message)
     this.name = 'UsernameAndPasswordRequiredError'
+  }
+}
+
+/** `login.handler()` threw an error, to keep the user out */
+export class LoginRejectedError extends DbAuthError {
+  constructor(message: string) {
+    // The handler can throw an error without a message. The web side would take an
+    // empty one for a login that worked
+    super('login_rejected', message || 'You are not allowed to log in')
+    this.name = 'LoginRejectedError'
   }
 }
 
@@ -121,16 +180,17 @@ export class NoUserIdError extends Error {
   }
 }
 
-export class FieldRequiredError extends Error {
+export class FieldRequiredError extends DbAuthError {
   constructor(
     name: string,
     message: string | undefined = '${field} is required',
   ) {
-    super(message.replace(/\$\{field\}/g, name))
+    super('field_required', message.replace(/\$\{field\}/g, name))
     this.name = 'FieldRequiredError'
   }
 }
 
+// Doesn't have a code, because it would reveal that the username exists
 export class DuplicateUsernameError extends Error {
   constructor(
     username: string,
@@ -141,19 +201,19 @@ export class DuplicateUsernameError extends Error {
   }
 }
 
-export class IncorrectPasswordError extends Error {
+export class IncorrectPasswordError extends DbAuthError {
   constructor(
     username: string,
     message: string | undefined = 'Incorrect password for ${username}',
   ) {
-    super(message.replace(/\$\{username\}/g, username))
+    super('invalid_credentials', message.replace(/\$\{username\}/g, username))
     this.name = 'IncorrectPasswordError'
   }
 }
 
-export class UntrustedOriginError extends Error {
+export class UntrustedOriginError extends DbAuthError {
   constructor(message = 'Request origin is not trusted') {
-    super(message)
+    super('untrusted_origin', message)
     this.name = 'UntrustedOriginError'
   }
 }
@@ -165,27 +225,28 @@ export class SessionDecryptionError extends Error {
   }
 }
 
-export class FlowNotEnabledError extends Error {
+export class FlowNotEnabledError extends DbAuthError {
   constructor(message = 'Flow is not enabled') {
-    super(message)
+    super('flow_not_enabled', message)
     this.name = 'FlowNotEnabledError'
   }
 }
 
-export class UsernameRequiredError extends Error {
+export class UsernameRequiredError extends DbAuthError {
   constructor(message = 'Username is required') {
-    super(message)
+    super('field_required', message)
     this.name = 'UsernameRequiredError'
   }
 }
 
-export class PasswordRequiredError extends Error {
+export class PasswordRequiredError extends DbAuthError {
   constructor(message = 'Password is required') {
-    super(message)
+    super('field_required', message)
     this.name = 'PasswordRequiredError'
   }
 }
 
+// Doesn't have a code, because it would reveal that the username doesn't exist
 export class UsernameNotFoundError extends Error {
   constructor(message = 'Username not found') {
     super(message)
@@ -193,46 +254,46 @@ export class UsernameNotFoundError extends Error {
   }
 }
 
-export class ResetTokenExpiredError extends Error {
+export class ResetTokenExpiredError extends DbAuthError {
   constructor(message = 'resetToken is expired') {
-    super(message)
+    super('reset_token_expired', message)
     this.name = 'ResetTokenExpiredError'
   }
 }
 
-export class ResetTokenInvalidError extends Error {
+export class ResetTokenInvalidError extends DbAuthError {
   constructor(message = 'resetToken is invalid') {
-    super(message)
+    super('reset_token_invalid', message)
     this.name = 'ResetTokenInvalidError'
   }
 }
 
-export class ResetTokenRequiredError extends Error {
+export class ResetTokenRequiredError extends DbAuthError {
   constructor(message = 'resetToken is required') {
-    super(message)
+    super('reset_token_invalid', message)
     this.name = 'ResetTokenRequiredError'
   }
 }
 
-export class ReusedPasswordError extends Error {
+export class ReusedPasswordError extends DbAuthError {
   constructor(message = 'Must choose a new password') {
-    super(message)
+    super('password_reused', message)
     this.name = 'ReusedPasswordError'
   }
 }
 
-export class PasswordNotSetError extends Error {
+export class PasswordNotSetError extends DbAuthError {
   constructor(
     message = 'This account does not have a password. Use "Forgot password" to set one',
   ) {
-    super(message)
+    super('password_not_set', message)
     this.name = 'PasswordNotSetError'
   }
 }
 
-export class PasswordValidationError extends Error {
+export class PasswordValidationError extends DbAuthError {
   constructor(message = 'Password is invalid') {
-    super(message)
+    super('password_rejected', message)
     this.name = 'PasswordValidationError'
   }
 }
@@ -244,18 +305,50 @@ export class GenericError extends Error {
   }
 }
 
-export class WebAuthnError extends Error {
-  constructor(message = 'WebAuthn Error') {
-    super(message)
+export class WebAuthnError extends DbAuthError {
+  constructor(message = 'WebAuthn Error', code: DbAuthErrorCode = 'failed') {
+    super(code, message)
     this.name = 'WebAuthnError'
   }
 }
 
-export class NoWebAuthnSessionError extends WebAuthnError {
+export class PasskeyNotFoundError extends WebAuthnError {
+  constructor(message = 'Credentials not found') {
+    super(message, 'passkey_not_found')
+    this.name = 'PasskeyNotFoundError'
+  }
+}
+
+export class PasskeySignupNotConfiguredError extends WebAuthnError {
   constructor(
-    message = 'Log in with username and password to enable WebAuthn',
+    message = 'To let users sign up with a passkey, add a user handle field to your user model and to `authFields.userHandle`, see https://cedarjs.com/docs/auth/dbAuth#signing-up-with-a-passkey',
   ) {
     super(message)
-    this.name = 'NoWebAuthnSessionError'
+    this.name = 'PasskeySignupNotConfiguredError'
+  }
+}
+
+export class PasskeyNotSavedError extends WebAuthnError {
+  constructor(
+    message = '`signup.handler()` did not save the passkey. Add `webAuthnUserHandle: passkey?.userHandle` and `credentials: { create: passkey?.credential }` to the user it creates, see https://cedarjs.com/docs/auth/dbAuth#signing-up-with-a-passkey',
+  ) {
+    super(message)
+    this.name = 'PasskeyNotSavedError'
+  }
+}
+
+export class LastPasskeyError extends WebAuthnError {
+  constructor(
+    message = 'This passkey is the only way to log in to your account. Add another passkey or set a password before you delete it',
+  ) {
+    super(message, 'cannot_delete_last_passkey')
+    this.name = 'LastPasskeyError'
+  }
+}
+
+export class IdentityNotConfirmedError extends DbAuthError {
+  constructor(message = 'Confirm who you are and try again') {
+    super('confirmation_required', message)
+    this.name = 'IdentityNotConfirmedError'
   }
 }

@@ -9,9 +9,12 @@ export type OAuthErrorCode =
   | 'invalid_state'
   | 'provider_error'
   | 'unknown_identity'
+  | 'login_rejected'
   | 'email_in_use'
   | 'identity_in_use'
   | 'not_authenticated'
+  | 'account_changed'
+  | 'confirmation_required'
   | 'flow_not_enabled'
   | 'cannot_unlink_last_identity'
   | 'untrusted_origin'
@@ -65,6 +68,13 @@ export class UnknownIdentityError extends OAuthError {
   }
 }
 
+export class LoginRejectedError extends OAuthError {
+  constructor(message = '`login.handler()` did not let the user log in') {
+    super('login_rejected', message)
+    this.name = 'LoginRejectedError'
+  }
+}
+
 export class EmailInUseError extends OAuthError {
   constructor(message = 'An account already exists with this email address') {
     super('email_in_use', message)
@@ -86,6 +96,24 @@ export class NotAuthenticatedError extends OAuthError {
   }
 }
 
+export class AccountChangedError extends OAuthError {
+  constructor(
+    message = 'The logged-in account is not the one that started linking this identity',
+  ) {
+    super('account_changed', message)
+    this.name = 'AccountChangedError'
+  }
+}
+
+export class ConfirmationRequiredError extends OAuthError {
+  constructor(
+    message = 'You must confirm who you are to link or unlink an account',
+  ) {
+    super('confirmation_required', message)
+    this.name = 'ConfirmationRequiredError'
+  }
+}
+
 export class FlowNotEnabledError extends OAuthError {
   constructor(message = 'This OAuth flow is not enabled') {
     super('flow_not_enabled', message)
@@ -95,7 +123,7 @@ export class FlowNotEnabledError extends OAuthError {
 
 export class CannotUnlinkLastIdentityError extends OAuthError {
   constructor(
-    message = 'Cannot unlink the last identity from an account with no password set',
+    message = 'Cannot unlink the last identity from an account that has no password to log in with',
   ) {
     super('cannot_unlink_last_identity', message)
     this.name = 'CannotUnlinkLastIdentityError'

@@ -608,30 +608,37 @@ See the [Deploy](/docs/deploy/introduction) docs.
 
 ### generate dbAuth
 
-Generate log in, sign up, forgot password, password reset and change password pages for dbAuth
+Generate log in, sign up, forgot password, password reset, change password and passkeys pages for dbAuth
 
 ```
 yarn cedar generate dbAuth
 ```
 
-| Arguments & Options | Description                                                                                                                          |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `--username-label`  | The label to give the username field on the auth forms, e.g. "Email". Defaults to "Username". If not specified you will be prompted  |
-| `--password-label`  | The label to give the password field on the auth forms, e.g. "Secret". Defaults to "Password". If not specified you will be prompted |
-| `--webAuthn`        | Whether or not to add webAuthn support to the log in page. If not specified you will be prompted                                     |
-| `--skip-change`     | Skip generating the Change Password page                                                                                             |
-| `--skip-forgot`     | Skip generating the Forgot Password page                                                                                             |
-| `--skip-login`      | Skip generating the log in page                                                                                                      |
-| `--skip-reset`      | Skip generating the Reset Password page                                                                                              |
-| `--skip-signup`     | Skip generating the sign up page                                                                                                     |
-| `--rollback`        | Rollback changes if an error occurs [default: true]                                                                                  |
+| Arguments & Options | Description                                                                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--username-label`  | The label to give the username field on the auth forms, e.g. "Email". Defaults to "Username". If not specified you will be prompted         |
+| `--password-label`  | The label to give the password field on the auth forms, e.g. "Secret". Defaults to "Password". If not specified you will be prompted        |
+| `--webAuthn`        | Whether or not to add webAuthn support to the log in and sign up pages, and generate a Passkeys page. If not specified you will be prompted |
+| `--skip-change`     | Skip generating the Change Password page                                                                                                    |
+| `--skip-forgot`     | Skip generating the Forgot Password page                                                                                                    |
+| `--skip-login`      | Skip generating the log in page                                                                                                             |
+| `--skip-passkeys`   | Skip generating the Passkeys page. It's only generated with webAuthn support                                                                |
+| `--skip-reset`      | Skip generating the Reset Password page                                                                                                     |
+| `--skip-signup`     | Skip generating the sign up page                                                                                                            |
+| `--rollback`        | Rollback changes if an error occurs [default: true]                                                                                         |
 
 If you don't want to create your own log in, sign up, forgot password, password
 reset and change password pages from scratch you can use this generator. The
 pages will be available at /login, /signup, /forgot-password, /reset-password
-and /change-password. Check the
+and /change-password. With webAuthn support there's also a page at /passkeys,
+where logged in users manage their passkeys. Check the
 post-install instructions for one change you need to make to those pages: where
 to redirect the user to once their log in/sign up is successful.
+
+With a username label that means "email", like "Email", "E-mail" or "Email
+address", the username field is an `<EmailField>`, and browsers only submit the
+form when the value is a valid email address. With any other label it's a
+`<TextField>`.
 
 If you'd rather create your own, you might want to start from the generated
 pages anyway as they'll contain the other code you need to actually submit the
@@ -1123,7 +1130,7 @@ export default PostsScaffoldLayout
 </TabItem>
 </Tabs>
 
-Like [generate sdl](#generate-sdl), the scaffold generator never includes dbAuth's sensitive fields (`hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `webAuthnChallenge`) in the generated SDL, forms, cells or display pages. As with `generate sdl`, `salt` is only excluded when the model has at least one of the other auth fields too — a standalone `salt` field is kept.
+Like [generate sdl](#generate-sdl), the scaffold generator never includes dbAuth's sensitive fields (`hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `webAuthnChallenge`, `webAuthnUserHandle`) in the generated SDL, forms, cells or display pages. As with `generate sdl`, `salt` is only excluded when the model has at least one of the other auth fields too — a standalone `salt` field is kept.
 
 Also like `generate sdl`, if the model has relations to models that don't have
 SDL files of their own yet, read-only stub SDLs (and services) are generated for
@@ -1347,7 +1354,7 @@ The sdl will inspect your `schema.prisma` and will do its best with relations. S
 
 If the model has relations to models that don't have SDL files of their own yet, read-only stub SDLs (and services) are generated for those models too — without them, GraphQL type generation would fail with an `Unknown type` error. Replace a stub by running `generate sdl` for that model; unedited stubs are overwritten without needing `--force`. See [Troubleshooting Generators](./schema-relations#troubleshooting-generators) for details.
 
-Fields that Cedar's [dbAuth](auth/dbauth.md) setup uses for authentication (`hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt` and `webAuthnChallenge`) are never included in the generated SDL — they should not be queryable or settable through your GraphQL API. (Since `salt` is a generic word that can be totally benign on other models, it's only excluded when the model has at least one of the other auth fields too.) The generator prints a note naming any fields it excluded. If you really do want one of them exposed, add it to the generated SDL file manually.
+Fields that Cedar's [dbAuth](auth/dbauth.md) setup uses for authentication (`hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `webAuthnChallenge` and `webAuthnUserHandle`) are never included in the generated SDL — they should not be queryable or settable through your GraphQL API. (Since `salt` is a generic word that can be totally benign on other models, it's only excluded when the model has at least one of the other auth fields too.) The generator prints a note naming any fields it excluded. If you really do want one of them exposed, add it to the generated SDL file manually.
 
 | Arguments & Options  | Description                                                                                                                                                                                            |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1944,6 +1951,22 @@ yarn cedar setup auth <provider>
 | :------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `provider`          | Auth provider to configure. Choices are `auth0`, `azureActiveDirectory`, `clerk`, `dbAuth`, `ethereum`, `firebase`, `goTrue`, `magicLink`, `netlify`, `nhost`, and `supabase` |
 | `--force, -f`       | Overwrite existing configuration                                                                                                                                              |
+| `--verbose, -v`     | Log each setup step on its own line as it starts and finishes                                                                                                                 |
+
+`dbAuth` takes these additional options. You'll be prompted for the ones that apply to your project if you leave them out, except for `--oauth`.
+
+| Options                   | Description                                                                                                                                                      |
+| :------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--webauthn, -w`          | Include [WebAuthn](auth/dbauth.md#webauthn) support (TouchID/FaceID)                                                                                             |
+| `--oauth, -o`             | Include [OAuth](auth/dbauth.md#oauth) support for the given comma-separated providers. Choices are `google` and `github`. Without this option OAuth isn't set up |
+| `--createUserModel, -u`   | Create a `User` database model                                                                                                                                   |
+| `--generateAuthPages, -g` | Generate auth pages (login, signup, etc.)                                                                                                                        |
+
+For example, to set up dbAuth with Google and GitHub login:
+
+```bash
+yarn cedar setup auth dbAuth --oauth google,github
+```
 
 #### Usage
 
@@ -2300,7 +2323,18 @@ CedarJS supports Storybook by creating stories when generating cells, components
 | :------------------ | :------------------------------------------------------------------------------------------------- |
 | `--open`            | Open Storybook in your browser on start [default: true]. Pass `--no-open` to disable this behavior |
 | `--build`           | Build Storybook                                                                                    |
+| `--build-directory` | Directory in `web/` to build Storybook to [default: public/storybook]                              |
 | `--port`            | Which port to run Storybook on [default: 7910]                                                     |
+
+:::warning[The default build directory is published with your site]
+
+Everything in `web/public` is copied to `web/dist` when the web side is built. So if there is a Storybook build in `web/public/storybook` when you run `yarn cedar build`, it's published with your site, at `/storybook`. If you don't want that, delete `web/public/storybook` and build Storybook to a directory outside `web/public`. This one builds to `web/storybook-static`:
+
+```bash
+yarn cedar storybook --build --build-directory storybook-static
+```
+
+:::
 
 ## test
 

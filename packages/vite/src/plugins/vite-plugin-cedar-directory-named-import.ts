@@ -3,7 +3,7 @@ import path from 'node:path'
 import type { Plugin } from 'vite'
 import { normalizePath } from 'vite'
 
-import { resolveFile } from '@cedarjs/project-config'
+import { resolveDirectoryModule, resolveFile } from '@cedarjs/project-config'
 
 /**
  * Resolves bare directory imports to the index file or directory-named module.
@@ -36,24 +36,9 @@ export function cedarDirectoryNamedImportPlugin(): Plugin {
         return null
       }
 
-      const basename = path.basename(absolutePath)
+      const resolved = resolveDirectoryModule(absolutePath)
 
-      // We try to resolve `index.[js*|ts*]` modules first,
-      // since that's the desired default behaviour
-      const indexPath = absolutePath + '/index'
-      const resolvedIndex = resolveFile(indexPath)
-      if (resolvedIndex) {
-        return normalizePath(resolvedIndex)
-      }
-
-      // No index file found, so try to import the directory-named-module instead
-      const dirnamedPath = absolutePath + '/' + basename
-      const resolvedDirnamed = resolveFile(dirnamedPath)
-      if (resolvedDirnamed) {
-        return normalizePath(resolvedDirnamed)
-      }
-
-      return null
+      return resolved ? normalizePath(resolved) : null
     },
   }
 }

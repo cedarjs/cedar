@@ -41,17 +41,20 @@ export const handler = async (
   }
 
   const loginOptions: DbAuthHandlerOptions['login'] = {
-    // handler() is called after finding the user that matches the
-    // username/password provided at login, but before actually considering them
-    // logged in. The `user` argument will be the user in the database that
-    // matched the username/password.
+    // handler() is called when someone logs in with a username/password or a
+    // passkey, after checking that the credentials are valid, but before actually
+    // considering them logged in. The `user` argument will be the user in the
+    // database that the credentials belong to.
     //
     // If you want to allow this user to log in simply return the user.
     //
     // If you want to prevent someone logging in for another reason (maybe they
     // didn't validate their email yet), throw an error and it will be returned
     // by the `logIn()` function from `useAuth()` in the form of:
-    // `{ message: 'Error message' }`
+    // `{ error: 'Error message' }`
+    //
+    // For a passkey login, `authenticate()` throws an error that includes the
+    // message.
     handler: (user) => {
       return user
     },
@@ -144,6 +147,10 @@ export const handler = async (
     // were included in the object given to the `signUp()` function you got
     // from `useAuth()`.
     //
+    // `passkey` is only set for users who sign up with a passkey. Save it together
+    // with the user, or they won't be able to log in. `hashedPassword` is an empty
+    // string for them. Save it and `salt` for them too.
+    //
     // If you want the user to be immediately logged in, return the user that
     // was created.
     //
@@ -156,6 +163,7 @@ export const handler = async (
       username,
       hashedPassword,
       salt,
+      passkey,
       userAttributes: _userAttributes,
     }) => {
       return db.user.create({
@@ -163,6 +171,8 @@ export const handler = async (
           email: username,
           hashedPassword: hashedPassword,
           salt: salt,
+          webAuthnUserHandle: passkey?.userHandle,
+          credentials: { create: passkey?.credential },
           // name: userAttributes.name
         },
       })
@@ -205,6 +215,7 @@ export const handler = async (
       resetToken: 'resetToken',
       resetTokenExpiresAt: 'resetTokenExpiresAt',
       challenge: 'webAuthnChallenge',
+      userHandle: 'webAuthnUserHandle',
     },
 
     // Specifies attributes on the cookie that dbAuth sets in order to remember
@@ -232,13 +243,6 @@ export const handler = async (
     // See https://cedarjs.com/docs/auth/dbauth#webauthn for options
     webAuthn: {
       enabled: true,
-      // How long to allow re-auth via WebAuthn in seconds (default is 10 years).
-      // The `login.expires` time denotes how many seconds before a user will be
-      // logged out, and this value is how long they'll be to continue to use a
-      // fingerprint/face scan to log in again. When this one expires they
-      // *must* re-enter username and password to authenticate (WebAuthn will
-      // then be re-enabled for this amount of time).
-      expires: 60 * 60 * 24 * 365 * 10,
       name: 'Cedar Application',
       domain:
         process.env.NODE_ENV === 'development' ? 'localhost' : 'server.com',
@@ -255,6 +259,8 @@ export const handler = async (
         transports: 'transports',
         counter: 'counter',
       },
+      // The Passkeys page shows when each passkey was added
+      allowedCredentialFields: ['createdAt'],
     },
   })
 

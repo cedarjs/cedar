@@ -25,6 +25,7 @@ import {
 
 import { DbAuthHandler } from '../DbAuthHandler'
 import * as dbAuthError from '../errors'
+import { encodeLoginChallenge } from '../loginChallenge'
 import { encryptSession, hashToken } from '../shared'
 
 // mock prisma db client
@@ -65,6 +66,15 @@ const TableMock = class {
     return JSON.parse(JSON.stringify(newRecord))
   }
 
+  updateMany({ where, data }) {
+    const matchingRecords = this.records.filter((record) =>
+      Object.entries(where).every(([key, value]) => record[key] === value),
+    )
+    matchingRecords.forEach((record) => Object.assign(record, data))
+
+    return { count: matchingRecords.length }
+  }
+
   findFirst({ where }) {
     const keys = Object.keys(where)
     let matchingRecords = this.records
@@ -73,7 +83,8 @@ const TableMock = class {
         (record) => record[key] === where[key],
       )
     })
-    return matchingRecords[0]
+    // A copy, so that later writes don't change a record that's already been read
+    return matchingRecords[0] && { ...matchingRecords[0] }
   }
 
   findUnique({ where }) {
@@ -162,6 +173,12 @@ const expectLoggedInResponse = (response) => {
   expect(authProviderPresent).toBe(true)
 }
 
+const loginChallengeCookie = (challenge) => {
+  const expiresAt = new Date(Date.now() + 60_000)
+
+  return `passkey-login-challenge=${encodeLoginChallenge(challenge, expiresAt)}`
+}
+
 const encryptToCookie = (data) => {
   return `session=${encryptSession(data)}`
 }
@@ -235,7 +252,6 @@ describe('dbAuth', () => {
       },
       webAuthn: {
         enabled: true,
-        expires: 60 * 30,
         name: 'Webauthn Test',
         domain: 'localhost',
         origin: 'http://localhost:8910',
@@ -308,17 +324,6 @@ describe('dbAuth', () => {
       expiresAt.setSeconds(expiresAt.getSeconds() + options.login.expires)
 
       expect(dbAuth.sessionExpiresDate).toEqual(expiresAt.toUTCString())
-    })
-  })
-
-  describe('webAuthnExpiresDate', () => {
-    it('returns a date in the future as a UTCString', async () => {
-      const dbAuth = new DbAuthHandler(req, context, options)
-      await dbAuth.init()
-      const expiresAt = new Date()
-      expiresAt.setSeconds(expiresAt.getSeconds() + options.webAuthn.expires)
-
-      expect(dbAuth.webAuthnExpiresDate).toEqual(expiresAt.toUTCString())
     })
   })
 
@@ -712,7 +717,9 @@ describe('dbAuth', () => {
       const response = await dbAuth.invoke()
 
       expect(response.statusCode).toEqual(400)
-      expect(response.body).toEqual('{"error":"Logout error"}')
+      expect(response.body).toEqual(
+        '{"error":"Logout error","errorCode":"failed"}',
+      )
     })
 
     it('handlers CORS OPTIONS request', async () => {
@@ -901,6 +908,7 @@ describe('dbAuth', () => {
         expect(response.statusCode).toEqual(403)
         expect(JSON.parse(response.body)).toEqual({
           error: 'Request origin is not trusted',
+          errorCode: 'untrusted_origin',
         })
       })
 
@@ -923,6 +931,7 @@ describe('dbAuth', () => {
         expect(response.statusCode).toEqual(403)
         expect(JSON.parse(response.body)).toEqual({
           error: 'Request origin is not trusted',
+          errorCode: 'untrusted_origin',
         })
       })
 
@@ -2761,91 +2770,13 @@ describe('dbAuth', () => {
 
       expect.assertions(1)
       await expect(dbAuth.webAuthnAuthenticate()).rejects.toThrow(
-        dbAuthError.WebAuthnError,
+        dbAuthError.FlowNotEnabledError,
       )
     })
 
-    it('throws an error if UserCredential is not found in database', async () => {
-      const headers = { 'Content-Type': 'application/json' }
-      const body =
-        '{"method":"webAuthnAuthenticate","id":"CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA","rawId":"CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA","response":{"authenticatorData":"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAA","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiTHRnV3BoWUtfZU41clhjX0hkdlVMdk9xcFBXeW9SdmJtbDJQbzAwVUhhZyIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","signature":"MEUCIQD3NOM7Aw0HxPw6EFGf86iwf2yd3p4NncNNLcjd-86zgwIgHuh80bLNV7EcwBi4IAcH57iueLg0X2gLtO5_Y6PMCFE","userHandle":"2"},"type":"public-key","clientExtensionResults":{}}'
-
-      const req = new Request('http://localhost:8910/_rw_mw', {
-        method: 'POST',
-        body,
-        headers,
-      })
-      const dbAuth = new DbAuthHandler(req, context, options)
-      await dbAuth.init()
-
-      expect.assertions(1)
-      await expect(dbAuth.webAuthnAuthenticate()).rejects.toThrow(
-        'Credentials not found',
-      )
-    })
-
-    it('throws an error if signature verification fails', async () => {
+    it('sets the session cookie when the assertion verifies', async () => {
       const user = await createDbUser({
-        webAuthnChallenge: 'QGdAFmPB711UDnEelZm-OHkLs1UwX6yebPI_jLoSVo',
-      })
-      await db.userCredential.create({
-        data: {
-          id: 'CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA',
-          userId: user.id,
-          transports: null,
-          publicKey: 'foobar',
-        },
-      })
-
-      const req = new Request('http://localhost:8910/_rw_mw', {
-        method: 'POST',
-        body: '{"method":"webAuthnAuthenticate","id":"CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA","rawId":"CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA","response":{"authenticatorData":"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAA","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiTHRnV3BoWUtfZU41clhjX0hkdlVMdk9xcFBXeW9SdmJtbDJQbzAwVUhhZyIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","signature":"MEUCIQD3NOM7Aw0HxPw6EFGf86iwf2yd3p4NncNNLcjd-86zgwIgHuh80bLNV7EcwBi4IAcH57iueLg0X2gLtO5_Y6PMCFE","userHandle":"2"},"type":"public-key","clientExtensionResults":{}}',
-        headers: { 'Content-Type': 'application/json' },
-      })
-
-      const dbAuth = new DbAuthHandler(req, context, options)
-      await dbAuth.init()
-
-      expect.assertions(1)
-      await expect(dbAuth.webAuthnAuthenticate()).rejects.toThrow(
-        'Unexpected authentication response challenge',
-      )
-    })
-
-    it('sets challenge in database to null', async () => {
-      const user = await createDbUser({
-        webAuthnChallenge: 'GdAFmPB711UDnEelZm-OHkLs1UwX6yebPI_jLoSVo',
-      })
-      await db.userCredential.create({
-        data: {
-          id: 'CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA',
-          userId: user.id,
-          transports: null,
-          publicKey: 'foobar',
-        },
-      })
-
-      const req = new Request('http://localhost:8910/_rw_mw', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: '{"method":"webAuthnAuthenticate","id":"CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA","rawId":"CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA","response":{"authenticatorData":"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAA","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiTHRnV3BoWUtfZU41clhjX0hkdlVMdk9xcFBXeW9SdmJtbDJQbzAwVUhhZyIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","signature":"MEUCIQD3NOM7Aw0HxPw6EFGf86iwf2yd3p4NncNNLcjd-86zgwIgHuh80bLNV7EcwBi4IAcH57iueLg0X2gLtO5_Y6PMCFE","userHandle":"2"},"type":"public-key","clientExtensionResults":{}}',
-      })
-
-      const dbAuth = new DbAuthHandler(req, context, options)
-      await dbAuth.init()
-
-      expect.assertions(1)
-      try {
-        await dbAuth.webAuthnAuthenticate()
-      } catch (e) {
-        const savedUser = await db.user.findFirst({ where: { id: user.id } })
-        expect(savedUser.webAuthnChallenge).toEqual(null)
-      }
-    })
-
-    it('sets session and webAuthn cookies when the assertion verifies', async () => {
-      const user = await createDbUser({
-        webAuthnChallenge: '4EJvXudCemVXkW31AWUGUaKLPgdHEu0EpJjantR2FrY',
+        id: 2,
       })
       await db.userCredential.create({
         data: {
@@ -2865,8 +2796,13 @@ describe('dbAuth', () => {
 
       const req = new Request('http://localhost:8910/_rw_mw', {
         method: 'POST',
-        body: '{"method":"webAuthnAuthenticate","id":"D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs","rawId":"D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs","response":{"authenticatorData":"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAA","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNEVKdlh1ZENlbVZYa1czMUFXVUdVYUtMUGdkSEV1MEVwSmphbnRSMkZyWSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZX0","signature":"MEYCIQCYlIvIr0BiYoF5GK5CX4XlpnwC5O0krNuusoeqguQFTwIhANiK9u-YKZ65eaiF_21bJWAyuDW0Zll3R0ob4oQ-KcNH","userHandle":"2"},"type":"public-key","clientExtensionResults":{}}',
-        headers: { 'Content-Type': 'application/json' },
+        body: '{"method":"webAuthnAuthenticate","id":"D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs","rawId":"D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs","response":{"authenticatorData":"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAA","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNEVKdlh1ZENlbVZYa1czMUFXVUdVYUtMUGdkSEV1MEVwSmphbnRSMkZyWSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZX0","signature":"MEYCIQCYlIvIr0BiYoF5GK5CX4XlpnwC5O0krNuusoeqguQFTwIhANiK9u-YKZ65eaiF_21bJWAyuDW0Zll3R0ob4oQ-KcNH","userHandle":"Mg"},"type":"public-key","clientExtensionResults":{}}',
+        headers: {
+          'Content-Type': 'application/json',
+          cookie: loginChallengeCookie(
+            '4EJvXudCemVXkW31AWUGUaKLPgdHEu0EpJjantR2FrY',
+          ),
+        },
       })
 
       const dbAuth = new DbAuthHandler(req, context, options)
@@ -2876,16 +2812,11 @@ describe('dbAuth', () => {
       const cookies = headers.getSetCookie().join(';')
 
       expect(body).toEqual(true)
-      expect(cookies).toMatch(
-        'webAuthn=D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs',
-      )
       expect(cookies).toMatch('session=')
     })
 
     it('returns 400 and issues no cookies when the assertion does not verify', async () => {
-      const user = await createDbUser({
-        webAuthnChallenge: 'LtgWphYK_eN5rXc_HdvULvOqpPWyoRvbml2Po00UHag',
-      })
+      const user = await createDbUser()
       await db.userCredential.create({
         data: {
           id: 'CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA',
@@ -2919,7 +2850,12 @@ describe('dbAuth', () => {
       const req = new Request('http://localhost:8910/_rw_mw', {
         method: 'POST',
         body: '{"method":"webAuthnAuthenticate","id":"CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA","rawId":"CxMJqILwYufSaEQsJX6rKHw_LkMXAGU64PaKU55l6ejZ4FNO5kBLiA","response":{"authenticatorData":"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAA","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiTHRnV3BoWUtfZU41clhjX0hkdlVMdk9xcFBXeW9SdmJtbDJQbzAwVUhhZyIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","signature":"MEUCIQD3NOM7Aw0HxPw6EFGf86iwf2yd3p4NncNNLcjd-86zgwIgHuh80bLNV7EcwBi4IAcH57iueLg0X2gLtO5_Y6PMCFE","userHandle":"2"},"type":"public-key","clientExtensionResults":{}}',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          cookie: loginChallengeCookie(
+            'LtgWphYK_eN5rXc_HdvULvOqpPWyoRvbml2Po00UHag',
+          ),
+        },
       })
 
       const dbAuth = new DbAuthHandler(req, context, options)
@@ -2927,6 +2863,10 @@ describe('dbAuth', () => {
 
       const setCookie = [].concat(response?.headers?.['set-cookie'] ?? [])
 
+      expect(JSON.parse(response.body)).toEqual({
+        error: 'Authentication failed',
+        errorCode: 'failed',
+      })
       expect(response.statusCode).toEqual(400)
       expect(setCookie.join('\n')).not.toMatch(/session=/)
       expect(setCookie.join('\n')).not.toMatch(/webAuthn=/)
@@ -2941,22 +2881,6 @@ describe('dbAuth', () => {
   })
 
   describe('webAuthnAuthOptions', () => {
-    it('throws an error if user is not logged in', async () => {
-      const req = new Request('http://localhost:8910/_rw_mw', {
-        method: 'POST',
-        headers: {},
-      })
-      const dbAuth = new DbAuthHandler(req, context, options)
-      await dbAuth.init()
-
-      try {
-        await dbAuth.webAuthnAuthOptions()
-      } catch (e) {
-        expect(e instanceof dbAuthError.NotLoggedInError).toEqual(true)
-      }
-      expect.assertions(1)
-    })
-
     it('throws an error if WebAuthn is disabled', async () => {
       req = {
         headers: {},
@@ -2968,65 +2892,17 @@ describe('dbAuth', () => {
       try {
         await dbAuth.webAuthnAuthOptions()
       } catch (e) {
-        expect(e instanceof dbAuthError.WebAuthnError).toEqual(true)
+        expect(e instanceof dbAuthError.FlowNotEnabledError).toEqual(true)
       }
       expect.assertions(1)
-    })
-
-    it('returns options needed for webAuthn registration', async () => {
-      const user = await createDbUser()
-      req = {
-        headers: {
-          cookie: encryptToCookie(
-            JSON.stringify({ id: user.id }) + ';' + 'token',
-          ),
-        },
-      }
-      const dbAuth = new DbAuthHandler(req, context, options)
-      await dbAuth.init()
-      const response = await dbAuth.webAuthnAuthOptions()
-      const regOptions = response[0]
-
-      expect(regOptions.allowCredentials).toEqual([])
-      expect(regOptions.challenge).not.toBeUndefined()
-      expect(regOptions.rpId).toEqual(options.webAuthn.domain)
-      expect(regOptions.timeout).toEqual(options.webAuthn.timeout)
-    })
-
-    it('includes existing devices', async () => {
-      const user = await createDbUser()
-      const credential = await db.userCredential.create({
-        data: {
-          id: 'qwertyuiog',
-          userId: user.id,
-          transports: null,
-        },
-      })
-
-      req = {
-        headers: {
-          cookie: encryptToCookie(
-            JSON.stringify({ id: user.id }) + ';' + 'token',
-          ),
-        },
-      }
-      const dbAuth = new DbAuthHandler(req, context, options)
-      await dbAuth.init()
-      const response = await dbAuth.webAuthnAuthOptions()
-      const regOptions = response[0]
-
-      expect(regOptions.allowCredentials[0].id).toEqual(credential.id)
-      expect(regOptions.allowCredentials[0].transports).toEqual([
-        'usb',
-        'ble',
-        'nfc',
-        'internal',
-      ])
-      expect(regOptions.allowCredentials[0].type).toEqual('public-key')
     })
   })
 
   describe('webAuthnRegOptions', () => {
+    beforeEach(() => {
+      options.identityConfirmation = { isConfirmed: () => true }
+    })
+
     it('throws an error if user is not logged in', async () => {
       const req = new Request('http://localhost:8910/_rw_mw', {
         method: 'POST',
@@ -3056,7 +2932,7 @@ describe('dbAuth', () => {
       try {
         await dbAuth.webAuthnRegOptions()
       } catch (e) {
-        expect(e instanceof dbAuthError.WebAuthnError).toEqual(true)
+        expect(e instanceof dbAuthError.FlowNotEnabledError).toEqual(true)
       }
       expect.assertions(1)
     })
@@ -3082,6 +2958,10 @@ describe('dbAuth', () => {
       expect(regOptions.attestation).toEqual('none')
       expect(regOptions.authenticatorSelection.authenticatorAttachment).toEqual(
         options.webAuthn.type,
+      )
+      expect(regOptions.authenticatorSelection.residentKey).toEqual('required')
+      expect(regOptions.authenticatorSelection.userVerification).toEqual(
+        'required',
       )
       expect(regOptions.excludeCredentials).toEqual([])
       expect(regOptions.rp.name).toEqual(options.webAuthn.name)
@@ -3133,14 +3013,17 @@ describe('dbAuth', () => {
       const response = await dbAuth.webAuthnRegOptions()
       user = await db.user.findFirst({ where: { id: user.id } })
 
-      expect(user.webAuthnChallenge).toEqual(response[0].challenge)
+      expect(user.webAuthnChallenge).toEqual(
+        `register:${response[0].challenge}`,
+      )
     })
   })
 
   describe('webAuthnRegister', () => {
     it('saves a credential record to the database', async () => {
       const user = await createDbUser({
-        webAuthnChallenge: 'HuGPrQqK7f53NLwMZMst_DL9Dig2BBivDYWWpawIPVM',
+        webAuthnChallenge:
+          'register:HuGPrQqK7f53NLwMZMst_DL9Dig2BBivDYWWpawIPVM',
       })
       req = {
         headers: {
@@ -3149,7 +3032,7 @@ describe('dbAuth', () => {
             JSON.stringify({ id: user.id }) + ';' + 'token',
           ),
         },
-        body: '{"method":"webAuthnRegister","id":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","rawId":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","response":{"attestationObject":"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVisSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAK3OAAI1vMYKZIsLJfHwVQMAKBqo2TrmGKaTmwQ3lZJ263AS5GmvYpkuRCScLQle-NGrFM9uLHQJhhalAQIDJiABIVggGIipTQt-gcoDPOpW6Zje_Av9C0-jWb2R2PBmXJJL-c8iWCC76wxo3uzG8cPqb0A8Vij-dqMbrEytEHjuFOtiQ2dt8A","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiSHVHUHJRcUs3ZjUzTkx3TVpNc3RfREw5RGlnMkJCaXZEWVdXcGF3SVBWTSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9"},"type":"public-key","clientExtensionResults":{},"transports":["internal"]}',
+        body: '{"method":"webAuthnRegister","id":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","rawId":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","response":{"attestationObject":"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVisSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAK3OAAI1vMYKZIsLJfHwVQMAKBqo2TrmGKaTmwQ3lZJ263AS5GmvYpkuRCScLQle-NGrFM9uLHQJhhalAQIDJiABIVggGIipTQt-gcoDPOpW6Zje_Av9C0-jWb2R2PBmXJJL-c8iWCC76wxo3uzG8cPqb0A8Vij-dqMbrEytEHjuFOtiQ2dt8A","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiSHVHUHJRcUs3ZjUzTkx3TVpNc3RfREw5RGlnMkJCaXZEWVdXcGF3SVBWTSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","transports":["internal"]},"type":"public-key","clientExtensionResults":{}}',
       }
       const dbAuth = new DbAuthHandler(req, context, options)
       await dbAuth.init()
@@ -3169,7 +3052,8 @@ describe('dbAuth', () => {
 
     it('works if event body is base64 encoded', async () => {
       const user = await createDbUser({
-        webAuthnChallenge: 'HuGPrQqK7f53NLwMZMst_DL9Dig2BBivDYWWpawIPVM',
+        webAuthnChallenge:
+          'register:HuGPrQqK7f53NLwMZMst_DL9Dig2BBivDYWWpawIPVM',
       })
       req = {
         headers: {
@@ -3179,7 +3063,7 @@ describe('dbAuth', () => {
           ),
         },
         body: Buffer.from(
-          `{"method":"webAuthnRegister","id":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","rawId":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","response":{"attestationObject":"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVisSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAK3OAAI1vMYKZIsLJfHwVQMAKBqo2TrmGKaTmwQ3lZJ263AS5GmvYpkuRCScLQle-NGrFM9uLHQJhhalAQIDJiABIVggGIipTQt-gcoDPOpW6Zje_Av9C0-jWb2R2PBmXJJL-c8iWCC76wxo3uzG8cPqb0A8Vij-dqMbrEytEHjuFOtiQ2dt8A","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiSHVHUHJRcUs3ZjUzTkx3TVpNc3RfREw5RGlnMkJCaXZEWVdXcGF3SVBWTSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9"},"type":"public-key","clientExtensionResults":{},"transports":["internal"]}`,
+          `{"method":"webAuthnRegister","id":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","rawId":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","response":{"attestationObject":"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVisSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAK3OAAI1vMYKZIsLJfHwVQMAKBqo2TrmGKaTmwQ3lZJ263AS5GmvYpkuRCScLQle-NGrFM9uLHQJhhalAQIDJiABIVggGIipTQt-gcoDPOpW6Zje_Av9C0-jWb2R2PBmXJJL-c8iWCC76wxo3uzG8cPqb0A8Vij-dqMbrEytEHjuFOtiQ2dt8A","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiSHVHUHJRcUs3ZjUzTkx3TVpNc3RfREw5RGlnMkJCaXZEWVdXcGF3SVBWTSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","transports":["internal"]},"type":"public-key","clientExtensionResults":{}}`,
           'utf8',
         ),
       }
@@ -3217,22 +3101,6 @@ describe('dbAuth', () => {
         expect(e).toBeInstanceOf(dbAuthError.NoWebAuthnConfigError)
       }
       expect.assertions(1)
-    })
-  })
-
-  describe('_webAuthnCookie', () => {
-    it('returns the parts needed for the webAuthn cookie, defaulted to future expire', () => {
-      const dbAuth = new DbAuthHandler({ headers: {} }, context, options)
-
-      expect(dbAuth._webAuthnCookie('1234')).toMatch('webAuthn=1234;Expires=')
-    })
-
-    it('returns the parts needed for the expire the webAuthn cookie', () => {
-      const dbAuth = new DbAuthHandler({ headers: {} }, context, options)
-
-      expect(dbAuth._webAuthnCookie('1234', 'now')).toMatch(
-        'webAuthn=1234;Expires=Thu, 01 Jan 1970 00:00:00 GMT',
-      )
     })
   })
 

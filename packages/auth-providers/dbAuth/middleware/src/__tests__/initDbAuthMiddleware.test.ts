@@ -7,10 +7,15 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from 'vitest'
 
-import { decryptSession, getSession } from '@cedarjs/auth-dbauth-api'
+import {
+  DbAuthHandler,
+  decryptSession,
+  getSession,
+} from '@cedarjs/auth-dbauth-api'
 import { OAuthHandler } from '@cedarjs/auth-dbauth-oauth'
 import type {
   OAuthHandlerOptions,
@@ -556,16 +561,102 @@ describe('dbAuthMiddleware', () => {
       const res = await middleware(req, MiddlewareResponse.next())
       expect(res?.body).toBe(regOptionsBody)
     })
-    // @todo: implement the following tests when try out webAuth
-    //   it('handles a webAuthnRegister', async () => {
-    //     //: 'POST',
-    //   })
-    //   it('handles a webAuthnAuthOptions', async () => {
-    //     //: 'GET',
-    //   })
-    //   it('handles a webAuthnAuthenticate', async () => {
-    //     //: 'POST',
-    //   })
+
+    it('keeps all cookies from a webAuthnAuthenticate request', async () => {
+      const setCookies = [
+        'auth-provider=dbAuth;HttpOnly;Path=/',
+        'session_8911=abc|def|ghi;HttpOnly;Path=/',
+        'passkey-login-challenge=;HttpOnly;Path=/;Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+      ]
+
+      const [middleware] = initDbAuthMiddleware({
+        cookieName: 'session_8911',
+        getCurrentUser: async () => ({}),
+        dbAuthHandler: async () => ({
+          body: 'true',
+          headers: { 'set-cookie': setCookies },
+          statusCode: 200,
+        }),
+      })
+
+      const res = await middleware(
+        new MWRequest(
+          new Request('http://localhost:8911/middleware/dbauth/auth', {
+            method: 'POST',
+            body: JSON.stringify({ method: 'webAuthnAuthenticate' }),
+          }),
+        ),
+        MiddlewareResponse.next(),
+      )
+
+      expect(res?.toResponse().headers.getSetCookie()).toEqual(setCookies)
+    })
+
+    it('lets DbAuthHandler start a passkey login', async () => {
+      vi.stubEnv('SESSION_SECRET', '540d03ebb00b441f8f7442cbc39958ad')
+      onTestFinished(() => {
+        vi.unstubAllEnvs()
+      })
+
+      const disabled = { enabled: false } as const
+      const [middleware] = initDbAuthMiddleware({
+        getCurrentUser: async () => ({}),
+        dbAuthHandler: (req) =>
+          new DbAuthHandler(req, undefined, {
+            db: { user: {}, userCredential: {} },
+            authModelAccessor: 'user',
+            credentialModelAccessor: 'userCredential',
+            authFields: {
+              id: 'id',
+              username: 'email',
+              hashedPassword: 'hashedPassword',
+              salt: 'salt',
+              resetToken: 'resetToken',
+              resetTokenExpiresAt: 'resetTokenExpiresAt',
+              challenge: 'webAuthnChallenge',
+            },
+            cookie: { attributes: { HttpOnly: true, Path: '/' } },
+            changePassword: disabled,
+            forgotPassword: disabled,
+            login: disabled,
+            resetPassword: disabled,
+            signup: disabled,
+            webAuthn: {
+              enabled: true,
+              expires: 60,
+              name: 'Test',
+              domain: 'localhost',
+              origin: 'http://localhost:8911',
+              credentialFields: {
+                id: 'id',
+                userId: 'userId',
+                publicKey: 'publicKey',
+                transports: 'transports',
+                counter: 'counter',
+              },
+            },
+          }).invoke(),
+      })
+
+      const res = await middleware(
+        new MWRequest(
+          new Request(
+            'http://localhost:8911/middleware/dbauth?method=webAuthnAuthOptions',
+          ),
+        ),
+        MiddlewareResponse.next(),
+      )
+      const response = res?.toResponse()
+
+      expect(response?.status).toBe(200)
+      expect(await response?.json()).toMatchObject({
+        challenge: expect.any(String),
+        rpId: 'localhost',
+      })
+      expect(response?.headers.getSetCookie()).toEqual([
+        expect.stringMatching(/^passkey-login-challenge=.+HttpOnly/),
+      ])
+    })
   })
 
   describe('exception case handling', async () => {
@@ -939,6 +1030,7 @@ describe('dbAuthMiddleware', () => {
         providers: { mock: mockOAuthStrategy() },
         redirects: { afterLogin: '/dashboard', error: '/auth/error' },
         signup: { enabled: false },
+        login: { handler: (user) => user },
         sessionExpires: 60 * 60,
       }
     }

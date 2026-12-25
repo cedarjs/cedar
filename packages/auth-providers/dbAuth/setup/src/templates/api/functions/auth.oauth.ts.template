@@ -40,6 +40,38 @@ export const handler = async (
   event: APIGatewayProxyEvent,
   context: Context
 ) => {
+  const loginOptions: DbAuthHandlerOptions['login'] = {
+    // handler() is called when an existing user logs in with a username/password
+    // or an OAuth provider, after checking that the credentials are valid, but
+    // before actually considering them logged in. The `user` argument will be the
+    // user in the database that the credentials belong to.
+    //
+    // If you want to allow this user to log in simply return the user.
+    //
+    // If you want to prevent someone logging in for another reason (maybe they
+    // didn't validate their email yet), throw an error and it will be returned
+    // by the `logIn()` function from `useAuth()` in the form of:
+    // `{ error: 'Error message' }`
+    //
+    // For an OAuth login, the browser is redirected to `redirects.error` with
+    // `?error=login_rejected`, and the message is only logged on the server.
+    handler: (user) => {
+      return user
+    },
+
+    errors: {
+      usernameOrPasswordMissing: 'Both username and password are required',
+      usernameNotFound: 'Username ${username} not found',
+      // For security reasons you may want to make this the same as the
+      // usernameNotFound error so that a malicious user can't use the error
+      // to narrow down if it's the username or password that's incorrect
+      incorrectPassword: 'Incorrect password for ${username}',
+    },
+
+    // How long a user will remain logged in, in seconds
+    expires: 60 * 60 * 24 * 365 * 10,
+  }
+
   if (event.path?.includes(OAUTH_BASE_PATH)) {
     const oauthHandler = new OAuthHandler(event, context, {
       // Provide prisma db client
@@ -90,6 +122,9 @@ export const handler = async (
         afterLogin: '/',
         error: '/login',
       },
+
+      // Uses the same `login.handler()` as the other ways to log in
+      login: loginOptions,
 
       signup: {
         // handler() is invoked the first time a user signs in with a
@@ -176,35 +211,6 @@ export const handler = async (
       // if the user somehow gets around client validation
       usernameRequired: 'Username is required',
     },
-  }
-
-  const loginOptions: DbAuthHandlerOptions['login'] = {
-    // handler() is called after finding the user that matches the
-    // username/password provided at login, but before actually considering them
-    // logged in. The `user` argument will be the user in the database that
-    // matched the username/password.
-    //
-    // If you want to allow this user to log in simply return the user.
-    //
-    // If you want to prevent someone logging in for another reason (maybe they
-    // didn't validate their email yet), throw an error and it will be returned
-    // by the `logIn()` function from `useAuth()` in the form of:
-    // `{ message: 'Error message' }`
-    handler: (user) => {
-      return user
-    },
-
-    errors: {
-      usernameOrPasswordMissing: 'Both username and password are required',
-      usernameNotFound: 'Username ${username} not found',
-      // For security reasons you may want to make this the same as the
-      // usernameNotFound error so that a malicious user can't use the error
-      // to narrow down if it's the username or password that's incorrect
-      incorrectPassword: 'Incorrect password for ${username}',
-    },
-
-    // How long a user will remain logged in, in seconds
-    expires: 60 * 60 * 24 * 365 * 10,
   }
 
   const resetPasswordOptions: DbAuthHandlerOptions['resetPassword'] = {
