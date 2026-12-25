@@ -625,16 +625,17 @@ For production, make a request wherever your `/graphql` function exists.
 
 ## Verifying GraphQL Schema
 
-In order to keep your GraphQL endpoint and services secure, you must specify one of `@requireAuth`, `@skipAuth` or a custom directive on **every** query and mutation defined in your SDL.
+In order to keep your GraphQL endpoint and services secure, you must specify one of `@requireAuth`, `@skipAuth` or a custom directive on **every** query and mutation defined in your SDL. If you use [Realtime](realtime.md), the same goes for every subscription.
 
-Cedar will verify that your schema complies with these runs when:
+Cedar will verify that your schema complies with these rules when:
 
 - building (or building just the api)
-- launching the dev server.
+- launching the dev server
+- starting the GraphQL server, in development and in production.
 
 If any fail this check, you will see:
 
-- each query of mutation listed in the command's error log
+- each query, mutation or subscription listed in the command's error log
 - a fatal error `⚠️ GraphQL server crashed` if launching the server
 
 ### Build-time Verification
@@ -685,7 +686,29 @@ api | - updatePost Mutation
 api | - deletePost Mutation
 ```
 
-To fix these errors, simple declare with `@requireAuth` to enforce authentication or `@skipAuth` to keep the operation public on each as appropriate for your app's permissions needs.
+### Server Start Verification
+
+The build reads the SDL files in your project. When the GraphQL server starts, it checks the complete schema it's about to serve. That includes what the build can't see, like fields you add with `schemaOptions`. If a query, mutation or subscription is missing a directive, the server logs which ones and exits:
+
+```bash
+⚠️ GraphQL server crashed
+
+Error: You must specify one of @requireAuth, @skipAuth or a custom directive for
+- stats Query
+```
+
+To fix these errors, declare each field with `@requireAuth` to enforce authentication or `@skipAuth` to keep the operation public as appropriate for your app's permissions needs.
+
+Cedar reads directives from the SDL. If you build a schema in code and pass it to `schemaOptions.typeDefs`, set the directives in the `extensions` of each field, and Cedar will find them:
+
+```ts
+stats: {
+  type: GraphQLString,
+  extensions: { directives: { requireAuth: { roles: ['ADMIN'] } } },
+},
+```
+
+Fields that a GraphQL Yoga or Envelop plugin in `extraPlugins` adds to the schema aren't checked.
 
 ## Default Scalars
 
@@ -1502,7 +1525,7 @@ Whatever types and fields are defined in your SDL is data that anyone can access
 
 Cedar [encourages being secure by default](directives) by defaulting all queries and mutations to have the `@requireAuth` directive when generating SDL or a service.
 
-When your app builds and your server starts up, Cedar checks that **all** queries and mutations have `@requireAuth`, `@skipAuth` or a custom directive applied.
+When your app builds and your server starts up, Cedar checks that **all** queries and mutations have `@requireAuth`, `@skipAuth` or a custom directive applied. If you use [Realtime](realtime.md), it checks subscriptions too. See [Verifying GraphQL Schema](#verifying-graphql-schema) for what's checked when.
 
 If not, then your build will fail:
 

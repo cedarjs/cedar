@@ -964,3 +964,45 @@ If you pass `--build-directory`, Storybook is built to that path in `web/`. So
 `--build-directory my-storybook` builds to `web/my-storybook`. Start the path with
 `../` to build to a directory in the root of your project, for example
 `--build-directory ../public/storybook`.
+
+## The GraphQL server checks auth directives when it starts
+
+Every query and mutation needs `@requireAuth`, `@skipAuth` or a custom
+directive. The same goes for subscriptions if you use Realtime. `yarn cedar build`
+checks the SDL files in your project, and the GraphQL server checks the complete
+schema when it starts. If a field is missing a directive, the server logs which
+one and exits:
+
+```
+You must specify one of @requireAuth, @skipAuth or a custom directive for
+- stats Query
+```
+
+### Upgrading
+
+If `yarn cedar build` passes and all your GraphQL fields are defined in
+`api/src/graphql` and `api/src/subscriptions`, you don't have to do anything.
+
+This matters if you add queries, mutations or subscriptions in a way the build
+doesn't see. Examples are `typeDefs` in `schemaOptions`, or SDL that you import
+from a package and add to `sdls`. Add `@requireAuth` to those fields, or
+`@skipAuth` if they should be public:
+
+```ts
+export const handler = createGraphQLHandler({
+  // ...
+  schemaOptions: {
+    typeDefs: gql`
+      extend type Query {
+        stats: Stats @requireAuth
+      }
+    `,
+  },
+})
+```
+
+If you build the schema in code, set the directives in the `extensions` of each
+field: `extensions: { directives: { requireAuth: {} } }`.
+
+It also matters for tests and scripts that call `createGraphQLHandler` or
+`createGraphQLServer` with a schema of their own.

@@ -35,6 +35,7 @@ import type {
   UseCedarDirectiveReturn,
   DirectivePluginOptions,
 } from './plugins/useRedwoodDirective.js'
+import { assertSchemaHasDirectives } from './rootFieldDirectives.js'
 import { resolveServerAuthState } from './serverAuthState.js'
 import { makeSubscriptions } from './subscriptions/makeSubscriptions.js'
 import type { CedarSubscription } from './subscriptions/makeSubscriptions.js'
@@ -125,6 +126,10 @@ export const createGraphQLServer = async ({
       subscriptions: projectSubscriptions,
       schemaOptions,
       includeScalars,
+    })
+
+    assertSchemaHasDirectives(schema, {
+      includeSubscriptions: Boolean(realtime),
     })
   } catch (e) {
     logger.fatal(e, '\n ⚠️ GraphQL server crashed \n')
