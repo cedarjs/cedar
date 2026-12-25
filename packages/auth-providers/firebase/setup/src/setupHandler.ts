@@ -12,10 +12,11 @@ const { version } = JSON.parse(
   ),
 )
 
-export async function handler({ force: forceArg }: Args) {
+export async function handler({ force: forceArg, verbose }: Args) {
   standardAuthHandler({
     basedir: import.meta.dirname,
     forceArg,
+    verbose,
     provider: 'firebase',
     authDecoderImport:
       "import { authDecoder } from '@cedarjs/auth-firebase-api'",

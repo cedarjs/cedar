@@ -12,6 +12,12 @@ export function builder(yargs: Argv) {
       description: 'Overwrite existing configuration',
       type: 'boolean',
     })
+    .option('verbose', {
+      alias: 'v',
+      default: false,
+      description: 'Log setup output',
+      type: 'boolean',
+    })
     .option('webauthn', {
       alias: 'w',
       default: null,
@@ -56,6 +62,7 @@ export interface Args {
   createUserModel: boolean | null
   generateAuthPages: boolean | null
   force: boolean
+  verbose?: boolean
 }
 
 export const handler = async (options: Args) => {
