@@ -618,7 +618,10 @@ don't need it. This affects three things:
     --skip-signup --force
   ```
 
-  This overwrites the page, including changes you've made to it. If your app uses
+  This overwrites the page, including changes you've made to it. It also generates
+  a page where users [manage their passkeys](#users-can-manage-their-passkeys-in-dbauth).
+  Add `--skip-passkeys` if you don't want that one, or if your app already has a
+  `PasskeysPage`, because the command overwrites that too. If your app uses
   dbAuth's OAuth, the new page has buttons for Google and GitHub. Delete the ones
   you don't use, and add buttons for other providers again.
 
@@ -627,9 +630,8 @@ don't need it. This affects three things:
   stay logged in.
 - **How users get a passkey.** The generated login page doesn't ask users to turn on
   WebAuthn after they've logged in with a password. New users can create a passkey on
-  the signup page. Let existing users add one by calling `client.register()` when
-  they are logged in, for example on a
-  [page where they manage their passkeys](https://cedarjs.com/docs/auth/dbauth#managing-passkeys).
+  the signup page. Existing users can add one on the
+  [page where they manage their passkeys](#users-can-manage-their-passkeys-in-dbauth).
 
 The upgrade script lists the files that use `isEnabled()` or `webAuthn.expires`.
 
@@ -699,8 +701,23 @@ in the dbAuth docs.
 
 ## Users can manage their passkeys in dbAuth
 
-The WebAuthn client has functions for a page where logged in users manage their
-passkeys:
+`yarn cedar g dbAuth --webauthn` generates a page at `/passkeys` where logged in
+users add and delete their passkeys. Link to it from wherever your app lets users
+manage their account. To get only that page in an existing app:
+
+```bash
+yarn cedar g dbAuth --webauthn --skip-change --skip-forgot --skip-login \
+  --skip-reset --skip-signup
+```
+
+The page shows when each passkey was added if you add
+`createdAt DateTime @default(now())` to your `UserCredential` model, and
+`allowedCredentialFields: ['createdAt']` to the `webAuthn` options in
+`api/src/functions/auth.ts`. If your app also uses OAuth, set
+`redirects.afterConfirm` to `/passkeys` in the `OAuthHandler` options. That's where
+users come back to when they confirm who they are with their provider.
+
+You can also build your own page with the WebAuthn client:
 
 ```tsx
 const { client } = useAuth()

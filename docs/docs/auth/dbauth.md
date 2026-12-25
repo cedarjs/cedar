@@ -112,7 +112,9 @@ yarn cedar g dbAuth
 
 Once again you will be asked if you want to create a WebAuthn-enabled version of the LoginPage. If so, enter `y` and follow the setup instructions.
 
-The default routes will make them available at `/login`, `/signup`, `/forgot-password`, `/reset-password` and `/change-password` but that's easy enough to change. Again, check the post-install instructions for one change you need to make to those pages: where to redirect the user to once their login/signup is successful.
+If you include WebAuthn you also get a page where logged in users [manage their passkeys](#managing-passkeys).
+
+The default routes will make them available at `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/change-password` and `/passkeys` but that's easy enough to change. Again, check the post-install instructions for one change you need to make to those pages: where to redirect the user to once their login/signup is successful.
 
 If you'd rather create your own, you might want to start from the generated pages anyway as they'll contain the other code you need to actually submit the login credentials or signup fields to the server for processing.
 
@@ -534,7 +536,7 @@ Either way, they are then shown the browser's prompt to scan their fingerprint/f
 Users need a passkey before they can log in with one, and there are two ways to get it:
 
 - New users can create their account with a passkey on the generated `SignupPage`. See [Signing Up with a Passkey](#signing-up-with-a-passkey)
-- Users who are logged in can add one on a page that you build. See [Managing Passkeys](#managing-passkeys)
+- Users who are logged in can add one on the generated `PasskeysPage`. See [Managing Passkeys](#managing-passkeys)
 
 ### How it Works
 
@@ -582,7 +584,7 @@ WebAuthn support requires a few updates to your codebase:
 4. Letting users log in with a passkey on the login page, and add one when they're logged in
 
 :::info
-If you setup dbAuth and generated the LoginPage with WebAuthn support then all of these steps have already been done for you, except for a page where logged in users [add a passkey](#managing-passkeys)! As described in the post-setup instructions you just need to add the required fields to your `User` model, create a `UserCredential` model, and you're ready to go!
+If you setup dbAuth and generated the pages with WebAuthn support then all of these steps have already been done for you! As described in the post-setup instructions you just need to add the required fields to your `User` model, create a `UserCredential` model, and you're ready to go!
 
 If you didn't setup WebAuthn at first, but decided you now want WebAuthn, you could run the setup and generator commands again with the `--force` flag to overwrite your existing files. Any changes you made will be overwritten, but if you do a quick diff in git you should be able to port over most of your changes.
 :::
@@ -626,6 +628,7 @@ model UserCredential {
   publicKey  Bytes
   transports String?
   counter    BigInt
+  createdAt  DateTime @default(now())
 }
 // highlight-end
 ```
@@ -709,6 +712,7 @@ export const handler = async (event, context) => {
         transports: 'transports',
         counter: 'counter',
       },
+      allowedCredentialFields: ['createdAt'],
     },
     // highlight-end
   })
@@ -848,7 +852,7 @@ export default App
 
 Now you're ready to access the functionality added by the WebAuthn client. The easiest way to do this would be to generate a new `LoginPage` with `yarn cedar g dbAuth --webauthn`, even if it's in a brand new, throwaway app, and copy the pieces you need (or just replace your existing login page with it).
 
-The gist of building a login flow is that you let users log in with a passkey next to the username/password form, with a [button](#signing-in-with-a-passkey) and with the [browser's autofill](#passkeys-in-the-browsers-autofill). This is all handled in the LoginPage template that Cedar generates for you. You also need a place where users who are logged in can [add a passkey](#managing-passkeys).
+The gist of building a login flow is that you let users log in with a passkey next to the username/password form, with a [button](#signing-in-with-a-passkey) and with the [browser's autofill](#passkeys-in-the-browsers-autofill). This is all handled in the LoginPage template that Cedar generates for you. Users who are logged in can [add a passkey](#managing-passkeys) on the PasskeysPage.
 
 ### WebAuthn Client API
 
@@ -1050,80 +1054,34 @@ A few things to know:
 
 ### Managing Passkeys
 
-Logged in users can list, add and delete their passkeys. dbAuth doesn't generate a page for this, but it has the functions you need to build one:
+Logged in users can list, add and delete their passkeys. `yarn cedar g dbAuth --webauthn` generates a `PasskeysPage` for this, at `/passkeys`. Link to it from wherever your app lets users manage their account. It's the only one of the generated pages where users who already have an account can get a passkey.
 
-```tsx title="web/src/components/Passkeys/Passkeys.tsx"
-import { useCallback, useEffect, useState } from 'react'
+To get only that page, for example in an app that already has the others, run:
 
-import type { Passkey } from '@cedarjs/auth-dbauth-web/webAuthn'
-import { toast } from '@cedarjs/web/toast'
-
-import { useAuth } from 'src/auth'
-
-const showError = (e: unknown) => {
-  toast.error(e instanceof Error ? e.message : String(e))
-}
-
-const Passkeys = () => {
-  const { client } = useAuth()
-  const [passkeys, setPasskeys] = useState<Passkey[]>([])
-
-  const [password, setPassword] = useState('')
-
-  const loadPasskeys = useCallback(async () => {
-    setPasskeys((await client?.getPasskeys()) ?? [])
-  }, [client])
-
-  useEffect(() => {
-    loadPasskeys().catch(showError)
-  }, [loadPasskeys])
-
-  const confirmAnd = async (action: () => Promise<unknown> | undefined) => {
-    try {
-      // Users confirm with their password if they have typed it, and otherwise
-      // with one of their passkeys
-      await client?.confirmIdentity(password ? { password } : undefined)
-      await action()
-      await loadPasskeys()
-    } catch (e) {
-      showError(e)
-    } finally {
-      setPassword('')
-    }
-  }
-
-  return (
-    <>
-      <label>
-        Password (leave empty to use a passkey)
-        <input
-          type="password"
-          autoComplete="current-password"
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-        />
-      </label>
-      <ul>
-        {passkeys.map(({ id, createdAt }) => (
-          <li key={id}>
-            Passkey added {new Date(String(createdAt)).toLocaleDateString()}
-            <button onClick={() => confirmAnd(() => client?.deletePasskey(id))}>
-              Delete
-            </button>
-          </li>
-        ))}
-      </ul>
-      <button onClick={() => confirmAnd(() => client?.register())}>
-        Add a passkey
-      </button>
-    </>
-  )
-}
-
-export default Passkeys
+```bash
+yarn cedar g dbAuth --webauthn --skip-change --skip-forgot --skip-login --skip-reset --skip-signup
 ```
 
-Each passkey has an `id` and `transports`, a list of how the browser can reach it, for example `internal`, `hybrid` or `usb`. That's usually not enough for users to tell their passkeys apart. The example above also shows when they were added. For that, add a field to your model and to `allowedCredentialFields`:
+The page sends users who aren't logged in to the login page. When a user adds or deletes a passkey, it asks them to [confirm who they are](#confirming-who-the-user-is) with a passkey or their password. In apps that use dbAuth's [OAuth](#oauth), they can also confirm with their provider. The provider then sends them to `redirects.afterConfirm`, so set that to `/passkeys` in your `OAuthHandler` options. Delete the buttons for providers you don't use.
+
+To build your own page, use these functions:
+
+```tsx
+const { client } = useAuth()
+
+// The logged in user's passkeys
+const passkeys = await client?.getPasskeys()
+
+// Lets the user add one. They confirm who they are with their password here
+await client?.confirmIdentity({ password })
+await client?.register()
+
+// Deletes one. The user confirms with one of their passkeys here
+await client?.confirmIdentity()
+await client?.deletePasskey(id)
+```
+
+Each passkey has an `id` and `transports`, a list of how the browser can reach it, for example `internal`, `hybrid` or `usb`. That's usually not enough for users to tell their passkeys apart, so the generated page also shows when each one was added. For that it needs a `createdAt` field in your model and in `allowedCredentialFields`. `yarn cedar setup auth dbAuth --webauthn` adds both. Without them, the page numbers the passkeys instead:
 
 ```prisma title="api/db/schema.prisma"
 model UserCredential {
