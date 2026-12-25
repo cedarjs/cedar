@@ -46,6 +46,7 @@ import {
 
 import { describeThrown } from './lib/describeThrown.js'
 import { generateDiffSourceMap } from './lib/generateDiffSourceMap.js'
+import { applyLazyGraphqlHandler } from './lib/lazyGraphqlHandler.js'
 import { getWorkspacePackageAliases } from './lib/workspacePackageAliases.js'
 import { cedarAutoImportsPlugin } from './plugins/vite-plugin-cedar-auto-import.js'
 import { cedarDirectoryNamedImportPlugin } from './plugins/vite-plugin-cedar-directory-named-import.js'
@@ -65,6 +66,10 @@ const LAMBDA_FUNCTIONS: Record<string, CedarHandler> = {}
 // instance's options, so a reload (HMR) replaces both at once and the handler
 // reads them as one value
 let loadedGraphqlServer: CedarGraphQLServer | null = null
+
+// Why there is no `loadedGraphqlServer`, if that's because of an error in the
+// app's code. Requests to the GraphQL endpoint get this message
+let graphqlLoadError: string | null = null
 
 let loadApiFunctionsInFlight: Promise<void> | null = null
 let needsReloadAfterInFlight = false
@@ -116,6 +121,8 @@ async function internalLoadApiFunctions(viteServer: ViteDevServer) {
   const tsImport = Date.now()
 
   let extractedGraphqlOptions: GraphQLYogaOptions | null = null
+  let newGraphqlServer: CedarGraphQLServer | null = null
+  let newGraphqlLoadError: string | null = null
 
   const imports = srcFunctions.map(async (fnPath) => {
     const ts = Date.now()
@@ -178,18 +185,35 @@ async function internalLoadApiFunctions(viteServer: ViteDevServer) {
         `[apiDevMiddleware] Failed to load function "${routeName}" from ${fnPath}:`,
         err,
       )
+
+      if (routeName === 'graphql') {
+        newGraphqlLoadError = err instanceof Error ? err.message : String(err)
+      }
     }
   })
 
   await Promise.all(imports)
 
   if (extractedGraphqlOptions) {
-    loadedGraphqlServer = await createGraphQLServer(extractedGraphqlOptions)
-  } else {
-    // Reset so deleted/missing graphql.ts is reflected immediately (i.e. during
-    // a dev session)
-    loadedGraphqlServer = null
+    try {
+      newGraphqlServer = await createGraphQLServer({
+        ...(extractedGraphqlOptions as GraphQLYogaOptions),
+        exitOnSchemaError: false,
+      })
+    } catch (err) {
+      newGraphqlLoadError = err instanceof Error ? err.message : String(err)
+      console.error(
+        ansis.red(
+          `[apiDevMiddleware] GraphQL won't work until this is fixed: ${newGraphqlLoadError}`,
+        ),
+      )
+    }
   }
+
+  // Without a new server, for example because graphql.ts is deleted or has an
+  // error, the one from the previous load must not keep serving requests
+  loadedGraphqlServer = newGraphqlServer
+  graphqlLoadError = newGraphqlLoadError
 
   console.log(
     ansis.dim.italic('...Done importing in ' + (Date.now() - tsImport) + ' ms'),
@@ -322,6 +346,12 @@ export async function createApiViteServer(): Promise<ViteDevServer> {
             const injected = applyGqlormInject(sourceCode, id)
             if (injected) {
               sourceCode = injected
+              sourceMap = null
+            }
+
+            const lazy = applyLazyGraphqlHandler(sourceCode)
+            if (lazy) {
+              sourceCode = lazy
               sourceMap = null
             }
           }
@@ -551,10 +581,16 @@ export function createApiFetchHandler() {
       const graphqlServer = loadedGraphqlServer
 
       if (!graphqlServer) {
-        return new Response(
-          JSON.stringify({ error: 'GraphQL Yoga instance not initialized' }),
-          { status: 503, headers: { 'Content-Type': 'application/json' } },
-        )
+        const message = graphqlLoadError
+          ? `The GraphQL server could not start: ${graphqlLoadError}`
+          : 'There is no GraphQL server. Is there an api/src/functions/graphql file?'
+
+        // With this content type, GraphQL clients read the errors in the body
+        // even though the status isn't 200
+        return new Response(JSON.stringify({ errors: [{ message }] }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/graphql-response+json' },
+        })
       }
 
       return getAsyncStoreInstance().run(new Map(), async () => {
