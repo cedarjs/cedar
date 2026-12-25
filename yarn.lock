@@ -3124,6 +3124,7 @@ __metadata:
     verkit: "catalog:"
     vite: "catalog:"
     vitest: "catalog:"
+    yargs: "catalog:"
     yargs-parser: "catalog:"
   languageName: unknown
   linkType: soft
