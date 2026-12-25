@@ -1010,6 +1010,36 @@ describe('OAuthHandler guards', () => {
       expect(db.oAuth.records).toHaveLength(0)
     })
 
+    it('refuses to unlink the last identity when password logins are disabled', async () => {
+      const user = db.user.create({
+        data: { email: 'me@example.com', hashedPassword: 'hashed' },
+      })
+      db.oAuth.create({
+        data: { provider: 'mock', providerUserId: 'only-id', userId: user.id },
+      })
+
+      const handler = new OAuthHandler(
+        unlinkEvent({
+          provider: 'mock',
+          cookie: confirmedCookieHeaderFor(user),
+        }),
+        lambdaContext,
+        {
+          ...baseOptions,
+          login: { enabled: false },
+          providers: { mock: mockStrategy() },
+        },
+      )
+
+      const response = await handler.invoke()
+
+      expect(response.statusCode).toBe(400)
+      expect(JSON.parse(response.body).error).toBe(
+        'cannot_unlink_last_identity',
+      )
+      expect(db.oAuth.records).toHaveLength(1)
+    })
+
     it('unlinks a non-last identity even without a password', async () => {
       const user = db.user.create({ data: { email: 'me@example.com' } })
       db.oAuth.create({
