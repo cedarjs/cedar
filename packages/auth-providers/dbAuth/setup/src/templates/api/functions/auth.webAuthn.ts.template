@@ -259,6 +259,8 @@ export const handler = async (
         transports: 'transports',
         counter: 'counter',
       },
+      // The Passkeys page shows when each passkey was added
+      allowedCredentialFields: ['createdAt'],
     },
   })
 

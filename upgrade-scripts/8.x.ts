@@ -907,7 +907,11 @@ async function main() {
         '`yarn cedar g dbAuth --webauthn --skip-change --skip-forgot\n' +
         '--skip-reset --skip-signup --force`, or change it as described in\n' +
         'https://cedarjs.com/docs/auth/dbauth#signing-in-with-a-passkey',
-      'The command overwrites the page, including changes you have made to it.\n' +
+      'The command also generates a page where logged in users add and delete\n' +
+        'their passkeys, at /passkeys. It is how existing users get a passkey,\n' +
+        'because the login page does not ask them to add one. Use\n' +
+        '`--skip-passkeys` if you do not want it.',
+      'The command overwrites the login page, including changes you have made to it.\n' +
         'If your app uses the OAuth support in dbAuth, the new page has buttons\n' +
         'for Google and GitHub. Delete the ones you do not use, and add buttons\n' +
         'for other providers again.',

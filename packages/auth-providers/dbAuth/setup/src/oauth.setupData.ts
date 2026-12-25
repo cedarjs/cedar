@@ -149,6 +149,7 @@ model UserCredential {
   publicKey  Bytes
   transports String?
   counter    BigInt
+  createdAt  DateTime @default(now())
 }
 ${OAUTH_MODEL}`)
   },
@@ -288,6 +289,7 @@ export function webAuthnOauthNotes() {
     '    publicKey  Bytes',
     '    transports String?',
     '    counter    BigInt',
+    '    createdAt  DateTime @default(now())',
     '  }',
     ...schemaNotes(),
     '',

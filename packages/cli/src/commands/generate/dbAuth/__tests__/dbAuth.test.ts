@@ -33,6 +33,8 @@ const dbAuthTemplateFiles = [
   'login.webAuthn.tsx.template',
   'login.oauth.tsx.template',
   'login.webAuthn.oauth.tsx.template',
+  'passkeys.tsx.template',
+  'passkeys.oauth.tsx.template',
   'resetPassword.tsx.template',
   'signup.tsx.template',
   'signup.oauth.tsx.template',
@@ -131,6 +133,85 @@ describe('dbAuth', () => {
         )
       ],
     ).toMatchSnapshot()
+  })
+
+  describe('passkeys page', () => {
+    const passkeysPagePath = path.normalize(
+      '/path/to/project/web/src/pages/PasskeysPage/PasskeysPage.tsx',
+    )
+
+    it('is created with WebAuthn support', async () => {
+      const files = await dbAuth.files({ typescript: true, webauthn: true })
+
+      expect(files[passkeysPagePath]).toMatchSnapshot()
+      expect(files[passkeysPagePath]).not.toContain('getOAuthUrl')
+    })
+
+    it('lets users confirm with an OAuth provider in apps that use OAuth', async () => {
+      const files = await dbAuth.files({
+        typescript: true,
+        webauthn: true,
+        oauth: true,
+      })
+
+      expect(files[passkeysPagePath]).toMatchSnapshot()
+      expect(files[passkeysPagePath]).toContain(
+        "getOAuthUrl('google', { flow: 'confirm' })",
+      )
+    })
+
+    it('uses the password label', async () => {
+      const files = await dbAuth.files({
+        typescript: true,
+        webauthn: true,
+        passwordLabel: 'secret phrase',
+      })
+
+      expect(files[passkeysPagePath]).toContain('name="secretPhrase"')
+      expect(files[passkeysPagePath]).toContain('data.secretPhrase')
+      expect(files[passkeysPagePath]).toContain('Confirm with secret phrase')
+    })
+
+    it('is not created without WebAuthn support', async () => {
+      const files = await dbAuth.files({ typescript: true, webauthn: false })
+
+      expect(files).not.toHaveProperty([passkeysPagePath])
+    })
+
+    it('is not created with skipPasskeys', async () => {
+      const files = await dbAuth.files({
+        typescript: true,
+        webauthn: true,
+        skipPasskeys: true,
+      })
+
+      expect(files).not.toHaveProperty([passkeysPagePath])
+    })
+
+    it.each([
+      { webauthn: true, skipPasskeys: false, hasPage: true },
+      { webauthn: true, skipPasskeys: true, hasPage: false },
+      { webauthn: false, skipPasskeys: false, hasPage: false },
+    ])(
+      'has a route and is mentioned only when it is created ($webauthn, $skipPasskeys)',
+      async ({ webauthn, skipPasskeys, hasPage }) => {
+        await dbAuth.handler({
+          listr2: { silentRendererCondition: true },
+          usernameLabel: 'email',
+          passwordLabel: 'password',
+          webauthn,
+          skipPasskeys,
+        })
+
+        const routes = fs.readFileSync(getPaths().web.routes).toString()
+        const route =
+          '<Route path="/passkeys" page={PasskeysPage} name="passkeys" />'
+        const message = vi.mocked(console).log.mock.calls.at(-1)?.[0]
+
+        expect(routes.includes(route)).toBe(hasPage)
+        expect(message.includes('PasskeysPage')).toBe(hasPage)
+      },
+    )
   })
 
   describe('username and password fields', () => {

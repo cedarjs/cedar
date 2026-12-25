@@ -1219,6 +1219,9 @@ export const handler = async (
       // Where to send the browser after each flow completes
       redirects: {
         afterLogin: '/',
+        // Where users come back to when they've confirmed who they are with a
+        // provider. This is the page where they manage their passkeys
+        afterConfirm: '/passkeys',
         error: '/login',
       },
 
@@ -1481,6 +1484,8 @@ export const handler = async (
         transports: 'transports',
         counter: 'counter',
       },
+      // The Passkeys page shows when each passkey was added
+      allowedCredentialFields: ['createdAt'],
       // Users without a password can't delete their last passkey, unless this
       // returns \`true\` because they can log in some other way
       hasOtherLoginMethod: async (user) => {

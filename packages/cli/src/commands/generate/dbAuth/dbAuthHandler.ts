@@ -31,11 +31,19 @@ function routesFor({
   skipChange,
   skipForgot,
   skipLogin,
+  skipPasskeys,
   skipReset,
   skipSignup,
+  webauthn,
 }: Pick<
   DbAuthFilesOptions,
-  'skipChange' | 'skipForgot' | 'skipLogin' | 'skipReset' | 'skipSignup'
+  | 'skipChange'
+  | 'skipForgot'
+  | 'skipLogin'
+  | 'skipPasskeys'
+  | 'skipReset'
+  | 'skipSignup'
+  | 'webauthn'
 >) {
   return [
     !skipLogin && `<Route path="/login" page={LoginPage} name="login" />`,
@@ -46,6 +54,9 @@ function routesFor({
       `<Route path="/reset-password" page={ResetPasswordPage} name="resetPassword" />`,
     !skipChange &&
       `<Route path="/change-password" page={ChangePasswordPage} name="changePassword" />`,
+    webauthn &&
+      !skipPasskeys &&
+      `<Route path="/passkeys" page={PasskeysPage} name="passkeys" />`,
   ].filter((route): route is string => typeof route === 'string')
 }
 
@@ -71,6 +82,8 @@ export interface DbAuthFilesOptions {
   skipChange?: boolean
   skipForgot?: boolean
   skipLogin?: boolean
+  /** The Passkeys page is only generated when `webauthn` is `true` */
+  skipPasskeys?: boolean
   skipReset?: boolean
   skipSignup?: boolean
   webauthn?: boolean | null
@@ -87,9 +100,16 @@ interface DbAuthTasksOptions extends DbAuthFilesOptions {
 
 interface DbAuthCtx {
   enquirer?: Enquirer
+  hasPasskeysPage?: boolean
 }
 
-function getPostInstallMessage(isDbAuthSetup: boolean) {
+function getPostInstallMessage({
+  isDbAuthSetup,
+  hasPasskeysPage,
+}: {
+  isDbAuthSetup: boolean
+  hasPasskeysPage: boolean
+}) {
   return [
     `   ${c.warning("Pages created! But you're not done yet:")}\n`,
     "   You'll need to tell your pages where to redirect after a user has logged in,",
@@ -104,6 +124,9 @@ function getPostInstallMessage(isDbAuthSetup: boolean) {
     '   to after submitting those forms.\n',
     '   ChangePasswordPage is for users who are already logged in. Link to it from',
     '   wherever your app lets users manage their account.\n',
+    hasPasskeysPage &&
+      '   PasskeysPage is where logged in users add and delete their passkeys. Link to\n' +
+        "   it too, because it's the only way for existing users to get a passkey.\n",
     !isDbAuthSetup &&
       "   Oh, and if you haven't already, add the necessary dbAuth functions and\n" +
         '   app setup by running:\n\n' +
@@ -119,6 +142,7 @@ export const files = async ({
   skipChange,
   skipForgot,
   skipLogin,
+  skipPasskeys,
   skipReset,
   skipSignup,
   webauthn,
@@ -202,6 +226,22 @@ export const files = async ({
     )
   }
 
+  if (webauthn && !skipPasskeys) {
+    filesList.push(
+      await templateForComponentFile({
+        name: 'Passkeys',
+        suffix: 'Page',
+        extension: typescript ? '.tsx' : '.jsx',
+        webPathSection: 'pages',
+        generator: 'dbAuth',
+        templatePath: oauthEnabled
+          ? 'passkeys.oauth.tsx.template'
+          : 'passkeys.tsx.template',
+        templateVars,
+      }),
+    )
+  }
+
   if (!skipSignup) {
     filesList.push(
       await templateForComponentFile({
@@ -265,6 +305,7 @@ const tasks = ({
   skipChange,
   skipForgot,
   skipLogin,
+  skipPasskeys,
   skipReset,
   skipSignup,
   webauthn,
@@ -388,12 +429,15 @@ const tasks = ({
       },
       {
         title: 'Creating pages...',
-        task: async () => {
+        task: async (ctx) => {
+          ctx.hasPasskeysPage = Boolean(webauthn && !skipPasskeys)
+
           const filesObj = await files({
             typescript,
             skipChange,
             skipForgot,
             skipLogin,
+            skipPasskeys,
             skipReset,
             skipSignup,
             webauthn,
@@ -414,8 +458,10 @@ const tasks = ({
               skipChange,
               skipForgot,
               skipLogin,
+              skipPasskeys,
               skipReset,
               skipSignup,
+              webauthn,
             }),
           )
         },
@@ -456,6 +502,7 @@ export const handler = async (
     skipChange: yargs.skipChange,
     skipForgot: yargs.skipForgot,
     skipLogin: yargs.skipLogin,
+    skipPasskeys: yargs.skipPasskeys,
     skipReset: yargs.skipReset,
     skipSignup: yargs.skipSignup,
     webauthn: yargs.webauthn ?? undefined,
@@ -471,7 +518,12 @@ export const handler = async (
     await t.run()
 
     console.log('')
-    console.log(getPostInstallMessage(isDbAuthSetup()))
+    console.log(
+      getPostInstallMessage({
+        isDbAuthSetup: isDbAuthSetup(),
+        hasPasskeysPage: Boolean(t.ctx?.hasPasskeysPage),
+      }),
+    )
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e)
     console.log(c.error(msg))
