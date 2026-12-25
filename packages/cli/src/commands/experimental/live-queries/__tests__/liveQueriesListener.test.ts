@@ -1,7 +1,8 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { pathToFileURL } from 'node:url'
 
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
 
 const TEMPLATE_PATH = path.resolve(
   import.meta.dirname,
@@ -27,50 +28,143 @@ const FIXTURE_PATH = path.resolve(
   'liveQueriesListener.ts',
 )
 
-function loadGetKeysToInvalidate(source: string) {
-  const match = source.match(
-    /function getKeysToInvalidate\(\{\s*table,\s*recordId,?\s*\}(?::\s*\w+)?\)\s*\{([\s\S]*?)\n\}/,
-  )
-  if (!match) {
-    throw new Error('Could not find getKeysToInvalidate in template source')
-  }
+type NotificationHandler = (msg: { payload?: string }) => Promise<void> | void
 
-  const pluralizeStub = (word: string) => {
-    if (word.endsWith('y')) {
-      return `${word.slice(0, -1)}ies`
+const mocks = vi.hoisted(() => ({
+  invalidate: vi.fn<(keys: string[]) => Promise<void>>(),
+  loggerError: vi.fn(),
+  notificationHandler: undefined as NotificationHandler | undefined,
+}))
+
+vi.mock('pg', () => {
+  class MockClient {
+    on(event: string, handler: NotificationHandler) {
+      if (event === 'notification') {
+        mocks.notificationHandler = handler
+      }
     }
-    return `${word}s`
+
+    async connect() {}
+
+    async query() {}
+
+    removeAllListeners() {}
+
+    async end() {}
   }
 
-  const fn = new Function(
-    'pluralize',
-    'args',
-    `const { table, recordId } = args;\n${match[1]}`,
+  return { Client: MockClient }
+})
+
+vi.mock('@cedarjs/project-config', () => ({
+  getPaths: () => ({
+    api: { prismaConfig: '/fake/prisma.config.ts' },
+  }),
+  loadPrismaConfig: vi.fn().mockResolvedValue({
+    datasource: { url: 'postgresql://localhost:5432/cedar_test' },
+  }),
+}))
+
+vi.mock('@cedarjs/realtime', () => ({
+  liveQueryStore: {
+    invalidate: mocks.invalidate,
+  },
+}))
+
+vi.mock('src/lib/logger', () => ({
+  logger: {
+    debug: vi.fn(),
+    info: vi.fn(),
+    warn: vi.fn(),
+    error: mocks.loggerError,
+  },
+}))
+
+function isListenerModule(
+  value: unknown,
+): value is { startLiveQueryListener: () => Promise<void> } {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    'startLiveQueryListener' in value &&
+    typeof value.startLiveQueryListener === 'function'
   )
-  return (args: { table: string; recordId: string }) =>
-    fn(pluralizeStub, args) as string[]
 }
 
 describe('liveQueriesListener template', () => {
-  it('invalidates lowercase Query fields and PascalCase GraphQL type record key', () => {
-    const templateSource = fs.readFileSync(TEMPLATE_PATH, 'utf-8')
-    const getKeysToInvalidate = loadGetKeysToInvalidate(templateSource)
+  beforeEach(() => {
+    mocks.invalidate.mockReset().mockResolvedValue(undefined)
+    mocks.loggerError.mockReset()
+    mocks.notificationHandler = undefined
+    vi.resetModules()
+  })
 
-    expect(getKeysToInvalidate({ table: 'User', recordId: '1' })).toEqual([
+  it('invalidates lowercase Query fields and PascalCase GraphQL type record key', async () => {
+    const listenerModule: unknown = await import(
+      pathToFileURL(FIXTURE_PATH).href
+    )
+
+    if (!isListenerModule(listenerModule)) {
+      throw new Error('Expected startLiveQueryListener export')
+    }
+
+    await listenerModule.startLiveQueryListener()
+    expect(mocks.notificationHandler).toBeTypeOf('function')
+
+    await mocks.notificationHandler?.({
+      payload: JSON.stringify({
+        table: 'User',
+        operation: 'UPDATE',
+        recordId: '1',
+      }),
+    })
+    expect(mocks.invalidate).toHaveBeenLastCalledWith([
       'Query.user',
       'Query.users',
       'User:1',
     ])
 
-    expect(getKeysToInvalidate({ table: 'BlogPost', recordId: '42' })).toEqual([
+    await mocks.notificationHandler?.({
+      payload: JSON.stringify({
+        table: 'BlogPost',
+        operation: 'UPDATE',
+        recordId: '42',
+      }),
+    })
+    expect(mocks.invalidate).toHaveBeenLastCalledWith([
       'Query.blogPost',
       'Query.blogPosts',
       'BlogPost:42',
     ])
 
-    expect(getKeysToInvalidate({ table: 'Category', recordId: 'abc' })).toEqual(
-      ['Query.category', 'Query.categories', 'Category:abc'],
-    )
+    await mocks.notificationHandler?.({
+      payload: JSON.stringify({
+        table: 'Category',
+        operation: 'DELETE',
+        recordId: 'abc',
+      }),
+    })
+    expect(mocks.invalidate).toHaveBeenLastCalledWith([
+      'Query.category',
+      'Query.categories',
+      'Category:abc',
+    ])
+
+    await mocks.notificationHandler?.({
+      payload: JSON.stringify({
+        table: 'Person',
+        operation: 'INSERT',
+        recordId: '7',
+      }),
+    })
+    expect(mocks.invalidate).toHaveBeenLastCalledWith([
+      'Query.person',
+      'Query.people',
+      'Person:7',
+    ])
+
+    expect(mocks.invalidate).toHaveBeenCalledTimes(4)
+    expect(mocks.loggerError).not.toHaveBeenCalled()
   })
 
   it('keeps the test-project-live fixture in sync with the template', () => {
