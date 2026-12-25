@@ -178,6 +178,43 @@ auth function with a `POST` method in the query string, move it to the body:
 `GET` methods, like `getToken` and `webAuthnAuthOptions`, are only read from the
 query string, where `method` can only be given once.
 
+## The GraphQL server rejects requests from untrusted origins
+
+A page on another site can try to make a visitor's browser send a mutation to
+your app with the visitor's session cookie. The GraphQL server protects against
+this by checking the `Origin` header of requests with cookies, like dbAuth does
+for its own endpoint. A request from an origin that isn't trusted gets a 403
+response with the error code `UNTRUSTED_ORIGIN`, and the server logs a warning.
+
+The api side's own origin and the origins listed in `cors.origin` are trusted, so
+most apps don't have to change anything.
+
+### Upgrading
+
+You need to make a change if your browser requests have cookies and one of these
+is true:
+
+- **`cors.origin` is `true` or `'*'`.** List the origins you want to accept
+  requests from instead
+- **Requests come from an origin that isn't in `cors.origin`**, for example a
+  mobile app with a web view. Add it to the new `trustedOrigins` option in
+  `api/src/functions/graphql`:
+
+  ```ts
+  export const handler = createGraphQLHandler({
+    // ...
+    trustedOrigins: ['capacitor://localhost'],
+  })
+  ```
+
+If a proxy in front of your api side changes the `Host` header, make it pass on
+the original one, or set `X-Forwarded-Host` and `X-Forwarded-Proto`. Current
+browsers say when a request is same-origin, but older ones don't.
+
+`GET` requests, and requests without cookies or without an `Origin` header, aren't
+checked. See the
+[CSRF docs](https://cedarjs.com/docs/graphql#csrf-prevention) for more.
+
 ## `logIn` doesn't set `loading`
 
 `loading` from `useAuth()` means one thing: it isn't known yet whether the

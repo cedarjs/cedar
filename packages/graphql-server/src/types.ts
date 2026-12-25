@@ -234,6 +234,18 @@ export type GraphQLYogaOptions = {
   cors?: CorsConfig
 
   /**
+   * @description Origins that may send requests with cookies, for example
+   * `https://www.example.com`. The api side's own origin and the ones listed in
+   * `cors.origin` are always trusted. `cors.origin: true` and `'*'` don't make
+   * any origin trusted.
+   *
+   * Requests with cookies from other origins are rejected, to protect against
+   * CSRF. `GET` requests and requests without an `Origin` header aren't
+   * checked.
+   */
+  trustedOrigins?: string | string[]
+
+  /**
    *  @description Customize GraphQL Armor plugin configuration
    *
    * @see https://escape-technologies.github.io/graphql-armor/docs/configuration/examples

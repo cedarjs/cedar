@@ -428,11 +428,12 @@ If you're using dbAuth and your api and web sides are deployed to different doma
 To protect against CSRF, dbAuth rejects state-changing requests (any method other than `GET`) whose `Origin` header doesn't come from a trusted source. A request is trusted when any of the following is true:
 
 - it has no `Origin` header at all (non-browser clients, like server-to-server calls, don't carry ambient cookies and aren't CSRF vectors)
-- its `Origin` matches the host the request was sent to, which covers the standard Cedar setup where the web side proxies API requests through its own origin
+- the browser marks it as same-origin with a `Sec-Fetch-Site` header, which current browsers do for `https` and `localhost`
+- its `Origin` matches the host the request was sent to, which covers the standard Cedar setup where the web side proxies API requests through its own origin. This doesn't apply if the browser's `Sec-Fetch-Site` header says the request comes from another origin
 - its `Origin` is listed in `trustedOrigins`
 - its `Origin` is listed in [`cors.origin`](#cors-config)
 
-Everything else is rejected with a 403 response. If your web and api sides are on different domains and aren't already covered by `cors.origin`, list the web origin explicitly:
+Everything else is rejected with a 403 response. The GraphQL server has [the same protection](../graphql.md#csrf-prevention), with its own `trustedOrigins` option. If your web and api sides are on different domains and aren't already covered by `cors.origin`, list the web origin explicitly:
 
 ```javascript
 trustedOrigins: ['https://app.example.com']
