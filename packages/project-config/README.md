@@ -15,7 +15,8 @@ getConfig().web.port
 
 It finds the project by looking for `cedar.toml` (or `redwood.toml`) in the
 current directory and its parents. Set `CEDAR_CWD` to start from another
-directory. Most functions throw an error if there's no such file.
+directory. `getPaths()` and `getConfig()` throw an error if there's no such
+file.
 
 The package reads from the file system, so it only works in Node.js, not in the
 browser.
@@ -39,8 +40,9 @@ Two areas have their own import paths:
 
 - `@cedarjs/project-config/packageManager` has `getPackageManager`, which tells
   you if the project uses Yarn, npm or pnpm
-- `@cedarjs/project-config/workspaces` has `getNonApiWebWorkspaces`, which lists
-  the project's workspaces other than `api` and `web`
+- `@cedarjs/project-config/workspaces` has `getNonApiWebWorkspaces`, which
+  returns the project's workspace entries other than `api` and `web`, for
+  example `packages/*`
 
 ## Using it in an app
 
