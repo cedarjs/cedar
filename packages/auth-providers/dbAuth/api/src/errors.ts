@@ -164,7 +164,9 @@ export class UsernameAndPasswordRequiredError extends DbAuthError {
 /** `login.handler()` threw an error, to keep the user out */
 export class LoginRejectedError extends DbAuthError {
   constructor(message: string) {
-    super('login_rejected', message)
+    // The handler can throw an error without a message. The web side would take an
+    // empty one for a login that worked
+    super('login_rejected', message || 'You are not allowed to log in')
     this.name = 'LoginRejectedError'
   }
 }

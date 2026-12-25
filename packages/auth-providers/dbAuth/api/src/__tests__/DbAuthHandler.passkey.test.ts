@@ -743,6 +743,22 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       }
     })
 
+    it('has a message when it throws an error without one', async () => {
+      const passkey = await registerPasskey()
+      setLogin({
+        handler: () => {
+          throw new Error()
+        },
+        expires: 60,
+      })
+
+      expectRejected(
+        await logInWith(passkey),
+        'You are not allowed to log in',
+        'login_rejected',
+      )
+    })
+
     it('keeps the user out when it does not return a user', async () => {
       const passkey = await registerPasskey()
 

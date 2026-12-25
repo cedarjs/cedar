@@ -168,6 +168,14 @@ describe('the error code in the response', () => {
       errorCode: 'login_rejected',
     })
 
+    options.login.handler = () => {
+      throw new Error()
+    }
+    expect(await send(login)).toMatchObject({
+      error: 'You are not allowed to log in',
+      errorCode: 'login_rejected',
+    })
+
     // A mistake in the app, and not a user who was kept out
     options.login = { expires: 60, handler: () => ({}) }
     expect(await send(login)).toMatchObject({ errorCode: 'failed' })
