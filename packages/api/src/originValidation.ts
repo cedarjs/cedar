@@ -1,4 +1,4 @@
-import type { CorsConfig } from '@cedarjs/api'
+import type { CorsConfig } from './cors.js'
 
 /**
  * Minimal, transport-agnostic shape of an incoming request needed to decide
@@ -235,9 +235,10 @@ function isSameOrigin(
  * (server-to-server calls, CLIs, mobile apps) don't send one and don't carry
  * ambient browser cookies, so they aren't CSRF vectors.
  *
- * When an `Origin` header is present, it's trusted when it matches the
- * request's own host, is listed in `trustedOrigins`, or is listed in
- * `corsOrigin`. Everything else is untrusted.
+ * When an `Origin` header is present, it's trusted when the browser says the
+ * request is same-origin, or when it matches the request's own host, is listed
+ * in `trustedOrigins`, or is listed in `corsOrigin`. Everything else is
+ * untrusted.
  */
 export function isRequestOriginTrusted(
   request: OriginValidationRequest,
@@ -246,6 +247,14 @@ export function isRequestOriginTrusted(
   const origin = request.headers.get('origin')
 
   if (!origin) {
+    return true
+  }
+
+  // The browser compares the page's origin with the URL it sends the request
+  // to, so this holds even when a proxy in front of the api side changes the
+  // `Host` header. Pages can't set or change `Sec-` headers. Browsers leave it
+  // out for plain http requests to anything but localhost
+  if (request.headers.get('sec-fetch-site') === 'same-origin') {
     return true
   }
 

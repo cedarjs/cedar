@@ -507,7 +507,7 @@ export const handler = createGraphQLHandler({
   services,
   cors: {
     // 👈 setup your CORS configuration options
-    origin: '*',
+    origin: 'https://www.example.com', // the web side's domain
     credentials: true,
   },
   onException: () => {
@@ -1124,6 +1124,14 @@ export interface GraphQLHandlerOptions {
   cors?: CorsConfig
 
   /**
+   * @description Origins that may send requests with cookies, for example
+   * `https://www.example.com`. The api side's own origin and the ones listed in
+   * `cors.origin` are always trusted. `cors.origin: true` and `'*'` don't make
+   * any origin trusted.
+   */
+  trustedOrigins?: string | string[]
+
+  /**
    *  @description Customize GraphQL Armor plugin configuration
    *
    * @see https://escape-technologies.github.io/graphql-armor/docs/configuration/examples
@@ -1486,10 +1494,10 @@ Cedar is configured out-of-the-box with GraphQL security best practices:
 - Production Deploys disable Introspection and GraphQL Playground automatically
 - Reject Malicious Operation Documents (Max Aliases, Max Cost, Max Depth, Max Directives, Max Tokens)
 - Prevent Information Leaks (Block Field Suggestions, Mask Errors)
+- [CSRF Prevention](#csrf-prevention)
 
 And with the Yoga Envelop Plugin ecosystem available to you, there are options for:
 
-- CSRF Protection
 - Rate Limiting
 - and more.
 
@@ -2211,11 +2219,33 @@ export const getWeather = async ({ input }: WeatherInput) {
 
 #### CSRF Prevention
 
-If you have CORS enabled, almost all requests coming from the browser will have a preflight request - however, some requests are deemed "simple" and don't make a preflight. One example of such a request is a good ol' GET request without any headers, this request can be marked as "simple" and have preflight CORS checks skipped therefore skipping the CORS check.
+With cookie-based auth, like dbAuth, a page on another site can try to make a visitor's browser send a mutation to your app, together with the visitor's session cookie. This is called Cross-Site Request Forgery (CSRF).
 
-This attack can be mitigated by saying: "all GET requests must have a custom header set". This would force all clients to manipulate the headers of GET requests, marking them as "\_not-\_simple" and therefore always executing a preflight request.
+To protect against it, the GraphQL server rejects requests with cookies that come from an origin it doesn't trust. The response has the status 403 and an error with the code `UNTRUSTED_ORIGIN`. The server also logs a warning with the origin that was rejected.
 
-You can achieve this by using the [`@graphql-yoga/plugin-csrf-prevention` GraphQL Yoga plugin](https://the-guild.dev/graphql/yoga-server/docs/features/csrf-prevention).
+A request is trusted when any of the following is true:
+
+- it comes from the same origin as the api side, which is the case when the web side proxies requests to the api side
+- its origin is listed in `cors.origin`
+- its origin is listed in `trustedOrigins`
+- it doesn't have an `Origin` header, like most requests that aren't sent by a browser
+
+If your web side is on another domain, you already list it in `cors.origin`. Use `trustedOrigins` for other origins that send requests with cookies, for example the custom scheme of a mobile app:
+
+```ts title="api/src/functions/graphql.ts"
+export const handler = createGraphQLHandler({
+  // ...
+  trustedOrigins: ['capacitor://localhost'],
+})
+```
+
+Setting `cors.origin` to `true` or `'*'` doesn't make any origin trusted. List the origins instead.
+
+`GET` requests aren't checked, because they can't run mutations. The browser doesn't let another site read the response unless your CORS config allows it.
+
+If requests from your own web side are rejected, a proxy in front of your api side is probably changing the `Host` header. Make it pass on the original one, or set `X-Forwarded-Host` and `X-Forwarded-Proto`.
+
+dbAuth's own endpoint has the same protection, with its own [`trustedOrigins`](auth/dbauth.md#trustedorigins) option.
 
 ## Self-Documenting GraphQL API
 

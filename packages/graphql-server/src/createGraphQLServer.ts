@@ -27,6 +27,7 @@ import {
   useCedarError,
   useCedarGlobalContextSetter,
   useCedarOpenTelemetry,
+  useCedarOriginCheck,
   useCedarLogger,
   useCedarPopulateContext,
   useCedarTrustedDocuments,
@@ -77,6 +78,7 @@ export const createGraphQLServer = async ({
   extraPlugins,
   authDecoder,
   cors,
+  trustedOrigins,
   services,
   sdls,
   directives = [],
@@ -142,6 +144,11 @@ export const createGraphQLServer = async ({
     // Important: Plugins are executed in order of their usage, and inject functionality serially,
     // so the order here matters
     const plugins: Plugin<any>[] = []
+
+    // First, so that nothing else runs for a request that's rejected
+    plugins.push(
+      useCedarOriginCheck(logger, { trustedOrigins, corsOrigin: cors?.origin }),
+    )
 
     if (realtime) {
       // Add Cedar Realtime plugin for live queries and subscriptions support

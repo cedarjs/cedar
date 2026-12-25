@@ -17,7 +17,12 @@ import type { CorsConfig, CorsContext, PartialRequest } from '@cedarjs/api'
 import {
   createCorsContext,
   isFetchApiRequest,
+  isProxiedRequest,
+  isRequestOriginTrusted,
   normalizeRequest,
+  requiresOriginValidation,
+  resolveRequestHost,
+  resolveRequestProtocol,
 } from '@cedarjs/api'
 
 import * as DbAuthError from './errors.js'
@@ -35,13 +40,6 @@ import {
   encodeLoginChallenge,
   LOGIN_CHALLENGE_COOKIE_NAME,
 } from './loginChallenge.js'
-import {
-  isProxiedRequest,
-  isRequestOriginTrusted,
-  requiresOriginValidation,
-  resolveRequestHost,
-  resolveRequestProtocol,
-} from './originValidation.js'
 import {
   buildCookieAttributes,
   createAuthProviderCookieString,
