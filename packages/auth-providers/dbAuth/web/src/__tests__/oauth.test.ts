@@ -136,13 +136,20 @@ describe('confirmPassword', () => {
 
   it('returns the error', async () => {
     fetchMock.mockResolvedValueOnce(
-      new Response('{"error":"Incorrect password"}', { status: 400 }),
+      new Response(
+        '{"error":"Incorrect password","errorCode":"invalid_credentials"}',
+        { status: 400 },
+      ),
     )
-    expect(await confirmPassword('pw')).toEqual({ error: 'Incorrect password' })
+    expect(await confirmPassword('pw')).toEqual({
+      error: 'Incorrect password',
+      errorCode: 'invalid_credentials',
+    })
 
     fetchMock.mockResolvedValueOnce(new Response('<p>', { status: 502 }))
     expect(await confirmPassword('pw')).toEqual({
       error: 'Could not confirm who you are',
+      errorCode: 'failed',
     })
   })
 
@@ -151,6 +158,7 @@ describe('confirmPassword', () => {
 
     expect(await confirmPassword('pw')).toEqual({
       error: 'Could not confirm who you are',
+      errorCode: 'failed',
     })
   })
 })

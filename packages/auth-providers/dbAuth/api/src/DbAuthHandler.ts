@@ -21,6 +21,7 @@ import {
 } from '@cedarjs/api'
 
 import * as DbAuthError from './errors.js'
+import type { DbAuthErrorCode } from './errors.js'
 import {
   createIdentityConfirmationCookie,
   requireIdentityConfirmation,
@@ -698,19 +699,20 @@ export class DbAuthHandler<
     } catch (e) {
       if (e instanceof DbAuthError.WrongVerbError) {
         return this.createResponse(this._notFound(), corsHeaders)
-      } else if (e instanceof DbAuthError.UntrustedOriginError) {
-        return this.createResponse(this._forbidden(e.message), corsHeaders)
-      } else if (e instanceof DbAuthError.IdentityNotConfirmedError) {
-        return this.createResponse(
-          this._forbidden(e.message, 'confirmation_required'),
-          corsHeaders,
-        )
-      } else {
-        return this.createResponse(
-          this._badRequest((e instanceof Error && e.message) || String(e)),
-          corsHeaders,
-        )
       }
+
+      const message = (e instanceof Error && e.message) || String(e)
+      const errorCode = DbAuthError.getErrorCode(e)
+      const isForbidden =
+        e instanceof DbAuthError.UntrustedOriginError ||
+        e instanceof DbAuthError.IdentityNotConfirmedError
+
+      return this.createResponse(
+        isForbidden
+          ? this._forbidden(message, errorCode)
+          : this._badRequest(message, errorCode),
+        corsHeaders,
+      )
     }
   }
 
@@ -970,7 +972,15 @@ export class DbAuthHandler<
       return user
     }
 
-    const handlerUser = await handler(user)
+    let handlerUser: Awaited<ReturnType<typeof handler>>
+
+    try {
+      handlerUser = await handler(user)
+    } catch (e) {
+      throw new DbAuthError.LoginRejectedError(
+        e instanceof Error ? e.message : String(e),
+      )
+    }
 
     if (handlerUser?.[this.options.authFields.id] == null) {
       throw new DbAuthError.NoUserIdError()
@@ -1112,7 +1122,7 @@ export class DbAuthHandler<
   // decides who the user is
   async webAuthnAuthenticate(): Promise<AuthMethodOutput> {
     if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     // Sent whether it works or fails, so that the browser starts every attempt
@@ -1157,7 +1167,10 @@ export class DbAuthHandler<
       return [body, headers]
     } catch (e) {
       return [
-        { error: e instanceof Error ? e.message : String(e) },
+        {
+          error: e instanceof Error ? e.message : String(e),
+          errorCode: DbAuthError.getErrorCode(e),
+        },
         new Headers([['set-cookie', clearChallengeCookie]]),
         { statusCode: 400 },
       ]
@@ -1180,7 +1193,7 @@ export class DbAuthHandler<
     })
 
     if (!credential) {
-      throw new DbAuthError.WebAuthnError('Credentials not found')
+      throw new DbAuthError.PasskeyNotFoundError()
     }
 
     const user = await this.dbAccessor.findFirst({
@@ -1190,7 +1203,7 @@ export class DbAuthHandler<
     })
 
     if (!user) {
-      throw new DbAuthError.WebAuthnError('Credentials not found')
+      throw new DbAuthError.PasskeyNotFoundError()
     }
 
     return { credential, user }
@@ -1338,7 +1351,7 @@ export class DbAuthHandler<
       await import('@simplewebauthn/server')
 
     if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     const webAuthnOptions = this.options.webAuthn
@@ -1368,7 +1381,7 @@ export class DbAuthHandler<
   // something sensitive. The browser only offers the passkeys that belong to them
   async webAuthnConfirmOptions(): Promise<AuthMethodOutput> {
     if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     const { generateAuthenticationOptions } =
@@ -1380,7 +1393,7 @@ export class DbAuthHandler<
 
     // The browser would offer all passkeys if the list was empty
     if (credentials.length === 0) {
-      throw new DbAuthError.WebAuthnError("You don't have a passkey")
+      throw new DbAuthError.PasskeyNotFoundError("You don't have a passkey")
     }
 
     const confirmOptions = await generateAuthenticationOptions({
@@ -1412,7 +1425,7 @@ export class DbAuthHandler<
   // cookie in the response is what lets them do something sensitive
   async webAuthnConfirm(): Promise<AuthMethodOutput> {
     if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     const { authFields } = this.options
@@ -1437,7 +1450,7 @@ export class DbAuthHandler<
     // The browser is asked to only use the user's own passkeys, but nothing
     // forces it to
     if (owner[authFields.id] !== user[authFields.id]) {
-      throw new DbAuthError.WebAuthnError('Credentials not found')
+      throw new DbAuthError.PasskeyNotFoundError()
     }
 
     const authenticationInfo = await this._verifyAssertion({
@@ -1670,7 +1683,10 @@ export class DbAuthHandler<
       return [body, headers, options]
     } catch (e) {
       return [
-        { error: e instanceof Error ? e.message : String(e) },
+        {
+          error: e instanceof Error ? e.message : String(e),
+          errorCode: DbAuthError.getErrorCode(e),
+        },
         new Headers([['set-cookie', clearChallengeCookie]]),
         { statusCode: 400 },
       ]
@@ -1723,7 +1739,7 @@ export class DbAuthHandler<
     }
 
     if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     if (!this.options.authFields.userHandle) {
@@ -1736,7 +1752,7 @@ export class DbAuthHandler<
   // get options for WebAuthn registration
   async webAuthnRegOptions(): Promise<AuthMethodOutput> {
     if (!this.options?.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     const user = await this._getCurrentUser()
@@ -1803,7 +1819,7 @@ export class DbAuthHandler<
   // Lists the passkeys of the logged in user
   async webAuthnCredentials(): Promise<AuthMethodOutput> {
     if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     const { credentialFields, allowedCredentialFields = [] } =
@@ -1829,7 +1845,7 @@ export class DbAuthHandler<
   // Deletes one of the logged in user's passkeys
   async webAuthnDeleteCredential(): Promise<AuthMethodOutput> {
     if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     const { credentialFields } = this.options.webAuthn
@@ -1849,7 +1865,7 @@ export class DbAuthHandler<
     const credential = await this.dbCredentialAccessor.findFirst({ where })
 
     if (!credential) {
-      throw new DbAuthError.WebAuthnError('Credentials not found')
+      throw new DbAuthError.PasskeyNotFoundError()
     }
 
     const canDeleteLast = await this._canLogInWithoutPasskey(user)
@@ -1943,7 +1959,7 @@ export class DbAuthHandler<
   // browser submits WebAuthn credentials for the first time on a new device
   async webAuthnRegister(): Promise<AuthMethodOutput> {
     if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     const { credentialFields } = this.options.webAuthn
@@ -2599,15 +2615,15 @@ export class DbAuthHandler<
     }
   }
 
-  _badRequest(message: string) {
+  _badRequest(message: string, errorCode: DbAuthErrorCode) {
     return {
       statusCode: 400,
-      body: JSON.stringify({ error: message }),
+      body: JSON.stringify({ error: message, errorCode }),
       headers: new Headers({ 'content-type': 'application/json' }),
     }
   }
 
-  _forbidden(message: string, errorCode?: string) {
+  _forbidden(message: string, errorCode: DbAuthErrorCode) {
     return {
       statusCode: 403,
       body: JSON.stringify({ error: message, errorCode }),

@@ -229,7 +229,11 @@ const LoginPage = () => {
 
   const onPasskeyResponse = (response) => {
     if (response.error) {
-      toast.error(response.error)
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
+      }
+
       setPasskeyFailures((failures) => failures + 1)
     } else {
       toast.success(WELCOME_MESSAGE)
@@ -2524,7 +2528,11 @@ const LoginPage = () => {
 
   const onPasskeyResponse = (response) => {
     if (response.error) {
-      toast.error(response.error)
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
+      }
+
       setPasskeyFailures((failures) => failures + 1)
     } else {
       toast.success(WELCOME_MESSAGE)
@@ -2839,7 +2847,10 @@ const SignupPage = () => {
     if (response.message) {
       toast(response.message)
     } else if (response.error) {
-      toast.error(response.error)
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
+      }
     } else {
       // user is signed in automatically
       toast.success('Welcome!')
@@ -3132,7 +3143,11 @@ const LoginPage = () => {
 
   const onPasskeyResponse = (response) => {
     if (response.error) {
-      toast.error(response.error)
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
+      }
+
       setPasskeyFailures((failures) => failures + 1)
     } else {
       toast.success(WELCOME_MESSAGE)
@@ -3447,7 +3462,10 @@ const SignupPage = () => {
     if (response.message) {
       toast(response.message)
     } else if (response.error) {
-      toast.error(response.error)
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
+      }
     } else {
       // user is signed in automatically
       toast.success('Welcome!')
@@ -5531,16 +5549,15 @@ import { useAuth } from 'src/auth'
 
 type Action = { type: 'add' } | { type: 'delete'; id: string }
 
-const showError = (error: unknown) => {
-  toast.error(error instanceof Error ? error.message : String(error))
+const hasErrorCode = (error: unknown, code: string) => {
+  return error instanceof Error && 'code' in error && error.code === code
 }
 
-const isConfirmationRequired = (error: unknown) => {
-  return (
-    error instanceof Error &&
-    'code' in error &&
-    error.code === 'confirmation_required'
-  )
+const showError = (error: unknown) => {
+  // users who close the passkey prompt know that they did
+  if (!hasErrorCode(error, 'canceled')) {
+    toast.error(error instanceof Error ? error.message : String(error))
+  }
 }
 
 const PasskeysPage = () => {
@@ -5583,7 +5600,7 @@ const PasskeysPage = () => {
     } catch (error) {
       // The server decides when users have to confirm who they are. See
       // https://cedarjs.com/docs/auth/dbauth#changing-when-users-have-to-confirm
-      if (isConfirmationRequired(error)) {
+      if (hasErrorCode(error, 'confirmation_required')) {
         setUnconfirmedAction(action)
       } else {
         setUnconfirmedAction(undefined)
@@ -5784,16 +5801,15 @@ import { useAuth } from 'src/auth'
 
 type Action = { type: 'add' } | { type: 'delete'; id: string }
 
-const showError = (error: unknown) => {
-  toast.error(error instanceof Error ? error.message : String(error))
+const hasErrorCode = (error: unknown, code: string) => {
+  return error instanceof Error && 'code' in error && error.code === code
 }
 
-const isConfirmationRequired = (error: unknown) => {
-  return (
-    error instanceof Error &&
-    'code' in error &&
-    error.code === 'confirmation_required'
-  )
+const showError = (error: unknown) => {
+  // users who close the passkey prompt know that they did
+  if (!hasErrorCode(error, 'canceled')) {
+    toast.error(error instanceof Error ? error.message : String(error))
+  }
 }
 
 const PasskeysPage = () => {
@@ -5846,7 +5862,7 @@ const PasskeysPage = () => {
     } catch (error) {
       // The server decides when users have to confirm who they are. See
       // https://cedarjs.com/docs/auth/dbauth#changing-when-users-have-to-confirm
-      if (isConfirmationRequired(error)) {
+      if (hasErrorCode(error, 'confirmation_required')) {
         setUnconfirmedAction(action)
       } else {
         setUnconfirmedAction(undefined)

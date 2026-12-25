@@ -62,11 +62,18 @@ const SignupPage = () => {
     }
   }
 
-  const onResponse = (response: { message?: string; error?: string }) => {
+  const onResponse = (response: {
+    message?: string
+    error?: string
+    errorCode?: string
+  }) => {
     if (response.message) {
       toast(response.message)
     } else if (response.error) {
-      toast.error(response.error)
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
+      }
     } else {
       // user is signed in automatically
       toast.success('Welcome!')

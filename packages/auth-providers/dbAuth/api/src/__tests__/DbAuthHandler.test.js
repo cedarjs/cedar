@@ -770,7 +770,9 @@ describe('dbAuth', () => {
       const response = await dbAuth.invoke()
 
       expect(response.statusCode).toEqual(400)
-      expect(response.body).toEqual('{"error":"Logout error"}')
+      expect(response.body).toEqual(
+        '{"error":"Logout error","errorCode":"failed"}',
+      )
     })
 
     it('handlers CORS OPTIONS request', async () => {
@@ -915,6 +917,7 @@ describe('dbAuth', () => {
         expect(response.statusCode).toEqual(403)
         expect(JSON.parse(response.body)).toEqual({
           error: 'Request origin is not trusted',
+          errorCode: 'untrusted_origin',
         })
       })
 
@@ -930,6 +933,7 @@ describe('dbAuth', () => {
         expect(response.statusCode).toEqual(403)
         expect(JSON.parse(response.body)).toEqual({
           error: 'Request origin is not trusted',
+          errorCode: 'untrusted_origin',
         })
       })
 
@@ -2073,6 +2077,7 @@ describe('dbAuth', () => {
       expect(response.statusCode).toEqual(400)
       expect(JSON.parse(response.body)).toEqual({
         error: 'Current password is incorrect',
+        errorCode: 'invalid_credentials',
       })
     })
 
@@ -3066,7 +3071,7 @@ describe('dbAuth', () => {
 
       expect.assertions(1)
       await expect(dbAuth.webAuthnAuthenticate()).rejects.toThrow(
-        dbAuthError.WebAuthnError,
+        dbAuthError.FlowNotEnabledError,
       )
     })
 
@@ -3122,7 +3127,7 @@ describe('dbAuth', () => {
       try {
         await dbAuth.webAuthnAuthOptions()
       } catch (e) {
-        expect(e instanceof dbAuthError.WebAuthnError).toEqual(true)
+        expect(e instanceof dbAuthError.FlowNotEnabledError).toEqual(true)
       }
       expect.assertions(1)
     })
@@ -3159,7 +3164,7 @@ describe('dbAuth', () => {
       try {
         await dbAuth.webAuthnRegOptions()
       } catch (e) {
-        expect(e instanceof dbAuthError.WebAuthnError).toEqual(true)
+        expect(e instanceof dbAuthError.FlowNotEnabledError).toEqual(true)
       }
       expect.assertions(1)
     })

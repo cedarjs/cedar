@@ -242,7 +242,8 @@ describe("login({ webAuthn: 'autofill' })", () => {
   it('returns an error when the server rejects the passkey', async () => {
     const { dbAuth } = createClients()
     xhr.status = 400
-    xhr.responseText = '{"error":"Credentials not found"}'
+    xhr.responseText =
+      '{"error":"Credentials not found","errorCode":"passkey_not_found"}'
 
     const login = dbAuth.login({ webAuthn: 'autofill' })
     await vi.waitFor(() => expect(prompts).toHaveLength(1))

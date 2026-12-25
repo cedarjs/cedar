@@ -4,76 +4,40 @@ import type {
   RegistrationResponseJSON,
 } from '@simplewebauthn/browser'
 
-/**
- * Why a passkey couldn't be added, listed or deleted:
- * - `confirmation_required`: the user has to confirm who they are first, for
- *   example with `confirmIdentity()`
- * - `failed`: anything else
- */
-export type WebAuthnPasskeyErrorCode = 'confirmation_required' | 'failed'
-
-function getPasskeyErrorCode(errorCode: unknown): WebAuthnPasskeyErrorCode {
-  return errorCode === 'confirmation_required' ? errorCode : 'failed'
-}
+import { toErrorCode } from './errorCode.js'
+import type { DbAuthErrorCode } from './errorCode.js'
 
 class WebAuthnRegistrationError extends Error {
-  code: WebAuthnPasskeyErrorCode
+  code: DbAuthErrorCode
 
-  constructor(message: string, code: WebAuthnPasskeyErrorCode = 'failed') {
+  constructor(message: string, code: DbAuthErrorCode = 'failed') {
     super(message)
     this.name = 'WebAuthnRegistrationError'
     this.code = code
   }
 }
 
-/**
- * Why a passkey login failed:
- * - `canceled`: the user closed the prompt, or it timed out. Browsers don't
- *   tell which, and they also give this error when there is no passkey to use
- * - `passkey_not_found`: the user picked a passkey that the server doesn't have
- * - `failed`: anything else
- */
-export type WebAuthnLoginErrorCode = 'canceled' | 'passkey_not_found' | 'failed'
-
-/**
- * Why a signup with a passkey failed:
- * - `canceled`: the user closed the prompt, or it timed out. Browsers don't
- *   tell which
- * - `failed`: anything else, for example that the username is taken
- */
-export type WebAuthnSignupErrorCode = 'canceled' | 'failed'
-
 class WebAuthnSignupError extends Error {
-  code: WebAuthnSignupErrorCode = 'failed'
+  code: DbAuthErrorCode
 
-  constructor(message: string) {
+  constructor(message: string, code: DbAuthErrorCode = 'failed') {
     super(message)
     this.name = 'WebAuthnSignupError'
+    this.code = code
   }
 }
 
 class WebAuthnSignupCanceledError extends WebAuthnSignupError {
   constructor() {
-    super('The passkey signup was canceled or timed out')
+    super('The passkey signup was canceled or timed out', 'canceled')
     this.name = 'WebAuthnSignupCanceledError'
-    this.code = 'canceled'
   }
 }
 
-/**
- * Why a user couldn't confirm who they are:
- * - `canceled`: the user closed the prompt, or it timed out. Browsers don't
- *   tell which, and they also give this error when the device doesn't have any of
- *   the user's passkeys
- * - `failed`: anything else, for example that the user doesn't have a passkey, or
- *   that the password is wrong
- */
-export type WebAuthnConfirmErrorCode = 'canceled' | 'failed'
-
 class WebAuthnConfirmError extends Error {
-  code: WebAuthnConfirmErrorCode
+  code: DbAuthErrorCode
 
-  constructor(message: string, code: WebAuthnConfirmErrorCode = 'failed') {
+  constructor(message: string, code: DbAuthErrorCode = 'failed') {
     super(message)
     this.name = 'WebAuthnConfirmError'
     this.code = code
@@ -81,9 +45,9 @@ class WebAuthnConfirmError extends Error {
 }
 
 class WebAuthnPasskeyError extends Error {
-  code: WebAuthnPasskeyErrorCode
+  code: DbAuthErrorCode
 
-  constructor(message: string, code: WebAuthnPasskeyErrorCode = 'failed') {
+  constructor(message: string, code: DbAuthErrorCode = 'failed') {
     super(message)
     this.name = 'WebAuthnPasskeyError'
     this.code = code
@@ -100,11 +64,12 @@ export interface Passkey {
 }
 
 class WebAuthnAuthenticationError extends Error {
-  code: WebAuthnLoginErrorCode = 'failed'
+  code: DbAuthErrorCode
 
-  constructor(message: string) {
+  constructor(message: string, code: DbAuthErrorCode = 'failed') {
     super(message)
     this.name = 'WebAuthnAuthenticationError'
+    this.code = code
   }
 }
 
@@ -117,17 +82,15 @@ class WebAuthnAlreadyRegisteredError extends WebAuthnRegistrationError {
 
 class WebAuthnDeviceNotFoundError extends WebAuthnAuthenticationError {
   constructor() {
-    super('WebAuthn device not found')
+    super('WebAuthn device not found', 'passkey_not_found')
     this.name = 'WebAuthnDeviceNotFoundError'
-    this.code = 'passkey_not_found'
   }
 }
 
 class WebAuthnCanceledError extends WebAuthnAuthenticationError {
   constructor() {
-    super('The passkey login was canceled or timed out')
+    super('The passkey login was canceled or timed out', 'canceled')
     this.name = 'WebAuthnCanceledError'
-    this.code = 'canceled'
   }
 }
 
@@ -197,11 +160,17 @@ export default class WebAuthnClient {
       if (xhr.status !== 200) {
         throw new WebAuthnAuthenticationError(
           `Could not start authentication: ${options.error}`,
+          toErrorCode(options.errorCode),
         )
       }
     } catch (e) {
       const message = e instanceof Error ? e.message : String(e)
       console.error(message)
+
+      if (e instanceof WebAuthnAuthenticationError) {
+        throw e
+      }
+
       throw new WebAuthnAuthenticationError(
         `Could not start authentication: ${message}`,
       )
@@ -360,11 +329,21 @@ export default class WebAuthnClient {
       const options = JSON.parse(xhr.responseText)
 
       if (xhr.status !== 200) {
-        throw new WebAuthnAuthenticationError(
-          `Could not complete authentication: ${options.error}`,
-        )
+        const errorCode = toErrorCode(options.errorCode)
+
+        // The user picked a passkey that the server doesn't have
+        if (errorCode === 'passkey_not_found') {
+          throw new WebAuthnDeviceNotFoundError()
+        }
+
+        // The message can come from the app, so it's not changed here
+        throw new WebAuthnAuthenticationError(options.error, errorCode)
       }
     } catch (e) {
+      if (e instanceof WebAuthnAuthenticationError) {
+        throw e
+      }
+
       const message = e instanceof Error ? e.message : String(e)
       if (
         message.match(
@@ -372,9 +351,6 @@ export default class WebAuthnClient {
         )
       ) {
         throw new WebAuthnNoAuthenticatorError()
-      } else if (message.match(/Credentials not found/)) {
-        // The user picked a passkey that the server doesn't have
-        throw new WebAuthnDeviceNotFoundError()
       } else if (e instanceof Error && e.name === 'NotAllowedError') {
         // Browsers don't tell why, to protect the user's privacy
         throw new WebAuthnCanceledError()
@@ -409,15 +385,16 @@ export default class WebAuthnClient {
       if (xhr.status !== 200) {
         throw new WebAuthnRegistrationError(
           `Could not start registration: ${options.error}`,
-          getPasskeyErrorCode(options.errorCode),
+          toErrorCode(options.errorCode),
         )
       }
     } catch (e) {
-      // The app can ask the user to confirm who they are, and then try again
-      if (
-        e instanceof WebAuthnRegistrationError &&
-        e.code === 'confirmation_required'
-      ) {
+      if (e instanceof WebAuthnRegistrationError) {
+        // The app can ask the user to confirm who they are, and then try again
+        if (e.code !== 'confirmation_required') {
+          console.error(e)
+        }
+
         throw e
       }
 
@@ -447,6 +424,12 @@ export default class WebAuthnClient {
     } catch (e) {
       if (e instanceof Error && e.name === 'InvalidStateError') {
         throw new WebAuthnAlreadyRegisteredError()
+      } else if (e instanceof Error && e.name === 'NotAllowedError') {
+        // Browsers don't tell why, to protect the user's privacy
+        throw new WebAuthnRegistrationError(
+          'Adding the passkey was canceled or timed out',
+          'canceled',
+        )
       } else {
         throw new WebAuthnRegistrationError(
           `Error while registering: ${e instanceof Error ? e.message : String(e)}`,
@@ -466,9 +449,14 @@ export default class WebAuthnClient {
       if (xhr.status !== 200) {
         throw new WebAuthnRegistrationError(
           `Could not complete registration: ${options.error}`,
+          toErrorCode(options.errorCode),
         )
       }
     } catch (e) {
+      if (e instanceof WebAuthnRegistrationError) {
+        throw e
+      }
+
       throw new WebAuthnRegistrationError(
         `Error while registering: ${e instanceof Error ? e.message : String(e)}`,
       )
@@ -543,13 +531,19 @@ export default class WebAuthnClient {
         // The body is empty when the session is invalid. Then the server logs the
         // user out, without checking the password
         if (!text) {
-          throw new WebAuthnConfirmError('You are not logged in')
+          throw new WebAuthnConfirmError(
+            'You are not logged in',
+            'not_authenticated',
+          )
         }
 
         const json = JSON.parse(text)
 
         if (!response.ok) {
-          throw new WebAuthnConfirmError(json.error)
+          throw new WebAuthnConfirmError(
+            json.error,
+            toErrorCode(json.errorCode),
+          )
         }
 
         return true
@@ -562,7 +556,10 @@ export default class WebAuthnClient {
       const optionsJSON = await optionsResponse.json()
 
       if (!optionsResponse.ok) {
-        throw new WebAuthnConfirmError(optionsJSON.error)
+        throw new WebAuthnConfirmError(
+          optionsJSON.error,
+          toErrorCode(optionsJSON.errorCode),
+        )
       }
 
       const { startAuthentication } = await import('@simplewebauthn/browser')
@@ -575,7 +572,7 @@ export default class WebAuthnClient {
       const json = await response.json()
 
       if (!response.ok) {
-        throw new WebAuthnConfirmError(json.error)
+        throw new WebAuthnConfirmError(json.error, toErrorCode(json.errorCode))
       }
 
       return true
@@ -607,7 +604,7 @@ export default class WebAuthnClient {
     const json = await response.json()
 
     if (!response.ok) {
-      throw new WebAuthnPasskeyError(json.error)
+      throw new WebAuthnPasskeyError(json.error, toErrorCode(json.errorCode))
     }
 
     return json
@@ -623,10 +620,7 @@ export default class WebAuthnClient {
     const json = await response.json()
 
     if (!response.ok) {
-      throw new WebAuthnPasskeyError(
-        json.error,
-        getPasskeyErrorCode(json.errorCode),
-      )
+      throw new WebAuthnPasskeyError(json.error, toErrorCode(json.errorCode))
     }
 
     return true
@@ -647,7 +641,7 @@ export default class WebAuthnClient {
 
     if (!response.ok) {
       // The app can configure this message, so it's not changed here
-      throw new WebAuthnSignupError(json.error)
+      throw new WebAuthnSignupError(json.error, toErrorCode(json.errorCode))
     }
 
     return json

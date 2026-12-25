@@ -4,11 +4,26 @@ import {
   getCurrentUserFromMiddleware,
 } from '@cedarjs/auth'
 
-import type {
-  WebAuthnClientType,
-  WebAuthnLoginErrorCode,
-  WebAuthnSignupErrorCode,
-} from './webAuthn.js'
+import { toErrorCode } from './errorCode.js'
+import type { DbAuthErrorCode } from './errorCode.js'
+import type { WebAuthnClientType } from './webAuthn.js'
+
+export type { DbAuthErrorCode } from './errorCode.js'
+
+/** What the functions that log in, sign up and handle passwords resolve with */
+export interface DbAuthResponse {
+  /** A message that can be shown to the user. Set when the call failed */
+  error?: string
+  /** Tells the reasons for a failed call apart. Set when `error` is */
+  errorCode?: DbAuthErrorCode
+  /** What `signup.handler()` returned, if it didn't return a user to log in */
+  message?: string
+  /**
+   * The user's fields, or what `forgotPassword.handler()` returned. Your app
+   * decides what's in them
+   */
+  [field: string]: unknown
+}
 
 export interface LoginAttributes {
   username: string
@@ -30,13 +45,6 @@ export interface WebAuthnAutofillLoginAttributes {
   signal?: AbortSignal
 }
 
-export interface WebAuthnLoginResponse {
-  /** A message that can be shown to the user */
-  error?: string
-  /** Tells the reasons for a failed login apart. Set when `error` is */
-  errorCode?: WebAuthnLoginErrorCode
-}
-
 export interface ResetPasswordAttributes {
   resetToken: string
   password: string
@@ -55,24 +63,18 @@ export type WebAuthnSignupAttributes = Record<string, unknown> & {
   webAuthn: true
 }
 
-export interface WebAuthnSignupResponse {
-  /** What `signup.handler()` returned, if it didn't return a user to log in */
-  message?: string
-  /** A message that can be shown to the user */
-  error?: string
-  /** Tells the reasons for a failed signup apart. Set when `error` is */
-  errorCode?: WebAuthnSignupErrorCode
-}
-
 const TOKEN_CACHE_TIME = 5000
 const MIDDLEWARE_URL = '/middleware/dbauth'
 
 // Checks the value and not the class, because importing the class would add the
 // WebAuthn client to the bundles of apps that don't use it
-function getWebAuthnLoginErrorCode(e: unknown): WebAuthnLoginErrorCode {
-  const code = e instanceof Error && 'code' in e ? e.code : undefined
-
-  return code === 'canceled' || code === 'passkey_not_found' ? code : 'failed'
+function toErrorResponse(e: unknown): DbAuthResponse {
+  return {
+    error: e instanceof Error ? e.message : String(e),
+    errorCode: toErrorCode(
+      e instanceof Error && 'code' in e ? e.code : undefined,
+    ),
+  }
 }
 
 function isWebAuthnSignup(
@@ -174,7 +176,9 @@ export function createDbAuthClient({
   // cached token says that nobody is logged in
   webAuthn?.setOnAuthenticated(resetTokenCache)
 
-  const changePassword = async (attributes: ChangePasswordAttributes) => {
+  const changePassword = async (
+    attributes: ChangePasswordAttributes,
+  ): Promise<DbAuthResponse> => {
     const response = await resetAndFetch(getDbAuthUrl(), {
       credentials,
       method: 'POST',
@@ -185,7 +189,7 @@ export function createDbAuthClient({
     return response.json()
   }
 
-  const forgotPassword = async (username: string) => {
+  const forgotPassword = async (username: string): Promise<DbAuthResponse> => {
     const response = await resetAndFetch(getDbAuthUrl(), {
       credentials,
       method: 'POST',
@@ -246,7 +250,7 @@ export function createDbAuthClient({
 
   const webAuthnLogin = async (
     attributes: WebAuthnLoginAttributes | WebAuthnAutofillLoginAttributes,
-  ): Promise<WebAuthnLoginResponse> => {
+  ): Promise<DbAuthResponse> => {
     if (!webAuthn) {
       throw new Error(
         'To log in with a passkey you have to pass a `WebAuthnClient` as ' +
@@ -269,10 +273,7 @@ export function createDbAuthClient({
         throw e
       }
 
-      return {
-        error: e instanceof Error ? e.message : String(e),
-        errorCode: getWebAuthnLoginErrorCode(e),
-      }
+      return toErrorResponse(e)
     }
   }
 
@@ -281,7 +282,7 @@ export function createDbAuthClient({
       | LoginAttributes
       | WebAuthnLoginAttributes
       | WebAuthnAutofillLoginAttributes,
-  ) => {
+  ): Promise<DbAuthResponse> => {
     if ('webAuthn' in attributes) {
       return webAuthnLogin(attributes)
     }
@@ -307,7 +308,9 @@ export function createDbAuthClient({
     return true
   }
 
-  const resetPassword = async (attributes: ResetPasswordAttributes) => {
+  const resetPassword = async (
+    attributes: ResetPasswordAttributes,
+  ): Promise<DbAuthResponse> => {
     const response = await resetAndFetch(getDbAuthUrl(), {
       credentials,
       method: 'POST',
@@ -321,7 +324,7 @@ export function createDbAuthClient({
   const webAuthnSignup = async ({
     webAuthn: _webAuthn,
     ...attributes
-  }: WebAuthnSignupAttributes): Promise<WebAuthnSignupResponse> => {
+  }: WebAuthnSignupAttributes): Promise<DbAuthResponse> => {
     if (!webAuthn) {
       throw new Error(
         'To sign up with a passkey you have to pass a `WebAuthnClient` as ' +
@@ -333,19 +336,13 @@ export function createDbAuthClient({
     try {
       return await webAuthn.signUp(attributes)
     } catch (e) {
-      const isCanceled =
-        e instanceof Error && 'code' in e && e.code === 'canceled'
-
-      return {
-        error: e instanceof Error ? e.message : String(e),
-        errorCode: isCanceled ? 'canceled' : 'failed',
-      }
+      return toErrorResponse(e)
     }
   }
 
   const signup = async (
     attributes: SignupAttributes | WebAuthnSignupAttributes,
-  ) => {
+  ): Promise<DbAuthResponse> => {
     if (isWebAuthnSignup(attributes)) {
       return webAuthnSignup(attributes)
     }
@@ -360,7 +357,9 @@ export function createDbAuthClient({
     return response.json()
   }
 
-  const validateResetToken = async (resetToken: string | null) => {
+  const validateResetToken = async (
+    resetToken: string | null,
+  ): Promise<DbAuthResponse> => {
     const response = await resetAndFetch(getDbAuthUrl(), {
       credentials,
       method: 'POST',
