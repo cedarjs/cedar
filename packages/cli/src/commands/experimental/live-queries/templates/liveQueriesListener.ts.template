@@ -22,12 +22,12 @@ interface GetKeysToInvalidateArgs {
 function getKeysToInvalidate({ table, recordId }: GetKeysToInvalidateArgs) {
   // Using `toLowerCase()` rather than `toLocaleLowerCase()` because we want
   // consistent casing across all locales.
-  const typeName = table.charAt(0).toLowerCase() + table.slice(1)
+  const fieldName = table.charAt(0).toLowerCase() + table.slice(1)
 
   const keys = [
-    `Query.${typeName}`,
-    `Query.${pluralize(typeName)}`,
-    `${typeName}:${recordId}`,
+    `Query.${fieldName}`,
+    `Query.${pluralize(fieldName)}`,
+    `${table}:${recordId}`,
   ]
 
   return keys
