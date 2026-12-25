@@ -5,6 +5,7 @@ import { terminalLink } from 'termi-link'
 import type { Argv } from 'yargs'
 
 import { standardAuthBuilder } from '@cedarjs/cli-helpers/auth/setupHelpers'
+import { colors } from '@cedarjs/cli-helpers/colors'
 import { addRootPackages } from '@cedarjs/cli-helpers/packageManager/packages'
 import { recordTelemetryAttributes } from '@cedarjs/cli-helpers/telemetry'
 
@@ -103,6 +104,17 @@ export async function builder(yargs: Argv) {
             description: 'Include WebAuthn support (TouchID/FaceID)',
             type: 'boolean',
           })
+          .option('oauth', {
+            alias: 'o',
+            default: null,
+            description:
+              'Include OAuth support for the given comma-separated providers ' +
+              '(google, github), e.g. --oauth google,github',
+            // yargs falls back to the default for a bare `--oauth`, which would
+            // silently set up dbAuth without OAuth
+            requiresArg: true,
+            type: 'string',
+          })
           .option('createUserModel', {
             alias: 'u',
             default: null,
@@ -123,10 +135,22 @@ export async function builder(yargs: Argv) {
           verbose: args.verbose,
           // `--webauthn` defaults to `null`, which isn't a telemetry value
           webauthn: args.webauthn ?? undefined,
+          // Only records that the option was used. Its value is free-form text
+          oauth: args.oauth === null ? undefined : true,
         })
         const handler = await getAuthSetupHandler('@cedarjs/auth-dbauth-setup')
         console.log()
-        handler(args)
+
+        try {
+          await handler(args)
+        } catch (e) {
+          // The message can contain what the user typed, like the name of an
+          // unknown `--oauth` provider, so it's not recorded in telemetry
+          console.error(
+            colors.error(e instanceof Error ? e.message : String(e)),
+          )
+          process.exitCode = 1
+        }
       },
     )
     .command(

@@ -1950,6 +1950,21 @@ yarn cedar setup auth <provider>
 | `provider`          | Auth provider to configure. Choices are `auth0`, `azureActiveDirectory`, `clerk`, `dbAuth`, `ethereum`, `firebase`, `goTrue`, `magicLink`, `netlify`, `nhost`, and `supabase` |
 | `--force, -f`       | Overwrite existing configuration                                                                                                                                              |
 
+`dbAuth` takes these additional options. You'll be prompted for the ones that apply to your project if you leave them out, except for `--oauth`.
+
+| Options                   | Description                                                                                                                                                      |
+| :------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--webauthn, -w`          | Include [WebAuthn](auth/dbauth.md#webauthn) support (TouchID/FaceID)                                                                                             |
+| `--oauth, -o`             | Include [OAuth](auth/dbauth.md#oauth) support for the given comma-separated providers. Choices are `google` and `github`. Without this option OAuth isn't set up |
+| `--createUserModel, -u`   | Create a `User` database model                                                                                                                                   |
+| `--generateAuthPages, -g` | Generate auth pages (login, signup, etc.)                                                                                                                        |
+
+For example, to set up dbAuth with Google and GitHub login:
+
+```bash
+yarn cedar setup auth dbAuth --oauth google,github
+```
+
 #### Usage
 
 See [Authentication](authentication.md).
