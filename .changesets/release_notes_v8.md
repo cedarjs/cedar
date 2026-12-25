@@ -743,11 +743,9 @@ page. Let the user confirm right before:
 ```tsx
 const { client } = useAuth()
 
-// With one of their passkeys
-await client?.confirmIdentity()
-// Or with their password
-await client?.confirmIdentity({ password })
-
+// Users confirm with their password if they have typed it, and otherwise with one
+// of their passkeys
+await client?.confirmIdentity(password ? { password } : undefined)
 await client?.register()
 ```
 

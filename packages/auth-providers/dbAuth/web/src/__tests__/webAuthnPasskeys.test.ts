@@ -128,6 +128,18 @@ describe('confirmIdentity()', () => {
     expect(startAuthentication).not.toHaveBeenCalled()
   })
 
+  it('throws when the server logs the user out', async () => {
+    mockFetch.mockResolvedValueOnce(new Response(''))
+
+    await expect(
+      createClient().confirmIdentity({ password: 'pw' }),
+    ).rejects.toMatchObject({
+      name: 'WebAuthnConfirmError',
+      message: 'You are not logged in',
+      code: 'failed',
+    })
+  })
+
   it('does not open the prompt when the server says no', async () => {
     respondWith(400, { error: "You don't have a passkey" })
 

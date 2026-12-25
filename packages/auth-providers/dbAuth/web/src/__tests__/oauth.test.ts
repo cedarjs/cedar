@@ -137,6 +137,14 @@ describe('confirmPassword', () => {
       error: 'Could not confirm who you are',
     })
   })
+
+  it('returns an error when the server logs the user out', async () => {
+    fetchMock.mockResolvedValue(new Response(''))
+
+    expect(await confirmPassword('pw')).toEqual({
+      error: 'Could not confirm who you are',
+    })
+  })
 })
 
 describe('getOAuthError', () => {

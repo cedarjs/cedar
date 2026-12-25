@@ -158,13 +158,12 @@ export async function confirmPassword(
     body: JSON.stringify({ method: 'confirmPassword', password }),
   })
 
-  if (response.ok) {
-    return { ok: true }
-  }
-
   try {
-    const { error } = await response.json()
-    return { error }
+    // The body is empty when the session is invalid. Then the server logs the user
+    // out, without checking the password, and this throws
+    const json = await response.json()
+
+    return response.ok ? { ok: true } : { error: json.error }
   } catch {
     return { error: 'Could not confirm who you are' }
   }

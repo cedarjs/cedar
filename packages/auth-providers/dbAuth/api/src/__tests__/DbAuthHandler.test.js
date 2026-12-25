@@ -3590,6 +3590,28 @@ describe('dbAuth', () => {
       // salt should remain the same
       expect(user.salt).toEqual('2ef27f4073c603ba8b7807c6de6d6a89')
     })
+
+    it('finds the user to update by the configured id field', async () => {
+      options.authFields.id = 'userId'
+      const dbAuth = new DbAuthHandler(event, context, options)
+      await dbAuth.init()
+      const update = vi.spyOn(dbAuth.dbAccessor, 'update').mockResolvedValue({})
+
+      await dbAuth._verifyPassword(
+        {
+          userId: 7,
+          // CryptoJS hashed password
+          hashedPassword:
+            '0c2b24e20ee76a887eac1415cc2c175ff961e7a0f057cead74789c43399dd5ba',
+          salt: '2ef27f4073c603ba8b7807c6de6d6a89',
+        },
+        'password',
+      )
+
+      expect(update).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { userId: 7 } }),
+      )
+    })
   })
 
   describe('_getCurrentUser()', () => {

@@ -538,8 +538,18 @@ export default class WebAuthnClient {
           method: 'confirmPassword',
         })
 
+        const text = await response.text()
+
+        // The body is empty when the session is invalid. Then the server logs the
+        // user out, without checking the password
+        if (!text) {
+          throw new WebAuthnConfirmError('You are not logged in')
+        }
+
+        const json = JSON.parse(text)
+
         if (!response.ok) {
-          throw new WebAuthnConfirmError((await response.json()).error)
+          throw new WebAuthnConfirmError(json.error)
         }
 
         return true

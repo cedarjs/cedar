@@ -1060,6 +1060,10 @@ import { toast } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
+const showError = (e: unknown) => {
+  toast.error(e instanceof Error ? e.message : String(e))
+}
+
 const Passkeys = () => {
   const { client } = useAuth()
   const [passkeys, setPasskeys] = useState<Passkey[]>([])
@@ -1071,7 +1075,7 @@ const Passkeys = () => {
   }, [client])
 
   useEffect(() => {
-    loadPasskeys()
+    loadPasskeys().catch(showError)
   }, [loadPasskeys])
 
   const confirmAnd = async (action: () => Promise<unknown> | undefined) => {
@@ -1082,7 +1086,7 @@ const Passkeys = () => {
       await action()
       await loadPasskeys()
     } catch (e) {
-      toast.error(e instanceof Error ? e.message : String(e))
+      showError(e)
     } finally {
       setPassword('')
     }

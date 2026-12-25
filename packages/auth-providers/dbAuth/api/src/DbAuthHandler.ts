@@ -2409,7 +2409,9 @@ export class DbAuthHandler<
 
         // update user's hash to the new algorithm
         await this.dbAccessor.update({
-          where: { id: user.id },
+          where: {
+            [this.options.authFields.id]: user[this.options.authFields.id],
+          },
           data: { [this.options.authFields.hashedPassword]: newHashedPassword },
         })
         return user
