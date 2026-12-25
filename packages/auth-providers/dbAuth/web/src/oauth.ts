@@ -7,6 +7,9 @@
  * the same `dbAuthUrl` override affordance.
  */
 
+import { toErrorCode } from './errorCode.js'
+import type { DbAuthErrorCode } from './errorCode.js'
+
 /**
  * The account flows the server distinguishes between, so a user can never
  * accidentally create a duplicate account by logging in with a provider.
@@ -161,6 +164,8 @@ export async function unlinkOAuthProvider(
 export interface ConfirmPasswordFailure {
   /** A message that can be shown to the user */
   error: string
+  /** Tells the reasons apart, for example `invalid_credentials` */
+  errorCode: DbAuthErrorCode
 }
 
 /**
@@ -184,9 +189,11 @@ export async function confirmPassword(
     // out, without checking the password, and this throws
     const json = await response.json()
 
-    return response.ok ? { ok: true } : { error: json.error }
+    return response.ok
+      ? { ok: true }
+      : { error: json.error, errorCode: toErrorCode(json.errorCode) }
   } catch {
-    return { error: 'Could not confirm who you are' }
+    return { error: 'Could not confirm who you are', errorCode: 'failed' }
   }
 }
 

@@ -116,10 +116,16 @@ describe('confirmIdentity()', () => {
     respondWith(200, true)
     expect(await createClient().confirmIdentity({ password: 'pw' })).toBe(true)
 
-    respondWith(400, { error: 'Incorrect password' })
+    respondWith(400, {
+      error: 'Incorrect password',
+      errorCode: 'invalid_credentials',
+    })
     await expect(
       createClient().confirmIdentity({ password: '' }),
-    ).rejects.toMatchObject({ message: 'Incorrect password', code: 'failed' })
+    ).rejects.toMatchObject({
+      message: 'Incorrect password',
+      code: 'invalid_credentials',
+    })
 
     expect(mockFetch.mock.calls.map(([, init]) => init?.body)).toEqual([
       '{"password":"pw","method":"confirmPassword"}',
@@ -136,16 +142,19 @@ describe('confirmIdentity()', () => {
     ).rejects.toMatchObject({
       name: 'WebAuthnConfirmError',
       message: 'You are not logged in',
-      code: 'failed',
+      code: 'not_authenticated',
     })
   })
 
   it('does not open the prompt when the server says no', async () => {
-    respondWith(400, { error: "You don't have a passkey" })
+    respondWith(400, {
+      error: "You don't have a passkey",
+      errorCode: 'passkey_not_found',
+    })
 
     await expect(createClient().confirmIdentity()).rejects.toMatchObject({
       message: "You don't have a passkey",
-      code: 'failed',
+      code: 'passkey_not_found',
     })
     expect(startAuthentication).not.toHaveBeenCalled()
   })
@@ -191,11 +200,14 @@ describe('confirmIdentity()', () => {
 
   it('throws when the server rejects the passkey', async () => {
     respondWith(200, OPTIONS)
-    respondWith(400, { error: 'Credentials not found' })
+    respondWith(400, {
+      error: 'Credentials not found',
+      errorCode: 'passkey_not_found',
+    })
 
     await expect(createClient().confirmIdentity()).rejects.toMatchObject({
       message: 'Credentials not found',
-      code: 'failed',
+      code: 'passkey_not_found',
     })
   })
 })

@@ -336,7 +336,7 @@ The signup page uses the same buttons with `{ flow: 'signup' }`. These have to b
 The web client exports four functions:
 
 - **`getOAuthUrl(provider, options?)`** — builds the absolute `authorize` URL for a provider. `options.flow` defaults to `'login'`; pass `'signup'`, `'link'` or `'confirm'` as needed. For `'link'` and `'confirm'`, `options.returnTo` is [the page to come back to](#coming-back-to-the-same-page).
-- **`confirmPassword(password, options?)`** — lets the logged-in user [confirm who they are](#confirming-who-the-user-is) with their password, and resolves to `{ ok: true }` or `{ error: <message> }`.
+- **`confirmPassword(password, options?)`** — lets the logged-in user [confirm who they are](#confirming-who-the-user-is) with their password, and resolves to `{ ok: true }` or `{ error: <message>, errorCode: <code> }`. See [the codes](../auth/dbauth.md#telling-errors-apart).
 - **`unlinkOAuthProvider(provider, options?)`** — `POST`s to the `unlink` route with credentials included, and resolves to `{ ok: true }` or `{ error: <code> }`.
 - **`getOAuthError(searchParams)`** — extracts and narrows the `?error=<code>` query param from `window.location.search` (or a `URLSearchParams`) after a failed redirect; returns `null` if there's no recognized error code present.
 

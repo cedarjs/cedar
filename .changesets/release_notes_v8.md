@@ -804,8 +804,8 @@ they are banned or haven't verified their email address. It's called when an
 existing user logs in with a username and password, with a passkey (WebAuthn),
 or with an OAuth provider.
 
-- When it throws for a **WebAuthn** login, `logIn({ webAuthn: true })` returns an
-  `error` that includes the message, and `webAuthn.authenticate()` throws.
+- When it throws for a **WebAuthn** login, `logIn({ webAuthn: true })` returns the
+  message in `error`, and `webAuthn.authenticate()` throws.
 - When it throws for an **OAuth** login, the browser is redirected to
   `redirects.error` with `?error=login_rejected`. `OAuthHandler` has a required
   `login` option. Pass it the same options as you pass to `DbAuthHandler`.
@@ -823,6 +823,44 @@ This matters if your app has WebAuthn enabled:
   counts or logs password logins there will include WebAuthn logins.
 - If you check in `getCurrentUser()` that a user is allowed to be logged in, keep
   that check if it should also apply to users who are already logged in.
+
+## dbAuth tells you why a call failed
+
+When a dbAuth call fails, the result has an `errorCode` next to `error`. You can
+change the messages in `error`, but the codes are always the same, so you can use
+them to handle some failures differently:
+
+```tsx
+const response = await resetPassword({ resetToken, password })
+
+if (response.errorCode === 'reset_token_expired') {
+  navigate(routes.forgotPassword())
+} else if (response.error) {
+  toast.error(response.error)
+}
+```
+
+This works for `logIn()`, `signUp()`, `forgotPassword()`, `validateResetToken()`,
+`resetPassword()` and `changePassword()`, and the errors that the WebAuthn client
+throws have the same values in `code`. The codes don't reveal which usernames exist.
+See
+[Telling Errors Apart](https://cedarjs.com/docs/auth/dbauth#telling-errors-apart)
+in the dbAuth docs for all of them.
+
+### Upgrading
+
+The functions above have a return type, `DbAuthResponse`. The user's fields, and what
+your `forgotPassword.handler()` returns, are `unknown` in it, because your app decides
+what they are. If you get type errors for them, check the type before you use the
+value:
+
+```tsx
+const response = await logIn({ username, password })
+
+if (typeof response.email === 'string') {
+  setEmail(response.email)
+}
+```
 
 ## Text in route paths is matched literally
 

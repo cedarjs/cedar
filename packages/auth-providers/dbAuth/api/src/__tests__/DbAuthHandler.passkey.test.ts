@@ -324,8 +324,13 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
   }
 
   /** The login failed, and the only cookie in the response clears the challenge */
-  const expectRejected = (response: TestResponse, error: string | RegExp) => {
+  const expectRejected = (
+    response: TestResponse,
+    error: string | RegExp,
+    errorCode = 'failed',
+  ) => {
     expect(response.body.error).toMatch(error)
+    expect(response.body.errorCode).toBe(errorCode)
     expect(response.statusCode).toBe(400)
     expect(response.setCookies).toEqual([
       expect.stringMatching(
@@ -612,6 +617,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
           new SoftwarePasskey().authenticate(authOptions.body),
         ),
         'Credentials not found',
+        'passkey_not_found',
       )
     })
 
@@ -729,8 +735,28 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         () => Promise.reject(new Error('You are banned')),
       ]) {
         setLogin({ handler, expires: 60 })
-        expectRejected(await logInWith(passkey), 'You are banned')
+        expectRejected(
+          await logInWith(passkey),
+          'You are banned',
+          'login_rejected',
+        )
       }
+    })
+
+    it('has a message when it throws an error without one', async () => {
+      const passkey = await registerPasskey()
+      setLogin({
+        handler: () => {
+          throw new Error()
+        },
+        expires: 60,
+      })
+
+      expectRejected(
+        await logInWith(passkey),
+        'You are not allowed to log in',
+        'login_rejected',
+      )
     })
 
     it('keeps the user out when it does not return a user', async () => {
@@ -786,7 +812,11 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       const capturedCookies = new Map(browser.cookies)
       const assertion = passkey.authenticate(authOptions.body)
 
-      expectRejected(await browser.logIn(assertion), 'You are banned')
+      expectRejected(
+        await browser.logIn(assertion),
+        'You are banned',
+        'login_rejected',
+      )
       expect(Number(db.userCredential.records[0].counter)).toBeGreaterThan(
         counterBefore,
       )
@@ -817,7 +847,11 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         expires: 60,
       })
 
-      expectRejected(await logInWith(passkey), 'You are banned')
+      expectRejected(
+        await logInWith(passkey),
+        'You are banned',
+        'login_rejected',
+      )
     })
   })
 
@@ -950,6 +984,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       expectRejected(
         await visitor.logIn(first.authenticate(authOptions.body)),
         'Credentials not found',
+        'passkey_not_found',
       )
     })
 
@@ -963,6 +998,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
 
       expect(response.statusCode).toBe(400)
       expect(response.body.error).toBe('Credentials not found')
+      expect(response.body.errorCode).toBe('passkey_not_found')
       expect(savedIds()).toHaveLength(3)
     })
 
@@ -1268,6 +1304,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
 
       expect(response.statusCode).toBe(400)
       expect(response.body.error).toBe("You don't have a passkey")
+      expect(response.body.errorCode).toBe('passkey_not_found')
     })
 
     it("rejects another user's passkey", async () => {
@@ -1279,6 +1316,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
 
       expect(response.statusCode).toBe(400)
       expect(response.body.error).toBe('Credentials not found')
+      expect(response.body.errorCode).toBe('passkey_not_found')
       expect(isConfirmed(browser)).toBe(false)
     })
 
@@ -1542,6 +1580,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
 
       const noPassword = await confirmPassword(logInAs(2), PASSWORD)
       expect(noPassword.body.error).toMatch('does not have a password')
+      expect(noPassword.body.errorCode).toBe('password_not_set')
 
       options.login = { enabled: false }
       const noLogin = await confirmPassword(logInAs(1), PASSWORD)
@@ -1726,8 +1765,10 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     const expectSignupRejected = (
       response: TestResponse,
       error: string | RegExp,
+      errorCode = 'failed',
     ) => {
       expect(response.body.error).toMatch(error)
+      expect(response.body.errorCode).toBe(errorCode)
       expect(response.statusCode).toBe(400)
       expect(response.setCookies).toEqual([
         expect.stringMatching(
@@ -1982,6 +2023,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
             passkey: new SoftwarePasskey().register(body),
           }),
           'username is required',
+          'field_required',
         )
         expectNoUser()
       },
@@ -2052,18 +2094,21 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         'signup is disabled',
         () => (options.signup = { enabled: false }),
         'Signup flow is not enabled',
+        'flow_not_enabled',
       ],
       [
         'WebAuthn is disabled',
         () => (options.webAuthn = { enabled: false }),
         'WebAuthn is not enabled',
+        'flow_not_enabled',
       ],
       [
         'there is no field for the user handle',
         () => delete options.authFields.userHandle,
         'add a user handle field to your user model',
+        'failed',
       ],
-    ])('is rejected when %s', async (_reason, configure, error) => {
+    ])('is rejected when %s', async (_reason, configure, error, errorCode) => {
       const browser = new Browser()
       const { body } = await getSignupOptions(browser, '7@example.com')
       configure()
@@ -2078,6 +2123,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
           passkey: new SoftwarePasskey().register(body),
         }),
         error,
+        errorCode,
       )
       expectNoUser()
     })

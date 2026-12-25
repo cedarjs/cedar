@@ -170,8 +170,8 @@ The function is called every time an existing user logs in, whichever way they d
 
 | Login                                 | When `login.handler()` throws                                                                                                                                        |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Username and password                 | `logIn()` returns the message in `error`.                                                                                                                            |
-| [Passkey](#signing-in-with-a-passkey) | `logIn({ webAuthn: true })` returns an `error` that includes the message.                                                                                            |
+| Username and password                 | `logIn()` returns the message in `error`, and `login_rejected` in [`errorCode`](#telling-errors-apart).                                                              |
+| [Passkey](#signing-in-with-a-passkey) | `logIn({ webAuthn: true })` returns the same.                                                                                                                        |
 | [OAuth](#oauth)                       | The browser is redirected to `redirects.error` with the [`login_rejected`](#error-codes) code. The message isn't sent to the browser, but it's logged on the server. |
 
 It isn't called for the automatic logins after a signup or a password reset. Use [`signup.handler()`](#signuphandler) and [`resetPassword.handler()`](#resetpasswordhandler) to control those. If you use `login.handler()` to keep someone out, make sure that `resetPassword.handler()` returns `false` for them, or they can get in by resetting their password.
@@ -456,6 +456,45 @@ There are several error messages that can be displayed, including:
 - Incorrect current password when changing password
 
 We've got some default error messages that sound nice, but may not fit the tone of your site. You can customize these error messages in `api/src/functions/auth.js` in the `errors` prop of each of the `login`, `signup`, `forgotPassword`, `resetPassword` and `changePassword` config objects. The generated file contains tons of comments explaining when each particular error message may be shown.
+
+### Telling Errors Apart
+
+When `logIn()`, `signUp()`, `forgotPassword()`, `validateResetToken()`, `resetPassword()` or `changePassword()` fails, the result has an `error` and an `errorCode`. `error` is a message that you can show to the user. You can change the messages, so look at `errorCode` to handle some failures differently:
+
+```tsx
+const response = await resetPassword({ resetToken, password })
+
+if (response.errorCode === 'reset_token_expired') {
+  // Send the user back, so that they can get a new link
+  toast.error('The link is too old. Ask for a new one here')
+  navigate(routes.forgotPassword())
+} else if (response.error) {
+  toast.error(response.error)
+}
+```
+
+| `errorCode`                  | Why it failed                                                                                                                                       |
+| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `invalid_credentials`        | The username or the password is wrong. For a logged in user, their current password is wrong                                                        |
+| `login_rejected`             | [`login.handler()`](#loginhandler) threw an error                                                                                                   |
+| `field_required`             | A username or a password is missing                                                                                                                 |
+| `password_rejected`          | [`signup.passwordValidation()`](#signuppasswordvalidation) threw a `PasswordValidationError`                                                        |
+| `password_reused`            | The new password is the same as the old one                                                                                                         |
+| `password_not_set`           | The logged in user doesn't have a password                                                                                                          |
+| `reset_token_invalid`        | The reset token is missing or wrong, or it has already been used                                                                                    |
+| `reset_token_expired`        | The reset token is too old                                                                                                                          |
+| `canceled`                   | The user closed the passkey prompt, or it timed out. Browsers don't tell which, and they can also give this error when there is no passkey to use   |
+| `passkey_not_found`          | The passkey isn't in your database, for example because it has been deleted there. When a user confirms who they are, they might not have a passkey |
+| `cannot_delete_last_passkey` | The user couldn't log in without the passkey                                                                                                        |
+| `confirmation_required`      | The user has to [confirm who they are](#confirming-who-the-user-is) first                                                                           |
+| `not_authenticated`          | The user isn't logged in                                                                                                                            |
+| `flow_not_enabled`           | You have turned this off, for example with `signup.enabled`                                                                                         |
+| `untrusted_origin`           | The request came from a site that isn't one of your [`trustedOrigins`](#trustedorigins)                                                             |
+| `failed`                     | Anything else                                                                                                                                       |
+
+The errors that the functions on the [WebAuthn client](#webauthn-client-api) throw have the same values in `code`.
+
+The codes don't reveal which usernames exist. A login with a username that doesn't exist gets the same code as one with the wrong password. A signup with a username that is taken, and a forgotten password for a username that doesn't exist, both get `failed`. The default messages do reveal it. To hide it for logins, set `usernameNotFound` and `incorrectPassword` to the same message.
 
 ### WebAuthn Config
 
@@ -905,21 +944,13 @@ const PasskeyButton = () => {
 export default PasskeyButton
 ```
 
-`error` is a message you can show to the user. To handle some failures differently, look at `errorCode`:
-
-| `errorCode`         | Why the login failed                                                                                                                  |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
-| `canceled`          | The user closed the prompt, or it timed out. Browsers don't tell which, and they also give this error when there is no passkey to use |
-| `passkey_not_found` | The user picked a passkey that isn't in your database, for example one that has been deleted there                                    |
-| `failed`            | Anything else                                                                                                                         |
-
-For example, use `if (response.error && response.errorCode !== 'canceled')` to not show an error to users who changed their mind. If you call `client.authenticate()` yourself, the error it throws has the same value in `code`.
+`error` is a message you can show to the user, and `errorCode` [tells the failures apart](#telling-errors-apart). For example, use `if (response.error && response.errorCode !== 'canceled')` to not show an error to users who changed their mind. The generated page does this. If you call `client.authenticate()` yourself, the error it throws has the same value in `code`.
 
 A few things to know:
 
 - Users have to have a passkey first. They get one when they [sign up with a passkey](#signing-up-with-a-passkey), or with `client.register()` while they are logged in. See [Managing Passkeys](#managing-passkeys).
 - A credential that isn't discoverable can't be used, because the browser can't find it. That can be the case for security keys registered with Cedar v7 or earlier. Users with such a key have to log in some other way and register it again with `client.register()`.
-- [`login.handler()`](#loginhandler) is called before the user is logged in, like when they log in with a password. If it throws, `logIn({ webAuthn: true })` returns an `error` that includes the message, and `client.authenticate()` throws.
+- [`login.handler()`](#loginhandler) is called before the user is logged in, like when they log in with a password. If it throws, `logIn({ webAuthn: true })` returns the message in `error`, and `client.authenticate()` throws.
 - The challenge that the passkey signs is stored in an encrypted, `HttpOnly` cookie named `passkey-login-challenge`. It has the attributes you configure in [`cookie`](#cookie-config), and it's valid for `webAuthn.timeout`, or at least 10 minutes for a login that uses the browser's autofill. A browser has one such cookie, so the login that was started last is the one that works. If the user has the login page open in two tabs, the first try in the older tab can fail. The generated login page then starts over, so trying again works.
 
 ### Passkeys in the Browser's Autofill
@@ -945,7 +976,10 @@ useEffect(() => {
   logIn({ webAuthn: 'autofill', signal: controller.signal }).then(
     (response) => {
       if (response.error) {
-        toast.error(response.error)
+        if (response.errorCode !== 'canceled') {
+          toast.error(response.error)
+        }
+
         // Offer the passkeys again
         setPasskeyFailures((failures) => failures + 1)
       }
@@ -1036,12 +1070,7 @@ credentials: {
 },
 ```
 
-The browser creates the passkey first. The user is only created when the server has verified it, so a visitor who cancels the prompt can try again, or sign up with a password, with the same username. When the signup fails, the result has an `error` that you can show to the user, and an `errorCode`:
-
-| `errorCode` | Why the signup failed                                                             |
-| ----------- | --------------------------------------------------------------------------------- |
-| `canceled`  | The user closed the prompt, or it timed out. Browsers don't tell which            |
-| `failed`    | Anything else, for example that the username is taken or `signup.handler()` threw |
+The browser creates the passkey first. The user is only created when the server has verified it, so a visitor who cancels the prompt can try again, or sign up with a password, with the same username. When the signup fails, the result has an `error` that you can show to the user, and an [`errorCode`](#telling-errors-apart). It's `canceled` if the user closed the prompt, and `failed` if, for example, the username is taken or `signup.handler()` threw.
 
 A few things to know:
 
@@ -1241,7 +1270,7 @@ Save the time in the session, like here, and not on the user in your database. A
 A few things to know:
 
 - The confirmation only counts for the session it was made in, so it's gone when the user logs out.
-- The error that `client.confirmIdentity()` throws has a `code`. It's `canceled` if the user closed the prompt, if it timed out, or if none of their passkeys are on the device. For anything else, like a wrong password, it's `failed`.
+- The error that `client.confirmIdentity()` throws has a `code`. It's `canceled` if the user closed the prompt, if it timed out, or if none of their passkeys are on the device, and `invalid_credentials` if the password is wrong. See [Telling Errors Apart](#telling-errors-apart) for the others.
 - `changePassword()` doesn't need a confirmation, because it asks for the current password.
 - Users who can't confirm in any of these ways, for example because they've lost their only passkey, can set a password with the [forgot password](#forgotpasswordhandler) flow and confirm with that.
 - It doesn't protect against someone who can run code in the user's browser. They can wait for the user to confirm.

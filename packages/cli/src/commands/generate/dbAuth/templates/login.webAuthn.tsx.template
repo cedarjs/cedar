@@ -78,9 +78,16 @@ const LoginPage = () => {
     }
   }
 
-  const onPasskeyResponse = (response: { error?: string }) => {
+  const onPasskeyResponse = (response: {
+    error?: string
+    errorCode?: string
+  }) => {
     if (response.error) {
-      toast.error(response.error)
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
+      }
+
       setPasskeyFailures((failures) => failures + 1)
     } else {
       toast.success(WELCOME_MESSAGE)
