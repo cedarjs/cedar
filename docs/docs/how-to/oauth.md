@@ -276,7 +276,7 @@ Users without a password or a passkey confirm with a provider they have already 
 <a href={getOAuthUrl('google', { flow: 'confirm' })}>Confirm with Google</a>
 ```
 
-The browser comes back to `redirects.afterConfirm`, and the user then has a minute to link or unlink an account. `afterConfirm` defaults to `afterLink`, so set at least one of them to the page where users manage their accounts.
+The browser comes back to `redirects.afterConfirm`, and the user then has a minute to link or unlink an account. `afterConfirm` defaults to `afterLink`, so set at least one of them to the page where users manage their accounts. If you set up dbAuth with both OAuth and WebAuthn, `afterConfirm` is `/passkeys`, the generated page where users [manage their passkeys](../auth/dbauth.md#managing-passkeys).
 
 The provider decides if the user has to log in there. Someone who is already logged in to Google or GitHub in the same browser usually doesn't have to. That stops someone who has stolen the session, but not someone who is using the user's computer. A custom strategy can ask the provider for a new login when `ctx.flow` is `'confirm'`, if the provider supports that.
 
