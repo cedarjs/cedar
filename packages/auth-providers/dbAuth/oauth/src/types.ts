@@ -241,6 +241,10 @@ export interface OAuthRedirects {
    * Path or absolute URL to send the browser to on failure. The stable
    * error code is appended as `?error=<code>&provider=<name>` (additional
    * existing query params are preserved).
+   *
+   * When a logged-in user fails to confirm who they are, they are sent to
+   * `afterConfirm` or `afterLink` instead, with the same query params. This is
+   * only used for that if neither of them is set.
    */
   error: string
 }

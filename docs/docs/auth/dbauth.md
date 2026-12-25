@@ -1319,6 +1319,8 @@ Every route lives under `basePath` (`/auth/oauth` by default), keyed by provider
 | `{basePath}/{provider}/callback`                                    | `GET` or `POST` | The provider's registered redirect URI. `POST` supports `form_post` callbacks (Apple-shaped providers). Redirects to `redirects.afterLogin`/`afterSignup`/`afterLink`/`afterConfirm` on success, or `redirects.error` on failure.                                            |
 | `{basePath}/{provider}/unlink`                                      | `POST`          | Removes a linked identity from the current session's user. Requires a valid session cookie, that the user has [confirmed who they are](#confirming-who-the-user-is), and a trusted request `Origin` — see [`trustedOrigins`](#trustedorigins). Returns JSON, not a redirect. |
 
+When a logged-in user cancels a `confirm` flow, or it fails, the browser goes to `redirects.afterConfirm` or `redirects.afterLink` with the error, if you've set one of them. The error page is often the login page, which sends logged-in users somewhere else.
+
 The web client (`@cedarjs/auth-dbauth-web/oauth`) builds these URLs for you — see the [how-to](../how-to/oauth.md#generated-pages-and-the-web-client-api) for `getOAuthUrl`, `confirmPassword`, `unlinkOAuthProvider`, and `getOAuthError`.
 
 ### Error codes

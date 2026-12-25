@@ -770,7 +770,8 @@ await client?.register()
 - In an app that uses OAuth but not WebAuthn, call `confirmPassword(password)` from
   `@cedarjs/auth-dbauth-web/oauth`.
 - Users who only have an OAuth account confirm with their provider, at
-  `getOAuthUrl('google', { flow: 'confirm' })`.
+  `getOAuthUrl('google', { flow: 'confirm' })`. They come back to
+  `redirects.afterConfirm`, with an `error` param if they cancel or it fails.
 - Without a confirmation, `client.register()` and `client.deletePasskey()` throw an
   error with `code: 'confirmation_required'`. Linking redirects to
   `redirects.error` with `?error=confirmation_required`, and

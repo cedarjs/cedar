@@ -50,6 +50,7 @@ import {
 } from './transactionCookie.js'
 import type { OAuthTransactionData } from './transactionCookie.js'
 import type {
+  OAuthFlow,
   OAuthHandlerOptions,
   OAuthLoginOptions,
   OAuthUserInfo,
@@ -60,6 +61,12 @@ type HandlerResult = {
   body?: string
   statusCode: number
   headers: Headers
+}
+
+interface RedirectWithErrorOptions {
+  headers?: Headers
+  /** The flow that failed, if it's known */
+  flow?: OAuthFlow
 }
 
 function appendQueryParams(
@@ -216,12 +223,11 @@ export class OAuthHandler<
 
   private async _authorize(providerKey: string): Promise<HandlerResult> {
     const strategy = this.options.providers[providerKey]
+    const flow = parseAuthorizeFlow(this.normalizedRequest.query)
 
     if (!strategy) {
-      return this._redirectWithError('unknown_provider', providerKey)
+      return this._redirectWithError('unknown_provider', providerKey, { flow })
     }
-
-    const flow = parseAuthorizeFlow(this.normalizedRequest.query)
 
     if (flow === 'signup' && this.options.signup.enabled === false) {
       return this._redirectWithError('flow_not_enabled', providerKey)
@@ -285,7 +291,7 @@ export class OAuthHandler<
 
       return { body: '', statusCode: 302, headers }
     } catch (e) {
-      return this._handleUnexpectedError(e, providerKey)
+      return this._handleUnexpectedError(e, providerKey, { flow })
     }
   }
 
@@ -304,19 +310,15 @@ export class OAuthHandler<
       this.options.transactionExpires ?? DEFAULT_TRANSACTION_EXPIRES_SECONDS
 
     if (!txn || txn?.provider !== providerKey) {
-      return this._redirectWithError(
-        'invalid_state',
-        providerKey,
-        clearCookieHeaders,
-      )
+      return this._redirectWithError('invalid_state', providerKey, {
+        headers: clearCookieHeaders,
+      })
     }
 
+    const errorOptions = { headers: clearCookieHeaders, flow: txn.flow }
+
     if (isTransactionExpired(txn, transactionExpires)) {
-      return this._redirectWithError(
-        'invalid_state',
-        providerKey,
-        clearCookieHeaders,
-      )
+      return this._redirectWithError('invalid_state', providerKey, errorOptions)
     }
 
     const strategy = this.options.providers[providerKey]
@@ -324,7 +326,7 @@ export class OAuthHandler<
       return this._redirectWithError(
         'unknown_provider',
         providerKey,
-        clearCookieHeaders,
+        errorOptions,
       )
     }
 
@@ -334,17 +336,13 @@ export class OAuthHandler<
       return this._redirectWithError(
         'provider_error',
         providerKey,
-        clearCookieHeaders,
+        errorOptions,
       )
     }
 
     const state = query.state ?? form.state
     if (!state || state !== txn.state) {
-      return this._redirectWithError(
-        'invalid_state',
-        providerKey,
-        clearCookieHeaders,
-      )
+      return this._redirectWithError('invalid_state', providerKey, errorOptions)
     }
 
     let profile: OAuthUserInfo
@@ -360,7 +358,7 @@ export class OAuthHandler<
         form,
       })
     } catch (e) {
-      return this._handleUnexpectedError(e, providerKey, clearCookieHeaders)
+      return this._handleUnexpectedError(e, providerKey, errorOptions)
     }
 
     try {
@@ -387,9 +385,9 @@ export class OAuthHandler<
       return result
     } catch (e) {
       if (e instanceof OAuthError) {
-        return this._redirectWithError(e.code, providerKey, clearCookieHeaders)
+        return this._redirectWithError(e.code, providerKey, errorOptions)
       }
-      return this._handleUnexpectedError(e, providerKey, clearCookieHeaders)
+      return this._handleUnexpectedError(e, providerKey, errorOptions)
     }
   }
 
@@ -769,12 +767,23 @@ export class OAuthHandler<
   private _redirectWithError(
     code: OAuthErrorCode,
     providerKey: string,
-    extraHeaders?: Headers,
+    options: RedirectWithErrorOptions = {},
   ): HandlerResult {
-    const headers = extraHeaders ? new Headers(extraHeaders) : new Headers()
+    const headers = new Headers(options.headers)
+    const { afterConfirm, afterLink, error } = this.options.redirects
+
+    // `redirects.error` is usually the login page, which sends users who are
+    // logged in somewhere else. So when a confirmation fails they go to the same
+    // page as when it succeeds, which can show the error and let them try again
+    const isLoggedInConfirm =
+      options.flow === 'confirm' && code !== 'not_authenticated'
+    const location = isLoggedInConfirm
+      ? (afterConfirm ?? afterLink ?? error)
+      : error
+
     headers.set(
       'Location',
-      appendQueryParams(this.options.redirects.error, {
+      appendQueryParams(location, {
         error: code,
         provider: providerKey,
       }),
@@ -785,13 +794,13 @@ export class OAuthHandler<
   private _handleUnexpectedError(
     e: unknown,
     providerKey: string,
-    extraHeaders?: Headers,
+    options?: RedirectWithErrorOptions,
   ): HandlerResult {
     const message = e instanceof Error ? e.message : String(e)
     console.error('[@cedarjs/auth-dbauth-oauth]', message)
 
     const code: OAuthErrorCode =
       e instanceof OAuthError ? e.code : 'server_error'
-    return this._redirectWithError(code, providerKey, extraHeaders)
+    return this._redirectWithError(code, providerKey, options)
   }
 }

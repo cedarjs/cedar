@@ -1292,10 +1292,63 @@ describe('OAuthHandler guards', () => {
 
         const response = await confirmWith(providerUserId, session, 1)
 
-        expect(errorCodeOf(response)).toBe('unknown_identity')
+        expect(locationOf(response)).toBe(
+          '/account?error=unknown_identity&provider=mock',
+        )
         expect(setCookiesOf(response)).toEqual([
           expect.stringMatching(/^oauth-transaction=;/),
         ])
+      })
+
+      it.each([
+        [{ afterLink: '/account' }, '/account'],
+        [{ afterLink: '/account', afterConfirm: '/passkeys' }, '/passkeys'],
+        [{}, '/auth/error'],
+      ])(
+        'goes back when the user cancels, with %j',
+        async (redirects, expectedPage) => {
+          const session = sessionCookieHeaderFor(createLinkedUser(1, 'a'))
+
+          const response = await send(
+            callbackEvent({
+              provider: 'mock',
+              query: { error: 'access_denied', state: 'test-state' },
+              cookie: cookieHeader(
+                transactionCookieHeader({
+                  provider: 'mock',
+                  flow: 'confirm',
+                  sessionUserId: 1,
+                }),
+                session,
+              ),
+            }),
+            {
+              redirects: {
+                afterLogin: '/dashboard',
+                error: '/auth/error',
+                ...redirects,
+              },
+            },
+          )
+
+          expect(locationOf(response)).toBe(
+            `${expectedPage}?error=provider_error&provider=mock`,
+          )
+          // The user is not confirmed
+          expect(setCookiesOf(response)).toEqual([
+            expect.stringMatching(/^oauth-transaction=;/),
+          ])
+        },
+      )
+
+      it('goes to the error page when the user is not logged in', async () => {
+        const response = await send(
+          authorizeEvent({ provider: 'mock', flow: 'confirm' }),
+        )
+
+        expect(locationOf(response)).toBe(
+          '/auth/error?error=not_authenticated&provider=mock',
+        )
       })
 
       it('fails when someone else has logged in', async () => {
