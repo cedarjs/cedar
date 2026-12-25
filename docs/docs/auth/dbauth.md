@@ -1097,6 +1097,8 @@ webAuthn: {
 },
 ```
 
+If you add the field to an app that already has passkeys, those get the time of the migration, not the time they were added.
+
 A few things to know:
 
 - Users have to [confirm who they are](#confirming-who-the-user-is) every time they add or delete a passkey. If they haven't, `client.register()` and `client.deletePasskey()` throw an error that has `confirmation_required` as its `code`. A user who closes the prompt that creates the passkey has to confirm again.
