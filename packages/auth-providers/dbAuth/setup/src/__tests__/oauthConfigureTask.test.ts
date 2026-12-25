@@ -149,6 +149,34 @@ describe('configureOAuthProvidersTask', () => {
       expect(notes.join('\n')).not.toContain('can still log in')
     })
 
+    it('finds providers that have been edited by hand', () => {
+      vol.fromJSON({
+        [authFunctionPath]: [
+          'const providers = {',
+          '  google: createOidcStrategy(GOOGLE_PRESET, credentials),',
+          '  // github: githubProvider({}),',
+          '}',
+        ].join('\n'),
+      })
+      const notes: string[] = []
+
+      configureOAuthProvidersTask(['github'], notes).task()
+
+      expect(notes).toContain("Users can't log in with these yet: github")
+      expect(notes).toContain('Users can still log in with these: google')
+    })
+
+    it('finds providers that are all on one line', () => {
+      vol.fromJSON({
+        [authFunctionPath]: 'const p = { google: a(), github: b() }',
+      })
+      const notes: string[] = []
+
+      configureOAuthProvidersTask(['google', 'github'], notes).task()
+
+      expect(notes).toEqual([])
+    })
+
     it('says nothing when the file already has the selected providers', () => {
       setupExisting(['google', 'github'])
       const notes: string[] = []

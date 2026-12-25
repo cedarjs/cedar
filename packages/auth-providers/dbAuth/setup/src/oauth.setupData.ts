@@ -401,8 +401,10 @@ function keptAuthFunctionNotes(
   fileName: string,
   providers: OAuthProviderName[],
 ) {
+  // Looks for the key in `providers`, because its value can be any strategy.
+  // A key that's commented out doesn't match
   const configured = KNOWN_OAUTH_PROVIDERS.filter((provider) =>
-    content.includes(`${provider}Provider(`),
+    new RegExp(`(?:^|[{,])[ \\t]*${provider}[ \\t]*:`, 'm').test(content),
   )
   const missing = providers.filter((provider) => !configured.includes(provider))
   const extra = configured.filter((provider) => !providers.includes(provider))
