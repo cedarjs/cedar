@@ -659,7 +659,7 @@ export class DbAuthHandler<
       const method = await this._getAuthMethod()
 
       // get the auth method the incoming request is trying to call
-      if (!DbAuthHandler.METHODS.includes(method)) {
+      if (!method) {
         return this.createResponse(this._notFound(), corsHeaders)
       }
 
@@ -2545,24 +2545,36 @@ export class DbAuthHandler<
     return newUsername
   }
 
-  // figure out which auth method we're trying to call
-  async _getAuthMethod() {
-    // try getting it from the query string, /<apiUrl>/auth?method=[methodName]
-    let methodName = this.normalizedRequest.query?.method as AuthMethodNames
+  // Figures out which auth method the request is trying to call. The HTTP verb
+  // alone decides where the method is read from: the query string for GET,
+  // /<apiUrl>/auth?method=[methodName], and the JSON body for POST,
+  // { method: [methodName] }. Code that wraps the handler, to rate limit logins
+  // for example, relies on there being only one place to look
+  async _getAuthMethod(): Promise<AuthMethodNames | undefined> {
+    // unknown because the client decides what the query string and body contain
+    let methodName: unknown
 
-    if (
-      !DbAuthHandler.METHODS.includes(methodName) &&
-      this.normalizedRequest.jsonBody
-    ) {
-      // try getting it from the body in JSON: { method: [methodName] }
-      try {
-        methodName = this.normalizedRequest.jsonBody.method
-      } catch {
-        // there's no body, or it's not JSON, `handler` will return a 404
-      }
+    if (this.httpMethod === 'GET') {
+      methodName = this._getQueryStringMethod()
+    } else if (this.httpMethod === 'POST') {
+      // The body can be any JSON value, including null
+      methodName = this.normalizedRequest.jsonBody?.method
     }
 
-    return methodName
+    return DbAuthHandler.METHODS.find((name) => name === methodName)
+  }
+
+  _getQueryStringMethod(): unknown {
+    if (!isFetchApiRequest(this.event)) {
+      return this.normalizedRequest.query?.method
+    }
+
+    // With a repeated parameter, `searchParams.get()` returns the first value
+    // and `normalizedRequest.query` has the last one, so only a single value is
+    // unambiguous
+    const methods = new URL(this.event.url).searchParams.getAll('method')
+
+    return methods.length === 1 ? methods[0] : undefined
   }
 
   // checks that a single field meets validation requirements

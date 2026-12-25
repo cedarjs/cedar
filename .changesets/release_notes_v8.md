@@ -154,6 +154,30 @@ To offer it, pass the full options instead (see the
 generate the page with
 `yarn cedar g dbAuth --skip-forgot --skip-login --skip-reset --skip-signup`.
 
+## dbAuth reads the auth method from one place
+
+`DbAuthHandler` reads the auth method from the query string for `GET` requests
+and from the JSON body for `POST` requests. A method given anywhere else is
+ignored, and a request without a valid method in the right place gets a 404.
+An app that wraps the handler to rate limit or log certain methods can read
+the method the same way and act on the one dbAuth runs.
+
+Cedar's web client sends requests this way, so apps that only use `useAuth()`
+aren't affected. If you have your own client, a script or a test that calls the
+auth function with a `POST` method in the query string, move it to the body:
+
+```diff
+- await fetch('/auth?method=login', {
++ await fetch('/auth', {
+    method: 'POST',
+-   body: JSON.stringify({ username, password }),
++   body: JSON.stringify({ method: 'login', username, password }),
+  })
+```
+
+`GET` methods, like `getToken` and `webAuthnAuthOptions`, are only read from the
+query string, where `method` can only be given once.
+
 ## `logIn` doesn't set `loading`
 
 `loading` from `useAuth()` means one thing: it isn't known yet whether the

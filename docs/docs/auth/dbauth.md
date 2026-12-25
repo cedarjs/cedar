@@ -446,6 +446,17 @@ If a proxy sits in front of your api side (a load balancer, nginx, a CDN, or `ce
 Setting `cors: { origin: true, credentials: true }` reflects any request's `Origin` back in `Access-Control-Allow-Origin`, letting any website read authenticated responses from your api side. dbAuth's origin validation never treats `cors.origin: true` as trust, precisely because it's this misconfiguration. Apps using it must list their actual origins in `trustedOrigins` explicitly.
 :::
 
+### Where dbAuth reads the auth method
+
+Every request to the auth function names the method it wants to call. The HTTP verb decides where dbAuth reads that name from:
+
+- `GET` requests (`getToken`, `webAuthnAuthOptions`, `webAuthnConfirmOptions`, `webAuthnCredentials` and `webAuthnRegOptions`) name it once in the query string: `GET /auth?method=getToken`
+- `POST` requests (all other methods, like `login`, `signup` and `resetPassword`) name it in the JSON body: `{ "method": "login", "username": "...", "password": "..." }`
+
+A `method` in the other place is ignored, and a request without a valid method in the right place gets a 404 response.
+
+Follow the same rule if you wrap the handler to do something for specific methods, like rate limiting logins or logging password resets. For a `POST` request, look only at `method` in the parsed body. The body of a Lambda event is base64-encoded when `event.isBase64Encoded` is `true`, so decode it before you parse it.
+
 ### Error Messages
 
 There are several error messages that can be displayed, including:

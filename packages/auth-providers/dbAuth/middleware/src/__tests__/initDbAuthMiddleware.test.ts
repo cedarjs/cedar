@@ -241,10 +241,14 @@ describe('dbAuthMiddleware', () => {
     it('handles a login request', async () => {
       const user = { id: 2, email: 'user-login@example.com' }
       const request = new Request(
-        'http://localhost:8911/middleware/dbauth/auth?method=login',
+        'http://localhost:8911/middleware/dbauth/auth',
         {
           method: 'POST',
-          body: JSON.stringify({ username: user.email, password: 'password' }),
+          body: JSON.stringify({
+            method: 'login',
+            username: user.email,
+            password: 'password',
+          }),
         },
       )
 
@@ -313,9 +317,10 @@ describe('dbAuthMiddleware', () => {
 
     it('handles a logout request', async () => {
       const request = new Request(
-        'http://localhost:8911/middleware/dbauth/auth?method=logout',
+        'http://localhost:8911/middleware/dbauth/auth',
         {
           method: 'POST',
+          body: JSON.stringify({ method: 'logout' }),
         },
       )
 
@@ -356,10 +361,11 @@ describe('dbAuthMiddleware', () => {
         name: 'user-signup',
       }
       const request = new Request(
-        'http://localhost:8911/middleware/dbauth/auth?method=signUp',
+        'http://localhost:8911/middleware/dbauth/auth',
         {
           method: 'POST',
           body: JSON.stringify({
+            method: 'signup',
             username: user.email,
             name: user.name,
             password: 'password',
@@ -412,10 +418,13 @@ describe('dbAuthMiddleware', () => {
     it('handles a forgotPassword request', async () => {
       const resetToken = JSON.stringify({ resetToken: 'reset-token' })
       const request = new Request(
-        'http://localhost:8911/middleware/dbauth/auth?method=forgotPassword',
+        'http://localhost:8911/middleware/dbauth/auth',
         {
           method: 'POST',
-          body: JSON.stringify({ username: 'forgotten@example.com' }),
+          body: JSON.stringify({
+            method: 'forgotPassword',
+            username: 'forgotten@example.com',
+          }),
         },
       )
 
@@ -476,10 +485,13 @@ describe('dbAuthMiddleware', () => {
 
     it('handles a validateResetToken request', async () => {
       const request = new Request(
-        'http://localhost:8911/middleware/dbauth/auth?method=validateResetToken',
+        'http://localhost:8911/middleware/dbauth/auth',
         {
           method: 'POST',
-          body: JSON.stringify({ resetToken: 'some-reset-token' }),
+          body: JSON.stringify({
+            method: 'validateResetToken',
+            resetToken: 'some-reset-token',
+          }),
         },
       )
 
@@ -1129,10 +1141,14 @@ describe('dbAuthMiddleware', () => {
       const user = { id: 2, email: 'user-login@example.com' }
 
       const request = new Request(
-        'http://localhost:8911/middleware/dbauth/auth?method=login',
+        'http://localhost:8911/middleware/dbauth/auth',
         {
           method: 'POST',
-          body: JSON.stringify({ username: user.email, password: 'password' }),
+          body: JSON.stringify({
+            method: 'login',
+            username: user.email,
+            password: 'password',
+          }),
         },
       )
       const req = new MWRequest(request)
