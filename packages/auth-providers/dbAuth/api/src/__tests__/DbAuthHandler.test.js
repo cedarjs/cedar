@@ -1481,6 +1481,56 @@ describe('dbAuth', () => {
       expect(jsonResponse.resetTokenExpiresAt).toBeUndefined()
     })
 
+    it('returns an empty object when the handler returns nothing', async () => {
+      const user = await createDbUser()
+      event.body = JSON.stringify({
+        username: user.email,
+      })
+      options.forgotPassword.handler = () => {}
+      const dbAuth = new DbAuthHandler(event, context, options)
+      await dbAuth.init()
+
+      const response = await dbAuth.forgotPassword()
+
+      expect(JSON.parse(response[0])).toEqual({})
+    })
+
+    describe('when the token expires', () => {
+      afterEach(() => {
+        vi.useRealTimers()
+      })
+
+      it('lets the user reset their password until `expires` has passed', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] })
+        const user = await createDbUser()
+        let resetToken
+        options.forgotPassword.handler = (_user, token) => {
+          resetToken = token
+        }
+        const createDbAuth = async (body) => {
+          event.body = JSON.stringify(body)
+          const dbAuth = new DbAuthHandler(event, context, options)
+          await dbAuth.init()
+
+          return dbAuth
+        }
+        const forgotPassword = await createDbAuth({ username: user.email })
+        await forgotPassword.forgotPassword()
+
+        vi.setSystemTime(
+          Date.now() + (options.forgotPassword.expires - 1) * 1000,
+        )
+        const inTime = await createDbAuth({ resetToken })
+        await expect(inTime.validateResetToken()).resolves.toBeDefined()
+
+        vi.setSystemTime(Date.now() + 2000)
+        const tooLate = await createDbAuth({ resetToken, password: 'new' })
+        await expect(tooLate.resetPassword()).rejects.toThrow(
+          dbAuthError.ResetTokenExpiredError,
+        )
+      })
+    })
+
     it('throws a generic error for an invalid client', async () => {
       const user = await createDbUser()
       event.body = JSON.stringify({
@@ -2451,7 +2501,7 @@ describe('dbAuth', () => {
     it('throws no error if password valid', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       await createDbUser({
         resetToken: hashToken('1234'),
@@ -2476,7 +2526,7 @@ describe('dbAuth', () => {
     it('throws no error if passwordValidation function is undefined', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       await createDbUser({
         resetToken: hashToken('1234'),
@@ -2509,9 +2559,7 @@ describe('dbAuth', () => {
 
     it('throws an error if resetToken is expired', async () => {
       const tokenExpires = new Date()
-      tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires - 1,
-      )
+      tokenExpires.setSeconds(tokenExpires.getSeconds() - 1)
       await createDbUser({
         resetToken: hashToken('1234'),
         resetTokenExpiresAt: tokenExpires,
@@ -2531,9 +2579,7 @@ describe('dbAuth', () => {
 
     it('clears out resetToken and resetTokenExpiresAt if expired', async () => {
       const tokenExpires = new Date()
-      tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires - 1,
-      )
+      tokenExpires.setSeconds(tokenExpires.getSeconds() - 1)
       const user = await createDbUser({
         resetToken: hashToken('1234'),
         resetTokenExpiresAt: tokenExpires,
@@ -2561,7 +2607,7 @@ describe('dbAuth', () => {
     it('throws allowReusedPassword is false and new password is same as old', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       await createDbUser({
         resetToken: hashToken('1234'),
@@ -2584,7 +2630,7 @@ describe('dbAuth', () => {
     it('does not throw if allowReusedPassword is true and new password is same as old', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       await createDbUser({
         resetToken: hashToken('1234'),
@@ -2605,7 +2651,7 @@ describe('dbAuth', () => {
     it('updates the users password', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       const user = await createDbUser({
         resetToken: hashToken('1234'),
@@ -2639,7 +2685,7 @@ describe('dbAuth', () => {
       const createUserWithResetToken = (attributes) => {
         return createDbUser({
           resetToken: hashToken('1234'),
-          resetTokenExpiresAt: new Date(),
+          resetTokenExpiresAt: new Date(Date.now() + 60_000),
           ...attributes,
         })
       }
@@ -2743,7 +2789,7 @@ describe('dbAuth', () => {
     it('clears resetToken and resetTokenExpiresAt', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       const user = await createDbUser({
         resetToken: hashToken('1234'),
@@ -2815,7 +2861,7 @@ describe('dbAuth', () => {
       it('only lets one request use the token', async () => {
         const user = await createDbUser({
           resetToken: hashToken('1234'),
-          resetTokenExpiresAt: new Date(),
+          resetTokenExpiresAt: new Date(Date.now() + 60_000),
         })
         options.resetPassword.handler = vi.fn(() => true)
         const passwords = ['new-password-1', 'new-password-2']
@@ -2841,7 +2887,7 @@ describe('dbAuth', () => {
       it('uses the custom error message when the token was just used', async () => {
         const user = await createDbUser({
           resetToken: hashToken('1234'),
-          resetTokenExpiresAt: new Date(),
+          resetTokenExpiresAt: new Date(Date.now() + 60_000),
         })
         options.resetPassword.errors = {
           ...options.resetPassword.errors,
@@ -2858,7 +2904,7 @@ describe('dbAuth', () => {
       it('rejects a token that is replaced before the password is saved', async () => {
         const user = await createDbUser({
           resetToken: hashToken('1234'),
-          resetTokenExpiresAt: new Date(),
+          resetTokenExpiresAt: new Date(Date.now() + 60_000),
         })
         const dbAuth = await createDbAuth('new-password')
         requestNewTokenAfter(user, ['findFirst'])
@@ -2875,7 +2921,7 @@ describe('dbAuth', () => {
       it('keeps a token that is requested after the password is saved', async () => {
         const user = await createDbUser({
           resetToken: hashToken('1234'),
-          resetTokenExpiresAt: new Date(),
+          resetTokenExpiresAt: new Date(Date.now() + 60_000),
         })
         const dbAuth = await createDbAuth('new-password')
         requestNewTokenAfter(user, ['update', 'updateMany'])
@@ -2907,7 +2953,7 @@ describe('dbAuth', () => {
     it('invokes resetPassword.handler() with the user', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       const user = await createDbUser({
         resetToken: hashToken('1234'),
@@ -2930,7 +2976,7 @@ describe('dbAuth', () => {
     it('returns a logout response if handler returns falsy', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       await createDbUser({
         resetToken: hashToken('1234'),
@@ -2952,7 +2998,7 @@ describe('dbAuth', () => {
     it('returns a login response if handler returns falsy', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       await createDbUser({
         resetToken: hashToken('1234'),
