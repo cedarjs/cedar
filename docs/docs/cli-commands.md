@@ -608,28 +608,30 @@ See the [Deploy](/docs/deploy/introduction) docs.
 
 ### generate dbAuth
 
-Generate log in, sign up, forgot password, password reset and change password pages for dbAuth
+Generate log in, sign up, forgot password, password reset, change password and passkeys pages for dbAuth
 
 ```
 yarn cedar generate dbAuth
 ```
 
-| Arguments & Options | Description                                                                                                                          |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------ |
-| `--username-label`  | The label to give the username field on the auth forms, e.g. "Email". Defaults to "Username". If not specified you will be prompted  |
-| `--password-label`  | The label to give the password field on the auth forms, e.g. "Secret". Defaults to "Password". If not specified you will be prompted |
-| `--webAuthn`        | Whether or not to add webAuthn support to the log in page. If not specified you will be prompted                                     |
-| `--skip-change`     | Skip generating the Change Password page                                                                                             |
-| `--skip-forgot`     | Skip generating the Forgot Password page                                                                                             |
-| `--skip-login`      | Skip generating the log in page                                                                                                      |
-| `--skip-reset`      | Skip generating the Reset Password page                                                                                              |
-| `--skip-signup`     | Skip generating the sign up page                                                                                                     |
-| `--rollback`        | Rollback changes if an error occurs [default: true]                                                                                  |
+| Arguments & Options | Description                                                                                                                                 |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--username-label`  | The label to give the username field on the auth forms, e.g. "Email". Defaults to "Username". If not specified you will be prompted         |
+| `--password-label`  | The label to give the password field on the auth forms, e.g. "Secret". Defaults to "Password". If not specified you will be prompted        |
+| `--webAuthn`        | Whether or not to add webAuthn support to the log in and sign up pages, and generate a Passkeys page. If not specified you will be prompted |
+| `--skip-change`     | Skip generating the Change Password page                                                                                                    |
+| `--skip-forgot`     | Skip generating the Forgot Password page                                                                                                    |
+| `--skip-login`      | Skip generating the log in page                                                                                                             |
+| `--skip-passkeys`   | Skip generating the Passkeys page. It's only generated with webAuthn support                                                                |
+| `--skip-reset`      | Skip generating the Reset Password page                                                                                                     |
+| `--skip-signup`     | Skip generating the sign up page                                                                                                            |
+| `--rollback`        | Rollback changes if an error occurs [default: true]                                                                                         |
 
 If you don't want to create your own log in, sign up, forgot password, password
 reset and change password pages from scratch you can use this generator. The
 pages will be available at /login, /signup, /forgot-password, /reset-password
-and /change-password. Check the
+and /change-password. With webAuthn support there's also a page at /passkeys,
+where logged in users manage their passkeys. Check the
 post-install instructions for one change you need to make to those pages: where
 to redirect the user to once their log in/sign up is successful.
 
@@ -1949,6 +1951,22 @@ yarn cedar setup auth <provider>
 | :------------------ | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `provider`          | Auth provider to configure. Choices are `auth0`, `azureActiveDirectory`, `clerk`, `dbAuth`, `ethereum`, `firebase`, `goTrue`, `magicLink`, `netlify`, `nhost`, and `supabase` |
 | `--force, -f`       | Overwrite existing configuration                                                                                                                                              |
+| `--verbose, -v`     | Log each setup step on its own line as it starts and finishes                                                                                                                 |
+
+`dbAuth` takes these additional options. You'll be prompted for the ones that apply to your project if you leave them out, except for `--oauth`.
+
+| Options                   | Description                                                                                                                                                      |
+| :------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--webauthn, -w`          | Include [WebAuthn](auth/dbauth.md#webauthn) support (TouchID/FaceID)                                                                                             |
+| `--oauth, -o`             | Include [OAuth](auth/dbauth.md#oauth) support for the given comma-separated providers. Choices are `google` and `github`. Without this option OAuth isn't set up |
+| `--createUserModel, -u`   | Create a `User` database model                                                                                                                                   |
+| `--generateAuthPages, -g` | Generate auth pages (login, signup, etc.)                                                                                                                        |
+
+For example, to set up dbAuth with Google and GitHub login:
+
+```bash
+yarn cedar setup auth dbAuth --oauth google,github
+```
 
 #### Usage
 

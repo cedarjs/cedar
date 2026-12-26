@@ -7,6 +7,9 @@
  * the same `dbAuthUrl` override affordance.
  */
 
+import { toErrorCode } from './errorCode.js'
+import type { DbAuthErrorCode } from './errorCode.js'
+
 /**
  * The account flows the server distinguishes between, so a user can never
  * accidentally create a duplicate account by logging in with a provider.
@@ -67,10 +70,26 @@ export interface OAuthClientOptions {
   dbAuthUrl?: string
 }
 
-export interface GetOAuthUrlOptions extends OAuthClientOptions {
-  /** Which account flow to start. Defaults to `'login'`. */
-  flow?: OAuthFlow
-}
+export type GetOAuthUrlOptions = OAuthClientOptions &
+  (
+    | {
+        /** Which account flow to start. Defaults to `'login'`. */
+        flow?: Extract<OAuthFlow, 'login' | 'signup'>
+        returnTo?: never
+      }
+    | {
+        flow: Extract<OAuthFlow, 'link' | 'confirm'>
+        /**
+         * The path of the page to come back to, for example `routes.account()`.
+         * If the flow fails, or the user cancels it, the page gets the error in
+         * its URL. Read it with `getOAuthError()`.
+         *
+         * Defaults to `redirects.afterLink` in the `OAuthHandler` options, and to
+         * `redirects.error` for errors.
+         */
+        returnTo?: string
+      }
+  )
 
 export interface UnlinkOAuthProviderSuccess {
   ok: true
@@ -96,10 +115,15 @@ export function getOAuthUrl(
   provider: string,
   options?: GetOAuthUrlOptions,
 ): string {
-  const flow = options?.flow ?? 'login'
+  const params = new URLSearchParams({ flow: options?.flow ?? 'login' })
+
+  if (options?.returnTo) {
+    params.set('returnTo', options.returnTo)
+  }
+
   const baseUrl = getDbAuthUrl(options?.dbAuthUrl)
 
-  return `${baseUrl}/oauth/${encodeURIComponent(provider)}/authorize?flow=${flow}`
+  return `${baseUrl}/oauth/${encodeURIComponent(provider)}/authorize?${params}`
 }
 
 /**
@@ -140,6 +164,8 @@ export async function unlinkOAuthProvider(
 export interface ConfirmPasswordFailure {
   /** A message that can be shown to the user */
   error: string
+  /** Tells the reasons apart, for example `invalid_credentials` */
+  errorCode: DbAuthErrorCode
 }
 
 /**
@@ -163,9 +189,11 @@ export async function confirmPassword(
     // out, without checking the password, and this throws
     const json = await response.json()
 
-    return response.ok ? { ok: true } : { error: json.error }
+    return response.ok
+      ? { ok: true }
+      : { error: json.error, errorCode: toErrorCode(json.errorCode) }
   } catch {
-    return { error: 'Could not confirm who you are' }
+    return { error: 'Could not confirm who you are', errorCode: 'failed' }
   }
 }
 

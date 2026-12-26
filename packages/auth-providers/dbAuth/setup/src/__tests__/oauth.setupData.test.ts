@@ -74,6 +74,17 @@ describe('parseOAuthProviders', () => {
     expect(parseOAuthProviders(undefined)).toEqual([])
   })
 
+  it('returns an empty list for `--no-oauth`', () => {
+    expect(parseOAuthProviders(false)).toEqual([])
+  })
+
+  it('combines the values when the flag is repeated', () => {
+    expect(parseOAuthProviders(['google', 'github,google'])).toEqual([
+      'google',
+      'github',
+    ])
+  })
+
   it('parses a comma-separated list', () => {
     expect(parseOAuthProviders('google,github')).toEqual(['google', 'github'])
   })

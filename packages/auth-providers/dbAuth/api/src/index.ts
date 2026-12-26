@@ -13,4 +13,14 @@ export type {
 export * from './session.js'
 export * from './shared.js'
 export { authDecoder, createAuthDecoder } from './decoder.js'
-export * from './originValidation.js'
+export {
+  isProxiedRequest,
+  isRequestOriginTrusted,
+  requiresOriginValidation,
+  resolveRequestHost,
+  resolveRequestProtocol,
+} from '@cedarjs/api'
+export type {
+  OriginValidationConfig,
+  OriginValidationRequest,
+} from '@cedarjs/api'

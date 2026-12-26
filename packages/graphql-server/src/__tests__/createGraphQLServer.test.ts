@@ -35,3 +35,30 @@ describe('createGraphQLServer smoke-test', () => {
     expect(yoga).toBeTruthy()
   })
 })
+
+describe('createGraphQLServer with an error in the schema', () => {
+  const options = {
+    loggerConfig: { logger: createLogger({ options: { level: 'silent' } }) },
+    sdls: {},
+    services: {},
+    schemaOptions: { typeDefs: 'type Query { broken: NoSuchType }' },
+  }
+
+  it('exits the process', async () => {
+    const exit = vi.spyOn(process, 'exit').mockImplementation((code) => {
+      throw new Error(`process.exit(${code})`)
+    })
+
+    await expect(createGraphQLServer(options)).rejects.toThrow(
+      'process.exit(1)',
+    )
+
+    exit.mockRestore()
+  })
+
+  it('throws the error when exitOnSchemaError is false', async () => {
+    await expect(
+      createGraphQLServer({ ...options, exitOnSchemaError: false }),
+    ).rejects.toThrow('NoSuchType')
+  })
+})

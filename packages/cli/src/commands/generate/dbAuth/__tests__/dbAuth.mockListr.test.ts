@@ -40,6 +40,7 @@ const dbAuthTemplateFiles = [
   'login.tsx.template',
   'login.webAuthn.tsx.template',
   'login.oauth.tsx.template',
+  'passkeys.tsx.template',
   'resetPassword.tsx.template',
   'signup.tsx.template',
   'signup.oauth.tsx.template',

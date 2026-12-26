@@ -1,16 +1,18 @@
 import { CodeFileLoader } from '@graphql-tools/code-file-loader'
 import { loadTypedefs } from '@graphql-tools/load'
 import { mergeTypeDefs } from '@graphql-tools/merge'
-import type { DocumentNode, ObjectTypeDefinitionNode } from 'graphql'
+import type { DocumentNode } from 'graphql'
 import { Kind, visit } from 'graphql'
 
-import { rootSchema } from '@cedarjs/graphql-server'
+import {
+  assertRootFieldsHaveDirectives,
+  isExemptRootField,
+  rootSchema,
+} from '@cedarjs/graphql-server'
+import type { RootField } from '@cedarjs/graphql-server'
 import { getPaths } from '@cedarjs/project-config'
 
-import { isServerFileSetup, isRealtimeSetup } from './project.js'
-
-export const DIRECTIVE_REQUIRED_ERROR_MESSAGE =
-  'You must specify one of @requireAuth, @skipAuth or a custom directive'
+export { DIRECTIVE_REQUIRED_ERROR_MESSAGE } from '@cedarjs/graphql-server'
 
 export const DIRECTIVE_INVALID_ROLE_TYPES_ERROR_MESSAGE =
   'Please check that the requireAuth roles is a string or an array of strings.'
@@ -35,18 +37,11 @@ export const RESERVED_TYPES = [
 
 export function validateSchema(
   schemaDocumentNode: DocumentNode,
-  typesToCheck: string[] = ['Query', 'Mutation'],
+  typesToCheck: string[] = ['Query', 'Mutation', 'Subscription'],
 ) {
-  const validationOutput: string[] = []
+  const rootFields: RootField[] = []
   const reservedNameValidationOutput: Record<string, any> = []
   const directiveRoleValidationOutput: Record<string, any> = []
-
-  // If subscriptions are enabled with Cedar Realtime, then enforce a rule
-  // that a Subscription type needs to have an authentication directive applied,
-  // just as Query and Mutation require
-  if (isServerFileSetup() && isRealtimeSetup()) {
-    typesToCheck.push('Subscription')
-  }
 
   visit(schemaDocumentNode, {
     InterfaceTypeDefinition(typeNode) {
@@ -76,28 +71,17 @@ export function validateSchema(
         })
       }
       if (typesToCheck.includes(typeNode.name.value)) {
-        for (const field of typeNode.fields ||
-          ([] as ObjectTypeDefinitionNode[])) {
+        for (const field of typeNode.fields ?? []) {
           const fieldName = field.name.value
-          const fieldTypeName = typeNode.name.value
+          const rootField = {
+            typeName: typeNode.name.value,
+            fieldName,
+            directives: field.directives,
+          }
 
-          // TODO: Remove this when I remove the root schema
-          const isLegacyRedwoodQuery =
-            fieldName === 'redwood' && fieldTypeName === 'Query'
-          const isCedarQuery =
-            (fieldName === 'cedar' && fieldTypeName === 'Query') ||
-            // TODO: Remove this when I remove the root schema
-            (fieldName === 'cedarjs' && fieldTypeName === 'Query')
-          const isCurrentUserQuery =
-            fieldName === 'currentUser' && fieldTypeName === 'Query'
-          // skip validation for cedar query and currentUser
-          if (!(isCedarQuery || isCurrentUserQuery || isLegacyRedwoodQuery)) {
-            const hasDirective = field.directives?.length
+          rootFields.push(rootField)
 
-            if (!hasDirective) {
-              validationOutput.push(`${fieldName} ${fieldTypeName}`)
-            }
-
+          if (!isExemptRootField(rootField)) {
             // we want to check that the requireAuth directive roles argument value
             // is a string or an array of strings
             field.directives?.forEach((directive) => {
@@ -138,17 +122,7 @@ export function validateSchema(
     },
   })
 
-  if (validationOutput.length > 0) {
-    const fieldsWithoutDirectives = validationOutput.map(
-      (field) => `- ${field}`,
-    )
-
-    throw new Error(
-      `${DIRECTIVE_REQUIRED_ERROR_MESSAGE} for\n${fieldsWithoutDirectives.join(
-        '\n',
-      )} \n`,
-    )
-  }
+  assertRootFieldsHaveDirectives(rootFields)
 
   if (directiveRoleValidationOutput.length > 0) {
     const fieldWithInvalidRoleValues = directiveRoleValidationOutput.map(

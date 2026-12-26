@@ -411,7 +411,7 @@ That means anyone can request any query and invoke any Mutation.
 Whatever types and fields are defined in your SDL is data that anyone can access.
 
 But Cedar encourages being secure by default by defaulting all queries and mutations to have the `@requireAuth` directive when generating SDL or a service.
-When your app builds and your server starts up, Cedar checks that **all** queries and mutations have `@requireAuth`, `@skipAuth` or a custom directive applied.
+When your app builds and your server starts up, Cedar checks that **all** queries, mutations and subscriptions have `@requireAuth`, `@skipAuth` or a custom directive applied. See [Verifying GraphQL Schema](graphql.md#verifying-graphql-schema) for what's checked when.
 
 If not, then your build will fail:
 

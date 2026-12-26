@@ -233,14 +233,20 @@ export interface OAuthRedirects {
   afterLogin: string
   /** Defaults to `afterLogin` when omitted. */
   afterSignup?: string
-  /** Defaults to `afterLogin` when omitted. */
+  /**
+   * Where users go when they have linked an account, or confirmed who they are,
+   * if the page that started it didn't pass `returnTo` to `getOAuthUrl()`.
+   * Defaults to `afterLogin` when omitted.
+   */
   afterLink?: string
-  /** Defaults to `afterLink`, and then to `afterLogin`, when omitted. */
-  afterConfirm?: string
   /**
    * Path or absolute URL to send the browser to on failure. The stable
    * error code is appended as `?error=<code>&provider=<name>` (additional
    * existing query params are preserved).
+   *
+   * When a logged-in user fails to link an account or to confirm who they are,
+   * they go to the `returnTo` that was passed to `getOAuthUrl()` instead, if
+   * there is one. It gets the same query params.
    */
   error: string
 }

@@ -96,7 +96,6 @@
     "@cedarjs/fastify-web": "workspace:*",
     "@cedarjs/project-config": "workspace:*",
     "@cedarjs/web-server": "workspace:*",
-    "@fastify/multipart": "catalog:",
     "@fastify/url-data": "catalog:",
     "ansis": "catalog:",
     "dotenv-defaults": "catalog:",

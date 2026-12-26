@@ -1,4 +1,4 @@
-import { startAuthentication } from '@simplewebauthn/browser'
+import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 import { vi, beforeEach, describe, it, expect } from 'vitest'
 
 import { createDbAuthClient } from '../dbAuth.js'
@@ -9,7 +9,7 @@ globalThis.RWJS_API_URL = '/.redwood/functions'
 vi.mock('@simplewebauthn/browser', () => {
   return {
     platformAuthenticatorIsAvailable: () => {},
-    startRegistration: () => {},
+    startRegistration: vi.fn(),
     startAuthentication: vi.fn(),
   }
 })
@@ -104,18 +104,37 @@ describe('webAuthn', () => {
     expect(mockOpen).toHaveBeenCalledTimes(2)
   })
 
-  it('tells when the server does not have the passkey', async () => {
+  it.each([
+    {
+      response: { error: 'Not here', errorCode: 'passkey_not_found' },
+      name: 'WebAuthnDeviceNotFoundError',
+      message: 'WebAuthn device not found',
+      code: 'passkey_not_found',
+    },
+    {
+      response: { error: 'You are banned', errorCode: 'login_rejected' },
+      name: 'WebAuthnAuthenticationError',
+      message: 'You are banned',
+      code: 'login_rejected',
+    },
+    {
+      response: { error: 'Something new', errorCode: 'unknown_code' },
+      name: 'WebAuthnAuthenticationError',
+      message: 'Something new',
+      code: 'failed',
+    },
+  ])('tells why the server said no: $code', async ({ response, ...error }) => {
     mockSend.mockImplementation((body) => {
       if (body) {
         xhrMock.status = 400
-        xhrMock.responseText = '{"error":"Credentials not found"}'
+        xhrMock.responseText = JSON.stringify(response)
       }
     })
 
     try {
-      await expect(new WebAuthnClient().authenticate()).rejects.toMatchObject({
-        name: 'WebAuthnDeviceNotFoundError',
-      })
+      await expect(new WebAuthnClient().authenticate()).rejects.toMatchObject(
+        error,
+      )
     } finally {
       mockSend.mockReset()
       xhrMock.status = 200
@@ -232,14 +251,6 @@ describe('webAuthn', () => {
       errorCode: 'canceled',
     })
 
-    vi.mocked(startAuthentication).mockRejectedValueOnce(
-      new Error('Credentials not found'),
-    )
-    expect(await dbAuthClient.login({ webAuthn: true })).toEqual({
-      error: 'WebAuthn device not found',
-      errorCode: 'passkey_not_found',
-    })
-
     vi.mocked(startAuthentication).mockRejectedValueOnce(new Error('Other'))
     expect(await dbAuthClient.login({ webAuthn: true })).toEqual({
       error: 'Error while authenticating: Other',
@@ -268,6 +279,18 @@ describe('webAuthn', () => {
       xhrMock.status = 200
       xhrMock.responseText = '{}'
     }
+  })
+
+  it('tells when the user cancels register()', async () => {
+    const canceled = new Error('See: https://www.w3.org/TR/webauthn-2/')
+    canceled.name = 'NotAllowedError'
+    vi.mocked(startRegistration).mockRejectedValueOnce(canceled)
+
+    await expect(new WebAuthnClient().register()).rejects.toMatchObject({
+      name: 'WebAuthnRegistrationError',
+      message: 'Adding the passkey was canceled or timed out',
+      code: 'canceled',
+    })
   })
 
   it('uses default rwjs api url when calling register()', async () => {

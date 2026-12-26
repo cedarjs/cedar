@@ -35,6 +35,12 @@ const FIXTURE_PATH = path.resolve(
 
 const CHALLENGE_COOKIE = 'passkey-login-challenge'
 const SIGNUP_CHALLENGE_COOKIE = 'passkey-signup-challenge'
+const AAGUID = 'bada5566-a7aa-401f-bd96-45619a55120d'
+
+type WebAuthnOptions = Extract<
+  DbAuthHandlerOptions['webAuthn'],
+  { credentialFields: object }
+>
 
 type DbRecord = Record<string, unknown>
 type Where = { where: DbRecord }
@@ -324,8 +330,13 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
   }
 
   /** The login failed, and the only cookie in the response clears the challenge */
-  const expectRejected = (response: TestResponse, error: string | RegExp) => {
+  const expectRejected = (
+    response: TestResponse,
+    error: string | RegExp,
+    errorCode = 'failed',
+  ) => {
     expect(response.body.error).toMatch(error)
+    expect(response.body.errorCode).toBe(errorCode)
     expect(response.statusCode).toBe(400)
     expect(response.setCookies).toEqual([
       expect.stringMatching(
@@ -612,6 +623,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
           new SoftwarePasskey().authenticate(authOptions.body),
         ),
         'Credentials not found',
+        'passkey_not_found',
       )
     })
 
@@ -729,8 +741,50 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         () => Promise.reject(new Error('You are banned')),
       ]) {
         setLogin({ handler, expires: 60 })
-        expectRejected(await logInWith(passkey), 'You are banned')
+        expectRejected(
+          await logInWith(passkey),
+          'You are banned',
+          'login_rejected',
+        )
       }
+    })
+
+    it('is called after login.beforeLookup(), which has no username', async () => {
+      const passkey = await registerPasskey()
+      const handler = vi.fn(async (user) => user)
+      const beforeLookup = vi.fn()
+      setLogin({ beforeLookup, handler, expires: 60 })
+
+      expectLoggedIn(await logInWith(passkey), 1)
+      expect(beforeLookup.mock.calls).toEqual([[{ username: undefined }]])
+
+      handler.mockClear()
+      db.userCredential.findFirst.mockClear()
+      beforeLookup.mockRejectedValue(new Error('Too many attempts'))
+
+      expectRejected(
+        await logInWith(passkey),
+        'Too many attempts',
+        'login_rejected',
+      )
+      expect(db.userCredential.findFirst).not.toHaveBeenCalled()
+      expect(handler).not.toHaveBeenCalled()
+    })
+
+    it('has a message when it throws an error without one', async () => {
+      const passkey = await registerPasskey()
+      setLogin({
+        handler: () => {
+          throw new Error()
+        },
+        expires: 60,
+      })
+
+      expectRejected(
+        await logInWith(passkey),
+        'You are not allowed to log in',
+        'login_rejected',
+      )
     })
 
     it('keeps the user out when it does not return a user', async () => {
@@ -786,7 +840,11 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       const capturedCookies = new Map(browser.cookies)
       const assertion = passkey.authenticate(authOptions.body)
 
-      expectRejected(await browser.logIn(assertion), 'You are banned')
+      expectRejected(
+        await browser.logIn(assertion),
+        'You are banned',
+        'login_rejected',
+      )
       expect(Number(db.userCredential.records[0].counter)).toBeGreaterThan(
         counterBefore,
       )
@@ -817,7 +875,11 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         expires: 60,
       })
 
-      expectRejected(await logInWith(passkey), 'You are banned')
+      expectRejected(
+        await logInWith(passkey),
+        'You are banned',
+        'login_rejected',
+      )
     })
   })
 
@@ -907,6 +969,36 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       ])
     })
 
+    it("saves the passkey's AAGUID in the field that the app has for it", async () => {
+      const webAuthn = options.webAuthn as WebAuthnOptions
+      webAuthn.credentialFields.aaguid = 'providerId'
+      webAuthn.allowedCredentialFields = ['providerId']
+      const passkey = new SoftwarePasskey({ aaguid: AAGUID })
+
+      await registerPasskey(1, passkey)
+
+      expect(db.userCredential.records[0].providerId).toBe(AAGUID)
+      expect((await list(logInAs(1))).body).toEqual([
+        {
+          id: passkey.id,
+          transports: ['internal', 'hybrid'],
+          providerId: AAGUID,
+        },
+      ])
+    })
+
+    it("does not save the AAGUID when the app doesn't have a field for it", async () => {
+      await registerPasskey(1, new SoftwarePasskey({ aaguid: AAGUID }))
+
+      expect(Object.keys(db.userCredential.records[0]).sort()).toEqual([
+        'counter',
+        'credentialId',
+        'ownerId',
+        'publicKey',
+        'transports',
+      ])
+    })
+
     it('requires a logged in user', async () => {
       const passkey = await registerPasskey()
 
@@ -950,6 +1042,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       expectRejected(
         await visitor.logIn(first.authenticate(authOptions.body)),
         'Credentials not found',
+        'passkey_not_found',
       )
     })
 
@@ -963,6 +1056,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
 
       expect(response.statusCode).toBe(400)
       expect(response.body.error).toBe('Credentials not found')
+      expect(response.body.errorCode).toBe('passkey_not_found')
       expect(savedIds()).toHaveLength(3)
     })
 
@@ -1268,6 +1362,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
 
       expect(response.statusCode).toBe(400)
       expect(response.body.error).toBe("You don't have a passkey")
+      expect(response.body.errorCode).toBe('passkey_not_found')
     })
 
     it("rejects another user's passkey", async () => {
@@ -1279,6 +1374,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
 
       expect(response.statusCode).toBe(400)
       expect(response.body.error).toBe('Credentials not found')
+      expect(response.body.errorCode).toBe('passkey_not_found')
       expect(isConfirmed(browser)).toBe(false)
     })
 
@@ -1542,6 +1638,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
 
       const noPassword = await confirmPassword(logInAs(2), PASSWORD)
       expect(noPassword.body.error).toMatch('does not have a password')
+      expect(noPassword.body.errorCode).toBe('password_not_set')
 
       options.login = { enabled: false }
       const noLogin = await confirmPassword(logInAs(1), PASSWORD)
@@ -1726,8 +1823,10 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     const expectSignupRejected = (
       response: TestResponse,
       error: string | RegExp,
+      errorCode = 'failed',
     ) => {
       expect(response.body.error).toMatch(error)
+      expect(response.body.errorCode).toBe(errorCode)
       expect(response.statusCode).toBe(400)
       expect(response.setCookies).toEqual([
         expect.stringMatching(
@@ -1735,6 +1834,44 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         ),
       ])
     }
+
+    it('calls signup.beforeLookup() each time the username is checked', async () => {
+      const beforeLookup = vi.fn()
+      setSignup({ beforeLookup })
+
+      const response = await signUpWith(new SoftwarePasskey())
+      expect(response.statusCode).toBe(201)
+      expect(beforeLookup.mock.calls).toEqual([
+        [{ username: '7@example.com' }],
+        [{ username: '7@example.com' }],
+      ])
+    })
+
+    it('stops when signup.beforeLookup() throws', async () => {
+      const beforeLookup = vi.fn()
+      setSignup({ beforeLookup })
+      const browser = new Browser()
+      const signupOptions = await getSignupOptions(browser, '7@example.com')
+
+      db.user.findFirst.mockClear()
+      beforeLookup.mockRejectedValue(new Error('Too many attempts'))
+
+      expect(
+        await getSignupOptions(new Browser(), 'a@example.com'),
+      ).toMatchObject({
+        statusCode: 400,
+        body: { error: 'Too many attempts', errorCode: 'failed' },
+      })
+      expectSignupRejected(
+        await signUp(browser, {
+          username: '7@example.com',
+          passkey: new SoftwarePasskey().register(signupOptions.body),
+        }),
+        'Too many attempts',
+      )
+      expect(db.user.findFirst).not.toHaveBeenCalled()
+      expectNoUser()
+    })
 
     it('creates the user, saves the passkey and logs the user in', async () => {
       const passkey = new SoftwarePasskey()
@@ -1776,6 +1913,23 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       ])
 
       expectLoggedIn(await logInWith(passkey), 7)
+    })
+
+    it('gives the handler the AAGUID when the app has a field for it', async () => {
+      const webAuthn = options.webAuthn as WebAuthnOptions
+      webAuthn.credentialFields.aaguid = 'providerId'
+
+      await signUpWith(new SoftwarePasskey({ aaguid: AAGUID }))
+
+      const { passkey } = signupHandler.mock.calls[0][0]
+      expect(passkey.credential.aaguid).toBe(AAGUID)
+    })
+
+    it("leaves the AAGUID out when the app doesn't have a field for it", async () => {
+      await signUpWith(new SoftwarePasskey({ aaguid: AAGUID }))
+
+      const { passkey } = signupHandler.mock.calls[0][0]
+      expect(passkey.credential).not.toHaveProperty('aaguid')
     })
 
     it('does not create anything until the browser has created a passkey', async () => {
@@ -1982,6 +2136,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
             passkey: new SoftwarePasskey().register(body),
           }),
           'username is required',
+          'field_required',
         )
         expectNoUser()
       },
@@ -2052,18 +2207,21 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         'signup is disabled',
         () => (options.signup = { enabled: false }),
         'Signup flow is not enabled',
+        'flow_not_enabled',
       ],
       [
         'WebAuthn is disabled',
         () => (options.webAuthn = { enabled: false }),
         'WebAuthn is not enabled',
+        'flow_not_enabled',
       ],
       [
         'there is no field for the user handle',
         () => delete options.authFields.userHandle,
         'add a user handle field to your user model',
+        'failed',
       ],
-    ])('is rejected when %s', async (_reason, configure, error) => {
+    ])('is rejected when %s', async (_reason, configure, error, errorCode) => {
       const browser = new Browser()
       const { body } = await getSignupOptions(browser, '7@example.com')
       configure()
@@ -2078,6 +2236,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
           passkey: new SoftwarePasskey().register(body),
         }),
         error,
+        errorCode,
       )
       expectNoUser()
     })

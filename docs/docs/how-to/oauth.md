@@ -175,7 +175,7 @@ export const handler = async (event, context) => {
 }
 ```
 
-The only part you're expected to edit by hand is that `signup.handler` — decide what to do when the provider doesn't return an email (some GitHub accounts keep theirs private), and add any other user fields you want to populate on first sign-in. If you want to keep some users out, do that in `login.handler` (see [Keeping users out](#keeping-users-out)). Everything else — routing, redirect URIs, provider config — is generated so that re-running setup with a different `--oauth` list stays idempotent instead of requiring manual surgery.
+The only part you're expected to edit by hand is that `signup.handler` — decide what to do when the provider doesn't return an email (some GitHub accounts keep theirs private), and add any other user fields you want to populate on first sign-in. If you want to keep some users out, do that in `login.handler` (see [Keeping users out](#keeping-users-out)). Everything else — routing, redirect URIs, provider config — is generated. To change the providers later, either edit them in this file, or re-run setup with a different `--oauth` list and let it overwrite the file. Overwriting replaces your own changes too, so copy them back afterwards.
 
 Update `apiUrl` at the top of the file (or however you already derive your deployed api URL) once you know your production host — it's used to build every provider's redirect URI.
 
@@ -197,9 +197,9 @@ Every provider supports five distinct account flows, and the whole point of sepa
 - **`signup`** — creates a new user and a new identity row. If the provider identity is already linked, this behaves like a login instead, including the call to `login.handler()`. If the provider's email matches an existing account's `username` field, it fails with `email_in_use` — the fix is for the user to log in with a password (or another linked provider) and link this provider from there, not to create a second account.
 - **`link`** — attaches a provider identity to the account of the currently logged-in dbAuth user. Requires a valid session cookie; fails with `not_authenticated` otherwise. The user also has to [confirm who they are](#confirming-who-the-user-is) first, or it fails with `confirmation_required`. The same account has to be logged in from start to finish; if another account is logged in when the provider redirects back, the flow fails with `account_changed` and nothing is linked. If the identity is already linked to a _different_ account, it fails with `identity_in_use`.
 - **`confirm`** — lets the logged-in user [confirm who they are](#confirming-who-the-user-is) with a provider they have already linked. It doesn't change anything in your database, or who is logged in. If the provider identity isn't linked to the logged-in user's account, it fails with `unknown_identity`.
-- **`unlink`** — removes a provider identity from the current user's account. It needs the same confirmation as `link`. Unlike the other flows, this is a JSON `POST`, not a redirect round trip. It refuses to remove the last identity from an account that has no password set (`cannot_unlink_last_identity`) — otherwise there would be no way left to log in to the account. A user who wants to do that can set a password first, with the [forgot password](../auth/dbauth.md#forgotpasswordhandler) flow. It also requires the request to come from a trusted `Origin` — the app's own origin by default, or one listed in `trustedOrigins`/`cors.origin` (see [`trustedOrigins`](../auth/dbauth.md#trustedorigins)) — as a CSRF defense; a request from an untrusted origin fails with `untrusted_origin`.
+- **`unlink`** — removes a provider identity from the current user's account. It needs the same confirmation as `link`. Unlike the other flows, this is a JSON `POST`, not a redirect round trip. It refuses to remove the last identity from an account that has no password set, or from any account if password logins are disabled with `login.enabled: false` (`cannot_unlink_last_identity`) — otherwise there would be no way left to log in to the account. If password logins are enabled, a user who wants to do that can set a password first, with the [forgot password](../auth/dbauth.md#forgotpasswordhandler) flow. It also requires the request to come from a trusted `Origin` — the app's own origin by default, or one listed in `trustedOrigins`/`cors.origin` (see [`trustedOrigins`](../auth/dbauth.md#trustedorigins)) — as a CSRF defense; a request from an untrusted origin fails with `untrusted_origin`.
 
-`login`, `signup`, `link`, and `confirm` are started by navigating the full page to the provider's `authorize` URL (`?flow=login|signup|link|confirm`, default `login`) and end with a `302` redirect back into your app — either to `redirects.afterLogin` / `afterSignup` / `afterLink` / `afterConfirm` on success, or to `redirects.error` with `?error=<code>&provider=<name>` appended on failure. `unlink` returns `{ ok: true }` or `{ error: <code> }` directly.
+`login`, `signup`, `link`, and `confirm` are started by navigating the full page to the provider's `authorize` URL (`?flow=login|signup|link|confirm`, default `login`) and end with a `302` redirect back into your app — either to `redirects.afterLogin` / `afterSignup` / `afterLink` on success, or to `redirects.error` with `?error=<code>&provider=<name>` appended on failure. `link` and `confirm` can also [come back to the page that started them](#coming-back-to-the-same-page). `unlink` returns `{ ok: true }` or `{ error: <code> }` directly.
 
 The full set of error codes that can appear on the error redirect (or in the `unlink` JSON body):
 
@@ -216,7 +216,7 @@ The full set of error codes that can appear on the error redirect (or in the `un
 | `confirmation_required`       | `link` or `unlink` flow, but the user hasn't [confirmed who they are](#confirming-who-the-user-is).                                                           |
 | `account_changed`             | `link` or `confirm` flow, but the logged-in account isn't the one that started it, e.g. because someone else logged in while the provider's page was open.    |
 | `flow_not_enabled`            | `signup` flow, but `signup.enabled` is `false`.                                                                                                               |
-| `cannot_unlink_last_identity` | `unlink` flow, but this is the account's last identity and it has no password.                                                                                |
+| `cannot_unlink_last_identity` | `unlink` flow, but this is the account's last identity and the user can't log in with a password.                                                             |
 | `untrusted_origin`            | `unlink` flow, but the request's `Origin` header isn't trusted (CSRF defense — see [`trustedOrigins`](../auth/dbauth.md#trustedorigins)).                     |
 | `server_error`                | Anything unexpected — the real error is logged server-side, never sent to the client.                                                                         |
 
@@ -243,6 +243,18 @@ The browser is redirected to `redirects.error` with the `login_rejected` code. T
 
 It's not called for the `link` and `confirm` flows, where the user is already logged in, or when `signup` creates a new account. Throw in `signup.handler()` to stop a signup.
 
+### Coming back to the same page
+
+Pass `returnTo` when a logged-in user links an account or [confirms who they are](#confirming-who-the-user-is):
+
+```tsx
+getOAuthUrl('github', { flow: 'link', returnTo: routes.account() })
+```
+
+The browser comes back to that page when the user is done. If they cancel, or something goes wrong, the page gets `?error=<code>&provider=<name>`. Show the error with `getOAuthError()`, like the [generated login page](#generated-pages-and-the-web-client-api) does.
+
+`returnTo` has to be a path in your app, like `/account`, of at most 1000 characters. Other URLs are ignored, so that nobody can use your app to send people to another site. Without `returnTo`, users go to `redirects.afterLink`, and errors go to `redirects.error`. That's usually the login page, which sends users who are logged in somewhere else. Errors also go there if the user has been logged out, or took so long that the flow expired.
+
 ### Confirming who the user is
 
 Users have to confirm who they are every time they link or unlink an account. Otherwise someone with a stolen session could link their own Google account, and use it to log in from then on. Logging in doesn't count as a confirmation.
@@ -255,6 +267,7 @@ import {
   getOAuthUrl,
   unlinkOAuthProvider,
 } from '@cedarjs/auth-dbauth-web/oauth'
+import { routes } from '@cedarjs/router'
 
 const linkGitHub = async (password: string) => {
   const result = await confirmPassword(password)
@@ -264,7 +277,10 @@ const linkGitHub = async (password: string) => {
     return
   }
 
-  window.location.href = getOAuthUrl('github', { flow: 'link' })
+  window.location.href = getOAuthUrl('github', {
+    flow: 'link',
+    returnTo: routes.account(),
+  })
 }
 ```
 
@@ -273,10 +289,17 @@ Do the same before you call `unlinkOAuthProvider()`. In an app that uses passkey
 Users without a password or a passkey confirm with a provider they have already linked. That's a link, like the ones for logging in:
 
 ```tsx
-<a href={getOAuthUrl('google', { flow: 'confirm' })}>Confirm with Google</a>
+<a
+  href={getOAuthUrl('google', {
+    flow: 'confirm',
+    returnTo: routes.account(),
+  })}
+>
+  Confirm with Google
+</a>
 ```
 
-The browser comes back to `redirects.afterConfirm`, and the user then has a minute to link or unlink an account. `afterConfirm` defaults to `afterLink`, so set at least one of them to the page where users manage their accounts.
+When they come back, they have a minute to link or unlink an account.
 
 The provider decides if the user has to log in there. Someone who is already logged in to Google or GitHub in the same browser usually doesn't have to. That stops someone who has stolen the session, but not someone who is using the user's computer. A custom strategy can ask the provider for a new login when `ctx.flow` is `'confirm'`, if the provider supports that.
 
@@ -312,8 +335,8 @@ The signup page uses the same buttons with `{ flow: 'signup' }`. These have to b
 
 The web client exports four functions:
 
-- **`getOAuthUrl(provider, options?)`** — builds the absolute `authorize` URL for a provider. `options.flow` defaults to `'login'`; pass `'signup'`, `'link'` or `'confirm'` as needed.
-- **`confirmPassword(password, options?)`** — lets the logged-in user [confirm who they are](#confirming-who-the-user-is) with their password, and resolves to `{ ok: true }` or `{ error: <message> }`.
+- **`getOAuthUrl(provider, options?)`** — builds the absolute `authorize` URL for a provider. `options.flow` defaults to `'login'`; pass `'signup'`, `'link'` or `'confirm'` as needed. For `'link'` and `'confirm'`, `options.returnTo` is [the page to come back to](#coming-back-to-the-same-page).
+- **`confirmPassword(password, options?)`** — lets the logged-in user [confirm who they are](#confirming-who-the-user-is) with their password, and resolves to `{ ok: true }` or `{ error: <message>, errorCode: <code> }`. See [the codes](../auth/dbauth.md#telling-errors-apart).
 - **`unlinkOAuthProvider(provider, options?)`** — `POST`s to the `unlink` route with credentials included, and resolves to `{ ok: true }` or `{ error: <code> }`.
 - **`getOAuthError(searchParams)`** — extracts and narrows the `?error=<code>` query param from `window.location.search` (or a `URLSearchParams`) after a failed redirect; returns `null` if there's no recognized error code present.
 

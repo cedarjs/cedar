@@ -232,6 +232,16 @@ async function findWorkspaceManifests(
     .filter((manifestPath) => fs.existsSync(manifestPath))
 }
 
+// `@graphql-tools/wrap` 12.0.9 and `@graphql-tools/delegate` 14.0.8 are published
+// with `workspace:*` dependencies, which can't be installed from npm. Yarn picks
+// the highest version in a range, so projects without a lockfile would get them.
+// npm and pnpm use the `latest` tag, which points to the versions here. Can be
+// removed when higher versions of both have been published
+const WORKING_GRAPHQL_TOOLS_VERSIONS = {
+  '@graphql-tools/wrap@npm:^12.0.0': '12.0.8',
+  '@graphql-tools/delegate@npm:^14.0.7': '14.0.7',
+}
+
 export async function updateResolutions(projectPath: string) {
   const packageManager = await detectPackageManager(projectPath)
 
@@ -428,6 +438,7 @@ export async function updateResolutions(projectPath: string) {
       ...projectPackageJson,
       resolutions: {
         ...projectPackageJson.resolutions,
+        ...WORKING_GRAPHQL_TOOLS_VERSIONS,
         ...resolutions,
         ...reactResolutions,
       },

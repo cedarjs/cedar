@@ -17,10 +17,16 @@ import type { CorsConfig, CorsContext, PartialRequest } from '@cedarjs/api'
 import {
   createCorsContext,
   isFetchApiRequest,
+  isProxiedRequest,
+  isRequestOriginTrusted,
   normalizeRequest,
+  requiresOriginValidation,
+  resolveRequestHost,
+  resolveRequestProtocol,
 } from '@cedarjs/api'
 
 import * as DbAuthError from './errors.js'
+import type { DbAuthErrorCode } from './errors.js'
 import {
   createIdentityConfirmationCookie,
   requireIdentityConfirmation,
@@ -34,13 +40,6 @@ import {
   encodeLoginChallenge,
   LOGIN_CHALLENGE_COOKIE_NAME,
 } from './loginChallenge.js'
-import {
-  isProxiedRequest,
-  isRequestOriginTrusted,
-  requiresOriginValidation,
-  resolveRequestHost,
-  resolveRequestProtocol,
-} from './originValidation.js'
 import {
   buildCookieAttributes,
   createAuthProviderCookieString,
@@ -85,6 +84,14 @@ interface SignupFlowOptions<TUserAttributes = Record<string, unknown>> {
    */
   enabled?: boolean
   /**
+   * Called before dbAuth checks if the username is taken. Throw an error to stop
+   * the signup, for example when there have been too many attempts. `signUp()`
+   * returns the message.
+   *
+   * A signup with a passkey checks the username twice, and calls this both times
+   */
+  beforeLookup?: (params: { username: string }) => void | Promise<void>
+  /**
    * Whatever you want to happen to your data on new user signup. Redwood will
    * check for duplicate usernames before calling this handler. At a minimum
    * you need to save the `username`, `hashedPassword` and `salt` to your
@@ -124,6 +131,12 @@ interface ForgotPasswordFlowOptions<TUser = UserType> {
    * Needs to be explicitly set to false to disable the flow
    */
   enabled?: boolean
+  /**
+   * Called before dbAuth looks for the user. Throw an error to stop the request,
+   * for example when there have been too many attempts. `forgotPassword()` returns
+   * the message
+   */
+  beforeLookup?: (params: { username: string }) => void | Promise<void>
   handler: (user: TUser, token: string) => any
   errors?: {
     usernameNotFound?: string
@@ -140,6 +153,14 @@ interface LoginFlowOptions<TUser = UserType> {
    * controlled by `webAuthn.enabled`
    */
   enabled?: boolean
+  /**
+   * Called before dbAuth looks for the user. Throw an error to stop the login, for
+   * example when there have been too many attempts. `logIn()` returns the message.
+   *
+   * Called for both username/password logins and passkey logins. `username` is
+   * `undefined` for passkey logins, because the passkey tells who the user is
+   */
+  beforeLookup?: (params: { username?: string }) => void | Promise<void>
   /**
    * Anything you want to happen before logging the user in. This can include
    * throwing an error to prevent login. If you do want to allow login, this
@@ -229,6 +250,11 @@ interface WebAuthnFlowOptions<TUser = UserType> {
     publicKey: string
     transports: string
     counter: string
+    /**
+     * Holds the passkey's AAGUID, which identifies the password manager or type
+     * of security key that it's in. Optional, and not saved without this
+     */
+    aaguid?: string
   }
   /**
    * Fields of your credential model that logged in users get when they list their
@@ -387,6 +413,8 @@ export interface SignupPasskey {
     publicKey: Uint8Array<ArrayBuffer>
     transports: string
     counter: number
+    /** Only set when `webAuthn.credentialFields.aaguid` is */
+    aaguid?: string
   }
 }
 
@@ -423,9 +451,12 @@ type Params = AuthenticationResponseJSON &
     [key: string]: any
   }
 
-type RegisteredCredential = NonNullable<
+type RegistrationInfo = NonNullable<
   VerifiedRegistrationResponse['registrationInfo']
->['credential']
+>
+
+type RegisteredCredential = RegistrationInfo['credential'] &
+  Pick<RegistrationInfo, 'aaguid'>
 
 type AuthenticationInfo = VerifiedAuthenticationResponse['authenticationInfo']
 
@@ -658,7 +689,7 @@ export class DbAuthHandler<
       const method = await this._getAuthMethod()
 
       // get the auth method the incoming request is trying to call
-      if (!DbAuthHandler.METHODS.includes(method)) {
+      if (!method) {
         return this.createResponse(this._notFound(), corsHeaders)
       }
 
@@ -698,19 +729,20 @@ export class DbAuthHandler<
     } catch (e) {
       if (e instanceof DbAuthError.WrongVerbError) {
         return this.createResponse(this._notFound(), corsHeaders)
-      } else if (e instanceof DbAuthError.UntrustedOriginError) {
-        return this.createResponse(this._forbidden(e.message), corsHeaders)
-      } else if (e instanceof DbAuthError.IdentityNotConfirmedError) {
-        return this.createResponse(
-          this._forbidden(e.message, 'confirmation_required'),
-          corsHeaders,
-        )
-      } else {
-        return this.createResponse(
-          this._badRequest((e instanceof Error && e.message) || String(e)),
-          corsHeaders,
-        )
       }
+
+      const message = (e instanceof Error && e.message) || String(e)
+      const errorCode = DbAuthError.getErrorCode(e)
+      const isForbidden =
+        e instanceof DbAuthError.UntrustedOriginError ||
+        e instanceof DbAuthError.IdentityNotConfirmedError
+
+      return this.createResponse(
+        isForbidden
+          ? this._forbidden(message, errorCode)
+          : this._badRequest(message, errorCode),
+        corsHeaders,
+      )
     }
   }
 
@@ -867,6 +899,11 @@ export class DbAuthHandler<
           ?.usernameRequired || `Username is required`,
       )
     }
+
+    await (
+      this.options.forgotPassword as ForgotPasswordFlowOptions
+    ).beforeLookup?.({ username })
+
     let user
 
     try {
@@ -912,10 +949,8 @@ export class DbAuthHandler<
         this.options.forgotPassword as ForgotPasswordFlowOptions
       ).handler(this._sanitizeUser(user), token)
 
-      return [
-        response ? JSON.stringify(response) : '',
-        this._deleteSessionHeader,
-      ]
+      // The web side parses the body as JSON, so it can't be empty
+      return [JSON.stringify(response || {}), this._deleteSessionHeader]
     } else {
       throw new DbAuthError.UsernameNotFoundError(
         (this.options.forgotPassword as ForgotPasswordFlowOptions)?.errors
@@ -957,6 +992,20 @@ export class DbAuthHandler<
     return this._loginResponse(handlerUser)
   }
 
+  // Lets the app stop a login before the user is looked up. Passkey logins don't
+  // have a username
+  async _callLoginBeforeLookup(username?: string) {
+    const { beforeLookup } = this.options.login as Partial<LoginFlowOptions>
+
+    try {
+      await beforeLookup?.({ username })
+    } catch (e) {
+      throw new DbAuthError.LoginRejectedError(
+        e instanceof Error ? e.message : String(e),
+      )
+    }
+  }
+
   // Lets the app decide if a user that has proven who they are can log in.
   // Returns the user to log in, and throws if they should be kept out
   async _callLoginHandler(
@@ -970,7 +1019,15 @@ export class DbAuthHandler<
       return user
     }
 
-    const handlerUser = await handler(user)
+    let handlerUser: Awaited<ReturnType<typeof handler>>
+
+    try {
+      handlerUser = await handler(user)
+    } catch (e) {
+      throw new DbAuthError.LoginRejectedError(
+        e instanceof Error ? e.message : String(e),
+      )
+    }
 
     if (handlerUser?.[this.options.authFields.id] == null) {
       throw new DbAuthError.NoUserIdError()
@@ -1021,10 +1078,9 @@ export class DbAuthHandler<
     const [legacyHashedPassword] = legacyHashPassword(password, salt)
 
     if (
-      (!(this.options.resetPassword as ResetPasswordFlowOptions)
+      !(this.options.resetPassword as ResetPasswordFlowOptions)
         .allowReusedPassword &&
-        storedHash === hashedPassword) ||
-      storedHash === legacyHashedPassword
+      (storedHash === hashedPassword || storedHash === legacyHashedPassword)
     ) {
       throw new DbAuthError.ReusedPasswordError(
         (this.options.resetPassword as ResetPasswordFlowOptions)?.errors
@@ -1113,7 +1169,7 @@ export class DbAuthHandler<
   // decides who the user is
   async webAuthnAuthenticate(): Promise<AuthMethodOutput> {
     if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     // Sent whether it works or fails, so that the browser starts every attempt
@@ -1139,6 +1195,8 @@ export class DbAuthHandler<
         )
       }
 
+      await this._callLoginBeforeLookup()
+
       const { credential, user } = await this._findAssertionOwner()
 
       const authenticationInfo = await this._verifyAssertion({
@@ -1158,7 +1216,10 @@ export class DbAuthHandler<
       return [body, headers]
     } catch (e) {
       return [
-        { error: e instanceof Error ? e.message : String(e) },
+        {
+          error: e instanceof Error ? e.message : String(e),
+          errorCode: DbAuthError.getErrorCode(e),
+        },
         new Headers([['set-cookie', clearChallengeCookie]]),
         { statusCode: 400 },
       ]
@@ -1181,7 +1242,7 @@ export class DbAuthHandler<
     })
 
     if (!credential) {
-      throw new DbAuthError.WebAuthnError('Credentials not found')
+      throw new DbAuthError.PasskeyNotFoundError()
     }
 
     const user = await this.dbAccessor.findFirst({
@@ -1191,7 +1252,7 @@ export class DbAuthHandler<
     })
 
     if (!user) {
-      throw new DbAuthError.WebAuthnError('Credentials not found')
+      throw new DbAuthError.PasskeyNotFoundError()
     }
 
     return { credential, user }
@@ -1339,7 +1400,7 @@ export class DbAuthHandler<
       await import('@simplewebauthn/server')
 
     if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     const webAuthnOptions = this.options.webAuthn
@@ -1369,7 +1430,7 @@ export class DbAuthHandler<
   // something sensitive. The browser only offers the passkeys that belong to them
   async webAuthnConfirmOptions(): Promise<AuthMethodOutput> {
     if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     const { generateAuthenticationOptions } =
@@ -1381,7 +1442,7 @@ export class DbAuthHandler<
 
     // The browser would offer all passkeys if the list was empty
     if (credentials.length === 0) {
-      throw new DbAuthError.WebAuthnError("You don't have a passkey")
+      throw new DbAuthError.PasskeyNotFoundError("You don't have a passkey")
     }
 
     const confirmOptions = await generateAuthenticationOptions({
@@ -1413,7 +1474,7 @@ export class DbAuthHandler<
   // cookie in the response is what lets them do something sensitive
   async webAuthnConfirm(): Promise<AuthMethodOutput> {
     if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     const { authFields } = this.options
@@ -1438,7 +1499,7 @@ export class DbAuthHandler<
     // The browser is asked to only use the user's own passkeys, but nothing
     // forces it to
     if (owner[authFields.id] !== user[authFields.id]) {
-      throw new DbAuthError.WebAuthnError('Credentials not found')
+      throw new DbAuthError.PasskeyNotFoundError()
     }
 
     const authenticationInfo = await this._verifyAssertion({
@@ -1671,7 +1732,10 @@ export class DbAuthHandler<
       return [body, headers, options]
     } catch (e) {
       return [
-        { error: e instanceof Error ? e.message : String(e) },
+        {
+          error: e instanceof Error ? e.message : String(e),
+          errorCode: DbAuthError.getErrorCode(e),
+        },
         new Headers([['set-cookie', clearChallengeCookie]]),
         { statusCode: 400 },
       ]
@@ -1724,7 +1788,7 @@ export class DbAuthHandler<
     }
 
     if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     if (!this.options.authFields.userHandle) {
@@ -1737,7 +1801,7 @@ export class DbAuthHandler<
   // get options for WebAuthn registration
   async webAuthnRegOptions(): Promise<AuthMethodOutput> {
     if (!this.options?.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     const user = await this._getCurrentUser()
@@ -1804,7 +1868,7 @@ export class DbAuthHandler<
   // Lists the passkeys of the logged in user
   async webAuthnCredentials(): Promise<AuthMethodOutput> {
     if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     const { credentialFields, allowedCredentialFields = [] } =
@@ -1830,7 +1894,7 @@ export class DbAuthHandler<
   // Deletes one of the logged in user's passkeys
   async webAuthnDeleteCredential(): Promise<AuthMethodOutput> {
     if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     const { credentialFields } = this.options.webAuthn
@@ -1850,7 +1914,7 @@ export class DbAuthHandler<
     const credential = await this.dbCredentialAccessor.findFirst({ where })
 
     if (!credential) {
-      throw new DbAuthError.WebAuthnError('Credentials not found')
+      throw new DbAuthError.PasskeyNotFoundError()
     }
 
     const canDeleteLast = await this._canLogInWithoutPasskey(user)
@@ -1944,7 +2008,7 @@ export class DbAuthHandler<
   // browser submits WebAuthn credentials for the first time on a new device
   async webAuthnRegister(): Promise<AuthMethodOutput> {
     if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.WebAuthnError('WebAuthn is not enabled')
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
     }
 
     const { credentialFields } = this.options.webAuthn
@@ -2022,7 +2086,10 @@ export class DbAuthHandler<
       throw new DbAuthError.WebAuthnError('Registration failed')
     }
 
-    return registrationInfo.credential
+    return {
+      ...registrationInfo.credential,
+      aaguid: registrationInfo.aaguid,
+    }
   }
 
   // Saves a credential that `_verifyRegistration` has verified, for a logged in
@@ -2047,21 +2114,30 @@ export class DbAuthHandler<
         [credentialFields.publicKey]: data.publicKey,
         [credentialFields.transports]: data.transports,
         [credentialFields.counter]: data.counter,
+        ...(credentialFields.aaguid && {
+          [credentialFields.aaguid]: data.aaguid,
+        }),
       },
     })
   }
 
   // The parts of a passkey that are saved in the database. Not all browsers and
-  // password managers tell what the transports are, and then it's an empty list
+  // password managers tell what the transports are, and then it's an empty list.
+  // The AAGUID is left out for apps that don't have a field for it, because
+  // Prisma rejects fields that aren't in the model
   _credentialData(
     credential: RegisteredCredential,
     transports: unknown,
   ): SignupPasskey['credential'] {
+    // The callers have already checked that WebAuthn is enabled
+    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
+
     return {
       id: credential.id,
       publicKey: credential.publicKey,
       transports: JSON.stringify(transports ?? []),
       counter: credential.counter,
+      ...(credentialFields.aaguid && { aaguid: credential.aaguid }),
     }
   }
 
@@ -2257,12 +2333,6 @@ export class DbAuthHandler<
   }
 
   async _findUserByToken(token: string) {
-    const tokenExpires = new Date()
-    tokenExpires.setSeconds(
-      tokenExpires.getSeconds() -
-        (this.options.forgotPassword as ForgotPasswordFlowOptions).expires,
-    )
-
     const tokenHash = hashToken(token)
 
     const user = await this.dbAccessor.findFirst({
@@ -2280,7 +2350,7 @@ export class DbAuthHandler<
     }
 
     // token has expired
-    if (user[this.options.authFields.resetTokenExpiresAt] < tokenExpires) {
+    if (user[this.options.authFields.resetTokenExpiresAt] < new Date()) {
       await this._clearResetToken(user)
       throw new DbAuthError.ResetTokenExpiredError(
         (this.options.resetPassword as ResetPasswordFlowOptions)?.errors
@@ -2343,6 +2413,8 @@ export class DbAuthHandler<
           ?.usernameOrPasswordMissing,
       )
     }
+
+    await this._callLoginBeforeLookup(username)
 
     const usernameMatchFlowOption = (this.options.login as LoginFlowOptions)
       ?.usernameMatch
@@ -2513,6 +2585,10 @@ export class DbAuthHandler<
       ? username
       : ''
 
+    await (this.options.signup as SignupFlowOptions).beforeLookup?.({
+      username: newUsername,
+    })
+
     const user = await this.dbAccessor.findFirst({
       where: this._getUserMatchCriteriaOptions(
         newUsername,
@@ -2530,24 +2606,36 @@ export class DbAuthHandler<
     return newUsername
   }
 
-  // figure out which auth method we're trying to call
-  async _getAuthMethod() {
-    // try getting it from the query string, /<apiUrl>/auth?method=[methodName]
-    let methodName = this.normalizedRequest.query?.method as AuthMethodNames
+  // Figures out which auth method the request is trying to call. The HTTP verb
+  // alone decides where the method is read from: the query string for GET,
+  // /<apiUrl>/auth?method=[methodName], and the JSON body for POST,
+  // { method: [methodName] }. Code that wraps the handler, to rate limit logins
+  // for example, relies on there being only one place to look
+  async _getAuthMethod(): Promise<AuthMethodNames | undefined> {
+    // unknown because the client decides what the query string and body contain
+    let methodName: unknown
 
-    if (
-      !DbAuthHandler.METHODS.includes(methodName) &&
-      this.normalizedRequest.jsonBody
-    ) {
-      // try getting it from the body in JSON: { method: [methodName] }
-      try {
-        methodName = this.normalizedRequest.jsonBody.method
-      } catch {
-        // there's no body, or it's not JSON, `handler` will return a 404
-      }
+    if (this.httpMethod === 'GET') {
+      methodName = this._getQueryStringMethod()
+    } else if (this.httpMethod === 'POST') {
+      // The body can be any JSON value, including null
+      methodName = this.normalizedRequest.jsonBody?.method
     }
 
-    return methodName
+    return DbAuthHandler.METHODS.find((name) => name === methodName)
+  }
+
+  _getQueryStringMethod(): unknown {
+    if (!isFetchApiRequest(this.event)) {
+      return this.normalizedRequest.query?.method
+    }
+
+    // With a repeated parameter, `searchParams.get()` returns the first value
+    // and `normalizedRequest.query` has the last one, so only a single value is
+    // unambiguous
+    const methods = new URL(this.event.url).searchParams.getAll('method')
+
+    return methods.length === 1 ? methods[0] : undefined
   }
 
   // checks that a single field meets validation requirements
@@ -2600,15 +2688,15 @@ export class DbAuthHandler<
     }
   }
 
-  _badRequest(message: string) {
+  _badRequest(message: string, errorCode: DbAuthErrorCode) {
     return {
       statusCode: 400,
-      body: JSON.stringify({ error: message }),
+      body: JSON.stringify({ error: message, errorCode }),
       headers: new Headers({ 'content-type': 'application/json' }),
     }
   }
 
-  _forbidden(message: string, errorCode?: string) {
+  _forbidden(message: string, errorCode: DbAuthErrorCode) {
     return {
       statusCode: 403,
       body: JSON.stringify({ error: message, errorCode }),

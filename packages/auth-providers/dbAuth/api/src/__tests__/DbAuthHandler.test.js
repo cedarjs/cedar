@@ -58,7 +58,14 @@ const TableMock = class {
   }
 
   update({ where, data }) {
-    let record = this.records.find((r) => r.id === where.id)
+    const [[key, value]] = Object.entries(where)
+
+    // Prisma doesn't accept a missing value for the unique field
+    if (value === undefined) {
+      throw new Error(`Argument \`where\` needs a value for \`${key}\``)
+    }
+
+    let record = this.records.find((r) => r[key] === value)
     const index = this.records.indexOf(record)
     const newRecord = Object.assign(record, data)
     this.records[index] = newRecord
@@ -763,7 +770,9 @@ describe('dbAuth', () => {
       const response = await dbAuth.invoke()
 
       expect(response.statusCode).toEqual(400)
-      expect(response.body).toEqual('{"error":"Logout error"}')
+      expect(response.body).toEqual(
+        '{"error":"Logout error","errorCode":"failed"}',
+      )
     })
 
     it('handlers CORS OPTIONS request', async () => {
@@ -908,6 +917,7 @@ describe('dbAuth', () => {
         expect(response.statusCode).toEqual(403)
         expect(JSON.parse(response.body)).toEqual({
           error: 'Request origin is not trusted',
+          errorCode: 'untrusted_origin',
         })
       })
 
@@ -923,11 +933,12 @@ describe('dbAuth', () => {
         expect(response.statusCode).toEqual(403)
         expect(JSON.parse(response.body)).toEqual({
           error: 'Request origin is not trusted',
+          errorCode: 'untrusted_origin',
         })
       })
 
       it('does not check Origin for GET methods', async () => {
-        event.body = JSON.stringify({ method: 'getToken' })
+        event.queryStringParameters = { method: 'getToken' }
         event.httpMethod = 'GET'
         event.headers.origin = 'https://evil.example.com'
         event.headers.host = 'api.example.com'
@@ -1053,6 +1064,243 @@ describe('dbAuth', () => {
           })
         })
       })
+    })
+  })
+
+  describe('auth method source', () => {
+    const mockAuthMethods = (dbAuth) => {
+      DbAuthHandler.METHODS.forEach((method) => {
+        dbAuth[method] = vi.fn(() => [method, new Headers()])
+      })
+
+      return dbAuth
+    }
+
+    // Creates a handler for a Lambda event, with every auth method mocked
+    const createHandler = ({
+      httpMethod,
+      query = {},
+      body = null,
+      ...rest
+    }) => {
+      event = {
+        httpMethod,
+        path: '/.redwood/functions/auth',
+        queryStringParameters: query,
+        body,
+        headers: {},
+        ...rest,
+      }
+
+      return mockAuthMethods(new DbAuthHandler(event, context, options))
+    }
+
+    const expectCalled = async (dbAuth, method) => {
+      const response = await dbAuth.invoke()
+
+      expect(response.statusCode).toEqual(200)
+      expect(response.body).toEqual(method)
+      DbAuthHandler.METHODS.forEach((name) => {
+        expect(dbAuth[name]).toHaveBeenCalledTimes(name === method ? 1 : 0)
+      })
+    }
+
+    const expectNotFound = async (dbAuth) => {
+      const response = await dbAuth.invoke()
+
+      expect(response.statusCode).toEqual(404)
+      DbAuthHandler.METHODS.forEach((name) => {
+        expect(dbAuth[name]).not.toHaveBeenCalled()
+      })
+    }
+
+    const verbs = Object.entries(DbAuthHandler.VERBS)
+    const getMethods = verbs.filter(([, v]) => v === 'GET').map(([m]) => m)
+    const postMethods = verbs.filter(([, v]) => v === 'POST').map(([m]) => m)
+
+    it('does not check a password when login is only in the query string', async () => {
+      await createDbUser()
+      const credentials = { username: 'rob@cedarjs.com', password: 'password' }
+      const login = (query, body) =>
+        new DbAuthHandler(
+          {
+            httpMethod: 'POST',
+            path: '/.redwood/functions/auth',
+            queryStringParameters: query,
+            body: JSON.stringify(body),
+            headers: {},
+          },
+          context,
+          options,
+        ).invoke()
+
+      const inBody = await login({}, { method: 'login', ...credentials })
+      const inQuery = await login({ method: 'login' }, credentials)
+
+      expect(inBody.statusCode).toEqual(200)
+      expect(inQuery.statusCode).toEqual(404)
+      expect(inQuery.headers['set-cookie']).toBeUndefined()
+    })
+
+    it.each(getMethods)('takes %s from the query string', async (method) => {
+      await expectCalled(
+        createHandler({ httpMethod: 'GET', query: { method } }),
+        method,
+      )
+    })
+
+    it.each(postMethods)('takes %s from the JSON body', async (method) => {
+      await expectCalled(
+        createHandler({ httpMethod: 'POST', body: JSON.stringify({ method }) }),
+        method,
+      )
+    })
+
+    it.each(postMethods)(
+      'returns a 404 for %s in the query string',
+      async (method) => {
+        const query = { method }
+
+        await expectNotFound(
+          createHandler({ httpMethod: 'POST', query, body: '{}' }),
+        )
+        await expectNotFound(createHandler({ httpMethod: 'POST', query }))
+        await expectNotFound(createHandler({ httpMethod: 'GET', query }))
+      },
+    )
+
+    it.each(getMethods)('returns a 404 for %s in a body', async (method) => {
+      const body = JSON.stringify({ method })
+
+      await expectNotFound(createHandler({ httpMethod: 'POST', body }))
+      await expectNotFound(createHandler({ httpMethod: 'GET', body }))
+    })
+
+    it('ignores the query string of a POST request', async () => {
+      const body = JSON.stringify({ method: 'login' })
+
+      for (const method of ['logout', 'getToken', 'foobar']) {
+        await expectCalled(
+          createHandler({ httpMethod: 'POST', query: { method }, body }),
+          'login',
+        )
+      }
+
+      await expectNotFound(
+        createHandler({
+          httpMethod: 'POST',
+          query: { method: 'login' },
+          body: JSON.stringify({ method: 'getToken' }),
+        }),
+      )
+    })
+
+    it('ignores the body of a GET request', async () => {
+      await expectCalled(
+        createHandler({
+          httpMethod: 'GET',
+          query: { method: 'getToken' },
+          body: JSON.stringify({ method: 'webAuthnAuthOptions' }),
+        }),
+        'getToken',
+      )
+      await expectNotFound(
+        createHandler({
+          httpMethod: 'GET',
+          query: { method: 'login' },
+          body: JSON.stringify({ method: 'getToken' }),
+        }),
+      )
+    })
+
+    it('returns a 404 for verbs other than GET and POST', async () => {
+      // HTTP verbs are case-sensitive, so `post` isn't `POST`
+      for (const httpMethod of ['PUT', 'HEAD', 'post', 'get', undefined]) {
+        await expectNotFound(
+          createHandler({
+            httpMethod,
+            query: { method: 'getToken' },
+            body: JSON.stringify({ method: 'login' }),
+          }),
+        )
+      }
+    })
+
+    it.each(['', '{}', 'null', '[]', '["login"]', '"login"', '1', 'true'])(
+      'returns a 404 for a POST request with the body %j',
+      async (body) => {
+        await expectNotFound(
+          createHandler({
+            httpMethod: 'POST',
+            query: { method: 'login' },
+            body,
+          }),
+        )
+      },
+    )
+
+    it.each([null, 1, true, ['login'], { login: 'login' }])(
+      'returns a 404 when the method in the body is %j',
+      async (method) => {
+        await expectNotFound(
+          createHandler({
+            httpMethod: 'POST',
+            body: JSON.stringify({ method }),
+          }),
+        )
+      },
+    )
+
+    it('does not call an auth method when the body is not JSON', async () => {
+      const dbAuth = createHandler({
+        httpMethod: 'POST',
+        query: { method: 'login' },
+        body: 'method=login',
+      })
+
+      await expect(dbAuth.invoke()).rejects.toThrow(SyntaxError)
+      expect(dbAuth.login).not.toHaveBeenCalled()
+    })
+
+    it('takes the method from a base64-encoded body', async () => {
+      const toBase64 = (body) =>
+        Buffer.from(JSON.stringify(body)).toString('base64')
+
+      await expectCalled(
+        createHandler({
+          httpMethod: 'POST',
+          query: { method: 'logout' },
+          body: toBase64({ method: 'login' }),
+          isBase64Encoded: true,
+        }),
+        'login',
+      )
+      await expectNotFound(
+        createHandler({
+          httpMethod: 'POST',
+          query: { method: 'login' },
+          body: toBase64({}),
+          isBase64Encoded: true,
+        }),
+      )
+    })
+
+    it('returns a 404 for a repeated method in the query string', async () => {
+      // The api server parses `?method=getToken&method=getToken` to an array
+      await expectNotFound(
+        createHandler({
+          httpMethod: 'GET',
+          query: { method: ['getToken', 'getToken'] },
+        }),
+      )
+      await expectNotFound(
+        createHandler({ httpMethod: 'GET', query: { method: ['getToken'] } }),
+      )
+    })
+
+    it('returns a 404 when there is no query string', async () => {
+      await expectNotFound(createHandler({ httpMethod: 'GET', query: null }))
+      await expectNotFound(createHandler({ httpMethod: 'GET', query: {} }))
     })
   })
 
@@ -1231,6 +1479,56 @@ describe('dbAuth', () => {
 
       expect(jsonResponse.resetToken).toBeUndefined()
       expect(jsonResponse.resetTokenExpiresAt).toBeUndefined()
+    })
+
+    it('returns an empty object when the handler returns nothing', async () => {
+      const user = await createDbUser()
+      event.body = JSON.stringify({
+        username: user.email,
+      })
+      options.forgotPassword.handler = () => {}
+      const dbAuth = new DbAuthHandler(event, context, options)
+      await dbAuth.init()
+
+      const response = await dbAuth.forgotPassword()
+
+      expect(JSON.parse(response[0])).toEqual({})
+    })
+
+    describe('when the token expires', () => {
+      afterEach(() => {
+        vi.useRealTimers()
+      })
+
+      it('lets the user reset their password until `expires` has passed', async () => {
+        vi.useFakeTimers({ toFake: ['Date'] })
+        const user = await createDbUser()
+        let resetToken
+        options.forgotPassword.handler = (_user, token) => {
+          resetToken = token
+        }
+        const createDbAuth = async (body) => {
+          event.body = JSON.stringify(body)
+          const dbAuth = new DbAuthHandler(event, context, options)
+          await dbAuth.init()
+
+          return dbAuth
+        }
+        const forgotPassword = await createDbAuth({ username: user.email })
+        await forgotPassword.forgotPassword()
+
+        vi.setSystemTime(
+          Date.now() + (options.forgotPassword.expires - 1) * 1000,
+        )
+        const inTime = await createDbAuth({ resetToken })
+        await expect(inTime.validateResetToken()).resolves.toBeDefined()
+
+        vi.setSystemTime(Date.now() + 2000)
+        const tooLate = await createDbAuth({ resetToken, password: 'new' })
+        await expect(tooLate.resetPassword()).rejects.toThrow(
+          dbAuthError.ResetTokenExpiredError,
+        )
+      })
     })
 
     it('throws a generic error for an invalid client', async () => {
@@ -2066,6 +2364,7 @@ describe('dbAuth', () => {
       expect(response.statusCode).toEqual(400)
       expect(JSON.parse(response.body)).toEqual({
         error: 'Current password is incorrect',
+        errorCode: 'invalid_credentials',
       })
     })
 
@@ -2202,7 +2501,7 @@ describe('dbAuth', () => {
     it('throws no error if password valid', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       await createDbUser({
         resetToken: hashToken('1234'),
@@ -2227,7 +2526,7 @@ describe('dbAuth', () => {
     it('throws no error if passwordValidation function is undefined', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       await createDbUser({
         resetToken: hashToken('1234'),
@@ -2260,9 +2559,7 @@ describe('dbAuth', () => {
 
     it('throws an error if resetToken is expired', async () => {
       const tokenExpires = new Date()
-      tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires - 1,
-      )
+      tokenExpires.setSeconds(tokenExpires.getSeconds() - 1)
       await createDbUser({
         resetToken: hashToken('1234'),
         resetTokenExpiresAt: tokenExpires,
@@ -2282,9 +2579,7 @@ describe('dbAuth', () => {
 
     it('clears out resetToken and resetTokenExpiresAt if expired', async () => {
       const tokenExpires = new Date()
-      tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires - 1,
-      )
+      tokenExpires.setSeconds(tokenExpires.getSeconds() - 1)
       const user = await createDbUser({
         resetToken: hashToken('1234'),
         resetTokenExpiresAt: tokenExpires,
@@ -2312,7 +2607,7 @@ describe('dbAuth', () => {
     it('throws allowReusedPassword is false and new password is same as old', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       await createDbUser({
         resetToken: hashToken('1234'),
@@ -2335,7 +2630,7 @@ describe('dbAuth', () => {
     it('does not throw if allowReusedPassword is true and new password is same as old', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       await createDbUser({
         resetToken: hashToken('1234'),
@@ -2356,7 +2651,7 @@ describe('dbAuth', () => {
     it('updates the users password', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       const user = await createDbUser({
         resetToken: hashToken('1234'),
@@ -2390,7 +2685,7 @@ describe('dbAuth', () => {
       const createUserWithResetToken = (attributes) => {
         return createDbUser({
           resetToken: hashToken('1234'),
-          resetTokenExpiresAt: new Date(),
+          resetTokenExpiresAt: new Date(Date.now() + 60_000),
           ...attributes,
         })
       }
@@ -2466,6 +2761,21 @@ describe('dbAuth', () => {
         ).resolves.toMatchObject({ id: user.id })
       })
 
+      it('allows reusing a legacy hashed password if allowReusedPassword is true', async () => {
+        const user = await createUserWithResetToken(LEGACY_PASSWORD)
+        options.resetPassword.allowReusedPassword = true
+        const dbAuth = await createDbAuth('password')
+
+        expectLoggedInResponse(await dbAuth.resetPassword())
+
+        // the password is now hashed by node:crypto
+        const dbUser = await db.user.findUnique({ where: { id: user.id } })
+        expect(dbUser.hashedPassword).toMatch(/^[0-9a-f]{64}\|16384\|8\|1$/)
+        await expect(
+          dbAuth._verifyUser(user.email, 'password'),
+        ).resolves.toMatchObject({ id: user.id })
+      })
+
       it('throws if the new password is the same as a legacy hashed one', async () => {
         await createUserWithResetToken(LEGACY_PASSWORD)
         const dbAuth = await createDbAuth('password')
@@ -2479,7 +2789,7 @@ describe('dbAuth', () => {
     it('clears resetToken and resetTokenExpiresAt', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       const user = await createDbUser({
         resetToken: hashToken('1234'),
@@ -2551,7 +2861,7 @@ describe('dbAuth', () => {
       it('only lets one request use the token', async () => {
         const user = await createDbUser({
           resetToken: hashToken('1234'),
-          resetTokenExpiresAt: new Date(),
+          resetTokenExpiresAt: new Date(Date.now() + 60_000),
         })
         options.resetPassword.handler = vi.fn(() => true)
         const passwords = ['new-password-1', 'new-password-2']
@@ -2577,7 +2887,7 @@ describe('dbAuth', () => {
       it('uses the custom error message when the token was just used', async () => {
         const user = await createDbUser({
           resetToken: hashToken('1234'),
-          resetTokenExpiresAt: new Date(),
+          resetTokenExpiresAt: new Date(Date.now() + 60_000),
         })
         options.resetPassword.errors = {
           ...options.resetPassword.errors,
@@ -2594,7 +2904,7 @@ describe('dbAuth', () => {
       it('rejects a token that is replaced before the password is saved', async () => {
         const user = await createDbUser({
           resetToken: hashToken('1234'),
-          resetTokenExpiresAt: new Date(),
+          resetTokenExpiresAt: new Date(Date.now() + 60_000),
         })
         const dbAuth = await createDbAuth('new-password')
         requestNewTokenAfter(user, ['findFirst'])
@@ -2611,7 +2921,7 @@ describe('dbAuth', () => {
       it('keeps a token that is requested after the password is saved', async () => {
         const user = await createDbUser({
           resetToken: hashToken('1234'),
-          resetTokenExpiresAt: new Date(),
+          resetTokenExpiresAt: new Date(Date.now() + 60_000),
         })
         const dbAuth = await createDbAuth('new-password')
         requestNewTokenAfter(user, ['update', 'updateMany'])
@@ -2643,7 +2953,7 @@ describe('dbAuth', () => {
     it('invokes resetPassword.handler() with the user', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       const user = await createDbUser({
         resetToken: hashToken('1234'),
@@ -2666,7 +2976,7 @@ describe('dbAuth', () => {
     it('returns a logout response if handler returns falsy', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       await createDbUser({
         resetToken: hashToken('1234'),
@@ -2688,7 +2998,7 @@ describe('dbAuth', () => {
     it('returns a login response if handler returns falsy', async () => {
       const tokenExpires = new Date()
       tokenExpires.setSeconds(
-        tokenExpires.getSeconds() - options.forgotPassword.expires + 1,
+        tokenExpires.getSeconds() + options.forgotPassword.expires,
       )
       await createDbUser({
         resetToken: hashToken('1234'),
@@ -3044,7 +3354,7 @@ describe('dbAuth', () => {
 
       expect.assertions(1)
       await expect(dbAuth.webAuthnAuthenticate()).rejects.toThrow(
-        dbAuthError.WebAuthnError,
+        dbAuthError.FlowNotEnabledError,
       )
     })
 
@@ -3100,7 +3410,7 @@ describe('dbAuth', () => {
       try {
         await dbAuth.webAuthnAuthOptions()
       } catch (e) {
-        expect(e instanceof dbAuthError.WebAuthnError).toEqual(true)
+        expect(e instanceof dbAuthError.FlowNotEnabledError).toEqual(true)
       }
       expect.assertions(1)
     })
@@ -3137,7 +3447,7 @@ describe('dbAuth', () => {
       try {
         await dbAuth.webAuthnRegOptions()
       } catch (e) {
-        expect(e instanceof dbAuthError.WebAuthnError).toEqual(true)
+        expect(e instanceof dbAuthError.FlowNotEnabledError).toEqual(true)
       }
       expect.assertions(1)
     })
@@ -3571,6 +3881,28 @@ describe('dbAuth', () => {
       expect(user.id).toEqual(dbUser.id)
     })
 
+    it('updates a legacy hash when the id field is renamed', async () => {
+      options.authFields.id = 'userId'
+      const dbUser = await createDbUser({
+        userId: 7,
+        // CryptoJS hashed password
+        hashedPassword:
+          '0c2b24e20ee76a887eac1415cc2c175ff961e7a0f057cead74789c43399dd5ba',
+        salt: '2ef27f4073c603ba8b7807c6de6d6a89',
+      })
+      // The mock db always adds an `id`
+      delete db.user.records[0].id
+      const dbAuth = new DbAuthHandler(event, context, options)
+      await dbAuth.init()
+
+      const user = await dbAuth._verifyUser(dbUser.email, 'password')
+
+      expect(user.userId).toEqual(7)
+      expect(db.user.records[0].hashedPassword).toEqual(
+        'f20d69d478fa1afc85057384e21bd457a76b23b23e2a94f5bd982976f700a552|16384|8|1',
+      )
+    })
+
     it('updates the user hashPassword to the new algorithm', async () => {
       const dbUser = await createDbUser({
         // CryptoJS hashed password
@@ -3923,19 +4255,21 @@ describe('dbAuth', () => {
   describe('getAuthMethod', () => {
     it('gets methodName out of the query string', async () => {
       event = {
+        httpMethod: 'GET',
         path: '/.redwood/functions/auth',
-        queryStringParameters: { method: 'logout' },
+        queryStringParameters: { method: 'getToken' },
         body: '',
         headers: {},
       }
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
       const method = await dbAuth._getAuthMethod()
-      expect(method).toEqual('logout')
+      expect(method).toEqual('getToken')
     })
 
     it('gets methodName out of a JSON body', async () => {
       event = {
+        httpMethod: 'POST',
         path: '/.redwood/functions/auth',
         queryStringParameters: {},
         body: '{"method":"signup"}',
@@ -3950,6 +4284,7 @@ describe('dbAuth', () => {
 
     it('otherwise returns undefined', async () => {
       event = {
+        httpMethod: 'POST',
         path: '/.redwood/functions/auth',
         queryStringParameters: {},
         body: '',

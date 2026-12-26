@@ -123,7 +123,7 @@ export class FlowNotEnabledError extends OAuthError {
 
 export class CannotUnlinkLastIdentityError extends OAuthError {
   constructor(
-    message = 'Cannot unlink the last identity from an account with no password set',
+    message = 'Cannot unlink the last identity from an account that has no password to log in with',
   ) {
     super('cannot_unlink_last_identity', message)
     this.name = 'CannotUnlinkLastIdentityError'

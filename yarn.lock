@@ -2424,7 +2424,6 @@ __metadata:
     "@cedarjs/project-config": "workspace:*"
     "@cedarjs/web-server": "workspace:*"
     "@fastify/compress": "catalog:"
-    "@fastify/multipart": "catalog:"
     "@fastify/url-data": "catalog:"
     "@types/aws-lambda": "catalog:"
     "@types/dotenv-defaults": "catalog:"
@@ -2641,6 +2640,8 @@ __metadata:
     concurrently: "catalog:"
     publint: "catalog:"
     typescript: "catalog:"
+    vite: "catalog:"
+    vitest: "catalog:"
   languageName: unknown
   linkType: soft
 
@@ -2765,6 +2766,7 @@ __metadata:
     typescript: "catalog:"
     vite: "catalog:"
     vitest: "catalog:"
+    yargs: "catalog:"
   languageName: unknown
   linkType: soft
 
@@ -2932,6 +2934,8 @@ __metadata:
     concurrently: "catalog:"
     publint: "catalog:"
     typescript: "catalog:"
+    vite: "catalog:"
+    vitest: "catalog:"
   languageName: unknown
   linkType: soft
 
@@ -3124,6 +3128,7 @@ __metadata:
     verkit: "catalog:"
     vite: "catalog:"
     vitest: "catalog:"
+    yargs: "catalog:"
     yargs-parser: "catalog:"
   languageName: unknown
   linkType: soft

@@ -13,12 +13,13 @@ const { version } = JSON.parse(
   ),
 )
 
-export async function handler({ force: forceArg }: Args) {
+export async function handler({ force: forceArg, verbose }: Args) {
   const authFilename = isTypeScriptProject() ? 'auth.ts' : 'auth.js'
 
   standardAuthHandler({
     basedir: import.meta.dirname,
     forceArg,
+    verbose,
     provider: 'custom',
     webPackages: [`@cedarjs/auth@${version}`],
     notes: [

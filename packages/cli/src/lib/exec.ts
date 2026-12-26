@@ -1,9 +1,12 @@
-import { existsSync, statSync } from 'node:fs'
 import path from 'node:path'
 
 import { createServer, isRunnableDevEnvironment } from 'vite'
 
-import { getPaths, importStatementPath } from '@cedarjs/project-config'
+import {
+  getPaths,
+  importStatementPath,
+  resolveImportPath,
+} from '@cedarjs/project-config'
 import {
   cedarCellTransform,
   cedarjsResolveCedarStyleImportsPlugin,
@@ -13,42 +16,6 @@ import {
   cedarAutoImportsPlugin,
   cedarCjsCompatPlugin,
 } from '@cedarjs/vite'
-
-// When a resolveId hook returns an id, that id is final – Vite won't try
-// alternative extensions on it. This helper resolves the actual file on disk,
-// handling both bare paths (src/lib/jobs) and .js/.jsx paths that map to .ts
-// files in a TypeScript project (e.g. db.js -> db.ts). For bare paths it also
-// handles resolving index files and directory-named modules.
-export function resolveId(id: string): string {
-  if (existsSync(id) && statSync(id).isFile()) {
-    return id
-  }
-
-  // Strip .js/.jsx extension if present, then try TypeScript and JS extensions
-  const withoutExt = /\.jsx?$/.test(id) ? id.replace(/\.jsx?$/, '') : id
-  for (const ext of ['.ts', '.tsx', '.js', '.jsx']) {
-    if (existsSync(withoutExt + ext)) {
-      return withoutExt + ext
-    }
-  }
-
-  // If the path refers to a directory, try resolving index files and
-  // directory-named modules (e.g. src/lib/auth -> src/lib/auth/auth.ts,
-  // src/events -> src/events/index.ts)
-  if (existsSync(id) && statSync(id).isDirectory()) {
-    for (const base of ['index', path.basename(id)]) {
-      for (const ext of ['.ts', '.tsx', '.js', '.jsx']) {
-        const candidate = path.join(id, base + ext)
-
-        if (existsSync(candidate)) {
-          return candidate
-        }
-      }
-    }
-  }
-
-  return id
-}
 
 interface RunScriptFunctionArgs {
   path: string
@@ -119,10 +86,12 @@ export async function runScriptFunction({
 
           if (importer?.startsWith(apiImportBase)) {
             const apiImportSrc = importStatementPath(getPaths().api.src)
-            return resolveId(id.replace('src', apiImportSrc))
+            const importPath = id.replace('src', apiImportSrc)
+            return resolveImportPath(importPath) ?? importPath
           } else if (importer?.startsWith(webImportBase)) {
             const webImportSrc = importStatementPath(getPaths().web.src)
-            return resolveId(id.replace('src', webImportSrc))
+            const importPath = id.replace('src', webImportSrc)
+            return resolveImportPath(importPath) ?? importPath
           }
 
           return null

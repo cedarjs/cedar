@@ -86,6 +86,8 @@ export const handler = createGraphQLHandler({
 
 `origin` is the domain(s) that requests come _from_ (the web side).
 
+List the domains instead of using `true` or `'*'`. Requests with cookies are only accepted from origins you've listed, to [protect against CSRF](graphql.md#csrf-prevention).
+
 ### Auth CORS Config
 
 Similar to the `cors` options being sent to GraphQL, you can set similar options in `api/src/functions/auth.js` (or `auth.ts`):

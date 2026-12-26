@@ -154,6 +154,67 @@ To offer it, pass the full options instead (see the
 generate the page with
 `yarn cedar g dbAuth --skip-forgot --skip-login --skip-reset --skip-signup`.
 
+## dbAuth reads the auth method from one place
+
+`DbAuthHandler` reads the auth method from the query string for `GET` requests
+and from the JSON body for `POST` requests. A method given anywhere else is
+ignored, and a request without a valid method in the right place gets a 404.
+An app that wraps the handler to rate limit or log certain methods can read
+the method the same way and act on the one dbAuth runs.
+
+Cedar's web client sends requests this way, so apps that only use `useAuth()`
+aren't affected. If you have your own client, a script or a test that calls the
+auth function with a `POST` method in the query string, move it to the body:
+
+```diff
+- await fetch('/auth?method=login', {
++ await fetch('/auth', {
+    method: 'POST',
+-   body: JSON.stringify({ username, password }),
++   body: JSON.stringify({ method: 'login', username, password }),
+  })
+```
+
+`GET` methods, like `getToken` and `webAuthnAuthOptions`, are only read from the
+query string, where `method` can only be given once.
+
+## The GraphQL server rejects requests from untrusted origins
+
+A page on another site can try to make a visitor's browser send a mutation to
+your app with the visitor's session cookie. The GraphQL server protects against
+this by checking the `Origin` header of requests with cookies, like dbAuth does
+for its own endpoint. A request from an origin that isn't trusted gets a 403
+response with the error code `UNTRUSTED_ORIGIN`, and the server logs a warning.
+
+The api side's own origin and the origins listed in `cors.origin` are trusted, so
+most apps don't have to change anything.
+
+### Upgrading
+
+You need to make a change if your browser requests have cookies and one of these
+is true:
+
+- **`cors.origin` is `true` or `'*'`.** List the origins you want to accept
+  requests from instead
+- **Requests come from an origin that isn't in `cors.origin`**, for example a
+  mobile app with a web view. Add it to the new `trustedOrigins` option in
+  `api/src/functions/graphql`:
+
+  ```ts
+  export const handler = createGraphQLHandler({
+    // ...
+    trustedOrigins: ['capacitor://localhost'],
+  })
+  ```
+
+If a proxy in front of your api side changes the `Host` header, make it pass on
+the original one, or set `X-Forwarded-Host` and `X-Forwarded-Proto`. Current
+browsers say when a request is same-origin, but older ones don't.
+
+`GET` requests, and requests without cookies or without an `Origin` header, aren't
+checked. See the
+[CSRF docs](https://cedarjs.com/docs/graphql#csrf-prevention) for more.
+
 ## `logIn` doesn't set `loading`
 
 `loading` from `useAuth()` means one thing: it isn't known yet whether the
@@ -618,7 +679,10 @@ don't need it. This affects three things:
     --skip-signup --force
   ```
 
-  This overwrites the page, including changes you've made to it. If your app uses
+  This overwrites the page, including changes you've made to it. It also generates
+  a page where users [manage their passkeys](#users-can-manage-their-passkeys-in-dbauth).
+  Add `--skip-passkeys` if you don't want that one, or if your app already has a
+  `PasskeysPage`, because the command overwrites that too. If your app uses
   dbAuth's OAuth, the new page has buttons for Google and GitHub. Delete the ones
   you don't use, and add buttons for other providers again.
 
@@ -627,9 +691,8 @@ don't need it. This affects three things:
   stay logged in.
 - **How users get a passkey.** The generated login page doesn't ask users to turn on
   WebAuthn after they've logged in with a password. New users can create a passkey on
-  the signup page. Let existing users add one by calling `client.register()` when
-  they are logged in, for example on a
-  [page where they manage their passkeys](https://cedarjs.com/docs/auth/dbauth#managing-passkeys).
+  the signup page. Existing users can add one on the
+  [page where they manage their passkeys](#users-can-manage-their-passkeys-in-dbauth).
 
 The upgrade script lists the files that use `isEnabled()` or `webAuthn.expires`.
 
@@ -699,8 +762,38 @@ in the dbAuth docs.
 
 ## Users can manage their passkeys in dbAuth
 
-The WebAuthn client has functions for a page where logged in users manage their
-passkeys:
+`yarn cedar g dbAuth --webauthn` generates a page at `/passkeys` where logged in
+users add and delete their passkeys. Link to it from wherever your app lets users
+manage their account. To get only that page in an existing app:
+
+```bash
+yarn cedar g dbAuth --webauthn --skip-change --skip-forgot --skip-login \
+  --skip-reset --skip-signup
+```
+
+The page shows when each passkey was added if you add
+`createdAt DateTime @default(now())` to your `UserCredential` model, and
+`allowedCredentialFields: ['createdAt']` to the `webAuthn` options in
+`api/src/functions/auth.ts`. Passkeys that your users already have get the time of
+the migration.
+
+dbAuth can also save each passkey's AAGUID, which tells which password manager or
+type of security key it's in. Browsers only send it when a passkey is created, so
+it's a good idea to start saving it now, even if you don't use it yet:
+
+1. Add `aaguid String?` to your `UserCredential` model and run
+   `yarn cedar prisma migrate dev`.
+2. Add `aaguid: 'aaguid'` to `webAuthn.credentialFields` in
+   `api/src/functions/auth.ts`. To get it in the browser, add it to
+   `allowedCredentialFields` too.
+3. If your `signup.handler()` maps the fields of `passkey.credential` one by one,
+   add `aaguid` there too.
+
+See
+[Showing Which Password Manager a Passkey Is In](https://cedarjs.com/docs/auth/dbauth#showing-which-password-manager-a-passkey-is-in)
+in the dbAuth docs for how to turn it into a name.
+
+You can also build your own page with the WebAuthn client:
 
 ```tsx
 const { client } = useAuth()
@@ -753,10 +846,11 @@ await client?.register()
 - In an app that uses OAuth but not WebAuthn, call `confirmPassword(password)` from
   `@cedarjs/auth-dbauth-web/oauth`.
 - Users who only have an OAuth account confirm with their provider, at
-  `getOAuthUrl('google', { flow: 'confirm' })`.
+  `getOAuthUrl('google', { flow: 'confirm', returnTo: routes.account() })`. They come
+  back to `returnTo`, with an `error` param if they cancel or it fails.
 - Without a confirmation, `client.register()` and `client.deletePasskey()` throw an
-  error with `code: 'confirmation_required'`. Linking redirects to
-  `redirects.error` with `?error=confirmation_required`, and
+  error with `code: 'confirmation_required'`. Linking redirects to `returnTo`, or to
+  `redirects.error` without it, with `?error=confirmation_required`, and
   `unlinkOAuthProvider()` returns that error.
 
 The upgrade script lists the files that call `client.register()`.
@@ -787,8 +881,8 @@ they are banned or haven't verified their email address. It's called when an
 existing user logs in with a username and password, with a passkey (WebAuthn),
 or with an OAuth provider.
 
-- When it throws for a **WebAuthn** login, `logIn({ webAuthn: true })` returns an
-  `error` that includes the message, and `webAuthn.authenticate()` throws.
+- When it throws for a **WebAuthn** login, `logIn({ webAuthn: true })` returns the
+  message in `error`, and `webAuthn.authenticate()` throws.
 - When it throws for an **OAuth** login, the browser is redirected to
   `redirects.error` with `?error=login_rejected`. `OAuthHandler` has a required
   `login` option. Pass it the same options as you pass to `DbAuthHandler`.
@@ -806,6 +900,66 @@ This matters if your app has WebAuthn enabled:
   counts or logs password logins there will include WebAuthn logins.
 - If you check in `getCurrentUser()` that a user is allowed to be logged in, keep
   that check if it should also apply to users who are already logged in.
+
+## You can limit the number of login attempts in dbAuth
+
+`login`, `signup` and `forgotPassword` in `api/src/functions/auth.ts` have a
+`beforeLookup()` option. It's called with the username before dbAuth looks for the
+user, and you can throw an error in it to stop the attempt:
+
+```ts
+const loginOptions: DbAuthHandlerOptions['login'] = {
+  beforeLookup: async ({ username }) => {
+    // Passkey logins don't have a username
+    if (username && (await tooManyAttempts(username))) {
+      throw new Error('Too many attempts. Please try again later')
+    }
+  },
+  // ...
+}
+```
+
+dbAuth doesn't count the attempts for you. See
+[Limiting Attempts](https://cedarjs.com/docs/auth/dbauth#limiting-attempts) in the
+dbAuth docs for an example that counts them in your database.
+
+## dbAuth tells you why a call failed
+
+When a dbAuth call fails, the result has an `errorCode` next to `error`. You can
+change the messages in `error`, but the codes are always the same, so you can use
+them to handle some failures differently:
+
+```tsx
+const response = await resetPassword({ resetToken, password })
+
+if (response.errorCode === 'reset_token_expired') {
+  navigate(routes.forgotPassword())
+} else if (response.error) {
+  toast.error(response.error)
+}
+```
+
+This works for `logIn()`, `signUp()`, `forgotPassword()`, `validateResetToken()`,
+`resetPassword()` and `changePassword()`, and the errors that the WebAuthn client
+throws have the same values in `code`. The codes don't reveal which usernames exist.
+See
+[Telling Errors Apart](https://cedarjs.com/docs/auth/dbauth#telling-errors-apart)
+in the dbAuth docs for all of them.
+
+### Upgrading
+
+The functions above have a return type, `DbAuthResponse`. The user's fields, and what
+your `forgotPassword.handler()` returns, are `unknown` in it, because your app decides
+what they are. If you get type errors for them, check the type before you use the
+value:
+
+```tsx
+const response = await logIn({ username, password })
+
+if (typeof response.email === 'string') {
+  setEmail(response.email)
+}
+```
 
 ## Text in route paths is matched literally
 
@@ -835,6 +989,13 @@ The page gets the value as a prop, and links to the page have to include it:
 
 For optional trailing slashes, use the router's
 [`trailingSlashes`](https://cedarjs.com/docs/router#trailing-slashes) prop.
+
+## `yarn cedar dev --ud` keeps running when the GraphQL schema has errors
+
+If you save an SDL file with an error in it, the dev server logs the error and
+keeps running. GraphQL requests get a 503 response that says what's wrong. Fix the
+file and save it, and GraphQL works again. It's the same if the schema already has
+an error when you start the dev server.
 
 ## `mockCurrentUser()` only lasts for one web test
 
@@ -885,3 +1046,49 @@ If you pass `--build-directory`, Storybook is built to that path in `web/`. So
 `--build-directory my-storybook` builds to `web/my-storybook`. Start the path with
 `../` to build to a directory in the root of your project, for example
 `--build-directory ../public/storybook`.
+
+## The GraphQL server checks auth directives when it starts
+
+Every query, mutation and subscription needs `@requireAuth`, `@skipAuth` or a
+custom directive. GraphQL's own directives, like `@deprecated`, don't count.
+`yarn cedar build` checks the SDL files in your project, and the GraphQL server
+checks the complete schema when it starts. If a field is missing a directive, the
+server logs which one and exits:
+
+```
+You must specify one of @requireAuth, @skipAuth or a custom directive for
+- stats Query
+```
+
+### Upgrading
+
+If `yarn cedar build` passes, and all your queries, mutations and subscriptions
+are in `type Query`, `type Mutation` and `type Subscription` in `api/src/graphql`
+and `api/src/subscriptions`, you don't have to do anything.
+
+This matters if you add queries, mutations or subscriptions in a way the build
+doesn't see. Examples are `typeDefs` in `schemaOptions`, or SDL that you import
+from a package and add to `sdls`. Add `@requireAuth` to those fields, or
+`@skipAuth` if they should be public:
+
+```ts
+export const handler = createGraphQLHandler({
+  // ...
+  schemaOptions: {
+    typeDefs: gql`
+      extend type Query {
+        stats: Stats @requireAuth
+      }
+    `,
+  },
+})
+```
+
+If you build the schema in code, set the directives in the `extensions` of each
+field: `extensions: { directives: { requireAuth: {} } }`.
+
+It also matters for tests and scripts that call `createGraphQLHandler` or
+`createGraphQLServer` with a schema of their own.
+
+If the build fails for a field that only has `@deprecated`, add `@requireAuth` to
+it, or `@skipAuth` if it should be public.

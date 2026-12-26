@@ -5,7 +5,7 @@ import { getYargsDefaults, createHandler } from '../yargsCommandHelpers.js'
 
 export const command = 'dbAuth'
 export const description =
-  'Generate Login, Signup, Forgot Password, Reset Password and Change Password pages for dbAuth'
+  'Generate Login, Signup, Forgot Password, Reset Password, Change Password and Passkeys pages for dbAuth'
 export const builder = (yargs: Argv) => {
   yargs
     .option('skip-change', {
@@ -20,6 +20,12 @@ export const builder = (yargs: Argv) => {
     })
     .option('skip-login', {
       description: 'Skip generating the login page',
+      type: 'boolean',
+      default: false,
+    })
+    .option('skip-passkeys', {
+      description:
+        'Skip generating the Passkeys page, which is only generated with WebAuthn support',
       type: 'boolean',
       default: false,
     })

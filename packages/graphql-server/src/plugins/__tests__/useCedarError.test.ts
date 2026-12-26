@@ -32,8 +32,10 @@ vi.mock('../../makeMergedSchema', async () => {
     makeMergedSchema: () =>
       makeExecutableSchema({
         typeDefs: /* GraphQL */ `
+          directive @skipAuth on FIELD_DEFINITION
+
           type Query {
-            me: User!
+            me: User! @skipAuth
           }
 
           type User {
@@ -42,12 +44,12 @@ vi.mock('../../makeMergedSchema', async () => {
           }
 
           type Query {
-            forbiddenUser: User!
-            getUser(id: Int!): User!
-            invalidUser: User!
-            unexpectedUser: User!
-            graphQLErrorUser: User!
-            redwoodGraphQLErrorUser: User!
+            forbiddenUser: User! @skipAuth
+            getUser(id: Int!): User! @skipAuth
+            invalidUser: User! @skipAuth
+            unexpectedUser: User! @skipAuth
+            graphQLErrorUser: User! @skipAuth
+            redwoodGraphQLErrorUser: User! @skipAuth
           }
 
           scalar Currency
@@ -59,8 +61,8 @@ vi.mock('../../makeMergedSchema', async () => {
           }
 
           type Query {
-            products: [Product!]!
-            invalidProducts: [Product!]!
+            products: [Product!]! @skipAuth
+            invalidProducts: [Product!]! @skipAuth
           }
 
           type Weather {
@@ -68,7 +70,7 @@ vi.mock('../../makeMergedSchema', async () => {
           }
 
           type Query {
-            weather: Weather!
+            weather: Weather! @skipAuth
           }
         `,
         resolvers: {
