@@ -28,11 +28,16 @@ export class SoftwarePasskey {
   readonly #keyPair = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' })
   /** Synced passkeys don't count signatures, and always report 0 */
   readonly #countsSignatures: boolean
+  readonly #aaguid: string
   #counter = 0
   #userHandle: string | undefined
 
-  constructor({ countsSignatures = false } = {}) {
+  constructor({
+    countsSignatures = false,
+    aaguid = '00000000-0000-0000-0000-000000000000',
+  } = {}) {
     this.#countsSignatures = countsSignatures
+    this.#aaguid = aaguid
   }
 
   /** Like `startRegistration()` */
@@ -50,8 +55,7 @@ export class SoftwarePasskey {
           FLAG_USER_VERIFIED |
           FLAG_ATTESTED_CREDENTIAL_DATA,
       }),
-      // AAGUID
-      Buffer.alloc(16),
+      Buffer.from(this.#aaguid.replaceAll('-', ''), 'hex'),
       // The length of the credential id, as two bytes
       Buffer.from([0, 32]),
       Buffer.from(this.id, 'base64url'),

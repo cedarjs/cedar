@@ -228,6 +228,11 @@ interface WebAuthnFlowOptions<TUser = UserType> {
     publicKey: string
     transports: string
     counter: string
+    /**
+     * Holds the passkey's AAGUID, which identifies the password manager or type
+     * of security key that it's in. Optional, and not saved without this
+     */
+    aaguid?: string
   }
   /**
    * Fields of your credential model that logged in users get when they list their
@@ -386,6 +391,8 @@ export interface SignupPasskey {
     publicKey: Uint8Array<ArrayBuffer>
     transports: string
     counter: number
+    /** Only set when `webAuthn.credentialFields.aaguid` is */
+    aaguid?: string
   }
 }
 
@@ -422,9 +429,12 @@ type Params = AuthenticationResponseJSON &
     [key: string]: any
   }
 
-type RegisteredCredential = NonNullable<
+type RegistrationInfo = NonNullable<
   VerifiedRegistrationResponse['registrationInfo']
->['credential']
+>
+
+type RegisteredCredential = RegistrationInfo['credential'] &
+  Pick<RegistrationInfo, 'aaguid'>
 
 type AuthenticationInfo = VerifiedAuthenticationResponse['authenticationInfo']
 
@@ -2035,7 +2045,10 @@ export class DbAuthHandler<
       throw new DbAuthError.WebAuthnError('Registration failed')
     }
 
-    return registrationInfo.credential
+    return {
+      ...registrationInfo.credential,
+      aaguid: registrationInfo.aaguid,
+    }
   }
 
   // Saves a credential that `_verifyRegistration` has verified, for a logged in
@@ -2060,21 +2073,30 @@ export class DbAuthHandler<
         [credentialFields.publicKey]: data.publicKey,
         [credentialFields.transports]: data.transports,
         [credentialFields.counter]: data.counter,
+        ...(credentialFields.aaguid && {
+          [credentialFields.aaguid]: data.aaguid,
+        }),
       },
     })
   }
 
   // The parts of a passkey that are saved in the database. Not all browsers and
-  // password managers tell what the transports are, and then it's an empty list
+  // password managers tell what the transports are, and then it's an empty list.
+  // The AAGUID is left out for apps that don't have a field for it, because
+  // Prisma rejects fields that aren't in the model
   _credentialData(
     credential: RegisteredCredential,
     transports: unknown,
   ): SignupPasskey['credential'] {
+    // The callers have already checked that WebAuthn is enabled
+    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
+
     return {
       id: credential.id,
       publicKey: credential.publicKey,
       transports: JSON.stringify(transports ?? []),
       counter: credential.counter,
+      ...(credentialFields.aaguid && { aaguid: credential.aaguid }),
     }
   }
 

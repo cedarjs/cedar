@@ -35,6 +35,12 @@ const FIXTURE_PATH = path.resolve(
 
 const CHALLENGE_COOKIE = 'passkey-login-challenge'
 const SIGNUP_CHALLENGE_COOKIE = 'passkey-signup-challenge'
+const AAGUID = 'bada5566-a7aa-401f-bd96-45619a55120d'
+
+type WebAuthnOptions = Extract<
+  DbAuthHandlerOptions['webAuthn'],
+  { credentialFields: object }
+>
 
 type DbRecord = Record<string, unknown>
 type Where = { where: DbRecord }
@@ -941,6 +947,36 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       ])
     })
 
+    it("saves the passkey's AAGUID in the field that the app has for it", async () => {
+      const webAuthn = options.webAuthn as WebAuthnOptions
+      webAuthn.credentialFields.aaguid = 'providerId'
+      webAuthn.allowedCredentialFields = ['providerId']
+      const passkey = new SoftwarePasskey({ aaguid: AAGUID })
+
+      await registerPasskey(1, passkey)
+
+      expect(db.userCredential.records[0].providerId).toBe(AAGUID)
+      expect((await list(logInAs(1))).body).toEqual([
+        {
+          id: passkey.id,
+          transports: ['internal', 'hybrid'],
+          providerId: AAGUID,
+        },
+      ])
+    })
+
+    it("does not save the AAGUID when the app doesn't have a field for it", async () => {
+      await registerPasskey(1, new SoftwarePasskey({ aaguid: AAGUID }))
+
+      expect(Object.keys(db.userCredential.records[0]).sort()).toEqual([
+        'counter',
+        'credentialId',
+        'ownerId',
+        'publicKey',
+        'transports',
+      ])
+    })
+
     it('requires a logged in user', async () => {
       const passkey = await registerPasskey()
 
@@ -1817,6 +1853,23 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       ])
 
       expectLoggedIn(await logInWith(passkey), 7)
+    })
+
+    it('gives the handler the AAGUID when the app has a field for it', async () => {
+      const webAuthn = options.webAuthn as WebAuthnOptions
+      webAuthn.credentialFields.aaguid = 'providerId'
+
+      await signUpWith(new SoftwarePasskey({ aaguid: AAGUID }))
+
+      const { passkey } = signupHandler.mock.calls[0][0]
+      expect(passkey.credential.aaguid).toBe(AAGUID)
+    })
+
+    it("leaves the AAGUID out when the app doesn't have a field for it", async () => {
+      await signUpWith(new SoftwarePasskey({ aaguid: AAGUID }))
+
+      const { passkey } = signupHandler.mock.calls[0][0]
+      expect(passkey.credential).not.toHaveProperty('aaguid')
     })
 
     it('does not create anything until the browser has created a passkey', async () => {
