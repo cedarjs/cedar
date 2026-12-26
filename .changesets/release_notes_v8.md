@@ -786,6 +786,8 @@ it's a good idea to start saving it now, even if you don't use it yet:
 2. Add `aaguid: 'aaguid'` to `webAuthn.credentialFields` in
    `api/src/functions/auth.ts`. To get it in the browser, add it to
    `allowedCredentialFields` too.
+3. If your `signup.handler()` maps the fields of `passkey.credential` one by one,
+   add `aaguid` there too.
 
 See
 [Showing Which Password Manager a Passkey Is In](https://cedarjs.com/docs/auth/dbauth#showing-which-password-manager-a-passkey-is-in)

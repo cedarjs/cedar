@@ -1073,7 +1073,7 @@ handler: ({ username, hashedPassword, salt, passkey }) => {
 
 Create the user and the credential in the same call, like above. Then the database saves both or neither, so if something goes wrong the user can try again with the same username.
 
-`passkey.credential` has the fields `id`, `publicKey`, `transports` and `counter`. If they have other names in your `UserCredential` model, map them:
+`passkey.credential` has the fields `id`, `publicKey`, `transports` and `counter`, and `aaguid` if you [save it](#showing-which-password-manager-a-passkey-is-in). If they have other names in your `UserCredential` model, map them:
 
 ```ts
 credentials: {
@@ -1146,7 +1146,7 @@ If you add the field to an app that already has passkeys, those get the time of 
 
 Every passkey has an AAGUID, an ID for the password manager or the type of security key that it's in. It's the same for everyone who uses that product. With it, your page can show a name like "1Password" next to a passkey.
 
-`yarn cedar setup auth dbAuth --webauthn` sets dbAuth up to save it. In other apps, add a field to your model, and to both `credentialFields` and `allowedCredentialFields`:
+`yarn cedar setup auth dbAuth --webauthn` sets dbAuth up to save it. In other apps, add a field to your model, run `yarn cedar prisma migrate dev`, and then add the field to both `credentialFields` and `allowedCredentialFields`:
 
 ```prisma title="api/db/schema.prisma"
 model UserCredential {
@@ -1165,6 +1165,8 @@ webAuthn: {
   allowedCredentialFields: ['createdAt', 'aaguid'],
 },
 ```
+
+If your `signup.handler()` [maps the fields](#signing-up-with-a-passkey) of `passkey.credential` one by one, add `aaguid` there too. Otherwise it isn't saved for users who sign up with a passkey.
 
 `aaguid` is then included in what `client.getPasskeys()` returns. Browsers only send it when a passkey is created, so it's `null` for passkeys that were added before you had the field.
 
