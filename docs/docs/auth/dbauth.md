@@ -118,6 +118,23 @@ The default routes will make them available at `/login`, `/signup`, `/forgot-pas
 
 If you'd rather create your own, you might want to start from the generated pages anyway as they'll contain the other code you need to actually submit the login credentials or signup fields to the server for processing.
 
+### Password Managers and Usernames
+
+Password managers need to know which account a password is for. The forms for resetting a password, changing it, and confirming who you are only ask for passwords, so the generated pages include the username in a hidden field:
+
+- The Reset Password page gets it from `validateResetToken()`, which returns the fields in [`allowedUserFields`](#alloweduserfields). `email` is one of them by default.
+- The Change Password and Passkeys pages get it from `currentUser`. `getCurrentUser()` in `api/src/lib/auth.js` only returns `id` by default. Add `email` to its `select` to get the hidden field:
+
+  ```js title="api/src/lib/auth.js"
+  return await db.user.findUnique({
+    where: { id: session.id },
+    // highlight-next-line
+    select: { id: true, email: true },
+  })
+  ```
+
+If your users log in with something other than `email`, change the field name in the pages, and add your field in the same two places.
+
 ## Configuration
 
 Almost all config for dbAuth lives in `api/src/functions/auth.js` in the object you give to the `DbAuthHandler` initialization. The comments above each key will explain what goes where. Here's an overview of the more important options:
