@@ -518,6 +518,8 @@ model Attempt {
   key       String   @id
   count     Int
   expiresAt DateTime
+
+  @@index([expiresAt])
 }
 ```
 
@@ -565,6 +567,7 @@ const loginOptions: DbAuthHandlerOptions['login'] = {
     }
   },
   handler: async (user) => {
+    // Use the field that you've set as `authFields.username`
     await clearAttempts('login', user.email)
 
     return user

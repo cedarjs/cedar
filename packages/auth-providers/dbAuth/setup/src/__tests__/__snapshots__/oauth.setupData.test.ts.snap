@@ -45,7 +45,8 @@ export const handler = async (
   const loginOptions: DbAuthHandlerOptions['login'] = {
     // beforeLookup() is called before looking for the user. Throw an error in it to
     // stop the login, for example when there have been too many attempts.
-    // dbAuth doesn't limit the number of attempts by itself. See
+    // dbAuth doesn't limit the number of attempts by itself. It isn't called for
+    // OAuth logins. See
     // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
     // beforeLookup: async ({ username }) => {},
 
@@ -427,7 +428,8 @@ export const handler = async (
   const loginOptions: DbAuthHandlerOptions['login'] = {
     // beforeLookup() is called before looking for the user. Throw an error in it to
     // stop the login, for example when there have been too many attempts.
-    // dbAuth doesn't limit the number of attempts by itself. See
+    // dbAuth doesn't limit the number of attempts by itself. It isn't called for
+    // OAuth logins. See
     // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
     // beforeLookup: async ({ username }) => {},
 
@@ -810,7 +812,8 @@ export const handler = async (
   const loginOptions: DbAuthHandlerOptions['login'] = {
     // beforeLookup() is called before looking for the user. Throw an error in it to
     // stop the login, for example when there have been too many attempts.
-    // dbAuth doesn't limit the number of attempts by itself. See
+    // dbAuth doesn't limit the number of attempts by itself. It isn't called for
+    // OAuth logins. See
     // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
     // beforeLookup: async ({ username }) => {},
 
@@ -1198,7 +1201,8 @@ export const handler = async (
   const loginOptions: DbAuthHandlerOptions['login'] = {
     // beforeLookup() is called before looking for the user. Throw an error in it to
     // stop the login, for example when there have been too many attempts.
-    // dbAuth doesn't limit the number of attempts by itself. See
+    // dbAuth doesn't limit the number of attempts by itself. It isn't called for
+    // OAuth logins. See
     // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
     // beforeLookup: async ({ username }) => {},
 
