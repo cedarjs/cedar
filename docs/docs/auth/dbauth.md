@@ -283,6 +283,12 @@ If you changed the path to the Reset Password page in your routes you'll need to
 
 > Make sure to use the token from the second argument. The user table only has a hash of it, and `user` only has the fields listed in [`allowedUserFields`](#alloweduserfields).
 
+What you return from the handler is sent to the browser, and is what `forgotPassword()` from `useAuth()` resolves with. The generated Forgot Password page shows the `email` in it, if there is one. You don't have to return anything. `forgotPassword()` resolves with an empty object then.
+
+### forgotPassword.expires
+
+How long a reset link works, in seconds. The setup command sets it to 24 hours.
+
 ### resetPassword.enabled
 
 Allow users to reset their password via a code from a call to `forgotPassword`. Defaults to true. Needs to be explicitly set to false to disable the flow.

@@ -912,10 +912,8 @@ export class DbAuthHandler<
         this.options.forgotPassword as ForgotPasswordFlowOptions
       ).handler(this._sanitizeUser(user), token)
 
-      return [
-        response ? JSON.stringify(response) : '',
-        this._deleteSessionHeader,
-      ]
+      // The web side parses the body as JSON, so it can't be empty
+      return [JSON.stringify(response || {}), this._deleteSessionHeader]
     } else {
       throw new DbAuthError.UsernameNotFoundError(
         (this.options.forgotPassword as ForgotPasswordFlowOptions)?.errors
@@ -2270,12 +2268,6 @@ export class DbAuthHandler<
   }
 
   async _findUserByToken(token: string) {
-    const tokenExpires = new Date()
-    tokenExpires.setSeconds(
-      tokenExpires.getSeconds() -
-        (this.options.forgotPassword as ForgotPasswordFlowOptions).expires,
-    )
-
     const tokenHash = hashToken(token)
 
     const user = await this.dbAccessor.findFirst({
@@ -2293,7 +2285,7 @@ export class DbAuthHandler<
     }
 
     // token has expired
-    if (user[this.options.authFields.resetTokenExpiresAt] < tokenExpires) {
+    if (user[this.options.authFields.resetTokenExpiresAt] < new Date()) {
       await this._clearResetToken(user)
       throw new DbAuthError.ResetTokenExpiredError(
         (this.options.resetPassword as ResetPasswordFlowOptions)?.errors
