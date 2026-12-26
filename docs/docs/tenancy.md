@@ -55,7 +55,7 @@ To change an `Int` `User.id` to a string:
 
 1. In `api/db/schema.prisma`, make `User.id` a
    `String @id @default(uuid())`, and every field that relates to it (such as
-   `Post.userId`) a `String`.
+   `Post.userId`, and dbAuth's `UserCredential.userId`) a `String`.
 2. If you have no users to keep, reset the database with
    `yarn cedar prisma migrate reset`, which deletes all its data, and run
    `yarn cedar prisma migrate dev`.
@@ -80,13 +80,21 @@ To change an `Int` `User.id` to a string:
      ON DELETE RESTRICT ON UPDATE CASCADE;
    ```
 
+   Do the same for every other field that relates to `User.id`, and give each
+   foreign key the `ON DELETE` and `ON UPDATE` actions it had before.
+
    Converted ids are still the old numbers, as text. To give existing users ids
-   that can't be guessed, add this at the end of the migration.
-   `ON UPDATE CASCADE` changes the fields that relate to them too:
+   that can't be guessed, add this at the end of the migration. It changes the
+   fields that relate to them too, as long as their foreign keys have
+   `ON UPDATE CASCADE`, which is Prisma's default:
 
    ```sql
    UPDATE "User" SET "id" = gen_random_uuid()::text;
    ```
+
+   Leave that out if your users log in with dbAuth passkeys. A passkey holds the
+   id its user had when it was added, so users couldn't log in with the passkeys
+   they already have.
 
    Back up the database and try the migration on a copy of it first.
 
