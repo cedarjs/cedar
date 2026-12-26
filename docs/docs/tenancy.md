@@ -80,8 +80,9 @@ To change an `Int` `User.id` to a string:
      ON DELETE RESTRICT ON UPDATE CASCADE;
    ```
 
-   Do the same for every other field that relates to `User.id`, and give each
-   foreign key the `ON DELETE` and `ON UPDATE` actions it had before.
+   If other fields relate to `User.id` too, drop all of their foreign keys before
+   you convert any column, and add them back last. Give each one the `ON DELETE`
+   and `ON UPDATE` actions it had before.
 
    Converted ids are still the old numbers, as text. To give existing users ids
    that can't be guessed, add this at the end of the migration. It changes the
@@ -92,9 +93,9 @@ To change an `Int` `User.id` to a string:
    UPDATE "User" SET "id" = gen_random_uuid()::text;
    ```
 
-   Leave that out if your users log in with dbAuth passkeys. A passkey holds the
-   id its user had when it was added, so users couldn't log in with the passkeys
-   they already have.
+   Leave that out if your users have added dbAuth passkeys to their accounts.
+   Those passkeys hold the user's id, and stop working if it changes. Only the
+   passkeys of users who signed up with one don't depend on the id.
 
    Back up the database and try the migration on a copy of it first.
 
