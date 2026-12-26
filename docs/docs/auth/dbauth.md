@@ -167,6 +167,22 @@ login: {
 
 Passkey and [OAuth](#oauth) logins still work when this is `false`. You can still pass a [`login.handler()`](#loginhandler), and it's then called for those logins.
 
+### login.beforeLookup()
+
+Called with the `username` that someone tries to log in with, before dbAuth looks for the user. Throw an error to stop the login. `logIn()` returns the message in `error`, and `login_rejected` in [`errorCode`](#telling-errors-apart). Use it to [limit the number of attempts](#limiting-attempts):
+
+```javascript
+login: {
+  beforeLookup: async ({ username }) => {
+    if (username) {
+      await limitAttempts('login', username)
+    }
+  }
+}
+```
+
+It's also called for [passkey](#signing-in-with-a-passkey) logins. `username` is `undefined` then, because the passkey tells who the user is. It isn't called for [OAuth](#oauth) logins.
+
 ### login.handler()
 
 If you want to do something other than immediately let a user log in if their credentials are correct, you can add additional logic in `login.handler()`. For example, if a user's credentials are correct, but they haven't verified their email address yet, you can throw an error in this function with the appropriate message and then display it to the user. If the login should proceed, simply return the user that was passed as the only argument to the function:
@@ -202,6 +218,12 @@ signup: {
   enabled: false
 }
 ```
+
+### signup.beforeLookup()
+
+Called with the `username` that someone tries to sign up with, before dbAuth checks if it's taken. Throw an error to stop the signup. `signUp()` returns the message in `error`. Use it to [limit the number of attempts](#limiting-attempts).
+
+When someone [signs up with a passkey](#signing-up-with-a-passkey) it's called twice, because dbAuth checks the username both before and after the browser creates the passkey.
 
 ### signup.handler()
 
@@ -287,6 +309,10 @@ forgotPassword: {
   enabled: false
 }
 ```
+
+### forgotPassword.beforeLookup()
+
+Called with the `username` from the Forgot Password page, before dbAuth looks for the user. Throw an error to stop the request, so that no email is sent. `forgotPassword()` returns the message in `error`. Use it to [limit the number of attempts](#limiting-attempts).
 
 ### forgotPassword.handler()
 
@@ -479,7 +505,87 @@ Every request to the auth function names the method it wants to call. The HTTP v
 
 A `method` in the other place is ignored, and a request without a valid method in the right place gets a 404 response.
 
-Follow the same rule if you wrap the handler to do something for specific methods, like rate limiting logins or logging password resets. For a `POST` request, look only at `method` in the parsed body. The body of a Lambda event is base64-encoded when `event.isBase64Encoded` is `true`, so decode it before you parse it.
+Follow the same rule if you wrap the handler to do something for specific methods, like logging password resets. For a `POST` request, look only at `method` in the parsed body. The body of a Lambda event is base64-encoded when `event.isBase64Encoded` is `true`, so decode it before you parse it. The body of a Fetch `Request` can only be read once, so read it from `request.clone()`. To limit the number of attempts, use [`beforeLookup()`](#limiting-attempts) instead of a wrapper.
+
+### Limiting Attempts
+
+dbAuth doesn't limit how many times someone can try to log in, sign up or ask for a new password. Without a limit, someone can keep guessing a user's password, find out which usernames exist, or send a user lots of password reset emails.
+
+`login`, `signup` and `forgotPassword` have a `beforeLookup()` option that you can use to add limits. It's called before dbAuth looks in the database, and the attempt stops if it throws an error. This example counts the attempts in your database. Start with a model for them:
+
+```graphql title="api/db/schema.prisma"
+model Attempt {
+  key       String   @id
+  count     Int
+  expiresAt DateTime
+
+  @@index([expiresAt])
+}
+```
+
+Then add functions that count attempts, and that start over:
+
+```ts title="api/src/lib/attempts.ts"
+import { db } from 'src/lib/db'
+
+const MAX_ATTEMPTS = 5
+const WINDOW = 15 * 60 * 1000
+
+const getKey = (action: string, username: string) =>
+  `${action}:${username.trim().toLowerCase()}`
+
+export const limitAttempts = async (action: string, username: string) => {
+  const key = getKey(action, username)
+  const now = Date.now()
+
+  await db.attempt.deleteMany({ where: { expiresAt: { lte: new Date(now) } } })
+
+  const { count } = await db.attempt.upsert({
+    where: { key },
+    create: { key, count: 1, expiresAt: new Date(now + WINDOW) },
+    update: { count: { increment: 1 } },
+  })
+
+  if (count > MAX_ATTEMPTS) {
+    throw new Error('Too many attempts. Please try again later')
+  }
+}
+
+export const clearAttempts = async (action: string, username: string) => {
+  await db.attempt.deleteMany({ where: { key: getKey(action, username) } })
+}
+```
+
+And use them in the options for each method:
+
+```ts title="api/src/functions/auth.ts"
+const loginOptions: DbAuthHandlerOptions['login'] = {
+  beforeLookup: async ({ username }) => {
+    // Passkey logins don't have a username, and can't be guessed
+    if (username) {
+      await limitAttempts('login', username)
+    }
+  },
+  handler: async (user) => {
+    // Use the field that you've set as `authFields.username`
+    await clearAttempts('login', user.email)
+
+    return user
+  },
+  // ...
+}
+
+const forgotPasswordOptions: DbAuthHandlerOptions['forgotPassword'] = {
+  beforeLookup: ({ username }) => limitAttempts('forgotPassword', username),
+  // ...
+}
+```
+
+Some things to think about when you choose your limits:
+
+- A limit for each username doesn't stop someone who tries one common password for lots of users, or who signs up with a new username every time. Limit the attempts from each IP address too. You have the request in `event`, but how you get the IP address from it depends on where you deploy.
+- Anyone can use up the attempts for someone else's username, and keep them from logging in with their password. Use a short time window, so that they don't have to wait for long.
+- Don't count attempts in a variable. Your app can run in several processes, and serverless functions don't keep their memory.
 
 ### Error Messages
 
@@ -511,7 +617,7 @@ if (response.errorCode === 'reset_token_expired') {
 | `errorCode`                  | Why it failed                                                                                                                                       |
 | ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `invalid_credentials`        | The username or the password is wrong. For a logged in user, their current password is wrong                                                        |
-| `login_rejected`             | [`login.handler()`](#loginhandler) threw an error                                                                                                   |
+| `login_rejected`             | [`login.beforeLookup()`](#loginbeforelookup) or [`login.handler()`](#loginhandler) threw an error                                                   |
 | `field_required`             | A username or a password is missing                                                                                                                 |
 | `password_rejected`          | [`signup.passwordValidation()`](#signuppasswordvalidation) threw a `PasswordValidationError`                                                        |
 | `password_reused`            | The new password is the same as the old one                                                                                                         |

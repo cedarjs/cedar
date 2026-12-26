@@ -11,6 +11,12 @@ export const handler = async (
   context: Context
 ) => {
   const forgotPasswordOptions: DbAuthHandlerOptions['forgotPassword'] = {
+    // beforeLookup() is called before looking for the user. Throw an error in it to
+    // stop the request, for example when there have been too many attempts.
+    // dbAuth doesn't limit the number of attempts by itself. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
     // handler() is invoked after verifying that a user was found with the given
     // username. This is where you can send the user an email with a link to
     // reset their password.
@@ -50,6 +56,12 @@ export const handler = async (
   }
 
   const loginOptions: DbAuthHandlerOptions['login'] = {
+    // beforeLookup() is called before looking for the user. Throw an error in it to
+    // stop the login, for example when there have been too many attempts.
+    // dbAuth doesn't limit the number of attempts by itself. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
     // handler() is called after finding the user that matches the
     // username/password provided at login, but before actually considering them
     // logged in. The `user` argument will be the user in the database that
@@ -146,6 +158,12 @@ export const handler = async (
     UserType,
     UserAttributes
   >['signup'] = {
+    // beforeLookup() is called before checking if the username is taken. Throw an
+    // error in it to stop the signup, for example when there have been too many
+    // attempts. dbAuth doesn't limit the number of attempts by itself. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
     // Whatever you want to happen to your data on new user signup. Cedar will
     // check for duplicate usernames before calling this handler. At a minimum
     // you need to save the `username`, `hashedPassword` and `salt` to your
