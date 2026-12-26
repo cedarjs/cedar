@@ -84,6 +84,14 @@ interface SignupFlowOptions<TUserAttributes = Record<string, unknown>> {
    */
   enabled?: boolean
   /**
+   * Called before dbAuth checks if the username is taken. Throw an error to stop
+   * the signup, for example when there have been too many attempts. `signUp()`
+   * returns the message.
+   *
+   * A signup with a passkey checks the username twice, and calls this both times
+   */
+  beforeLookup?: (params: { username: string }) => void | Promise<void>
+  /**
    * Whatever you want to happen to your data on new user signup. Redwood will
    * check for duplicate usernames before calling this handler. At a minimum
    * you need to save the `username`, `hashedPassword` and `salt` to your
@@ -123,6 +131,12 @@ interface ForgotPasswordFlowOptions<TUser = UserType> {
    * Needs to be explicitly set to false to disable the flow
    */
   enabled?: boolean
+  /**
+   * Called before dbAuth looks for the user. Throw an error to stop the request,
+   * for example when there have been too many attempts. `forgotPassword()` returns
+   * the message
+   */
+  beforeLookup?: (params: { username: string }) => void | Promise<void>
   handler: (user: TUser, token: string) => any
   errors?: {
     usernameNotFound?: string
@@ -139,6 +153,14 @@ interface LoginFlowOptions<TUser = UserType> {
    * controlled by `webAuthn.enabled`
    */
   enabled?: boolean
+  /**
+   * Called before dbAuth looks for the user. Throw an error to stop the login, for
+   * example when there have been too many attempts. `logIn()` returns the message.
+   *
+   * Called for both username/password logins and passkey logins. `username` is
+   * `undefined` for passkey logins, because the passkey tells who the user is
+   */
+  beforeLookup?: (params: { username?: string }) => void | Promise<void>
   /**
    * Anything you want to happen before logging the user in. This can include
    * throwing an error to prevent login. If you do want to allow login, this
@@ -877,6 +899,11 @@ export class DbAuthHandler<
           ?.usernameRequired || `Username is required`,
       )
     }
+
+    await (
+      this.options.forgotPassword as ForgotPasswordFlowOptions
+    ).beforeLookup?.({ username })
+
     let user
 
     try {
@@ -963,6 +990,20 @@ export class DbAuthHandler<
     const handlerUser = await this._callLoginHandler(dbUser)
 
     return this._loginResponse(handlerUser)
+  }
+
+  // Lets the app stop a login before the user is looked up. Passkey logins don't
+  // have a username
+  async _callLoginBeforeLookup(username?: string) {
+    const { beforeLookup } = this.options.login as Partial<LoginFlowOptions>
+
+    try {
+      await beforeLookup?.({ username })
+    } catch (e) {
+      throw new DbAuthError.LoginRejectedError(
+        e instanceof Error ? e.message : String(e),
+      )
+    }
   }
 
   // Lets the app decide if a user that has proven who they are can log in.
@@ -1153,6 +1194,8 @@ export class DbAuthHandler<
           'The passkey login has expired, please try again',
         )
       }
+
+      await this._callLoginBeforeLookup()
 
       const { credential, user } = await this._findAssertionOwner()
 
@@ -2371,6 +2414,8 @@ export class DbAuthHandler<
       )
     }
 
+    await this._callLoginBeforeLookup(username)
+
     const usernameMatchFlowOption = (this.options.login as LoginFlowOptions)
       ?.usernameMatch
     const findUniqueUserMatchCriteriaOptions =
@@ -2539,6 +2584,10 @@ export class DbAuthHandler<
     const newUsername = this._validateField('username', username)
       ? username
       : ''
+
+    await (this.options.signup as SignupFlowOptions).beforeLookup?.({
+      username: newUsername,
+    })
 
     const user = await this.dbAccessor.findFirst({
       where: this._getUserMatchCriteriaOptions(

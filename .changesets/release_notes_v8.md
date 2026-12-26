@@ -901,6 +901,28 @@ This matters if your app has WebAuthn enabled:
 - If you check in `getCurrentUser()` that a user is allowed to be logged in, keep
   that check if it should also apply to users who are already logged in.
 
+## You can limit the number of login attempts in dbAuth
+
+`login`, `signup` and `forgotPassword` in `api/src/functions/auth.ts` have a
+`beforeLookup()` option. It's called with the username before dbAuth looks for the
+user, and you can throw an error in it to stop the attempt:
+
+```ts
+const loginOptions: DbAuthHandlerOptions['login'] = {
+  beforeLookup: async ({ username }) => {
+    // Passkey logins don't have a username
+    if (username && (await tooManyAttempts(username))) {
+      throw new Error('Too many attempts. Please try again later')
+    }
+  },
+  // ...
+}
+```
+
+dbAuth doesn't count the attempts for you. See
+[Limiting Attempts](https://cedarjs.com/docs/auth/dbauth#limiting-attempts) in the
+dbAuth docs for an example that counts them in your database.
+
 ## dbAuth tells you why a call failed
 
 When a dbAuth call fails, the result has an `errorCode` next to `error`. You can

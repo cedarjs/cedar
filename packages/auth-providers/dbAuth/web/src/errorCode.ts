@@ -24,7 +24,7 @@ const ERROR_CODES = [
  *   have a passkey to use
  * - `invalid_credentials`: the username or the password is wrong. It doesn't tell
  *   which, because that would reveal if the username exists
- * - `login_rejected`: `login.handler()` threw an error
+ * - `login_rejected`: `login.beforeLookup()` or `login.handler()` threw an error
  * - `field_required`: a username or a password is missing
  * - `password_rejected`: `signup.passwordValidation()` didn't accept the password
  * - `password_reused`: the new password is the same as the old one

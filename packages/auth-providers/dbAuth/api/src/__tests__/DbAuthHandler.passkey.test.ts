@@ -749,6 +749,28 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       }
     })
 
+    it('is called after login.beforeLookup(), which has no username', async () => {
+      const passkey = await registerPasskey()
+      const handler = vi.fn(async (user) => user)
+      const beforeLookup = vi.fn()
+      setLogin({ beforeLookup, handler, expires: 60 })
+
+      expectLoggedIn(await logInWith(passkey), 1)
+      expect(beforeLookup.mock.calls).toEqual([[{ username: undefined }]])
+
+      handler.mockClear()
+      db.userCredential.findFirst.mockClear()
+      beforeLookup.mockRejectedValue(new Error('Too many attempts'))
+
+      expectRejected(
+        await logInWith(passkey),
+        'Too many attempts',
+        'login_rejected',
+      )
+      expect(db.userCredential.findFirst).not.toHaveBeenCalled()
+      expect(handler).not.toHaveBeenCalled()
+    })
+
     it('has a message when it throws an error without one', async () => {
       const passkey = await registerPasskey()
       setLogin({
@@ -1812,6 +1834,44 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         ),
       ])
     }
+
+    it('calls signup.beforeLookup() each time the username is checked', async () => {
+      const beforeLookup = vi.fn()
+      setSignup({ beforeLookup })
+
+      const response = await signUpWith(new SoftwarePasskey())
+      expect(response.statusCode).toBe(201)
+      expect(beforeLookup.mock.calls).toEqual([
+        [{ username: '7@example.com' }],
+        [{ username: '7@example.com' }],
+      ])
+    })
+
+    it('stops when signup.beforeLookup() throws', async () => {
+      const beforeLookup = vi.fn()
+      setSignup({ beforeLookup })
+      const browser = new Browser()
+      const signupOptions = await getSignupOptions(browser, '7@example.com')
+
+      db.user.findFirst.mockClear()
+      beforeLookup.mockRejectedValue(new Error('Too many attempts'))
+
+      expect(
+        await getSignupOptions(new Browser(), 'a@example.com'),
+      ).toMatchObject({
+        statusCode: 400,
+        body: { error: 'Too many attempts', errorCode: 'failed' },
+      })
+      expectSignupRejected(
+        await signUp(browser, {
+          username: '7@example.com',
+          passkey: new SoftwarePasskey().register(signupOptions.body),
+        }),
+        'Too many attempts',
+      )
+      expect(db.user.findFirst).not.toHaveBeenCalled()
+      expectNoUser()
+    })
 
     it('creates the user, saves the passkey and logs the user in', async () => {
       const passkey = new SoftwarePasskey()
