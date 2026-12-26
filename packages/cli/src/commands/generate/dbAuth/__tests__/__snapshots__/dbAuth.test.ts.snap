@@ -11,7 +11,20 @@ import { toast, Toaster } from '@cedarjs/web/toast'
 import { useAuth } from 'src/auth'
 
 const ChangePasswordPage = () => {
-  const { loading, isAuthenticated, reauthenticate, changePassword } = useAuth()
+  const {
+    currentUser,
+    loading,
+    isAuthenticated,
+    reauthenticate,
+    changePassword,
+  } = useAuth()
+
+  // Tells password managers which account the password is for. It's only there if
+  // \`getCurrentUser()\` in api/src/lib/auth.js returns \`email\`. If your users log
+  // in with something else, use that field here
+  const email =
+    currentUser && 'email' in currentUser ? currentUser.email : undefined
+  const username = typeof email === 'string' ? email : undefined
 
   // Only a logged in user can change their password
   useEffect(() => {
@@ -60,6 +73,16 @@ const ChangePasswordPage = () => {
             <div className="rw-segment-main">
               <div className="rw-form-wrapper">
                 <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  {username && (
+                    <input
+                      type="text"
+                      name="username"
+                      autoComplete="username"
+                      value={username}
+                      readOnly
+                      hidden
+                    />
+                  )}
                   <Label
                     name="currentSecretPhrase"
                     className="rw-label"
@@ -630,6 +653,8 @@ const ResetPasswordPage = ({ resetToken }) => {
     resetPassword,
   } = useAuth()
   const [enabled, setEnabled] = useState(true)
+  // Tells password managers which account the new password is for
+  const [username, setUsername] = useState()
 
   useEffect(() => {
     const validateToken = async () => {
@@ -640,6 +665,11 @@ const ResetPasswordPage = ({ resetToken }) => {
       } else {
         setEnabled(true)
       }
+      // If your users log in with something other than \`email\`, use that field
+      // here, and add it to \`allowedUserFields\` in api/src/functions/auth.js
+      setUsername(
+        typeof response.email === 'string' ? response.email : undefined
+      )
     }
     validateToken()
   }, [resetToken, validateResetToken])
@@ -687,6 +717,16 @@ const ResetPasswordPage = ({ resetToken }) => {
             <div className="rw-segment-main">
               <div className="rw-form-wrapper">
                 <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  {username && (
+                    <input
+                      type="text"
+                      name="username"
+                      autoComplete="username"
+                      value={username}
+                      readOnly
+                      hidden
+                    />
+                  )}
                   <div className="text-left">
                     <Label
                       name="secret"
@@ -1124,6 +1164,8 @@ const ResetPasswordPage = ({ resetToken }) => {
     resetPassword,
   } = useAuth()
   const [enabled, setEnabled] = useState(true)
+  // Tells password managers which account the new password is for
+  const [username, setUsername] = useState()
 
   useEffect(() => {
     const validateToken = async () => {
@@ -1134,6 +1176,11 @@ const ResetPasswordPage = ({ resetToken }) => {
       } else {
         setEnabled(true)
       }
+      // If your users log in with something other than \`email\`, use that field
+      // here, and add it to \`allowedUserFields\` in api/src/functions/auth.js
+      setUsername(
+        typeof response.email === 'string' ? response.email : undefined
+      )
     }
     validateToken()
   }, [resetToken, validateResetToken])
@@ -1181,6 +1228,16 @@ const ResetPasswordPage = ({ resetToken }) => {
             <div className="rw-segment-main">
               <div className="rw-form-wrapper">
                 <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  {username && (
+                    <input
+                      type="text"
+                      name="username"
+                      autoComplete="username"
+                      value={username}
+                      readOnly
+                      hidden
+                    />
+                  )}
                   <div className="text-left">
                     <Label
                       name="secret"
@@ -1618,6 +1675,8 @@ const ResetPasswordPage = ({ resetToken }) => {
     resetPassword,
   } = useAuth()
   const [enabled, setEnabled] = useState(true)
+  // Tells password managers which account the new password is for
+  const [username, setUsername] = useState()
 
   useEffect(() => {
     const validateToken = async () => {
@@ -1628,6 +1687,11 @@ const ResetPasswordPage = ({ resetToken }) => {
       } else {
         setEnabled(true)
       }
+      // If your users log in with something other than \`email\`, use that field
+      // here, and add it to \`allowedUserFields\` in api/src/functions/auth.js
+      setUsername(
+        typeof response.email === 'string' ? response.email : undefined
+      )
     }
     validateToken()
   }, [resetToken, validateResetToken])
@@ -1675,6 +1739,16 @@ const ResetPasswordPage = ({ resetToken }) => {
             <div className="rw-segment-main">
               <div className="rw-form-wrapper">
                 <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  {username && (
+                    <input
+                      type="text"
+                      name="username"
+                      autoComplete="username"
+                      value={username}
+                      readOnly
+                      hidden
+                    />
+                  )}
                   <div className="text-left">
                     <Label
                       name="secret"
@@ -2112,6 +2186,8 @@ const ResetPasswordPage = ({ resetToken }) => {
     resetPassword,
   } = useAuth()
   const [enabled, setEnabled] = useState(true)
+  // Tells password managers which account the new password is for
+  const [username, setUsername] = useState()
 
   useEffect(() => {
     const validateToken = async () => {
@@ -2122,6 +2198,11 @@ const ResetPasswordPage = ({ resetToken }) => {
       } else {
         setEnabled(true)
       }
+      // If your users log in with something other than \`email\`, use that field
+      // here, and add it to \`allowedUserFields\` in api/src/functions/auth.js
+      setUsername(
+        typeof response.email === 'string' ? response.email : undefined
+      )
     }
     validateToken()
   }, [resetToken, validateResetToken])
@@ -2169,6 +2250,16 @@ const ResetPasswordPage = ({ resetToken }) => {
             <div className="rw-segment-main">
               <div className="rw-form-wrapper">
                 <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  {username && (
+                    <input
+                      type="text"
+                      name="username"
+                      autoComplete="username"
+                      value={username}
+                      readOnly
+                      hidden
+                    />
+                  )}
                   <div className="text-left">
                     <Label
                       name="secret"
@@ -2670,6 +2761,8 @@ const ResetPasswordPage = ({ resetToken }) => {
     resetPassword,
   } = useAuth()
   const [enabled, setEnabled] = useState(true)
+  // Tells password managers which account the new password is for
+  const [username, setUsername] = useState()
 
   useEffect(() => {
     const validateToken = async () => {
@@ -2680,6 +2773,11 @@ const ResetPasswordPage = ({ resetToken }) => {
       } else {
         setEnabled(true)
       }
+      // If your users log in with something other than \`email\`, use that field
+      // here, and add it to \`allowedUserFields\` in api/src/functions/auth.js
+      setUsername(
+        typeof response.email === 'string' ? response.email : undefined
+      )
     }
     validateToken()
   }, [resetToken, validateResetToken])
@@ -2727,6 +2825,16 @@ const ResetPasswordPage = ({ resetToken }) => {
             <div className="rw-segment-main">
               <div className="rw-form-wrapper">
                 <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  {username && (
+                    <input
+                      type="text"
+                      name="username"
+                      autoComplete="username"
+                      value={username}
+                      readOnly
+                      hidden
+                    />
+                  )}
                   <div className="text-left">
                     <Label
                       name="secret"
@@ -3285,6 +3393,8 @@ const ResetPasswordPage = ({ resetToken }) => {
     resetPassword,
   } = useAuth()
   const [enabled, setEnabled] = useState(true)
+  // Tells password managers which account the new password is for
+  const [username, setUsername] = useState()
 
   useEffect(() => {
     const validateToken = async () => {
@@ -3295,6 +3405,11 @@ const ResetPasswordPage = ({ resetToken }) => {
       } else {
         setEnabled(true)
       }
+      // If your users log in with something other than \`email\`, use that field
+      // here, and add it to \`allowedUserFields\` in api/src/functions/auth.js
+      setUsername(
+        typeof response.email === 'string' ? response.email : undefined
+      )
     }
     validateToken()
   }, [resetToken, validateResetToken])
@@ -3342,6 +3457,16 @@ const ResetPasswordPage = ({ resetToken }) => {
             <div className="rw-segment-main">
               <div className="rw-form-wrapper">
                 <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  {username && (
+                    <input
+                      type="text"
+                      name="username"
+                      autoComplete="username"
+                      value={username}
+                      readOnly
+                      hidden
+                    />
+                  )}
                   <div className="text-left">
                     <Label
                       name="secret"
@@ -3840,6 +3965,8 @@ const ResetPasswordPage = ({ resetToken }) => {
     resetPassword,
   } = useAuth()
   const [enabled, setEnabled] = useState(true)
+  // Tells password managers which account the new password is for
+  const [username, setUsername] = useState()
 
   useEffect(() => {
     const validateToken = async () => {
@@ -3850,6 +3977,11 @@ const ResetPasswordPage = ({ resetToken }) => {
       } else {
         setEnabled(true)
       }
+      // If your users log in with something other than \`email\`, use that field
+      // here, and add it to \`allowedUserFields\` in api/src/functions/auth.js
+      setUsername(
+        typeof response.email === 'string' ? response.email : undefined
+      )
     }
     validateToken()
   }, [resetToken, validateResetToken])
@@ -3899,6 +4031,16 @@ const ResetPasswordPage = ({ resetToken }) => {
             <div className="rw-segment-main">
               <div className="rw-form-wrapper">
                 <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  {username && (
+                    <input
+                      type="text"
+                      name="username"
+                      autoComplete="username"
+                      value={username}
+                      readOnly
+                      hidden
+                    />
+                  )}
                   <div className="text-left">
                     <Label
                       name="password"
@@ -4340,6 +4482,8 @@ const ResetPasswordPage = ({ resetToken }) => {
     resetPassword,
   } = useAuth()
   const [enabled, setEnabled] = useState(true)
+  // Tells password managers which account the new password is for
+  const [username, setUsername] = useState()
 
   useEffect(() => {
     const validateToken = async () => {
@@ -4350,6 +4494,11 @@ const ResetPasswordPage = ({ resetToken }) => {
       } else {
         setEnabled(true)
       }
+      // If your users log in with something other than \`email\`, use that field
+      // here, and add it to \`allowedUserFields\` in api/src/functions/auth.js
+      setUsername(
+        typeof response.email === 'string' ? response.email : undefined
+      )
     }
     validateToken()
   }, [resetToken, validateResetToken])
@@ -4399,6 +4548,16 @@ const ResetPasswordPage = ({ resetToken }) => {
             <div className="rw-segment-main">
               <div className="rw-form-wrapper">
                 <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  {username && (
+                    <input
+                      type="text"
+                      name="username"
+                      autoComplete="username"
+                      value={username}
+                      readOnly
+                      hidden
+                    />
+                  )}
                   <div className="text-left">
                     <Label
                       name="password"
@@ -4840,6 +4999,8 @@ const ResetPasswordPage = ({ resetToken }) => {
     resetPassword,
   } = useAuth()
   const [enabled, setEnabled] = useState(true)
+  // Tells password managers which account the new password is for
+  const [username, setUsername] = useState()
 
   useEffect(() => {
     const validateToken = async () => {
@@ -4850,6 +5011,11 @@ const ResetPasswordPage = ({ resetToken }) => {
       } else {
         setEnabled(true)
       }
+      // If your users log in with something other than \`email\`, use that field
+      // here, and add it to \`allowedUserFields\` in api/src/functions/auth.js
+      setUsername(
+        typeof response.email === 'string' ? response.email : undefined
+      )
     }
     validateToken()
   }, [resetToken, validateResetToken])
@@ -4899,6 +5065,16 @@ const ResetPasswordPage = ({ resetToken }) => {
             <div className="rw-segment-main">
               <div className="rw-form-wrapper">
                 <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  {username && (
+                    <input
+                      type="text"
+                      name="username"
+                      autoComplete="username"
+                      value={username}
+                      readOnly
+                      hidden
+                    />
+                  )}
                   <div className="text-left">
                     <Label
                       name="password"
@@ -4958,7 +5134,20 @@ import { toast, Toaster } from '@cedarjs/web/toast'
 import { useAuth } from 'src/auth'
 
 const ChangePasswordPage = () => {
-  const { loading, isAuthenticated, reauthenticate, changePassword } = useAuth()
+  const {
+    currentUser,
+    loading,
+    isAuthenticated,
+    reauthenticate,
+    changePassword,
+  } = useAuth()
+
+  // Tells password managers which account the password is for. It's only there if
+  // \`getCurrentUser()\` in api/src/lib/auth.js returns \`email\`. If your users log
+  // in with something else, use that field here
+  const email =
+    currentUser && 'email' in currentUser ? currentUser.email : undefined
+  const username = typeof email === 'string' ? email : undefined
 
   // Only a logged in user can change their password
   useEffect(() => {
@@ -5007,6 +5196,16 @@ const ChangePasswordPage = () => {
             <div className="rw-segment-main">
               <div className="rw-form-wrapper">
                 <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  {username && (
+                    <input
+                      type="text"
+                      name="username"
+                      autoComplete="username"
+                      value={username}
+                      readOnly
+                      hidden
+                    />
+                  )}
                   <Label
                     name="currentPassword"
                     className="rw-label"
@@ -5561,7 +5760,7 @@ const showError = (error: unknown) => {
 }
 
 const PasskeysPage = () => {
-  const { isAuthenticated, client: webAuthn, loading } = useAuth()
+  const { currentUser, isAuthenticated, client: webAuthn, loading } = useAuth()
   const [passkeys, setPasskeys] = useState<Passkey[]>()
   // \`undefined\` until the browser has answered
   const [passkeysSupported, setPasskeysSupported] = useState<boolean>()
@@ -5626,6 +5825,13 @@ const PasskeysPage = () => {
     await run(action)
   }
 
+  // Tells password managers which account the password is for. It's only there if
+  // \`getCurrentUser()\` in api/src/lib/auth.js returns \`email\`. If your users log
+  // in with something else, use that field here
+  const email =
+    currentUser && 'email' in currentUser ? currentUser.email : undefined
+  const username = typeof email === 'string' ? email : undefined
+
   if (loading) {
     return null
   }
@@ -5674,6 +5880,16 @@ const PasskeysPage = () => {
                   }
                   className="rw-form-wrapper"
                 >
+                  {username && (
+                    <input
+                      type="text"
+                      name="username"
+                      autoComplete="username"
+                      value={username}
+                      readOnly
+                      hidden
+                    />
+                  )}
                   <Label
                     name="password"
                     className="rw-label"
@@ -5813,7 +6029,7 @@ const showError = (error: unknown) => {
 }
 
 const PasskeysPage = () => {
-  const { isAuthenticated, client: webAuthn, loading } = useAuth()
+  const { currentUser, isAuthenticated, client: webAuthn, loading } = useAuth()
   const [passkeys, setPasskeys] = useState<Passkey[]>()
   // \`undefined\` until the browser has answered
   const [passkeysSupported, setPasskeysSupported] = useState<boolean>()
@@ -5888,6 +6104,13 @@ const PasskeysPage = () => {
     await run(action)
   }
 
+  // Tells password managers which account the password is for. It's only there if
+  // \`getCurrentUser()\` in api/src/lib/auth.js returns \`email\`. If your users log
+  // in with something else, use that field here
+  const email =
+    currentUser && 'email' in currentUser ? currentUser.email : undefined
+  const username = typeof email === 'string' ? email : undefined
+
   if (loading) {
     return null
   }
@@ -5936,6 +6159,16 @@ const PasskeysPage = () => {
                   }
                   className="rw-form-wrapper"
                 >
+                  {username && (
+                    <input
+                      type="text"
+                      name="username"
+                      autoComplete="username"
+                      value={username}
+                      readOnly
+                      hidden
+                    />
+                  )}
                   <Label
                     name="password"
                     className="rw-label"
