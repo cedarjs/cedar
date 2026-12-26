@@ -777,6 +777,22 @@ The page shows when each passkey was added if you add
 `api/src/functions/auth.ts`. Passkeys that your users already have get the time of
 the migration.
 
+dbAuth can also save each passkey's AAGUID, which tells which password manager or
+type of security key it's in. Browsers only send it when a passkey is created, so
+it's a good idea to start saving it now, even if you don't use it yet:
+
+1. Add `aaguid String?` to your `UserCredential` model and run
+   `yarn cedar prisma migrate dev`.
+2. Add `aaguid: 'aaguid'` to `webAuthn.credentialFields` in
+   `api/src/functions/auth.ts`. To get it in the browser, add it to
+   `allowedCredentialFields` too.
+3. If your `signup.handler()` maps the fields of `passkey.credential` one by one,
+   add `aaguid` there too.
+
+See
+[Showing Which Password Manager a Passkey Is In](https://cedarjs.com/docs/auth/dbauth#showing-which-password-manager-a-passkey-is-in)
+in the dbAuth docs for how to turn it into a name.
+
 You can also build your own page with the WebAuthn client:
 
 ```tsx

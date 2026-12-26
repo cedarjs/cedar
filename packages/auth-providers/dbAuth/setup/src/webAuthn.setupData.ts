@@ -46,6 +46,7 @@ model UserCredential {
   publicKey  Bytes
   transports String?
   counter    BigInt
+  aaguid     String?
   createdAt  DateTime @default(now())
 }
 `)
@@ -79,6 +80,7 @@ export const notes = [
   '    publicKey  Bytes',
   '    transports String?',
   '    counter    BigInt',
+  '    aaguid     String?',
   '    createdAt  DateTime @default(now())',
   '  }',
   '',

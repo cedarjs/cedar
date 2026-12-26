@@ -702,6 +702,7 @@ model UserCredential {
   publicKey  Bytes
   transports String?
   counter    BigInt
+  aaguid     String?
   createdAt  DateTime @default(now())
 }
 // highlight-end
@@ -785,8 +786,9 @@ export const handler = async (event, context) => {
         publicKey: 'publicKey',
         transports: 'transports',
         counter: 'counter',
+        aaguid: 'aaguid',
       },
-      allowedCredentialFields: ['createdAt'],
+      allowedCredentialFields: ['createdAt', 'aaguid'],
     },
     // highlight-end
   })
@@ -806,7 +808,7 @@ export const handler = async (event, context) => {
 - `webAuthn.timeout`: how long to wait for a device to be used in milliseconds (defaults to 60 seconds). It's also how long the server accepts a [login](#signing-in-with-a-passkey) after it has started. Logins that use the browser's [autofill](#passkeys-in-the-browsers-autofill) get at least 10 minutes
 - `webAuthn.allowedCredentialFields`: an optional list of extra fields in your credential model that users get when they [list their passkeys](#managing-passkeys)
 - `webAuthn.hasOtherLoginMethod`: an optional function that tells if a user can log in without a password or a passkey. See [Managing Passkeys](#managing-passkeys)
-- `webAuthn.credentialFields`: lists the expected field names that dbAuth uses internally mapped to what they're actually called in your model. This includes 5 fields total: `id`, `userId`, `publicKey`, `transports`, `counter`.
+- `webAuthn.credentialFields`: lists the expected field names that dbAuth uses internally mapped to what they're actually called in your model. `id`, `userId`, `publicKey`, `transports` and `counter` are required. `aaguid` is optional, and lets you [show which password manager a passkey is in](#showing-which-password-manager-a-passkey-is-in).
 
 ### WebAuthn `type` Option
 
@@ -1094,7 +1096,7 @@ handler: ({ username, hashedPassword, salt, passkey }) => {
 
 Create the user and the credential in the same call, like above. Then the database saves both or neither, so if something goes wrong the user can try again with the same username.
 
-`passkey.credential` has the fields `id`, `publicKey`, `transports` and `counter`. If they have other names in your `UserCredential` model, map them:
+`passkey.credential` has the fields `id`, `publicKey`, `transports` and `counter`, and `aaguid` if you [save it](#showing-which-password-manager-a-passkey-is-in). If they have other names in your `UserCredential` model, map them:
 
 ```ts
 credentials: {
@@ -1162,6 +1164,41 @@ webAuthn: {
 ```
 
 If you add the field to an app that already has passkeys, those get the time of the migration, not the time they were added.
+
+#### Showing Which Password Manager a Passkey Is In
+
+Every passkey has an AAGUID, an ID for the password manager or the type of security key that it's in. It's the same for everyone who uses that product. With it, your page can show a name like "1Password" next to a passkey.
+
+`yarn cedar setup auth dbAuth --webauthn` sets dbAuth up to save it. In other apps, add a field to your model, run `yarn cedar prisma migrate dev`, and then add the field to both `credentialFields` and `allowedCredentialFields`:
+
+```prisma title="api/db/schema.prisma"
+model UserCredential {
+  // ...
+  aaguid     String?
+}
+```
+
+```ts title="api/src/functions/auth.ts"
+webAuthn: {
+  // ...
+  credentialFields: {
+    // ...
+    aaguid: 'aaguid',
+  },
+  allowedCredentialFields: ['createdAt', 'aaguid'],
+},
+```
+
+If your `signup.handler()` [maps the fields](#signing-up-with-a-passkey) of `passkey.credential` one by one, add `aaguid` there too. Otherwise it isn't saved for users who sign up with a passkey.
+
+`aaguid` is then included in what `client.getPasskeys()` returns. Browsers only send it when a passkey is created, so it's `null` for passkeys that were added before you had the field.
+
+The generated page doesn't turn the AAGUIDs into names. To do that in your app:
+
+- Get the names from FIDO's Convenience Metadata Service. [This guide](https://github.com/passkeydeveloper/passkey-authenticator-aaguids/wiki/RP-Fallback) describes how. Download the list on the api side and keep a copy of it, because the service limits how often you can ask for it.
+- Look up the name when you show it, and only save the AAGUID. The names can change.
+- Have a fallback, like the date. Some passkeys have the AAGUID `00000000-0000-0000-0000-000000000000`, which doesn't say anything, and new password managers might not be in the list yet.
+- Only use it for display. dbAuth doesn't verify that the AAGUID is right, so don't base any security decisions on it.
 
 A few things to know:
 

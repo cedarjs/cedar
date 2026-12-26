@@ -258,9 +258,11 @@ export const handler = async (
         publicKey: 'publicKey',
         transports: 'transports',
         counter: 'counter',
+        aaguid: 'aaguid',
       },
-      // The Passkeys page shows when each passkey was added
-      allowedCredentialFields: ['createdAt'],
+      // The Passkeys page shows when each passkey was added. The AAGUID tells
+      // which password manager or type of security key a passkey is in
+      allowedCredentialFields: ['createdAt', 'aaguid'],
     },
   })
 
