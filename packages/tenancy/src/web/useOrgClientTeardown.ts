@@ -19,18 +19,34 @@ function membershipRoleMap(
   return new Map(memberships.map((m) => [m.organizationId, m.role]))
 }
 
-/** `currentUser.id`, which only exists when the app's `getCurrentUser` returns it */
+/**
+ * `currentUser.id`, which only exists when the app's `getCurrentUser` returns
+ * it. Throws when it isn't a string: treating a numeric id as no id would
+ * render `notAMember` for every user, including members.
+ */
 export function getUserId(currentUser: unknown): string | undefined {
   if (
-    currentUser &&
-    typeof currentUser === 'object' &&
-    'id' in currentUser &&
-    typeof currentUser.id === 'string'
+    !currentUser ||
+    typeof currentUser !== 'object' ||
+    !('id' in currentUser) ||
+    currentUser.id === undefined ||
+    currentUser.id === null
   ) {
-    return currentUser.id
+    return undefined
   }
 
-  return undefined
+  if (typeof currentUser.id !== 'string') {
+    throw new Error(
+      `Tenancy needs string user ids, but \`currentUser.id\` is a ${typeof currentUser.id}. ` +
+        'If `User.id` is an `Int` in your Prisma schema, change it to ' +
+        '`String @id @default(uuid())`, and the fields that relate to it to ' +
+        '`String`. If it already is a `String`, return it unchanged from ' +
+        '`getCurrentUser` in `api/src/lib/auth`. See ' +
+        'https://cedarjs.com/docs/tenancy#string-user-ids',
+    )
+  }
+
+  return currentUser.id
 }
 
 /**

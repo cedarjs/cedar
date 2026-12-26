@@ -167,7 +167,7 @@ model Contact {
 
 // highlight-start
 model User {
-  id                  Int       @id @default(autoincrement())
+  id                  String    @id @default(uuid())
   name                String?
   email               String    @unique
   hashedPassword      String
@@ -177,6 +177,8 @@ model User {
 }
 // highlight-end
 ```
+
+Notice that a user's `id` is a `String` with a random `uuid()`, not an `Int` that counts up like the ones on `Post` and `Contact`. Nobody can guess another user's id, or tell from their own how many users we have.
 
 This gives us a user with a name and email, as well as four fields that dbAuth will control:
 
@@ -797,7 +799,7 @@ import { db } from './db'
 
 import type { DbAuthSession } from '@cedarjs/api'
 
-export const getCurrentUser = async (session: DbAuthSession<number>) => {
+export const getCurrentUser = async (session: DbAuthSession<string>) => {
   return await db.user.findUnique({
     where: { id: session.id },
     select: { id: true },

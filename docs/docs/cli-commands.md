@@ -2296,6 +2296,8 @@ extension, and the services, directives and web components an app needs to scope
 data by organization. See the [multi-tenancy how-to](how-to/multi-tenancy.md)
 for the full walkthrough.
 
+Requires a `User` model with a [string id](tenancy.md#string-user-ids).
+
 ```
 yarn cedar setup tenancy
 ```
