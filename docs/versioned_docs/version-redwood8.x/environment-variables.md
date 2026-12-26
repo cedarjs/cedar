@@ -17,7 +17,7 @@ For a reference on dotenv syntax, see the dotenv README's [Rules](https://github
 
 {/* also in a Redwood app's base directory. */}
 
-Redwood also configures Vite, so that all references to `process.env` vars on the Web side will be replaced with the variable's actual value at build-time. More on this in [Web](#Web).
+Redwood also configures Vite, so that all references to `process.env` vars on the Web side will be replaced with the variable's actual value at build-time. More on this in [Web](#web).
 
 ## Web
 
@@ -67,7 +67,7 @@ The toml values are mapped as follows:
 | `apiUrl`           | `global.RWJS_API_URL`         | URL or absolute path to your api-server  |
 | `apiGraphQLUrl`    | `global.RWJS_API_GRAPHQL_URL` | URL or absolute path to GraphQL function |
 
-See the [redwood.toml reference](app-configuration-redwood-toml.md#api-paths) for more details.
+See the [redwood.toml reference](app-configuration-redwood-toml.md#api) for more details.
 
 ## Development Fatal Error Page
 

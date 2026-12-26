@@ -529,7 +529,7 @@ export const handler = createGraphQLHandler({
 })
 ```
 
-For more in-depth discussion and configuration of CORS when it comes to using a cookie-based auth system (like [dbAuth](authentication.md#self-hosted-auth-installation-and-setup)), see the [CORS documentation](cors.md).
+For more in-depth discussion and configuration of CORS when it comes to using a cookie-based auth system (like [dbAuth](auth/dbauth.md)), see the [CORS documentation](cors.md).
 
 ## Health Checks
 
@@ -1209,7 +1209,7 @@ We want to make logging simple when using RedwoodJS and therefore have configure
 
 By configuring the GraphQL handler to use your api side [RedwoodJS logger](logger), any errors and other log statements about the [GraphQL execution](https://graphql.org/learn/execution/) will be logged to the [destination](logger#destination-aka-where-to-log) you've set up: to standard output, file, or transport stream.
 
-You configure the logger using the `loggerConfig` that accepts a [`logger`](logger) and a set of [GraphQL Logger Options](#graphql-logger-options).
+You configure the logger using the `loggerConfig` that accepts a [`logger`](logger) and a set of [Configure the GraphQL Logger](#configure-the-graphql-logger).
 
 ### Configure the GraphQL Logger
 

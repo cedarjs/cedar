@@ -146,7 +146,7 @@ yarn rw setup deploy --help
 ```
 
 Don't go live without auth!
-Lock down your app with Redwood's built-in, database-backed authentication system ([dbAuth](authentication.md#self-hosted-auth-installation-and-setup)), or integrate with nearly a dozen third-party auth providers:
+Lock down your app with Redwood's built-in, database-backed authentication system ([dbAuth](auth/dbauth.md)), or integrate with nearly a dozen third-party auth providers:
 
 ```
 yarn rw setup auth --help
