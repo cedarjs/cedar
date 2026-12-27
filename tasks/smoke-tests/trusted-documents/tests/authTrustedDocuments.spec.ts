@@ -9,7 +9,7 @@ interface GraphQLRequestBody {
 
 const testUser = {
   email: 'testuser@bazinga.com',
-  password: 'test123',
+  password: 'test-password-123',
   fullName: 'Test User',
 }
 

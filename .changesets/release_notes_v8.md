@@ -923,6 +923,38 @@ dbAuth doesn't count the attempts for you. See
 [Limiting Attempts](https://cedarjs.com/docs/auth/dbauth#limiting-attempts) in the
 dbAuth docs for an example that counts them in your database.
 
+## New dbAuth apps require passwords with at least 15 characters
+
+The `api/src/functions/auth` file that `yarn cedar setup auth dbAuth` generates
+only accepts new passwords that are at least 15 characters long. That's what
+[OWASP recommends](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#implement-proper-password-strength-controls)
+for logins without multi-factor authentication.
+
+Upgrading doesn't change your app's rules. To require longer passwords, update
+`signup.passwordValidation()` in `api/src/functions/auth`:
+
+```ts
+import {
+  DbAuthHandler,
+  PasswordValidationError,
+} from '@cedarjs/auth-dbauth-api'
+
+// ...
+
+passwordValidation: (password) => {
+  if (password.length < 15) {
+    throw new PasswordValidationError(
+      'Password must be at least 15 characters long',
+    )
+  }
+
+  return true
+},
+```
+
+It's used when users sign up, reset their password or change it. Users with a
+shorter password can still log in.
+
 ## dbAuth tells you why a call failed
 
 When a dbAuth call fails, the result has an `errorCode` next to `error`. You can
