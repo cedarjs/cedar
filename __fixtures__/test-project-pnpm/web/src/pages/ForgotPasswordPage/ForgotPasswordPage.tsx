@@ -1,25 +1,19 @@
 import { useEffect, useRef } from 'react'
 
 import { Form, Label, TextField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ForgotPasswordPage = () => {
-  const { isAuthenticated, forgotPassword } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, forgotPassword } = useAuth()
 
   const usernameRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     usernameRef?.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data: { username: string }) => {
     const response = await forgotPassword(data.username)
@@ -30,11 +24,19 @@ const ForgotPasswordPage = () => {
       // The function `forgotPassword.handler` in api/src/functions/auth.js has
       // been invoked, let the user know how to get the link to reset their
       // password (sent in email, perhaps?)
-      toast.success(
-        'A link to reset your password was sent to ' + response.email
-      )
+      const recipient =
+        typeof response.email === 'string' ? ' to ' + response.email : ''
+      toast.success('A link to reset your password was sent' + recipient)
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -66,6 +68,7 @@ const ForgotPasswordPage = () => {
                       name="username"
                       className="rw-input"
                       errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
                       ref={usernameRef}
                       validation={{
                         required: {

@@ -1,6 +1,6 @@
 {
   "name": "@cedarjs/vite",
-  "version": "7.3.0",
+  "version": "7.3.1",
   "description": "Vite configuration package for CedarJS",
   "repository": {
     "type": "git",
@@ -41,7 +41,7 @@
   "scripts": {
     "build": "node ./build.ts",
     "build:pack": "yarn pack -o cedarjs-vite.tgz",
-    "build:types": "tsc --build --verbose ./tsconfig.build.json",
+    "build:types": "tsc -p ./tsconfig.build.json",
     "check:attw": "yarn cedar-fwtools-attw --exclude-entrypoints ./bins/cedar-vite-build.mjs",
     "check:package": "concurrently npm:check:attw yarn:publint",
     "test": "vitest run",
@@ -81,7 +81,7 @@
     "fast-glob": "catalog:",
     "find-my-way": "9.10.2",
     "http-proxy-middleware": "3.0.11",
-    "isbot": "5.2.5",
+    "isbot": "5.2.6",
     "magic-string": "catalog:",
     "oxc-parser": "catalog:",
     "react-server-dom-webpack": "catalog:",

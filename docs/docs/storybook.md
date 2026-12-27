@@ -35,6 +35,22 @@ If this is your first time running Storybook:
 
 Once Storybook is all set up, it'll spin up on localhost port `7910` and open your browser.
 
+## Mocking the Current User
+
+Call `mockCurrentUser()` in the `render` function of a story, or in a decorator, to choose who is logged in:
+
+```tsx title="web/src/pages/HomePage/HomePage.stories.tsx"
+export const LoggedIn: Story = {
+  render: () => {
+    mockCurrentUser({ name: 'Rob', roles: ['admin'] })
+
+    return <HomePage />
+  },
+}
+```
+
+Every story starts without a user, so calling it at the top of the file, in a loader or in `beforeEach` has no effect.
+
 ## Configuring Storybook
 
 To configure Storybook, please follow [the official Storybook docs](https://storybook.js.org/docs/7/configure).

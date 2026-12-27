@@ -1,22 +1,23 @@
 import { useEffect, useRef, useState } from 'react'
 
 import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
-import { navigate, routes } from '@cedarjs/router'
+import { navigate, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const ResetPasswordPage = ({ resetToken }: { resetToken: string }) => {
-  const { isAuthenticated, reauthenticate, validateResetToken, resetPassword } =
-    useAuth()
+  const {
+    isAuthenticated,
+    loading,
+    reauthenticate,
+    validateResetToken,
+    resetPassword,
+  } = useAuth()
   const [enabled, setEnabled] = useState(true)
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  // Tells password managers which account the new password is for
+  const [username, setUsername] = useState<string>()
 
   useEffect(() => {
     const validateToken = async () => {
@@ -27,6 +28,11 @@ const ResetPasswordPage = ({ resetToken }: { resetToken: string }) => {
       } else {
         setEnabled(true)
       }
+      // If your users log in with something other than `email`, use that field
+      // here, and add it to `allowedUserFields` in api/src/functions/auth.js
+      setUsername(
+        typeof response.email === 'string' ? response.email : undefined
+      )
     }
     validateToken()
   }, [resetToken, validateResetToken])
@@ -34,7 +40,7 @@ const ResetPasswordPage = ({ resetToken }: { resetToken: string }) => {
   const passwordRef = useRef<HTMLInputElement>(null)
   useEffect(() => {
     passwordRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data: Record<string, string>) => {
     const response = await resetPassword({
@@ -49,6 +55,14 @@ const ResetPasswordPage = ({ resetToken }: { resetToken: string }) => {
       await reauthenticate()
       navigate(routes.login())
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -68,6 +82,16 @@ const ResetPasswordPage = ({ resetToken }: { resetToken: string }) => {
             <div className="rw-segment-main">
               <div className="rw-form-wrapper">
                 <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                  {username && (
+                    <input
+                      type="text"
+                      name="username"
+                      autoComplete="username"
+                      value={username}
+                      readOnly
+                      hidden
+                    />
+                  )}
                   <div className="text-left">
                     <Label
                       name="password"

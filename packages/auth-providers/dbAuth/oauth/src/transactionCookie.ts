@@ -37,13 +37,24 @@ export interface OAuthTransactionData {
   state: string
   codeVerifier: string
   nonce?: string
+  /**
+   * Id of the logged in user who started a `link` or `confirm` flow. The
+   * callback only accepts the identity if this user is still the one who's logged
+   * in. Not set for other flows.
+   */
+  sessionUserId?: string | number
+  /**
+   * Where a `link` or `confirm` flow ends, both when it succeeds and when it
+   * fails. It has been validated.
+   */
+  returnTo?: string
   /** Epoch milliseconds the transaction was created at, checked independently of the cookie's `Expires` attribute (which the browser, not the server, enforces). */
   createdAt: number
 }
 
 /**
  * Encodes transaction data for the cookie value. Reuses `encryptSession`
- * (AES-256-CBC keyed by `SESSION_SECRET`, same as the dbAuth session cookie)
+ * (AES-256-GCM keyed by `SESSION_SECRET`, same as the dbAuth session cookie)
  * for the encryption, but not `decryptSession`'s `data;csrf` string
  * convention — the payload is wrapped in a base64url string first so it can
  * never collide with the `;` that convention splits on.

@@ -23,18 +23,21 @@ vi.mock('@cedarjs/cli-helpers/paths', () => {
 
 vi.mock('@cedarjs/cli-helpers/auth/setupHelpers', () => {
   return {
-    standardAuthHandler: () => vi.fn(),
+    standardAuthHandler: vi.fn(),
   }
 })
 
 vi.mock('node:fs', async () => ({ default: (await import('memfs')).fs }))
 
 import fs from 'node:fs'
+import path from 'node:path'
 
 import { vol } from 'memfs'
-import { vi, describe, it, expect } from 'vitest'
+import { vi, beforeEach, describe, it, expect } from 'vitest'
 
-import { addRoutingLogic } from '../setupHandler'
+import { standardAuthHandler } from '@cedarjs/cli-helpers/auth/setupHelpers'
+
+import { addRoutingLogic, handler } from '../setupHandler'
 
 describe('addRoutingLogic', () => {
   it('modifies the Routes.{jsx,tsx} file', () => {
@@ -146,4 +149,24 @@ export default Routes
       "
     `)
   })
+})
+
+describe('supertokens setup handler', () => {
+  beforeEach(() => {
+    vi.mocked(standardAuthHandler).mockClear()
+    vol.fromJSON({
+      [path.resolve(__dirname, '../../package.json')]: '{ "version": "0.0.0" }',
+    })
+  })
+
+  it.each([true, false, undefined])(
+    'passes verbose: %s to standardAuthHandler',
+    async (verbose) => {
+      await handler({ force: false, verbose })
+
+      expect(standardAuthHandler).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ provider: 'supertokens', verbose }),
+      )
+    },
+  )
 })

@@ -4,8 +4,8 @@ import type { DbAuthResponse } from '@cedarjs/auth-dbauth-api' with {
   'resolution-mode': 'import',
 }
 import type { GetCurrentUser } from '@cedarjs/graphql-server/types'
-import { MiddlewareResponse } from '@cedarjs/web/middleware'
-import type { Middleware, MiddlewareRequest } from '@cedarjs/web/middleware'
+import { MiddlewareResponse } from '@cedarjs/web/ssr-middleware'
+import type { Middleware, MiddlewareRequest } from '@cedarjs/web/ssr-middleware'
 
 import { defaultGetRoles } from './defaultGetRoles.js'
 
@@ -84,9 +84,6 @@ export const initDbAuthMiddleware = ({
   dbAuthUrl = '/middleware/dbauth',
 }: DbAuthMiddlewareOptions): [Middleware, '*'] => {
   const mw: Middleware = async (req, res = MiddlewareResponse.next()) => {
-    console.log('dbAuthUrl', dbAuthUrl)
-    console.log('req.url', req.url)
-
     // Handoff redirect-flow OAuth requests (authorize/callback/unlink) to
     // the OAuth handler. This is opt-in: apps that don't configure
     // `oauthHandler` never take this branch, so their requests fall through
@@ -135,7 +132,6 @@ export const initDbAuthMiddleware = ({
         }
       } else {
         const output = await dbAuthHandler(req)
-        console.log('output', output)
         return toMiddlewareResponse(output)
       }
     }

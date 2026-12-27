@@ -1,6 +1,6 @@
 {
   "name": "@cedarjs/web",
-  "version": "7.3.0",
+  "version": "7.3.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cedarjs/cedar.git",
@@ -25,11 +25,7 @@
       "types": "./dist/server/request.d.ts",
       "default": "./dist/server/request.js"
     },
-    "./middleware": {
-      "types": "./dist/server/middleware.d.ts",
-      "default": "./dist/server/middleware.js"
-    },
-    "./dist/server/middleware": {
+    "./ssr-middleware": {
       "types": "./dist/server/middleware.d.ts",
       "default": "./dist/server/middleware.js"
     },
@@ -72,7 +68,7 @@
   "scripts": {
     "build": "node ./build.ts",
     "build:pack": "yarn pack -o cedarjs-web.tgz",
-    "build:types": "tsc --build --verbose ./tsconfig.build.json",
+    "build:types": "tsc -p ./tsconfig.build.json",
     "build:watch": "nodemon --watch src --ext \"js,jsx,ts,tsx\" --ignore dist --exec \"yarn build\"",
     "check:attw": "yarn cedar-fwtools-attw",
     "check:package": "concurrently npm:check:attw yarn:publint",

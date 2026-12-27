@@ -22,7 +22,7 @@ Currently, these are the officially supported deploy targets:
 - [Serverless.com](https://serverless.com)
 - [Vercel.com](https://vercel.com)
 
-Redwood has a CLI generator that adds the code and configuration required by the specified provider (see the [CLI Doc](cli-commands.md#deploy-config) for more information):
+Redwood has a CLI generator that adds the code and configuration required by the specified provider (see the [CLI Doc](../cli-commands.md#setup-deploy-config) for more information):
 
 ```shell
 yarn rw setup deploy <provider>

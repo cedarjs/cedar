@@ -525,6 +525,20 @@ describe('validate length', () => {
     ).not.toThrow()
   })
 
+  it('checks the length when the given number is 0', () => {
+    expect(() => validate('abc', 'code', { length: { max: 0 } })).toThrow(
+      ValidationErrors.MaxLengthValidationError,
+    )
+    expect(() => validate('abc', 'code', { length: { equal: 0 } })).toThrow(
+      ValidationErrors.EqualLengthValidationError,
+    )
+
+    expect(() => validate('', 'code', { length: { max: 0 } })).not.toThrow()
+    expect(() => validate('', 'code', { length: { equal: 0 } })).not.toThrow()
+    expect(() => validate('', 'code', { length: { min: 0 } })).not.toThrow()
+    expect(() => validate('abc', 'code', { length: { min: 0 } })).not.toThrow()
+  })
+
   it('throws an error if the field is not within a range', () => {
     // too short
     expect(() =>
@@ -862,6 +876,26 @@ describe('validate numericality', () => {
       expect(e).toHaveProperty('message', 'Number must be odd')
     }
     expect.assertions(5)
+  })
+
+  it('checks for negative and fractional values being even or odd', () => {
+    const odd = { numericality: { odd: true } }
+    const even = { numericality: { even: true } }
+
+    expect(() => validate(-3, 'number', odd)).not.toThrow()
+    expect(() => validate(-4, 'number', even)).not.toThrow()
+
+    for (const value of [-4, 0, 1.5, -1.5]) {
+      expect(() => validate(value, 'number', odd)).toThrow(
+        ValidationErrors.OddNumericalityValidationError,
+      )
+    }
+
+    for (const value of [-3, 1.5, -1.5]) {
+      expect(() => validate(value, 'number', even)).toThrow(
+        ValidationErrors.EvenNumericalityValidationError,
+      )
+    }
   })
 
   it('checks for a value being positive', () => {

@@ -1,0 +1,274 @@
+import { useCallback, useEffect, useState } from 'react'
+
+import type { Passkey } from '@cedarjs/auth-dbauth-web/webAuthn'
+import {
+  Form,
+  Label,
+  PasswordField,
+  Submit,
+  FieldError,
+} from '@cedarjs/forms'
+import { Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+type Action = { type: 'add' } | { type: 'delete'; id: string }
+
+const hasErrorCode = (error: unknown, code: string) => {
+  return error instanceof Error && 'code' in error && error.code === code
+}
+
+const showError = (error: unknown) => {
+  // users who close the passkey prompt know that they did
+  if (!hasErrorCode(error, 'canceled')) {
+    toast.error(error instanceof Error ? error.message : String(error))
+  }
+}
+
+const PasskeysPage = () => {
+  const {
+    currentUser,
+    isAuthenticated,
+    client: webAuthn,
+    loading,
+  } = useAuth()
+  const [passkeys, setPasskeys] = useState<Passkey[]>()
+  // `undefined` until the browser has answered
+  const [passkeysSupported, setPasskeysSupported] = useState<boolean>()
+  // what to do when the user has confirmed who they are
+  const [unconfirmedAction, setUnconfirmedAction] = useState<Action>()
+  const [pending, setPending] = useState(false)
+
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported).catch(showError)
+  }, [webAuthn])
+
+  const loadPasskeys = useCallback(async () => {
+    setPasskeys(await webAuthn?.getPasskeys())
+  }, [webAuthn])
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      loadPasskeys().catch(showError)
+    }
+  }, [isAuthenticated, loadPasskeys])
+
+  const run = async (action: Action) => {
+    setPending(true)
+
+    try {
+      if (action.type === 'add') {
+        await webAuthn?.register()
+        toast.success('Passkey added!')
+      } else {
+        await webAuthn?.deletePasskey(action.id)
+        toast.success('Passkey deleted!')
+      }
+
+      setUnconfirmedAction(undefined)
+      await loadPasskeys()
+    } catch (error) {
+      // The server decides when users have to confirm who they are. See
+      // https://cedarjs.com/docs/auth/dbauth#changing-when-users-have-to-confirm
+      if (hasErrorCode(error, 'confirmation_required')) {
+        setUnconfirmedAction(action)
+      } else {
+        setUnconfirmedAction(undefined)
+        showError(error)
+      }
+    } finally {
+      setPending(false)
+    }
+  }
+
+  // without a password, the user confirms with one of their passkeys
+  const confirmAndRun = async (action: Action, password?: string) => {
+    setPending(true)
+
+    try {
+      await webAuthn?.confirmIdentity(password ? { password } : undefined)
+    } catch (error) {
+      showError(error)
+      setPending(false)
+      return
+    }
+
+    await run(action)
+  }
+
+  // Tells password managers which account the password is for. It's only there if
+  // `getCurrentUser()` in api/src/lib/auth.js returns `email`. If your users log
+  // in with something else, use that field here
+  const email =
+    currentUser && 'email' in currentUser ? currentUser.email : undefined
+  const username = typeof email === 'string' ? email : undefined
+
+  if (loading) {
+    return null
+  }
+
+  // Only a logged in user has passkeys to manage
+  if (!isAuthenticated) {
+    return <Redirect to={routes.login()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Passkeys" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">
+                {unconfirmedAction ? 'Confirm who you are' : 'Passkeys'}
+              </h2>
+            </header>
+
+            {unconfirmedAction ? (
+              <div className="rw-segment-main">
+                <p>
+                  {unconfirmedAction.type === 'add'
+                    ? 'You have to confirm who you are to add a passkey.'
+                    : 'You have to confirm who you are to delete the passkey.'}
+                </p>
+                {passkeysSupported && !!passkeys?.length && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button rw-button-blue"
+                      onClick={() => confirmAndRun(unconfirmedAction)}
+                      disabled={pending}
+                    >
+                      Confirm with a passkey
+                    </button>
+                  </div>
+                )}
+                <Form
+                  onSubmit={(data: Record<string, string>) =>
+                    confirmAndRun(unconfirmedAction, data.${passwordCamelCase})
+                  }
+                  className="rw-form-wrapper"
+                >
+                  {username && (
+                    <input
+                      type="text"
+                      name="username"
+                      autoComplete="username"
+                      value={username}
+                      readOnly
+                      hidden
+                    />
+                  )}
+                  <Label
+                    name="${passwordCamelCase}"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    ${passwordTitleCase}
+                  </Label>
+                  <PasswordField
+                    name="${passwordCamelCase}"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="current-password"
+                    validation={{
+                      required: {
+                        value: true,
+                        message: '${passwordTitleCase} is required',
+                      },
+                    }}
+                  />
+
+                  <FieldError name="${passwordCamelCase}" className="rw-field-error" />
+
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={() => setUnconfirmedAction(undefined)}
+                      disabled={pending}
+                    >
+                      Cancel
+                    </button>
+                    <Submit
+                      className="rw-button rw-button-blue"
+                      disabled={pending}
+                    >
+                      Confirm with ${passwordLowerCase}
+                    </Submit>
+                  </div>
+                </Form>
+              </div>
+            ) : (
+              <div className="rw-segment-main">
+                {passkeys?.length === 0 && (
+                  <p>You don&apos;t have any passkeys.</p>
+                )}
+                {!!passkeys?.length && (
+                  <table className="rw-table">
+                    <tbody>
+                      {passkeys.map(({ id, createdAt }, index) => {
+                        // `createdAt` is only there if it's in
+                        // `webAuthn.allowedCredentialFields` in
+                        // api/src/functions/auth.js
+                        const name = createdAt
+                          ? 'Added ' + new Date(String(createdAt)).toLocaleString()
+                          : 'Passkey ' + (index + 1)
+
+                        return (
+                          <tr key={id}>
+                            <td>{name}</td>
+                            <td>
+                              <nav className="rw-table-actions">
+                                <button
+                                  type="button"
+                                  title={'Delete passkey: ' + name}
+                                  className="rw-button rw-button-small rw-button-red"
+                                  onClick={() => run({ type: 'delete', id })}
+                                  disabled={pending}
+                                >
+                                  Delete
+                                </button>
+                              </nav>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                )}
+                {passkeysSupported && (
+                  <>
+                    <p>
+                      With a passkey you log in with your fingerprint, your face
+                      or your screen lock.
+                    </p>
+                    <div className="rw-button-group">
+                      <button
+                        type="button"
+                        className="rw-button rw-button-blue"
+                        onClick={() => run({ type: 'add' })}
+                        disabled={pending}
+                      >
+                        Add a passkey
+                      </button>
+                    </div>
+                  </>
+                )}
+                {passkeysSupported === false && (
+                  <p>This browser doesn&apos;t support passkeys.</p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default PasskeysPage

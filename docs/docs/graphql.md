@@ -507,7 +507,7 @@ export const handler = createGraphQLHandler({
   services,
   cors: {
     // 👈 setup your CORS configuration options
-    origin: '*',
+    origin: 'https://www.example.com', // the web side's domain
     credentials: true,
   },
   onException: () => {
@@ -625,21 +625,22 @@ For production, make a request wherever your `/graphql` function exists.
 
 ## Verifying GraphQL Schema
 
-In order to keep your GraphQL endpoint and services secure, you must specify one of `@requireAuth`, `@skipAuth` or a custom directive on **every** query and mutation defined in your SDL.
+In order to keep your GraphQL endpoint and services secure, you must specify one of `@requireAuth`, `@skipAuth` or a custom directive on **every** query, mutation and subscription defined in your SDL. GraphQL's own directives, like `@deprecated`, don't count, because they don't protect the field.
 
-Cedar will verify that your schema complies with these runs when:
+Cedar will verify that your schema complies with these rules when:
 
 - building (or building just the api)
-- launching the dev server.
+- launching the dev server
+- starting the GraphQL server, in development and in production.
 
 If any fail this check, you will see:
 
-- each query of mutation listed in the command's error log
+- each query, mutation or subscription listed in the command's error log
 - a fatal error `⚠️ GraphQL server crashed` if launching the server
 
 ### Build-time Verification
 
-When building via the `yarn cedar build` command and the SDL fails verification, you will see output that lists each query or mutation missing the directive:
+When building via the `yarn cedar build` command and the SDL fails verification, you will see output that lists each query, mutation or subscription missing the directive:
 
 ```bash
 ✔ Generating Prisma Client...
@@ -662,7 +663,7 @@ You must specify one of @requireAuth, @skipAuth or a custom directive for
 
 ### Dev Server Verification
 
-When launching the dev server via the `yarn cedar dev` command, you will see output that lists each query or mutation missing the directive:
+When launching the dev server via the `yarn cedar dev` command, you will see output that lists each query, mutation or subscription missing the directive:
 
 ```bash
 gen | Generating TypeScript definitions and GraphQL schemas...
@@ -685,7 +686,29 @@ api | - updatePost Mutation
 api | - deletePost Mutation
 ```
 
-To fix these errors, simple declare with `@requireAuth` to enforce authentication or `@skipAuth` to keep the operation public on each as appropriate for your app's permissions needs.
+### Server Start Verification
+
+The build reads the SDL files in your project. When the GraphQL server starts, it checks the complete schema it's about to serve. That includes what the build can't see, like fields you add with `schemaOptions`. If any of the fields that need a directive don't have one, the server logs which ones and exits:
+
+```bash
+⚠️ GraphQL server crashed
+
+Error: You must specify one of @requireAuth, @skipAuth or a custom directive for
+- stats Query
+```
+
+To fix these errors, declare each field with `@requireAuth` to enforce authentication or `@skipAuth` to keep the operation public as appropriate for your app's permissions needs.
+
+Cedar reads directives from the SDL. If you build a schema in code and pass it to `schemaOptions.typeDefs`, set the directives in the `extensions` of each field, and Cedar will find them:
+
+```ts
+stats: {
+  type: GraphQLString,
+  extensions: { directives: { requireAuth: { roles: ['ADMIN'] } } },
+},
+```
+
+Fields that a GraphQL Yoga or Envelop plugin in `extraPlugins` adds to the schema aren't checked.
 
 ## Default Scalars
 
@@ -1124,6 +1147,14 @@ export interface GraphQLHandlerOptions {
   cors?: CorsConfig
 
   /**
+   * @description Origins that may send requests with cookies, for example
+   * `https://www.example.com`. The api side's own origin and the ones listed in
+   * `cors.origin` are always trusted. `cors.origin: true` and `'*'` don't make
+   * any origin trusted.
+   */
+  trustedOrigins?: string | string[]
+
+  /**
    *  @description Customize GraphQL Armor plugin configuration
    *
    * @see https://escape-technologies.github.io/graphql-armor/docs/configuration/examples
@@ -1486,10 +1517,10 @@ Cedar is configured out-of-the-box with GraphQL security best practices:
 - Production Deploys disable Introspection and GraphQL Playground automatically
 - Reject Malicious Operation Documents (Max Aliases, Max Cost, Max Depth, Max Directives, Max Tokens)
 - Prevent Information Leaks (Block Field Suggestions, Mask Errors)
+- [CSRF Prevention](#csrf-prevention)
 
 And with the Yoga Envelop Plugin ecosystem available to you, there are options for:
 
-- CSRF Protection
 - Rate Limiting
 - and more.
 
@@ -1502,7 +1533,7 @@ Whatever types and fields are defined in your SDL is data that anyone can access
 
 Cedar [encourages being secure by default](directives) by defaulting all queries and mutations to have the `@requireAuth` directive when generating SDL or a service.
 
-When your app builds and your server starts up, Cedar checks that **all** queries and mutations have `@requireAuth`, `@skipAuth` or a custom directive applied.
+When your app builds and your server starts up, Cedar checks that **all** queries, mutations and subscriptions have `@requireAuth`, `@skipAuth` or a custom directive applied. See [Verifying GraphQL Schema](#verifying-graphql-schema) for what's checked when.
 
 If not, then your build will fail:
 
@@ -2211,11 +2242,33 @@ export const getWeather = async ({ input }: WeatherInput) {
 
 #### CSRF Prevention
 
-If you have CORS enabled, almost all requests coming from the browser will have a preflight request - however, some requests are deemed "simple" and don't make a preflight. One example of such a request is a good ol' GET request without any headers, this request can be marked as "simple" and have preflight CORS checks skipped therefore skipping the CORS check.
+With cookie-based auth, like dbAuth, a page on another site can try to make a visitor's browser send a mutation to your app, together with the visitor's session cookie. This is called Cross-Site Request Forgery (CSRF).
 
-This attack can be mitigated by saying: "all GET requests must have a custom header set". This would force all clients to manipulate the headers of GET requests, marking them as "\_not-\_simple" and therefore always executing a preflight request.
+To protect against it, the GraphQL server rejects requests with cookies that come from an origin it doesn't trust. The response has the status 403 and an error with the code `UNTRUSTED_ORIGIN`. The server also logs a warning with the origin that was rejected.
 
-You can achieve this by using the [`@graphql-yoga/plugin-csrf-prevention` GraphQL Yoga plugin](https://the-guild.dev/graphql/yoga-server/docs/features/csrf-prevention).
+A request is trusted when any of the following is true:
+
+- it comes from the same origin as the api side, which is the case when the web side proxies requests to the api side
+- its origin is listed in `cors.origin`
+- its origin is listed in `trustedOrigins`
+- it doesn't have an `Origin` header, like most requests that aren't sent by a browser
+
+If your web side is on another domain, you already list it in `cors.origin`. Use `trustedOrigins` for other origins that send requests with cookies, for example the custom scheme of a mobile app:
+
+```ts title="api/src/functions/graphql.ts"
+export const handler = createGraphQLHandler({
+  // ...
+  trustedOrigins: ['capacitor://localhost'],
+})
+```
+
+Setting `cors.origin` to `true` or `'*'` doesn't make any origin trusted. List the origins instead.
+
+`GET` requests aren't checked, because they can't run mutations. The browser doesn't let another site read the response unless your CORS config allows it.
+
+If requests from your own web side are rejected, a proxy in front of your api side is probably changing the `Host` header. Make it pass on the original one, or set `X-Forwarded-Host` and `X-Forwarded-Proto`.
+
+dbAuth's own endpoint has the same protection, with its own [`trustedOrigins`](auth/dbauth.md#trustedorigins) option.
 
 ## Self-Documenting GraphQL API
 

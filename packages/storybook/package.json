@@ -1,6 +1,6 @@
 {
   "name": "storybook-framework-cedarjs",
-  "version": "7.3.0",
+  "version": "7.3.1",
   "description": "Storybook for CedarJS",
   "keywords": [
     "Storybook",
@@ -44,16 +44,16 @@
   "scripts": {
     "build": "node ./build.ts && yarn build:types",
     "build:pack": "yarn pack -o storybook-framework-cedarjs.tgz",
-    "build:types": "tsc --build --verbose",
+    "build:types": "tsc -p tsconfig.json",
     "test": "vitest run",
     "test:watch": "vitest watch"
   },
   "dependencies": {
     "@cedarjs/testing": "workspace:*",
     "@rollup/pluginutils": "5.6.1",
-    "@storybook/addon-essentials": "8.6.19",
-    "@storybook/builder-vite": "8.6.19",
-    "@storybook/react": "8.6.19",
+    "@storybook/addon-essentials": "8.6.20",
+    "@storybook/builder-vite": "8.6.20",
+    "@storybook/react": "8.6.20",
     "empathic": "2.1.0",
     "magic-string": "catalog:",
     "react-docgen": "7.1.1",
@@ -61,7 +61,7 @@
     "unplugin-auto-import": "catalog:"
   },
   "devDependencies": {
-    "@storybook/types": "8.6.19",
+    "@storybook/types": "8.6.20",
     "@types/node": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
@@ -72,7 +72,7 @@
     "@cedarjs/router": "workspace:*",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "storybook": "8.6.19"
+    "storybook": "8.6.20"
   },
   "engines": {
     "node": "24.x"

@@ -2,7 +2,7 @@ import { AUTH_PROVIDER_HEADER } from '@cedarjs/api'
 import type {
   MiddlewareRequest,
   MiddlewareResponse,
-} from '@cedarjs/web/middleware'
+} from '@cedarjs/web/ssr-middleware'
 
 /**
  * Clear the Supabase and auth cookies from the request and response

@@ -8,7 +8,7 @@ import {
   deleteFilesTask,
   getPaths,
   readFile,
-  removeRoutesFromRouterTask,
+  removeRoutesFromRoutesContent,
   writeFile,
 } from '../../../lib/index.js'
 import { verifyModelName } from '../../../lib/schemaHelpers.js'
@@ -24,19 +24,6 @@ interface ScaffoldTaskArgs {
   path?: string
   tests?: boolean
   nestScaffoldByModel?: boolean
-}
-
-const removeRoutesWithSet = async ({
-  model,
-  path,
-  nestScaffoldByModel,
-}: ScaffoldTaskArgs): Promise<
-  ReturnType<typeof removeRoutesFromRouterTask>
-> => {
-  const routes = await scaffoldRoutes({ model, path, nestScaffoldByModel })
-  const routeNames = routes.map(extractRouteName)
-  const { importName } = getScaffoldLayoutNames(model, path)
-  return removeRoutesFromRouterTask(routeNames, importName)
 }
 
 /**
@@ -101,63 +88,70 @@ const removeNamedImport = (code: string, source: string, name: string) => {
   return code
 }
 
-const removeSetImport = (): string => {
-  const routesPath = getPaths().web.routes
-  const routesContent = readFile(routesPath).toString()
-
+const removeSetImport = (routesContent: string) => {
   // The scaffold generator adds `Set`, and `PrivateSet` in apps with auth.
   // Each is removed from the router import once nothing renders it
   const unusedNames = ['Set', 'PrivateSet'].filter(
     (name) => !new RegExp(`<${name}\\b`).test(routesContent),
   )
 
-  if (unusedNames.length === 0) {
-    return 'Skipping removal of Set import in Routes.{jsx,tsx}'
-  }
-
-  let newRoutesContent = routesContent
-
   try {
-    for (const name of unusedNames) {
-      newRoutesContent = removeNamedImport(
-        newRoutesContent,
-        '@cedarjs/router',
-        name,
-      )
-    }
+    return unusedNames.reduce(
+      (content, name) => removeNamedImport(content, '@cedarjs/router', name),
+      routesContent,
+    )
   } catch {
-    return "Skipping removal of Set import, Routes.{jsx,tsx} couldn't be parsed"
+    // The imports are kept when the file can't be parsed
+    return routesContent
   }
-
-  if (newRoutesContent === routesContent) {
-    return 'No unused Set or PrivateSet import found in Routes.{jsx,tsx}'
-  }
-
-  writeFile(routesPath, newRoutesContent, { overwriteExisting: true })
-
-  return 'Removed unused Set and PrivateSet imports in Routes.{jsx,tsx}'
 }
 
-const removeLayoutImport = ({
-  model: name,
-  path: scaffoldPath = '',
-}: {
-  model: string
-  path?: string
-}): string => {
-  const { importName, importPath } = getScaffoldLayoutNames(name, scaffoldPath)
-  const routesPath = getPaths().web.routes
-  const routesContent = readFile(routesPath).toString()
+const removeLayoutImport = (
+  routesContent: string,
+  model: string,
+  scaffoldPath = '',
+) => {
+  const { importName, importPath } = getScaffoldLayoutNames(model, scaffoldPath)
 
   // Matches the import with either quote style and an optional semicolon
   const importLayout = new RegExp(
     `\\s*import ${importName} from (['"])${importPath}\\1;?`,
   )
-  const newRoutesContent = routesContent.replace(importLayout, '')
 
-  writeFile(routesPath, newRoutesContent, { overwriteExisting: true })
+  return routesContent.replace(importLayout, '')
+}
 
-  return 'Removed layout import from Routes.{jsx,tsx}'
+/**
+ * Removes the routes, and the Set and layout imports, from the routes file.
+ *
+ * All of it goes into a single write. Vite's file watcher ignores changes to a
+ * file for 50 ms after it has reported one. So if a dev server is running, and
+ * the file is written again within that time, Vite can read the file before the
+ * last write, and keep serving what it read until the file changes again.
+ *
+ * The routes are looked up before the file is read, so that nothing is awaited
+ * between the read and the write. Edits saved during the lookup are kept.
+ */
+const removeScaffoldRoutes = async ({
+  model,
+  path,
+  nestScaffoldByModel,
+}: ScaffoldTaskArgs) => {
+  const routes = await scaffoldRoutes({ model, path, nestScaffoldByModel })
+  const routesPath = getPaths().web.routes
+  const routesContent = readFile(routesPath)
+
+  let newRoutesContent = removeRoutesFromRoutesContent(
+    routesContent,
+    routes.map(extractRouteName),
+    getScaffoldLayoutNames(model, path).importName,
+  )
+  newRoutesContent = removeSetImport(newRoutesContent)
+  newRoutesContent = removeLayoutImport(newRoutesContent, model, path)
+
+  if (newRoutesContent !== routesContent) {
+    writeFile(routesPath, newRoutesContent, { overwriteExisting: true })
+  }
 }
 
 export const tasks = ({
@@ -184,15 +178,7 @@ export const tasks = ({
       {
         title: 'Cleaning up scaffold routes...',
         task: async () =>
-          removeRoutesWithSet({ model, path, nestScaffoldByModel }),
-      },
-      {
-        title: 'Removing set import...',
-        task: () => removeSetImport(),
-      },
-      {
-        title: 'Removing layout import...',
-        task: () => removeLayoutImport({ model, path }),
+          removeScaffoldRoutes({ model, path, nestScaffoldByModel }),
       },
     ],
     { rendererOptions: { collapseSubtasks: false }, exitOnError: true },

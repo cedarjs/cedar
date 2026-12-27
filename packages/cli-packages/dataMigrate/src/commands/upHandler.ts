@@ -9,6 +9,7 @@ import {
   getPaths,
   getDataMigrationsPath,
   resolveFile,
+  resolveImportPath,
   importStatementPath,
 } from '@cedarjs/project-config'
 
@@ -22,32 +23,6 @@ interface DataMigrateDb {
     create(args: { data: Record<string, unknown> }): Promise<unknown>
   }
   $disconnect(): Promise<void>
-}
-
-function resolveId(id: string): string {
-  if (fs.existsSync(id) && fs.statSync(id).isFile()) {
-    return id
-  }
-
-  const withoutExt = /\.jsx?$/.test(id) ? id.replace(/\.jsx?$/, '') : id
-  for (const ext of ['.ts', '.tsx', '.js', '.jsx']) {
-    if (fs.existsSync(withoutExt + ext)) {
-      return withoutExt + ext
-    }
-  }
-
-  if (fs.existsSync(id) && fs.statSync(id).isDirectory()) {
-    for (const base of ['index', path.basename(id)]) {
-      for (const ext of ['.ts', '.tsx', '.js', '.jsx']) {
-        const candidate = path.join(id, base + ext)
-        if (fs.existsSync(candidate)) {
-          return candidate
-        }
-      }
-    }
-  }
-
-  return id
 }
 
 export async function handler({
@@ -103,7 +78,8 @@ export async function handler({
                 importer?.startsWith(apiImportBase)
               ) {
                 const apiImportSrc = importStatementPath(getPaths().api.src)
-                return resolveId(id.replace('src', apiImportSrc))
+                const importPath = id.replace('src', apiImportSrc)
+                return resolveImportPath(importPath) ?? importPath
               }
 
               return null

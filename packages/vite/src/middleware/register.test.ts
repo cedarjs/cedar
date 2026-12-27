@@ -1,7 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi, vitest } from 'vitest'
 
-import type { Middleware, MiddlewareClass } from '@cedarjs/web/middleware'
-import { MiddlewareRequest, MiddlewareResponse } from '@cedarjs/web/middleware'
+import type { Middleware, MiddlewareClass } from '@cedarjs/web/ssr-middleware'
+import {
+  MiddlewareRequest,
+  MiddlewareResponse,
+} from '@cedarjs/web/ssr-middleware'
 
 import {
   addMiddlewareHandlers,

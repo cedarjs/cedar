@@ -19,6 +19,9 @@
       "dependsOn": ["^build"],
       "cache": true
     },
+    "build:types": {
+      "dependsOn": ["^build"]
+    },
     "test": {
       "inputs": ["default", "^prod"],
       "outputs": ["{projectRoot}/coverage"],

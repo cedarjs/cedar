@@ -3,38 +3,7 @@ import path from 'node:path'
 
 import type { Plugin } from 'rollup'
 
-import { resolveFile } from '@cedarjs/project-config'
-
-function getNewPath(value: string, filename: string) {
-  const dirname = path.dirname(value)
-  const basename = path.basename(value)
-
-  // We try to resolve `index.[js*|ts*]` modules first,
-  // since that's the desired default behavior
-  const indexImportPath = [dirname, basename, 'index'].join('/')
-  const resolvedFile = resolveFile(
-    path.resolve(path.dirname(filename), indexImportPath),
-  )
-
-  if (resolvedFile) {
-    // return indexImportPath
-    return resolvedFile
-  } else {
-    // No index file found, so try to import the directory-named-module instead
-    const dirnameImportPath = [dirname, basename, basename].join('/')
-
-    const dirnameResolvedFile = resolveFile(
-      path.resolve(path.dirname(filename), dirnameImportPath),
-    )
-
-    if (dirnameResolvedFile) {
-      // return dirnameImportPath
-      return dirnameResolvedFile
-    }
-  }
-
-  return null
-}
+import { resolveDirectoryModule } from '@cedarjs/project-config'
 
 export function cedarjsDirectoryNamedImportPlugin(): Plugin {
   return {
@@ -56,15 +25,7 @@ export function cedarjsDirectoryNamedImportPlugin(): Plugin {
         }
       }
 
-      const newPath = getNewPath(id, importer)
-      if (!newPath) {
-        return null
-      }
-
-      // Convert to absolute path for Rollup
-      const resolvedDirnamePath = path.resolve(path.dirname(importer), newPath)
-
-      return resolvedDirnamePath
+      return resolveDirectoryModule(resolvedPath)
     },
   }
 }
