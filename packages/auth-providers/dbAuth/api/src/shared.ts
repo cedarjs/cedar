@@ -94,7 +94,10 @@ export const extractCookie = (event: APIGatewayProxyEvent | Request) => {
 
 /**
  * Decrypts a value created by `encryptSession` and returns an array:
- * `[data, csrf]`
+ * `[data, csrf, sessionId]`
+ *
+ * `sessionId` is only set for sessions that are saved in the database. This
+ * doesn't look them up, so it doesn't tell if the session has ended.
  *
  * The contents of a session decide who the user is, so a session is only
  * accepted if its authentication tag proves that it was created with this
@@ -134,10 +137,10 @@ export const decryptSession = (text: string | null) => {
       decipher.final(),
     ]).toString('utf-8')
 
-    const [data, csrf] = decoded.split(';')
+    const [data, csrf, sessionId] = decoded.split(';')
     const json = JSON.parse(data)
 
-    return [json, csrf]
+    return sessionId ? [json, csrf, sessionId] : [json, csrf]
   } catch {
     throw new DbAuthError.SessionDecryptionError()
   }
@@ -188,7 +191,9 @@ export const getSession = (
 
 // Convenience function to get session, decrypt, and return session data all
 // at once. Accepts the `event` argument from a Lambda function call and the
-// name of the dbAuth session cookie
+// name of the dbAuth session cookie. Throws for sessions that are saved in the
+// database, because it can't tell if they have ended. Use `sessions.read()` for
+// those
 export const dbAuthSession = (
   event: APIGatewayProxyEvent | Request,
   cookieNameTemplate: string | undefined,
@@ -200,9 +205,14 @@ export const dbAuthSession = (
   }
 
   // This is a browser making a request
-  const [session, _csrfToken] = decryptSession(
+  const [session, _csrfToken, sessionId] = decryptSession(
     getSession(sessionCookie, cookieNameTemplate),
   )
+
+  if (sessionId) {
+    throw new DbAuthError.UncheckedSessionError()
+  }
+
   return session
 }
 

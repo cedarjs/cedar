@@ -1892,7 +1892,7 @@ describe('dbAuth', () => {
     it('returns set-cookie header for removing session', async () => {
       const dbAuth = new DbAuthHandler(req, context, options)
       await dbAuth.init()
-      const response = dbAuth.logout()
+      const response = await dbAuth.logout()
 
       expectLoggedOutResponse(response)
     })

@@ -5,7 +5,7 @@ import { IdentityNotConfirmedError } from './errors.js'
 import { buildCookieAttributes } from './session.js'
 import type { DbAuthCookieConfig } from './session.js'
 import {
-  dbAuthSession,
+  decryptSession,
   extractCookie,
   getSession,
   hashToken,
@@ -209,7 +209,10 @@ export async function requireIdentityConfirmation<TUser>({
   const confirmedAt = getConfirmedAt(request, cookie?.name)
 
   if (identityConfirmation?.isConfirmed) {
-    const session = dbAuthSession(request, cookie?.name)
+    // The callers have already checked that the session hasn't ended
+    const [session] = decryptSession(
+      getSession(extractCookie(request), cookie?.name),
+    )
     const user = await getUser()
 
     if (

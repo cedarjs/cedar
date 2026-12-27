@@ -137,6 +137,16 @@ one is tenant-owned as soon as setup finishes, so its queries throw
 `@@index([organizationId])`, or add it to `allExcept` because it's meant to stay
 global.
 
+dbAuth's own models have to be in the list, because dbAuth reads them to find out
+who the user is, before there is an organization in scope. `setup tenancy` adds
+the ones you have. If you add one of them later, add it to the list too:
+
+| Model            | Used for                                          | In `allExcept`     |
+| ---------------- | ------------------------------------------------- | ------------------ |
+| `UserSession`    | [Ending sessions](auth/dbauth.md#ending-sessions) | `'userSession'`    |
+| `UserCredential` | [Passkeys](auth/dbauth.md#webauthn)               | `'userCredential'` |
+| `OAuth`          | [OAuth logins](auth/dbauth.md#oauth)              | `'oAuth'`          |
+
 ### Behavior
 
 **Creates are explicit and verified; reads, updates and deletes are ambient

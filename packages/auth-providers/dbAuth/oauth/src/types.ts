@@ -1,6 +1,7 @@
 import type { CorsConfig } from '@cedarjs/api'
 import type {
   DbAuthCookieConfig,
+  DbAuthSessions,
   IdentityConfirmationOptions,
 } from '@cedarjs/auth-dbauth-api'
 
@@ -305,6 +306,11 @@ export interface OAuthHandlerOptions<
   identityConfirmation?: IdentityConfirmationOptions<TUser>
   /** How long the minted session lasts, in seconds. Mirrors `DbAuthHandlerOptions['login'].expires`. */
   sessionExpires: number
+  /**
+   * The return value of `createSessions()`. Pass it here if you pass it to
+   * `DbAuthHandler`.
+   */
+  sessions?: DbAuthSessions
   /** How long the OAuth transaction cookie is valid for, in seconds. Defaults to 600 (10 minutes). */
   transactionExpires?: number
   /** Cookie config applied to both the session cookie (via `createLoginResponse`) and the transaction cookie. */

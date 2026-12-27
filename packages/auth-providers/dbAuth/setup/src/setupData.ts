@@ -6,6 +6,7 @@ import { colors } from '@cedarjs/cli-helpers/colors'
 import { getPaths } from '@cedarjs/cli-helpers/paths'
 import { addEnvVarTask } from '@cedarjs/cli-helpers/project'
 
+import { USER_SESSION_MODEL, userSessionNotes } from './sessions.setupData.js'
 import { addModels, functionsPath, hasModel, libPath } from './shared.js'
 
 const secret = crypto.randomBytes(32).toString('base64')
@@ -34,10 +35,11 @@ model User {
   salt                String
   resetToken          String?
   resetTokenExpiresAt DateTime?
+  sessions            UserSession[]
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 }
-`)
+${USER_SESSION_MODEL}`)
   },
 }
 
@@ -55,6 +57,7 @@ export const notes = [
   '    resetToken          String?   // <─┤',
   '    resetTokenExpiresAt DateTime? // <─┘',
   '  }',
+  ...userSessionNotes,
   '',
   'If you already have existing user records you will need to provide',
   'a default value for `hashedPassword` and `salt` or Prisma complains, so',
@@ -117,8 +120,8 @@ export const notesCreatedUserModel = [
   '',
   '  yarn cedar generate secret',
   '',
-  "A new User model was added to your schema. Don't forget to migrate your db",
-  'before you try using dbAuth:',
+  "New User and UserSession models were added to your schema. Don't forget to",
+  'migrate your db before you try using dbAuth:',
   '',
   '  yarn cedar prisma migrate dev',
   '',

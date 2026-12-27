@@ -6,6 +6,7 @@ import { colors } from '@cedarjs/cli-helpers/colors'
 import { getPaths } from '@cedarjs/cli-helpers/paths'
 import { isTypeScriptProject } from '@cedarjs/cli-helpers/project'
 
+import { USER_SESSION_MODEL, userSessionNotes } from './sessions.setupData.js'
 import { addModels, functionsPath, hasModel, libPath } from './shared.js'
 
 /**
@@ -117,10 +118,11 @@ model User {
   resetToken          String?
   resetTokenExpiresAt DateTime?
   oauthIdentities     OAuth[]
+  sessions            UserSession[]
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 }
-${OAUTH_MODEL}`)
+${OAUTH_MODEL}${USER_SESSION_MODEL}`)
   },
 }
 
@@ -145,6 +147,7 @@ model User {
   webAuthnUserHandle  String?
   credentials         UserCredential[]
   oauthIdentities     OAuth[]
+  sessions            UserSession[]
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 }
@@ -159,7 +162,7 @@ model UserCredential {
   aaguid     String?
   createdAt  DateTime @default(now())
 }
-${OAUTH_MODEL}`)
+${OAUTH_MODEL}${USER_SESSION_MODEL}`)
   },
 }
 
@@ -212,6 +215,7 @@ function schemaNotes() {
     "Don't forget to add the inverse relation to `User`:",
     '',
     '  oauthIdentities OAuth[]',
+    ...userSessionNotes,
   ]
 }
 

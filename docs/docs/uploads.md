@@ -599,13 +599,15 @@ export const CleanupUploadsJob = jobs.createJob({
 
 ```ts title="api/src/server.ts"
 import { createServer } from '@cedarjs/api-server'
-import { authDecoder } from '@cedarjs/auth-dbauth-api'
+import { createAuthDecoder } from '@cedarjs/auth-dbauth-api'
 import { cedarUploadsPlugin, createUploadAuthenticator } from '@cedarjs/uploads'
 
-import { getCurrentUser } from 'src/lib/auth'
+import { cookieName, getCurrentUser, sessions } from 'src/lib/auth'
 import { db } from 'src/lib/db'
 import { logger } from 'src/lib/logger'
 import { targets } from 'src/lib/uploads'
+
+const authDecoder = createAuthDecoder(cookieName, { sessions })
 
 async function main() {
   const server = await createServer({ logger })

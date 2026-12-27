@@ -52,6 +52,7 @@ import {
   sanitizeUser,
 } from './session.js'
 import type { DbAuthCookieConfig } from './session.js'
+import type { DbAuthSessions } from './sessions.js'
 import {
   decryptSession,
   extractCookie,
@@ -364,6 +365,13 @@ export interface DbAuthHandlerOptions<
    */
   resetPassword: ResetPasswordFlowOptions<TUser> | { enabled: false }
   /**
+   * The return value of `createSessions()`. Saves the sessions in the database,
+   * which makes it possible to end them. Without this, a session cookie is valid
+   * until the browser deletes it, also after the user has logged out or changed
+   * their password
+   */
+  sessions?: DbAuthSessions
+  /**
    * Object containing login options
    */
   signup: SignupFlowOptions<TUserAttributes> | { enabled: false }
@@ -640,9 +648,17 @@ export class DbAuthHandler<
     try {
       this.encryptedSession = getSession(this.cookie, this.options.cookie?.name)
 
-      const [session, csrfToken] = decryptSession(this.encryptedSession)
-      this.session = session
+      const [session, csrfToken, sessionId] = decryptSession(
+        this.encryptedSession,
+      )
       this.sessionCsrfToken = csrfToken
+
+      // `init()` sets the session when it has to be looked up in the database. A
+      // session with an id can't be checked without `sessions`, so then the user
+      // has to log in again
+      if (!this.options.sessions && !sessionId) {
+        this.session = session
+      }
     } catch (e) {
       // if session can't be decrypted, keep track so we can log them out when
       // the auth method is called
@@ -655,12 +671,22 @@ export class DbAuthHandler<
   }
 
   // Initialize the request object. This is async now, because body in Fetch Request
-  // is parsed async
+  // is parsed async. It also looks up the session in the database
   async init() {
     if (!this._normalizedRequest) {
       this._normalizedRequest = (await normalizeRequest(
         this.event,
       )) as PartialRequest<Params>
+
+      // Logging out has to work also when the session can't be looked up
+      if (
+        this.options.sessions &&
+        !this.hasInvalidSession &&
+        (await this._getAuthMethod()) !== 'logout'
+      ) {
+        this.session =
+          (await this.options.sessions.read(this.event)) ?? undefined
+      }
     }
   }
 
@@ -852,23 +878,47 @@ export class DbAuthHandler<
 
     const [hashedPassword, salt] = await hashPassword(newPassword)
 
+    // A reset token that is still outstanding would let whoever holds it
+    // replace the password that was just chosen, so it is cleared here too
+    const data = {
+      [this.options.authFields.hashedPassword]: hashedPassword,
+      [this.options.authFields.salt]: salt,
+      [this.options.authFields.resetToken]: null,
+      [this.options.authFields.resetTokenExpiresAt]: null,
+    }
+
+    // Only replaces the password that was checked above. It can have been reset
+    // since then, and then the current password is no longer the correct one
+    let passwordWasCurrent: boolean
+
     try {
-      // A reset token that is still outstanding would let whoever holds it
-      // replace the password that was just chosen, so it is cleared here too
-      user = await this.dbAccessor.update({
+      const { count } = await this.dbAccessor.updateMany({
         where: {
           [this.options.authFields.id]: user[this.options.authFields.id],
+          [this.options.authFields.hashedPassword]:
+            user[this.options.authFields.hashedPassword],
         },
-        data: {
-          [this.options.authFields.hashedPassword]: hashedPassword,
-          [this.options.authFields.salt]: salt,
-          [this.options.authFields.resetToken]: null,
-          [this.options.authFields.resetTokenExpiresAt]: null,
-        },
+        data,
       })
+      passwordWasCurrent = count > 0
     } catch {
       throw new DbAuthError.GenericError()
     }
+
+    if (!passwordWasCurrent) {
+      throw new DbAuthError.IncorrectPasswordError(
+        user[this.options.authFields.username],
+        options.errors?.incorrectCurrentPassword ||
+          'Current password is incorrect',
+      )
+    }
+
+    user = { ...user, ...data }
+
+    // Someone who knows the old password can be logged in somewhere else. This also
+    // ends the session in this browser, which gets a new one below. `endOthers()`
+    // wouldn't end anything if the session in this browser has just been ended
+    await this.options.sessions?.endAll(user[this.options.authFields.id])
 
     // call the user-defined handler so they can decide what to do with this user
     const response = await options.handler(this._sanitizeUser(user))
@@ -876,9 +926,9 @@ export class DbAuthHandler<
     // returning anything truthy from the handler keeps the user logged in, with
     // a freshly issued session cookie
     if (response) {
-      return this._loginResponse(user)
+      return this._passwordLoginResponse(user, user, newPassword)
     } else {
-      return this._logoutResponse({})
+      return [JSON.stringify({}), await this._endSession()]
     }
   }
 
@@ -951,7 +1001,7 @@ export class DbAuthHandler<
       ).handler(this._sanitizeUser(user), token)
 
       // The web side parses the body as JSON, so it can't be empty
-      return [JSON.stringify(response || {}), this._deleteSessionHeader]
+      return [JSON.stringify(response || {}), await this._endSession()]
     } else {
       throw new DbAuthError.UsernameNotFoundError(
         (this.options.forgotPassword as ForgotPasswordFlowOptions)?.errors
@@ -990,7 +1040,12 @@ export class DbAuthHandler<
     const dbUser = await this._verifyUser(username, password)
     const handlerUser = await this._callLoginHandler(dbUser)
 
-    return this._loginResponse(handlerUser)
+    return this._passwordLoginResponse(
+      handlerUser,
+      dbUser,
+      // `_verifyUser()` throws if it isn't a string
+      password as string,
+    )
   }
 
   // Lets the app stop a login before the user is looked up. Passkey logins don't
@@ -1037,8 +1092,8 @@ export class DbAuthHandler<
     return handlerUser
   }
 
-  logout(): AuthMethodOutput {
-    return this._logoutResponse()
+  async logout(): Promise<AuthMethodOutput> {
+    return ['', await this._endSession()]
   }
 
   async resetPassword(): Promise<AuthMethodOutput> {
@@ -1107,6 +1162,10 @@ export class DbAuthHandler<
 
     user = { ...user, ...data }
 
+    // The user might have reset the password to get rid of someone who is logged
+    // in to their account
+    await this.options.sessions?.endAll(user[this.options.authFields.id])
+
     // call the user-defined handler so they can decide what to do with this user
     const response = await (
       this.options.resetPassword as ResetPasswordFlowOptions
@@ -1114,9 +1173,9 @@ export class DbAuthHandler<
 
     // returning the user from the handler means to log them in automatically
     if (response) {
-      return this._loginResponse(user)
+      return this._passwordLoginResponse(user, user, password)
     } else {
-      return this._logoutResponse({})
+      return [JSON.stringify({}), await this._endSession()]
     }
   }
 
@@ -1165,7 +1224,7 @@ export class DbAuthHandler<
 
     const user = await this._findUserByToken(resetToken)
 
-    return [JSON.stringify(this._sanitizeUser(user)), this._deleteSessionHeader]
+    return [JSON.stringify(this._sanitizeUser(user)), await this._endSession()]
   }
 
   // Completes a login that was started by `webAuthnAuthOptions`. The credential
@@ -1387,7 +1446,7 @@ export class DbAuthHandler<
     const handlerUser = await this._callLoginHandler(user)
 
     // get the regular `login` cookies
-    const [, headers] = this._loginResponse(handlerUser)
+    const [, headers] = await this._loginResponse(handlerUser)
 
     return [true, headers]
   }
@@ -1729,7 +1788,7 @@ export class DbAuthHandler<
         ]
       }
 
-      const [body, headers, options] = this._loginResponse(user, 201)
+      const [body, headers, options] = await this._loginResponse(user, 201)
       headers.append('set-cookie', clearChallengeCookie)
 
       return [body, headers, options]
@@ -2159,6 +2218,15 @@ export class DbAuthHandler<
       throw new DbAuthError.NoSessionExpirationError()
     }
 
+    // sessions in the database always have an expiration time, and there are other
+    // ways to log in than with a username and password
+    if (
+      this.options?.sessions &&
+      !(this.options.login as Partial<LoginFlowOptions>)?.expires
+    ) {
+      throw new DbAuthError.NoSessionExpirationError()
+    }
+
     // must have a login handler to actually log a user in
     if (
       this.options?.login?.enabled !== false &&
@@ -2493,10 +2561,30 @@ export class DbAuthHandler<
     )
   }
 
+  // Reads the user again, to see if `password` still is the user's password
+  async _isCurrentPassword(user: Record<string, unknown>, password: string) {
+    const { id, hashedPassword } = this.options.authFields
+    const current = await this.dbAccessor.findFirst({
+      where: { [id]: user[id] },
+    })
+
+    if (!current) {
+      return false
+    }
+
+    // The hash is also replaced when a login saves a stronger hash of the same
+    // password
+    return (
+      current[hashedPassword] === user[hashedPassword] ||
+      this._passwordMatches(current, password)
+    )
+  }
+
   // Hashes a password that is known to be correct with the default options, and
   // saves it. Only replaces the hash the password was checked against, so that
   // it can't undo a password change that happens at the same time. The old hash
-  // still works, so the user can log in even if the new one can't be saved
+  // still works, so the user can log in even if the new one can't be saved. `user`
+  // gets the new hash too, so that it's what the database has
   async _upgradePasswordHash(user: Record<string, unknown>, password: string) {
     const { id, hashedPassword, salt } = this.options.authFields
 
@@ -2505,10 +2593,14 @@ export class DbAuthHandler<
     })
 
     try {
-      await this.dbAccessor.updateMany({
+      const { count } = await this.dbAccessor.updateMany({
         where: { [id]: user[id], [hashedPassword]: user[hashedPassword] },
         data: { [hashedPassword]: newHashedPassword },
       })
+
+      if (count > 0) {
+        user[hashedPassword] = newHashedPassword
+      }
     } catch (e) {
       console.error('dbAuth could not save a stronger password hash', e)
     }
@@ -2680,13 +2772,65 @@ export class DbAuthHandler<
   _loginResponse(
     user: Record<string, any>,
     statusCode = 200,
-  ): [Record<string, any>, Headers, { statusCode: number }] {
+    sessions = this.options.sessions,
+  ): Promise<[Record<string, any>, Headers, { statusCode: number }]> {
     return createLoginResponse(user, {
       cookie: this.options.cookie,
       allowedUserFields: this.allowedUserFields,
       expiresAt: this.sessionExpiresDate,
       statusCode,
+      sessions,
+      request: this.event,
+      userIdField: this.options.authFields.id,
     })
+  }
+
+  // Logs in a user whose password was checked, or who just chose a new one.
+  // `passwordUser` is the user as it was then.
+  //
+  // The password can have been changed since. That ends all of the user's sessions,
+  // but this one can have been saved right after
+  _passwordLoginResponse(
+    user: Record<string, any>,
+    passwordUser: Record<string, any>,
+    password: string,
+  ) {
+    const { sessions } = this.options
+
+    if (!sessions) {
+      return this._loginResponse(user)
+    }
+
+    return this._loginResponse(user, 200, {
+      ...sessions,
+      create: async (session) => {
+        const id = await sessions.create(session)
+
+        if (await this._isCurrentPassword(passwordUser, password)) {
+          return id
+        }
+
+        await sessions.end({ id, userId: session.userId })
+
+        throw new DbAuthError.IncorrectPasswordError(
+          passwordUser[this.options.authFields.username],
+          (this.options.login as LoginFlowOptions)?.errors?.incorrectPassword,
+        )
+      },
+    })
+  }
+
+  // Ends the session in the request, and returns the headers that make the browser
+  // delete the cookie
+  async _endSession(): Promise<Headers> {
+    try {
+      await this.options.sessions?.endCurrent(this.event)
+    } catch (e) {
+      // The browser can still be logged out
+      console.error('dbAuth could not end the session', e)
+    }
+
+    return this._deleteSessionHeader
   }
 
   _logoutResponse(response?: Record<string, unknown>): AuthMethodOutput {

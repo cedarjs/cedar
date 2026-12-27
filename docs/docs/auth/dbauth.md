@@ -33,7 +33,7 @@ dbAuth relies on good ol' fashioned cookies to determine whether a user is logge
 
 If so, an [HttpOnly](https://owasp.org/www-community/HttpOnly), [Secure](https://owasp.org/www-community/controls/SecureCookieAttribute), [SameSite](https://owasp.org/www-community/SameSite) cookie (dbAuth calls this the "session cookie") is sent back to the browser containing the ID of the user. The content of the cookie is a simple string, but encrypted and authenticated (AES-256-GCM) with a secret key (more on that later). That means a user can neither read nor modify the contents of the cookie.
 
-When the user makes a GraphQL call, we decrypt the cookie and make sure that the user ID contained within still exists in the database. If so, the request is allowed to proceed.
+When the user makes a GraphQL call, we decrypt the cookie, and make sure that the session it belongs to hasn't been [ended](#ending-sessions) and that the user ID contained within still exists in the database. If so, the request is allowed to proceed.
 
 If there are any shenanigans detected (the cookie has been modified or can't be decrypted properly, or the user ID found in the cookie does not exist in the database) the user is immediately logged out by expiring the session cookie.
 
@@ -63,6 +63,8 @@ Read the post-install instructions carefully as they contain instructions for ad
 >   resetTokenExpiresAt DateTime? // <─┘
 > }
 > ```
+>
+> You will also need a `UserSession` model. dbAuth keeps track of where your users are logged in with it, so that sessions can be ended. See [Ending Sessions](#ending-sessions) for what it looks like.
 >
 > If you already have existing user records you will need to provide a default value or Prisma complains, so change those to:
 >
@@ -100,7 +102,7 @@ Read the post-install instructions carefully as they contain instructions for ad
 
 Note that if you change the fields named `hashedPassword` and `salt`, and you have some verbose logging in your app, you'll want to scrub those fields from appearing in your logs. See the [Redaction](logger.md#redaction) docs for info.
 
-Renaming these fields also means the SDL and scaffold generators no longer recognize them: by default the generators exclude `hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `webAuthnChallenge` and `webAuthnUserHandle` (by name) from generated SDL, forms and cells, so they can't leak through your GraphQL API. (`salt` is only excluded when the model has at least one of the other auth fields too.) If you rename them, make sure to remove your renamed fields from everything you generate for the model yourself — the SDL as well as any scaffolded forms, cells and display pages.
+Renaming these fields also means the SDL and scaffold generators no longer recognize them: by default the generators exclude `hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `webAuthnChallenge` and `webAuthnUserHandle` (by name) from generated SDL, forms and cells, so they can't leak through your GraphQL API. Relations to the `UserSession` model are excluded too. (`salt` is only excluded when the model has at least one of the other auth fields too.) If you rename them, make sure to remove your renamed fields from everything you generate for the model yourself — the SDL as well as any scaffolded forms, cells and display pages.
 
 ## Scaffolding Login/Signup/Forgot Password Pages
 
@@ -413,7 +415,7 @@ changePassword: {
 
 This handler is invoked after the new password has been saved to the database, with the (sanitized) user as its argument. It's a good place to send the user an email letting them know their password was changed, so they can react if it wasn't them. Returning something truthy keeps the user logged in, with a freshly issued session cookie. Return `false` to log them out instead, and redirect them to the login page from the Change Password page.
 
-dbAuth sessions are encrypted cookies that aren't tracked in the database, so changing the password doesn't end sessions that are already logged in on other browsers or devices. They stay valid until their cookie expires, as set by `login.expires`.
+If your app [saves sessions in the database](#ending-sessions), changing the password also ends the user's sessions in all other browsers and on all other devices.
 
 ### changePassword.allowReusedPassword
 
@@ -667,7 +669,7 @@ If you need to change the secret key that's used to encrypt the session cookie, 
 yarn cedar g secret
 ```
 
-The secret has to be at least 32 characters long. Changing it logs all of your users out.
+The secret has to be at least 32 characters long. Changing it logs all of your users out. To log out only some of them, see [Ending Sessions](#ending-sessions).
 
 Note that the secret that's output is _not_ appended to your `.env` file or anything else, it's merely output to the screen. You'll need to put it in the right place after that.
 
@@ -676,6 +678,183 @@ Note that the secret that's output is _not_ appended to your `.env` file or anyt
 The `.env` file is set to be ignored by git and not committed to version control. There is another file, `.env.defaults`, which is meant to be safe to commit and contain simple ENV vars that your dev team can share. The encryption key for the session cookie is NOT one of these shareable vars!
 
 :::
+
+## Ending Sessions
+
+dbAuth keeps track of where your users are logged in, so that a login can be ended before its cookie expires. Every login is saved as a row in the `UserSession` model in your database, and the session cookie holds the id of that row. A cookie is only accepted if the row is there. When a session is ended the row is deleted, and the browser that has the cookie is no longer logged in.
+
+These end sessions:
+
+| What happens                                            | Which sessions end                                                                                                       |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| The user logs out                                       | The one in this browser, so a copy of the cookie doesn't work either                                                     |
+| The user [changes their password](#changepassword)      | All others. This browser gets a new one, or none if [`changePassword.handler()`](#changepasswordhandler) returns `false` |
+| The user [resets their password](#resetpasswordhandler) | All of them. This browser then gets a new one, if the user is logged in after the reset                                  |
+| The user is deleted                                     | All of them                                                                                                              |
+| Your code ends them                                     | The ones you choose. See [below](#listing-and-ending-sessions)                                                           |
+
+Someone whose session has ended is not logged in, just like someone who has never logged in. They can still see your public pages, and `requireAuth()` stops them from the rest.
+
+### How It's Set Up
+
+`yarn cedar setup auth dbAuth` sets this up for you. This is the model:
+
+```javascript title="api/db/schema.prisma"
+model User {
+  // ...
+  sessions UserSession[]
+}
+
+model UserSession {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent String?
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([userId])
+}
+```
+
+`sessions` in `api/src/lib/auth.ts` uses it:
+
+```ts title="api/src/lib/auth.ts"
+import { createSessions } from '@cedarjs/auth-dbauth-api'
+
+import { db } from './db.js'
+
+export const cookieName = 'session_%port%'
+
+export const sessions = createSessions({
+  db,
+  cookieName,
+  // The model is named `UserSession`, so it's `db.userSession`
+  modelAccessor: 'userSession',
+})
+```
+
+Everything that reads or creates a session needs `sessions`:
+
+```ts title="api/src/functions/graphql.ts"
+const authDecoder = createAuthDecoder(cookieName, { sessions })
+```
+
+```ts title="api/src/functions/auth.ts"
+const authHandler = new DbAuthHandler(event, context, {
+  // ...
+  sessions,
+})
+```
+
+If you use [OAuth](#oauth), also pass it to `OAuthHandler`, and if you use `@cedarjs/auth-dbauth-middleware`, to `initDbAuthMiddleware()`. If you create an auth decoder anywhere else, like in `api/src/server.ts` for [uploads](../uploads.md), pass it there too.
+
+If you forget it somewhere, that part of your app doesn't let anyone in who shouldn't be. Code that reads a cookie for a saved session without `sessions` throws an error that tells you what to add.
+
+### Listing and Ending Sessions
+
+Use `sessions` in your services, for example for a page where users see where they are logged in, and can log out their other devices:
+
+```ts title="api/src/services/userSessions/userSessions.ts"
+import { sessions } from 'src/lib/auth'
+
+export const userSessions = async () => {
+  const current = await sessions.current(context.request)
+  const all = await sessions.list(context.currentUser!.id)
+
+  return all.map((session) => ({
+    ...session,
+    isCurrent: session.id === current?.id,
+  }))
+}
+
+export const endUserSession = ({ id }: { id: string }) => {
+  return sessions.end({ id, userId: context.currentUser!.id })
+}
+
+export const endOtherUserSessions = () => {
+  return sessions.endOthers(context.request)
+}
+```
+
+| Function                       | Description                                                                                                                           |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `sessions.list(userId)`        | The user's sessions that haven't expired, with the newest first. Each has an `id`, `userId`, `userAgent`, `createdAt` and `expiresAt` |
+| `sessions.current(request)`    | The session the request belongs to, or `null`                                                                                         |
+| `sessions.end({ id, userId })` | Ends one session. Returns `false` if this user has no session with that `id`, so a user can't end someone else's                      |
+| `sessions.endOthers(request)`  | Ends all of the user's sessions except the one the request belongs to. Returns how many it ended                                      |
+| `sessions.endAll(userId)`      | Ends all of the user's sessions. Returns how many it ended. Use it when you block a user, for example                                 |
+
+`request` is `context.request` in a service. In a function, it's the event or request that the function gets.
+
+The id of a session can't be used to log in, because the session cookie is encrypted. It's safe to send it to the user it belongs to.
+
+To log out everyone, delete all rows: `db.userSession.deleteMany()`. Changing [`SESSION_SECRET`](#session-secret-key) also does it, and is what you should do if someone may have seen the secret.
+
+A few things to know:
+
+- Checking a session is one database query, by primary key, for each request from a logged in user.
+- `userAgent` is what the browser said it was when the user logged in. It can be anything, so show it to the user, but don't base decisions on it.
+- Rows for sessions that have expired are deleted the next time the same user logs in.
+- The generators skip relations to `UserSession`, so that they don't add your users' sessions to your GraphQL API.
+- If you use [multi-tenancy](../tenancy.md), `userSession` has to be in `allExcept` in `api/src/lib/db.ts`, and so do the models for [passkeys](#webauthn) and [OAuth](#oauth), if you have them. See [the tenancy docs](../tenancy.md#tenancyconfig).
+
+### Subscriptions and Live Queries
+
+A [subscription or live query](../realtime.md) finds out who the user is when it starts, and then stays open. To stop it from sending more to someone whose session has ended, the `@requireAuth` directive looks up the session again before each result:
+
+```ts title="api/src/directives/requireAuth/requireAuth.ts"
+import {
+  AuthenticationError,
+  createValidatorDirective,
+} from '@cedarjs/graphql-server'
+
+import { requireAuth as applicationRequireAuth, sessions } from 'src/lib/auth'
+
+// ...
+
+const validate: RequireAuthValidate = ({ directiveArgs, info }) => {
+  const { roles } = directiveArgs
+  applicationRequireAuth({ roles })
+
+  // Subscriptions and live queries stay open, and this runs again for every
+  // result they send. The user's session can have ended since they started
+  const operation = info?.operation
+  const staysOpen =
+    operation?.operation === 'subscription' ||
+    operation?.directives?.some(({ name }) => name.value === 'live')
+
+  if (staysOpen) {
+    return requireCurrentSession()
+  }
+}
+
+async function requireCurrentSession() {
+  if (!(await sessions.current(context.request))) {
+    throw new AuthenticationError("You don't have permission to do that.")
+  }
+}
+```
+
+`yarn cedar setup auth dbAuth` adds this, unless you have changed the directive. Then you have to add it yourself.
+
+When the session has ended, the browser gets an error with the code `UNAUTHENTICATED` instead of the next result. The connection stays open until the browser closes it.
+
+The check is one database query for each result and field with `@requireAuth`. Other queries and mutations don't do it, because their session is looked up when the request comes in. If you have your own directives for subscriptions or live queries, add the same check to them.
+
+### Adding It to an Existing App
+
+An app without `sessions` has cookies that are valid until they expire. Logging out deletes the cookie from the browser, and changing the password doesn't end sessions in other browsers.
+
+To add it:
+
+1. Add the `UserSession` model and the `sessions` field on `User`, as [above](#how-its-set-up). If the `id` of your `User` model is an `Int`, `userId` has to be an `Int` too. If your user model has another name, use that as the type of `user`. If its id field has another name, use that in `references`.
+2. Run `yarn cedar prisma migrate dev`.
+3. Export `sessions` from `api/src/lib/auth.ts`, and pass it to everything that reads or creates a session, as [above](#how-its-set-up).
+4. If you use subscriptions or live queries, make `@requireAuth` [check the session](#subscriptions-and-live-queries).
+5. Make sure that `login.expires` is set in `api/src/functions/auth.ts`. It's in there if you haven't removed it.
+
+When you deploy this, everyone has to log in again once, because their cookies don't belong to a saved session.
 
 ## WebAuthn
 
@@ -1486,6 +1665,7 @@ const oauthHandler = new OAuthHandler(event, context, {
   },
   sessionExpires: 60 * 60 * 24 * 365 * 10,
   cookie: { attributes: cookieAttributes, name: cookieName },
+  sessions,
 })
 
 return await oauthHandler.invoke()
@@ -1508,6 +1688,7 @@ return await oauthHandler.invoke()
 | `signup`                | `{ enabled?, handler }` or `{ enabled: false }` to disable the signup flow entirely.                                                                                                                                                                                                            |
 | `sessionExpires`        | How long the minted session lasts, in seconds. Mirrors `DbAuthHandlerOptions['login'].expires`.                                                                                                                                                                                                 |
 | `identityConfirmation?` | When users have to confirm who they are before they link or unlink an account. Pass the same object as to `DbAuthHandler`. See [Changing When Users Have to Confirm](#changing-when-users-have-to-confirm).                                                                                     |
+| `sessions?`             | The same `sessions` that you pass to `DbAuthHandler`. See [Ending Sessions](#ending-sessions).                                                                                                                                                                                                  |
 | `transactionExpires?`   | How long the OAuth transaction cookie (carrying `state`/PKCE/`nonce`) is valid for, in seconds. Defaults to 600 (10 minutes).                                                                                                                                                                   |
 | `cookie?`               | Cookie config applied to both the session cookie and the transaction cookie.                                                                                                                                                                                                                    |
 | `transactionCookie?`    | Cookie config for just the OAuth transaction cookie, overriding `cookie` for that cookie only. Needed for a provider with a cross-site `form_post` callback (e.g. Apple), which requires `SameSite: 'None'` on the transaction cookie without loosening the session cookie's `SameSite` policy. |
@@ -1561,4 +1742,4 @@ See the [how-to's custom-strategy walkthrough](../how-to/oauth.md#writing-a-cust
 
 ### SSR / middleware wiring
 
-Apps using `@cedarjs/auth-dbauth-middleware` pass an `oauthHandler` to `initDbAuthMiddleware`, built by wrapping `OAuthHandler`'s `invoke()` — see the [how-to's middleware section](../how-to/oauth.md#ssr--middleware-wiring).
+Apps using `@cedarjs/auth-dbauth-middleware` pass an `oauthHandler` to `initDbAuthMiddleware`, built by wrapping `OAuthHandler`'s `invoke()`, next to the [`sessions`](#ending-sessions) option — see the [how-to's middleware section](../how-to/oauth.md#ssr--middleware-wiring).

@@ -1,5 +1,10 @@
 export * from './DbAuthHandler.js'
-export { IdentityNotConfirmedError, PasswordValidationError } from './errors.js'
+export {
+  IdentityNotConfirmedError,
+  PasswordValidationError,
+  SessionDecryptionError,
+  UncheckedSessionError,
+} from './errors.js'
 export {
   createIdentityConfirmationCookie,
   isIdentityConfirmed,
@@ -11,8 +16,15 @@ export type {
   IsConfirmedOptions,
 } from './identityConfirmation.js'
 export * from './session.js'
+export { createSessions } from './sessions.js'
+export type {
+  CreateSessionsOptions,
+  DbAuthSessions,
+  UserSession,
+} from './sessions.js'
 export * from './shared.js'
 export { authDecoder, createAuthDecoder } from './decoder.js'
+export type { AuthDecoderOptions } from './decoder.js'
 export {
   isProxiedRequest,
   isRequestOriginTrusted,

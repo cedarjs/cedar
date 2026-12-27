@@ -96,8 +96,10 @@ model User {
 existing model -- not just ones you add later -- is tenant-owned from the moment
 setup finishes: its queries throw `TenantScopeError` until you either add
 `organizationId String` plus `@@index([organizationId])` to it, or add it to
-that `allExcept` list because it's meant to stay global. The conventions below
-are carried over from the article, stated as Cedar defaults:
+that `allExcept` list because it's meant to stay global. The models that dbAuth
+uses for sessions, passkeys and OAuth are
+[added to the list](../tenancy.md#tenancyconfig) if you have them. The
+conventions below are carried over from the article, stated as Cedar defaults:
 
 - **Every tenant-owned model gets `organizationId String` plus
   `@@index([organizationId])`.** This is what the Prisma extension (see

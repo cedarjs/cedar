@@ -5,7 +5,7 @@ import type { DbAuthHandlerOptions, UserType } from '@cedarjs/auth-dbauth-api'
 import { OAuthHandler, createOidcStrategy } from '@cedarjs/auth-dbauth-oauth'
 import type { OAuthStrategy } from '@cedarjs/auth-dbauth-oauth'
 
-import { cookieName } from 'src/lib/auth'
+import { cookieName, sessions } from 'src/lib/auth'
 import { db } from 'src/lib/db'
 
 // Any request whose path falls under this prefix is routed to the OAuth
@@ -144,6 +144,7 @@ export const handler = async (
         attributes: { ...cookieAttributes, SameSite: 'None', Secure: true },
         name: cookieName,
       },
+      sessions,
     })
 
     return await oauthHandler.invoke()
@@ -216,6 +217,7 @@ export const handler = async (
       attributes: cookieAttributes,
       name: cookieName,
     },
+    sessions,
     changePassword: { enabled: false },
     forgotPassword: forgotPasswordOptions,
     login: loginOptions,

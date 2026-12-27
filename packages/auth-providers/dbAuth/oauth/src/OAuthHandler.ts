@@ -246,17 +246,17 @@ export class OAuthHandler<
       return this._redirectWithError('flow_not_enabled', providerKey)
     }
 
-    let sessionUserId: OAuthTransactionData['sessionUserId']
-
-    if (flow === 'link' || flow === 'confirm') {
-      const session = dbAuthSession(this.event, this.options.cookie?.name)
-      if (!session) {
-        return this._redirectWithError('not_authenticated', providerKey)
-      }
-      sessionUserId = session[this.options.authFields.id]
-    }
-
     try {
+      let sessionUserId: OAuthTransactionData['sessionUserId']
+
+      if (flow === 'link' || flow === 'confirm') {
+        const session = await this._getSession()
+        if (!session) {
+          return await this._redirectWithError('not_authenticated', providerKey)
+        }
+        sessionUserId = session[this.options.authFields.id]
+      }
+
       // `_callback` doesn't check this again. It only links the identity when it
       // gets the encrypted transaction cookie that's created below
       const headers =
@@ -476,7 +476,7 @@ export class OAuthHandler<
     profile: OAuthUserInfo,
     { sessionUserId, returnTo }: OAuthTransactionData,
   ): Promise<HandlerResult> {
-    const userId = this._requireSameAccount(sessionUserId)
+    const userId = await this._requireSameAccount(sessionUserId)
     const existingIdentity = await this.identities.findByProviderUserId(
       providerKey,
       profile.providerUserId,
@@ -502,7 +502,7 @@ export class OAuthHandler<
     profile: OAuthUserInfo,
     { sessionUserId, returnTo }: OAuthTransactionData,
   ): Promise<HandlerResult> {
-    const userId = this._requireSameAccount(sessionUserId)
+    const userId = await this._requireSameAccount(sessionUserId)
     const identity = await this.identities.findByProviderUserId(
       providerKey,
       profile.providerUserId,
@@ -536,10 +536,10 @@ export class OAuthHandler<
    * not be used for the account that's logged in now. Both ids have been through
    * JSON, so integer and string ids keep their type and can be compared directly.
    */
-  private _requireSameAccount(
+  private async _requireSameAccount(
     sessionUserId: OAuthTransactionData['sessionUserId'],
   ) {
-    const session = dbAuthSession(this.event, this.options.cookie?.name)
+    const session = await this._getSession()
     if (!session) {
       throw new NotAuthenticatedError()
     }
@@ -611,12 +611,18 @@ export class OAuthHandler<
     return this._loginRedirect(handlerUser, this.options.redirects.afterLogin)
   }
 
-  private _loginRedirect(user: UserType, redirectTo: string): HandlerResult {
+  private async _loginRedirect(
+    user: UserType,
+    redirectTo: string,
+  ): Promise<HandlerResult> {
     const expiresAt = createExpiresAtDate(this.options.sessionExpires)
-    const [, headers] = createLoginResponse(user, {
+    const [, headers] = await createLoginResponse(user, {
       cookie: this.options.cookie,
       allowedUserFields: this.options.allowedUserFields,
       expiresAt,
+      sessions: this.options.sessions,
+      request: this.event,
+      userIdField: this.options.authFields.id,
     })
 
     headers.set('Location', redirectTo)
@@ -656,7 +662,7 @@ export class OAuthHandler<
         throw new UntrustedOriginError()
       }
 
-      const session = dbAuthSession(this.event, this.options.cookie?.name)
+      const session = await this._getSession()
       if (!session) {
         throw new NotAuthenticatedError()
       }
@@ -760,11 +766,20 @@ export class OAuthHandler<
 
   // -- response helpers -------------------------------------------------
 
-  private _isLoggedIn(): boolean {
+  /** Returns what the session cookie holds, or nothing if nobody is logged in. */
+  private async _getSession() {
+    const { cookie, sessions } = this.options
+
+    return sessions
+      ? sessions.read(this.event)
+      : dbAuthSession(this.event, cookie?.name)
+  }
+
+  private async _isLoggedIn(): Promise<boolean> {
     try {
-      return !!dbAuthSession(this.event, this.options.cookie?.name)
+      return Boolean(await this._getSession())
     } catch {
-      // The session cookie can't be decrypted
+      // The session can't be read
       return false
     }
   }
@@ -812,18 +827,18 @@ export class OAuthHandler<
     return this._json({ error: 'not_found' }, 404)
   }
 
-  private _redirectWithError(
+  private async _redirectWithError(
     code: OAuthErrorCode,
     providerKey: string,
     options: RedirectWithErrorOptions = {},
-  ): HandlerResult {
+  ): Promise<HandlerResult> {
     const headers = new Headers(options.headers)
     const { error } = this.options.redirects
 
     // The page to return to is for users who are logged in. They can log out in
     // another tab while the provider's page is open
     const location =
-      options.returnTo && this._isLoggedIn() ? options.returnTo : error
+      options.returnTo && (await this._isLoggedIn()) ? options.returnTo : error
 
     headers.set(
       'Location',
@@ -839,7 +854,7 @@ export class OAuthHandler<
     e: unknown,
     providerKey: string,
     options?: RedirectWithErrorOptions,
-  ): HandlerResult {
+  ): Promise<HandlerResult> {
     const message = e instanceof Error ? e.message : String(e)
     console.error('[@cedarjs/auth-dbauth-oauth]', message)
 

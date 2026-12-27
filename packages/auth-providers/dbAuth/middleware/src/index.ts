@@ -1,6 +1,9 @@
 import type { APIGatewayProxyEvent, Context } from 'aws-lambda'
 
-import type { DbAuthResponse } from '@cedarjs/auth-dbauth-api' with {
+import type {
+  DbAuthResponse,
+  DbAuthSessions,
+} from '@cedarjs/auth-dbauth-api' with {
   'resolution-mode': 'import',
 }
 import type { GetCurrentUser } from '@cedarjs/graphql-server/types'
@@ -45,6 +48,11 @@ export interface DbAuthMiddlewareOptions {
   oauthUrl?: string
   getRoles?: (decoded: Parameters<GetCurrentUser>[0]) => string[]
   getCurrentUser: GetCurrentUser
+  /**
+   * The return value of `createSessions()`. Pass it here if you pass it to
+   * `DbAuthHandler`
+   */
+  sessions?: DbAuthSessions
 }
 
 /**
@@ -82,6 +90,7 @@ export const initDbAuthMiddleware = ({
   getRoles = defaultGetRoles,
   cookieName,
   dbAuthUrl = '/middleware/dbauth',
+  sessions,
 }: DbAuthMiddlewareOptions): [Middleware, '*'] => {
   const mw: Middleware = async (req, res = MiddlewareResponse.next()) => {
     // Handoff redirect-flow OAuth requests (authorize/callback/unlink) to
@@ -121,6 +130,7 @@ export const initDbAuthMiddleware = ({
           req,
           cookieName,
           getCurrentUser,
+          sessions,
         })
 
         if (validatedSession) {
@@ -158,6 +168,7 @@ export const initDbAuthMiddleware = ({
       req,
       cookieName,
       getCurrentUser,
+      sessions,
     })
 
     if (validatedSession) {
@@ -195,24 +206,34 @@ interface ValidateParams {
   req: MiddlewareRequest
   getCurrentUser: GetCurrentUser
   cookieName?: string
+  sessions?: DbAuthSessions
 }
 
 async function validateSession({
   req,
   cookieName,
   getCurrentUser,
+  sessions,
 }: ValidateParams) {
   let decryptedSession: any
 
-  const { dbAuthSession, generateCookieName } =
+  const { dbAuthSession, generateCookieName, SessionDecryptionError } =
     await import('@cedarjs/auth-dbauth-api')
 
   try {
     // If there's no session cookie the return value will be `null`.
     // If there is a session cookie, but it can't be decrypted, an error will
     // be thrown
-    decryptedSession = dbAuthSession(req, generateCookieName(cookieName))
+    decryptedSession = sessions
+      ? await sessions.read(req)
+      : dbAuthSession(req, generateCookieName(cookieName))
   } catch (e) {
+    // The session might be fine. The database can be down, or the app can be
+    // missing `sessions`, and logging the user out would hide that
+    if (!(e instanceof SessionDecryptionError)) {
+      throw e
+    }
+
     if (process.env.NODE_ENV === 'development') {
       console.debug('Could not decrypt dbAuth session', e)
     }

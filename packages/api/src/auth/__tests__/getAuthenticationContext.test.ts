@@ -1,5 +1,5 @@
 import type { APIGatewayProxyEvent, Context } from 'aws-lambda'
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 
 import type { Decoded } from '../index.js'
 import { getAuthenticationContext } from '../index.js'
@@ -320,5 +320,20 @@ describe('getAuthenticationContext with cookies', () => {
     expect(type).toEqual('one')
     expect(schema).toEqual('cookie')
     expect(token).toEqual('auth-provider=one; session=xx/yy/zz')
+  })
+})
+
+describe('getAuthenticationContext when a decoder returns false', () => {
+  it('handles the request as unauthenticated, and skips other decoders', async () => {
+    const nextDecoder = vi.fn(async () => ({ sub: 'user-id' }))
+
+    const result = await getAuthenticationContext({
+      authDecoder: [async () => false, nextDecoder],
+      event: createMockedEvent({ cookie: 'auth-provider=one; session=ended' }),
+      context: {} as Context,
+    })
+
+    expect(result).toBeUndefined()
+    expect(nextDecoder).not.toHaveBeenCalled()
   })
 })

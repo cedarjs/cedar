@@ -4,6 +4,7 @@ import type { AuthGeneratorCtx } from '@cedarjs/cli-helpers/auth/setupHelpers'
 import { colors } from '@cedarjs/cli-helpers/colors'
 import { getPaths } from '@cedarjs/cli-helpers/paths'
 
+import { USER_SESSION_MODEL, userSessionNotes } from './sessions.setupData.js'
 import { addModels, functionsPath, hasModel, libPath } from './shared.js'
 
 // copy some identical values from dbAuth provider
@@ -35,6 +36,7 @@ model User {
   webAuthnChallenge   String? @unique
   webAuthnUserHandle  String?
   credentials         UserCredential[]
+  sessions            UserSession[]
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 }
@@ -49,7 +51,7 @@ model UserCredential {
   aaguid     String?
   createdAt  DateTime @default(now())
 }
-`)
+${USER_SESSION_MODEL}`)
   },
 }
 
@@ -83,6 +85,7 @@ export const notes = [
   '    aaguid     String?',
   '    createdAt  DateTime @default(now())',
   '  }',
+  ...userSessionNotes,
   '',
   'If you already have existing user records you will need to provide',
   'a default value for `hashedPassword` and `salt` or Prisma complains, so',

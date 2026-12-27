@@ -18,6 +18,10 @@ import {
   webAuthnCreateUserModelTask as webAuthnOauthCreateUserModelTask,
   webAuthnOauthNotes,
 } from './oauth.setupData.js'
+import {
+  libAuthExportsSessions,
+  requireAuthDirectiveTask,
+} from './sessions.setupData.js'
 import type { Args } from './setup.js'
 import {
   notes,
@@ -149,6 +153,7 @@ export async function handler({
       webAuthn ? webAuthnExtraTask : extraTask,
       createDbUserModelTask,
       createAuthDecoderFunction,
+      requireAuthDirectiveTask,
       // `false` is `--no-oauth`
       includeOAuth || oauth === false
         ? configureOAuthProvidersTask(oauthProviders, oneMoreThing)
@@ -244,22 +249,44 @@ export const createAuthDecoderFunction = {
       throw new Error('Could not find your graphql file path')
     }
 
-    const authDecoderCreation =
-      'const authDecoder = createAuthDecoder(cookieName)'
+    // The project can have a `lib/auth` file that the user chose to keep, with no
+    // `sessions` in it
+    const useSessions = libAuthExportsSessions()
+    const authDecoderCreation = useSessions
+      ? 'const authDecoder = createAuthDecoder(cookieName, { sessions })'
+      : 'const authDecoder = createAuthDecoder(cookieName)'
+    const existingAuthDecoderCreation =
+      /^const authDecoder = createAuthDecoder\(\s*cookieName\b/m
 
     const content = fs.readFileSync(graphqlPath, 'utf-8')
 
+    // Keeps everything else that's imported from the file
     let newContent = content.replace(
-      'import { getCurrentUser } from',
-      'import { cookieName, getCurrentUser } from',
+      /import \{([^}]*)\}(?= from ['"]src\/lib\/auth(?:\.js)?['"])/,
+      (_, specifiers: string) => {
+        const names = specifiers
+          .split(',')
+          .map((name) => name.trim())
+          .filter(Boolean)
+
+        if (!names.includes('cookieName')) {
+          names.unshift('cookieName')
+        }
+
+        if (useSessions && !names.includes('sessions')) {
+          names.push('sessions')
+        }
+
+        return `import { ${names.join(', ')} }`
+      },
     )
 
-    const authDecoderCreationRegexp = new RegExp(
-      '^' + escapeRegExp(authDecoderCreation),
-      'm',
-    )
-
-    if (!authDecoderCreationRegexp.test(newContent)) {
+    if (existingAuthDecoderCreation.test(newContent)) {
+      newContent = newContent.replace(
+        'const authDecoder = createAuthDecoder(cookieName)',
+        authDecoderCreation,
+      )
+    } else {
       newContent = newContent.replace(
         'export const handler = createGraphQLHandler({',
         authDecoderCreation +
@@ -268,15 +295,10 @@ export const createAuthDecoderFunction = {
       )
     }
 
-    if (!newContent.includes('import { cookieName')) {
+    if (!/import \{[^}]*\bcookieName\b/.test(newContent)) {
       throw new Error('Failed to import cookieName')
     }
 
     fs.writeFileSync(graphqlPath, newContent)
   },
-}
-
-// https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_Expressions#escaping
-function escapeRegExp(str: string) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') // $& means the whole matched string
 }

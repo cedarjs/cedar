@@ -127,6 +127,18 @@ model Account {
   resetTokenExpiresAt DateTime?
   webAuthnChallenge   String?   @unique
   webAuthnUserHandle  String?
+  sessions            UserSession[]
+}
+
+model UserSession {
+  id        String   @id
+  accountId Int
+  account   Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  userAgent String?
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([accountId])
 }
 
 // A junction table with a compound `@@id`, used to test that generating SDL

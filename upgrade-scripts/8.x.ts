@@ -911,6 +911,7 @@ async function main() {
   }
 
   const filesMissingChangePassword: string[] = []
+  const filesWithoutSessions: string[] = []
 
   if (fs.existsSync(projectPaths.api.functions)) {
     for await (const file of fs.promises.glob(apiFunctionPatterns, {
@@ -926,6 +927,15 @@ async function main() {
       ) {
         filesMissingChangePassword.push(
           path.relative(projectPaths.base, filePath),
+        )
+      }
+
+      if (
+        content.includes('new DbAuthHandler(') &&
+        !/\bsessions\b/.test(content)
+      ) {
+        filesWithoutSessions.push(
+          path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
         )
       }
     }
@@ -958,6 +968,19 @@ async function main() {
         '    },',
       'See https://cedarjs.com/docs/auth/dbauth#changepassword for all\n' +
         'options.',
+    ])
+  }
+
+  if (filesWithoutSessions.length > 0) {
+    info('Recommended for dbAuth: save sessions in your database', [
+      'Found a DbAuthHandler without a `sessions` option in: ' +
+        filesWithoutSessions.join(', '),
+      'With it, logging out ends the session on the server too, and a user who\n' +
+        'changes their password is logged out everywhere else. You can also\n' +
+        'list and end the sessions of a user in your own code.',
+      'Your app works without it. It needs a new database model, and all users\n' +
+        'have to log in again once. New apps have it from the start. See\n' +
+        'https://cedarjs.com/docs/auth/dbauth#adding-it-to-an-existing-app',
     ])
   }
 

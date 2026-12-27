@@ -80,7 +80,9 @@
 DECODER INTERFACE (all built-in providers implement this; optional for a
 custom provider with opaque tokens, whose getCurrentUser validates the raw
 token itself and receives decoded = null):
-  (token: string, type: string, req: {event}) → Promise<decoded | null>
+  (token: string, type: string, req: {event}) → Promise<decoded | null | false>
+  false = nobody is logged in, and getCurrentUser isn't called. dbAuth returns
+  it when the session has ended
 
 PROVIDERS: dbAuth(cookie), Auth0/Clerk/SuperTokens(JWKS), Firebase(admin SDK),
            Supabase(cookie+JWT), Netlify(Lambda context), AzureAD(JWKS)

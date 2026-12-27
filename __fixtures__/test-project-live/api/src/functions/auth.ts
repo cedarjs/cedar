@@ -6,7 +6,7 @@ import {
 } from '@cedarjs/auth-dbauth-api'
 import type { DbAuthHandlerOptions, UserType } from '@cedarjs/auth-dbauth-api'
 
-import { cookieName } from 'src/lib/auth'
+import { cookieName, sessions } from 'src/lib/auth'
 import { db } from 'src/lib/db'
 
 export const handler = async (
@@ -217,6 +217,10 @@ export const handler = async (
       },
       name: cookieName,
     },
+
+    // Saves every login in your database, so that it can be ended before it
+    // expires. See https://cedarjs.com/docs/auth/dbauth#ending-sessions
+    sessions,
 
     changePassword: { enabled: false },
     forgotPassword: forgotPasswordOptions,

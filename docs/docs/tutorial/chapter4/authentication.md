@@ -174,6 +174,18 @@ model User {
   salt                String
   resetToken          String?
   resetTokenExpiresAt DateTime?
+  sessions            UserSession[]
+}
+
+model UserSession {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent String?
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([userId])
 }
 // highlight-end
 ```
@@ -187,7 +199,9 @@ This gives us a user with a name and email, as well as four fields that dbAuth w
 - **resetToken**: if the user forgets their password, dbAuth inserts a token in here that must be present when the user returns to reset their password
 - **resetTokenExpiresAt**: a timestamp after which the `resetToken` will be considered expired and no longer valid (the user will need to fill out the forgot password form again)
 
-Let's create the user model by migrating the database, naming it something like "create user":
+The `UserSession` model is where dbAuth keeps track of where our users are logged in. Every login gets a row, and when that row is deleted, that login is over. You won't have to do anything with it yourself, but if you're curious you can read about [ending sessions](../../auth/dbauth.md#ending-sessions).
+
+Let's create the user and session models by migrating the database, naming it something like "create user":
 
 ```bash
 yarn cedar prisma migrate dev
