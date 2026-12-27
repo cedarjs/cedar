@@ -12092,10 +12092,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/aws-lambda@npm:8.10.165":
-  version: 8.10.165
-  resolution: "@types/aws-lambda@npm:8.10.165"
-  checksum: 10c0/ac3a077fb2204b453eefe8519f74b800a79686bff288aaec8771380f7490078b36f6f29686bb9018d9b535b572e53a4ef67ed22c3796608d6f541a221aa8b7ff
+"@types/aws-lambda@npm:8.10.166":
+  version: 8.10.166
+  resolution: "@types/aws-lambda@npm:8.10.166"
+  checksum: 10c0/d15e734618a0d2940c7985c6caf8f37129a84c737dde52c37c5a9892eee60974f5fbf4e677bee66b7265894565bdc4533105814a076d86d6706338c7fc50a362
   languageName: node
   linkType: hard
 
