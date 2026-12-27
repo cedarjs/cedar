@@ -64,7 +64,7 @@ interface AuthUtilsParams {
 export const signUpTestUser = async ({
   page,
   email = 'testuser@bazinga.com',
-  password = 'test123',
+  password = 'test-password-123',
   fullName = 'Test User',
 }: AuthUtilsParams) => {
   await page.goto('/signup')
@@ -89,7 +89,7 @@ export const signUpTestUser = async ({
 export const loginAsTestUser = async ({
   page,
   email = 'testuser@bazinga.com',
-  password = 'test123',
+  password = 'test-password-123',
   redirectUrl = '/',
 }: AuthUtilsParams) => {
   await page.goto('/login')

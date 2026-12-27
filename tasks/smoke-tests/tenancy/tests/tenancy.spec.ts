@@ -22,7 +22,7 @@ async function signedInPage(
   const context = await browser.newContext()
   const page = await context.newPage()
 
-  await signUpTestUser({ page, ...user, password: 'test123' })
+  await signUpTestUser({ page, ...user, password: 'test-password-123' })
 
   return page
 }
@@ -69,7 +69,7 @@ test("an invited member gets a member's permissions", async ({ browser }) => {
   await loginAsTestUser({
     page: ownerPage,
     email: owner.email,
-    password: 'test123',
+    password: 'test-password-123',
   })
 
   await ownerPage.goto(ownerOrgPath)
@@ -89,7 +89,7 @@ test("an invited member gets a member's permissions", async ({ browser }) => {
   await loginAsTestUser({
     page: memberPage,
     email: other.email,
-    password: 'test123',
+    password: 'test-password-123',
   })
 
   // InvitePage accepts the invitation and goes to the organization

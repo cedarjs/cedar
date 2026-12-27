@@ -3,7 +3,10 @@
 exports[`generated auth function -- oauth template > matches snapshot for --oauth github 1`] = `
 "import type { APIGatewayProxyEvent, Context } from 'aws-lambda'
 
-import { DbAuthHandler } from '@cedarjs/auth-dbauth-api'
+import {
+  DbAuthHandler,
+  PasswordValidationError,
+} from '@cedarjs/auth-dbauth-api'
 import type { DbAuthHandlerOptions, UserType } from '@cedarjs/auth-dbauth-api'
 import {
   OAuthHandler,
@@ -326,8 +329,13 @@ export const handler = async (
 
     // Include any format checks for password here. Return \`true\` if the
     // password is valid, otherwise throw a \`PasswordValidationError\`.
-    // Import the error along with \`DbAuthHandler\` from \`@cedarjs/api\` above.
-    passwordValidation: (_password) => {
+    passwordValidation: (password) => {
+      if (password.length < 15) {
+        throw new PasswordValidationError(
+          'Password must be at least 15 characters long'
+        )
+      }
+
       return true
     },
 
@@ -386,7 +394,10 @@ export const handler = async (
 exports[`generated auth function -- oauth template > matches snapshot for --oauth google 1`] = `
 "import type { APIGatewayProxyEvent, Context } from 'aws-lambda'
 
-import { DbAuthHandler } from '@cedarjs/auth-dbauth-api'
+import {
+  DbAuthHandler,
+  PasswordValidationError,
+} from '@cedarjs/auth-dbauth-api'
 import type { DbAuthHandlerOptions, UserType } from '@cedarjs/auth-dbauth-api'
 import {
   OAuthHandler,
@@ -709,8 +720,13 @@ export const handler = async (
 
     // Include any format checks for password here. Return \`true\` if the
     // password is valid, otherwise throw a \`PasswordValidationError\`.
-    // Import the error along with \`DbAuthHandler\` from \`@cedarjs/api\` above.
-    passwordValidation: (_password) => {
+    passwordValidation: (password) => {
+      if (password.length < 15) {
+        throw new PasswordValidationError(
+          'Password must be at least 15 characters long'
+        )
+      }
+
       return true
     },
 
@@ -769,7 +785,10 @@ export const handler = async (
 exports[`generated auth function -- oauth template > matches snapshot for --oauth google,github 1`] = `
 "import type { APIGatewayProxyEvent, Context } from 'aws-lambda'
 
-import { DbAuthHandler } from '@cedarjs/auth-dbauth-api'
+import {
+  DbAuthHandler,
+  PasswordValidationError,
+} from '@cedarjs/auth-dbauth-api'
 import type { DbAuthHandlerOptions, UserType } from '@cedarjs/auth-dbauth-api'
 import {
   OAuthHandler,
@@ -1098,8 +1117,13 @@ export const handler = async (
 
     // Include any format checks for password here. Return \`true\` if the
     // password is valid, otherwise throw a \`PasswordValidationError\`.
-    // Import the error along with \`DbAuthHandler\` from \`@cedarjs/api\` above.
-    passwordValidation: (_password) => {
+    passwordValidation: (password) => {
+      if (password.length < 15) {
+        throw new PasswordValidationError(
+          'Password must be at least 15 characters long'
+        )
+      }
+
       return true
     },
 
@@ -1158,7 +1182,10 @@ export const handler = async (
 exports[`generated auth function -- oauth template > matches snapshot for --webauthn --oauth google,github (combined variant) 1`] = `
 "import type { APIGatewayProxyEvent, Context } from 'aws-lambda'
 
-import { DbAuthHandler } from '@cedarjs/auth-dbauth-api'
+import {
+  DbAuthHandler,
+  PasswordValidationError,
+} from '@cedarjs/auth-dbauth-api'
 import type { DbAuthHandlerOptions, UserType } from '@cedarjs/auth-dbauth-api'
 import {
   OAuthHandler,
@@ -1487,8 +1514,13 @@ export const handler = async (
 
     // Include any format checks for password here. Return \`true\` if the
     // password is valid, otherwise throw a \`PasswordValidationError\`.
-    // Import the error along with \`DbAuthHandler\` from \`@cedarjs/api\` above.
-    passwordValidation: (_password) => {
+    passwordValidation: (password) => {
+      if (password.length < 15) {
+        throw new PasswordValidationError(
+          'Password must be at least 15 characters long'
+        )
+      }
+
       return true
     },
 

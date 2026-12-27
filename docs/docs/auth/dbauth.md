@@ -273,22 +273,18 @@ const onSubmit = async (data) => {
 
 ### signup.passwordValidation()
 
-This function is used to validate that the password supplied at signup meets certain criteria (length, randomness, etc.). By default it just returns `true` which means the password is always considered valid, even if only a single character (dbAuth features built-in validation that the password is not blank, an empty string, or made up of only spaces). Modify it to enforce whatever methodology you want on the password.
+This function is used to validate that a new password meets certain criteria. It's called when a user signs up, resets their password or changes it, so users with an existing password can still log in if you make the criteria stricter. The function that `yarn cedar setup auth dbAuth` generates requires at least 15 characters, which is what [OWASP recommends](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#implement-proper-password-strength-controls) for logins without multi-factor authentication. OWASP also recommends against rules about which kinds of characters a password has to contain.
+
+If you leave the function out, any password is valid as long as it isn't blank or made up of only spaces.
 
 If the password is valid, return `true`. Otherwise, throw the `PasswordValidationError` along with a (optional) message explaining why:
 
 ```javascript
 signup: {
   passwordValidation: (password) => {
-    if (password.length < 8) {
+    if (password.length < 15) {
       throw new PasswordValidationError(
-        'Password must be at least 8 characters'
-      )
-    }
-
-    if (!password.match(/[A-Z]/)) {
-      throw new PasswordValidationError(
-        'Password must contain at least one capital letter'
+        'Password must be at least 15 characters long'
       )
     }
 
