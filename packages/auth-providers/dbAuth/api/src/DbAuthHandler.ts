@@ -2495,7 +2495,8 @@ export class DbAuthHandler<
 
   // Hashes a password that is known to be correct with the default options, and
   // saves it. Only replaces the hash the password was checked against, so that
-  // it can't undo a password change that happens at the same time
+  // it can't undo a password change that happens at the same time. The old hash
+  // still works, so the user can log in even if the new one can't be saved
   async _upgradePasswordHash(user: Record<string, unknown>, password: string) {
     const { id, hashedPassword, salt } = this.options.authFields
 
@@ -2503,10 +2504,14 @@ export class DbAuthHandler<
       salt: user[salt] as string,
     })
 
-    await this.dbAccessor.updateMany({
-      where: { [id]: user[id], [hashedPassword]: user[hashedPassword] },
-      data: { [hashedPassword]: newHashedPassword },
-    })
+    try {
+      await this.dbAccessor.updateMany({
+        where: { [id]: user[id], [hashedPassword]: user[hashedPassword] },
+        data: { [hashedPassword]: newHashedPassword },
+      })
+    } catch (e) {
+      console.error('dbAuth could not save a stronger password hash', e)
+    }
   }
 
   // compares a plain text password with the user's stored hash, using the

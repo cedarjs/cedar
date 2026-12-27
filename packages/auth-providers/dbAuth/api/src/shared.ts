@@ -221,14 +221,13 @@ export const hashPassword = async (
     options = DEFAULT_SCRYPT_OPTIONS,
   }: { salt?: string; options?: ScryptOptions } = {},
 ): Promise<[hashedPassword: string, salt: string]> => {
+  const { cost, blockSize, parallelization } = options
   const hash = await scrypt(text.normalize('NFC'), salt, 32, options)
-  const encryptedString = hash.toString('hex')
-  const optionsToString = [
-    options.cost,
-    options.blockSize,
-    options.parallelization,
+
+  return [
+    [hash.toString('hex'), cost, blockSize, parallelization].join('|'),
+    salt,
   ]
-  return [`${encryptedString}|${optionsToString.join('|')}`, salt]
 }
 
 // uses the old algorithm from CryptoJS:

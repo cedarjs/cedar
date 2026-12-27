@@ -4028,6 +4028,23 @@ describe('dbAuth', () => {
         },
       )
 
+      it('logs the user in when the new hash can not be saved', async () => {
+        const dbUser = await createDbUser({ hashedPassword: weakHash, salt })
+        const dbAuth = new DbAuthHandler(event, context, options)
+        await dbAuth.init()
+        const error = new Error('Read-only database')
+        vi.spyOn(dbAuth.dbAccessor, 'updateMany').mockRejectedValueOnce(error)
+        const consoleError = vi
+          .spyOn(console, 'error')
+          .mockImplementation(() => {})
+
+        const user = await dbAuth._verifyUser(dbUser.email, 'password')
+
+        expect(user.id).toEqual(dbUser.id)
+        expect(consoleError).toHaveBeenCalledWith(expect.any(String), error)
+        consoleError.mockRestore()
+      })
+
       it('does not undo a password change that happens at the same time', async () => {
         const dbUser = await createDbUser({ hashedPassword: weakHash, salt })
         const dbAuth = new DbAuthHandler(event, context, options)
