@@ -24,7 +24,7 @@ import {
   readFile,
   writeFile,
   getPaths,
-  addRoutesToRouterTask,
+  addRoutesToRoutesContent,
   addScaffoldImport,
   transformTSToJS,
   nameVariants,
@@ -842,28 +842,30 @@ export const routes = async ({
   ]
 }
 
-const addLayoutImport = (model: string, scaffoldPath: string) => {
+const addLayoutImport = (
+  routesContent: string,
+  model: string,
+  scaffoldPath: string,
+) => {
   const { importName, importPath } = getScaffoldLayoutNames(model, scaffoldPath)
   const importLayout = `import ${importName} from '${importPath}'`
-  const routesPath = getPaths().web.routes
-  const routesContent = readFile(routesPath).toString()
 
-  if (!routesContent.match(importLayout)) {
-    const newRoutesContent = routesContent.replace(
-      /['"]@cedarjs\/router['"](\s*)/,
-      `'@cedarjs/router'\n\n${importLayout}$1`,
-    )
-    writeFile(routesPath, newRoutesContent, { overwriteExisting: true })
-
-    return 'Added layout import to Routes.{jsx,tsx}'
-  } else {
-    return 'Layout import already exists in Routes.{jsx,tsx}'
+  if (routesContent.match(importLayout)) {
+    return routesContent
   }
+
+  return routesContent.replace(
+    /['"]@cedarjs\/router['"](\s*)/,
+    `'@cedarjs/router'\n\n${importLayout}$1`,
+  )
 }
 
 // The part of a Listr task wrapper that the task helpers below use. Picking
-// `skip` keeps the helpers independent of the task's renderer types
-type AnyListrTask = Pick<ListrTaskWrapper<unknown, never, never>, 'skip'>
+// `skip` and `output` keeps the helpers independent of the task's renderer types
+type AnyListrTask = Pick<
+  ListrTaskWrapper<unknown, never, never>,
+  'skip' | 'output'
+>
 
 const addHelperPackages = async (task: AnyListrTask) => {
   const packageJsonPath = path.join(getPaths().web.base, 'package.json')
@@ -979,19 +981,16 @@ export const getUnauthenticatedRedirectRoute = (): string | undefined => {
   return findUnprotectedLandingPageRouteName()
 }
 
-const addSetImport = (task: AnyListrTask) => {
-  const routesPath = getPaths().web.routes
-  const routesContent = readFile(routesPath).toString()
+const addSetImport = (routesContent: string, task: AnyListrTask) => {
   const [cedarRouterImport, importStart, spacing, importContent, importEnd] =
     routesContent.match(
       /(import {)(\s*)([^]*)(} from ['"]@cedarjs\/router['"])/,
     ) || []
 
   if (!cedarRouterImport) {
-    task.skip(
-      "Couldn't add Set import from @cedarjs/router to Routes.{jsx,tsx}",
-    )
-    return undefined
+    task.output =
+      "Couldn't add Set import from @cedarjs/router to Routes.{jsx,tsx}"
+    return routesContent
   }
 
   const routerImports = importContent.replace(/\s/g, '').split(',')
@@ -1001,10 +1000,10 @@ const addSetImport = (task: AnyListrTask) => {
   ].filter((name) => !routerImports.includes(name))
 
   if (!namesToImport.length) {
-    return 'Skipping Set import'
+    return routesContent
   }
 
-  const newRoutesContent = routesContent.replace(
+  return routesContent.replace(
     cedarRouterImport,
     importStart +
       spacing +
@@ -1014,22 +1013,39 @@ const addSetImport = (task: AnyListrTask) => {
       importContent +
       importEnd,
   )
-
-  writeFile(routesPath, newRoutesContent, { overwriteExisting: true })
-
-  return `Added ${namesToImport.join(', ')} import to Routes.{jsx,tsx}`
 }
 
-const addScaffoldSetToRouter = async (model: string, scaffoldPath: string) => {
+/**
+ * Adds the layout import, the Set import and the routes to the routes file.
+ *
+ * All of it goes into a single write. Vite's file watcher ignores changes to a
+ * file for 50 ms after it has reported one. So if a dev server is running, and
+ * the file is written again within that time, Vite can read the file before the
+ * last write, and keep serving what it read until the file changes again.
+ */
+const addScaffoldRoutes = async (
+  model: string,
+  scaffoldPath: string,
+  task: AnyListrTask,
+) => {
+  const routesPath = getPaths().web.routes
+  const routesContent = readFile(routesPath)
   const unauthenticatedRoute = getUnauthenticatedRedirectRoute()
 
-  return addRoutesToRouterTask(
+  let newRoutesContent = addLayoutImport(routesContent, model, scaffoldPath)
+  newRoutesContent = addSetImport(newRoutesContent, task)
+  newRoutesContent = addRoutesToRoutesContent(
+    newRoutesContent,
     await routes({ model, path: scaffoldPath }),
     getScaffoldLayoutNames(model, scaffoldPath).importName,
     unauthenticatedRoute
       ? { unauthenticated: unauthenticatedRoute }
       : undefined,
   )
+
+  if (newRoutesContent !== routesContent) {
+    writeFile(routesPath, newRoutesContent, { overwriteExisting: true })
+  }
 }
 
 interface TasksOptions {
@@ -1080,16 +1096,9 @@ export const tasks = ({
         task: (_, task) => addHelperPackages(task),
       },
       {
-        title: 'Adding layout import...',
-        task: async () => addLayoutImport(model, path),
-      },
-      {
-        title: 'Adding set import...',
-        task: async (_, task) => addSetImport(task),
-      },
-      {
         title: 'Adding scaffold routes...',
-        task: async () => addScaffoldSetToRouter(model, path),
+        task: async (_, task) => addScaffoldRoutes(model, path, task),
+        rendererOptions: { persistentOutput: true },
       },
       {
         title: 'Adding scaffold asset imports...',
