@@ -1022,12 +1022,16 @@ const addSetImport = (routesContent: string, task: AnyListrTask) => {
  * file for 50 ms after it has reported one. So if a dev server is running, and
  * the file is written again within that time, Vite can read the file before the
  * last write, and keep serving what it read until the file changes again.
+ *
+ * The routes are looked up before the file is read, so that nothing is awaited
+ * between the read and the write. Edits saved during the lookup are kept.
  */
 const addScaffoldRoutes = async (
   model: string,
   scaffoldPath: string,
   task: AnyListrTask,
 ) => {
+  const scaffoldRoutes = await routes({ model, path: scaffoldPath })
   const routesPath = getPaths().web.routes
   const routesContent = readFile(routesPath)
   const unauthenticatedRoute = getUnauthenticatedRedirectRoute()
@@ -1036,7 +1040,7 @@ const addScaffoldRoutes = async (
   newRoutesContent = addSetImport(newRoutesContent, task)
   newRoutesContent = addRoutesToRoutesContent(
     newRoutesContent,
-    await routes({ model, path: scaffoldPath }),
+    scaffoldRoutes,
     getScaffoldLayoutNames(model, scaffoldPath).importName,
     unauthenticatedRoute
       ? { unauthenticated: unauthenticatedRoute }

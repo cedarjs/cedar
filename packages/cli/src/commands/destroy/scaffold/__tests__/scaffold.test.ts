@@ -38,6 +38,9 @@ vi.mock('../../../../lib', async (importOriginal) => {
   }
 })
 
+// Called when the schema is looked up
+const onGetSchema = vi.hoisted(() => vi.fn())
+
 vi.mock('../../../../lib/schemaHelpers', async (importOriginal) => {
   const originalSchemaHelpers = await importOriginal<typeof SchemaHelpers>()
   const nodePath = await import('node:path')
@@ -45,7 +48,9 @@ vi.mock('../../../../lib/schemaHelpers', async (importOriginal) => {
   const nodeFs = await vi.importActual<typeof NodeFs>('node:fs')
   return {
     ...originalSchemaHelpers,
-    getSchema: () => {
+    getSchema: async () => {
+      onGetSchema()
+
       return JSON.parse(
         nodeFs.readFileSync(
           nodePath.join(globalThis.__dirname, 'fixtures', 'post.json'),
@@ -355,6 +360,38 @@ describe('rw destroy scaffold', () => {
           ')',
         ].join('\n'),
       )
+    })
+
+    test('keeps edits saved while the schema is looked up', async () => {
+      const routes = [
+        "import { Router, Route } from '@cedarjs/router'",
+        '',
+        'const Routes = () => (',
+        '  <Router>',
+        '    <Route path="/" page={HomePage} name="home" />',
+        '    <Route path="/posts" page={PostPostsPage} name="posts" />',
+        '  </Router>',
+        ')',
+      ].join('\n')
+      fs.writeFileSync(getPaths().web.routes, routes)
+      onGetSchema.mockImplementationOnce(() => {
+        fs.writeFileSync(
+          getPaths().web.routes,
+          routes.replace('{HomePage}', '{StartPage}'),
+        )
+      })
+
+      const t = tasks({
+        model: 'Post',
+        tests: false,
+        nestScaffoldByModel: true,
+      })
+
+      await runTask(t, 1)
+
+      const updatedRoutes = fs.readFileSync(getPaths().web.routes, 'utf-8')
+      expect(updatedRoutes).toContain('page={StartPage}')
+      expect(updatedRoutes).not.toContain('name="posts"')
     })
 
     test('keeps PrivateSet in the router import when removing Set', async () => {

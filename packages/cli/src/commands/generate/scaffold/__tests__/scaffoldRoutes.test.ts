@@ -17,13 +17,20 @@ import { tasks } from '../scaffoldHandler.js'
 vi.mock('node:fs', async () => ({ default: (await import('memfs')).fs }))
 vi.mock('execa')
 
+// Called when the schema is looked up
+const onGetSchema = vi.hoisted(() => vi.fn())
+
 vi.mock('../../../../lib/schemaHelpers', async (importOriginal) => {
   return {
     ...(await importOriginal<typeof SchemaHelpers>()),
-    getSchema: () => ({
-      name: 'Post',
-      fields: [{ name: 'id', kind: 'scalar', type: 'Int', isId: true }],
-    }),
+    getSchema: async () => {
+      onGetSchema()
+
+      return {
+        name: 'Post',
+        fields: [{ name: 'id', kind: 'scalar', type: 'Int', isId: true }],
+      }
+    },
   }
 })
 
@@ -122,6 +129,21 @@ describe('updating the routes file', () => {
     expect(writtenFiles.map((file) => path.basename(file))).toEqual([
       path.basename(getPaths().web.routes),
     ])
+  })
+
+  test('keeps edits saved while the schema is looked up', async () => {
+    const editedRoute = '<Route path="/" page={StartPage} name="home" />'
+    onGetSchema.mockImplementationOnce(() => {
+      fs.writeFileSync(
+        getPaths().web.routes,
+        ROUTES.replace('{HomePage}', '{StartPage}'),
+      )
+    })
+
+    await updateRoutes()
+
+    expect(readRoutes()).toContain(editedRoute)
+    expect(readRoutes()).toContain('name="posts"')
   })
 
   test('does not write the routes file when it is up to date', async () => {

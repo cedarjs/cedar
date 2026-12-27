@@ -128,15 +128,18 @@ const removeLayoutImport = (
  * file for 50 ms after it has reported one. So if a dev server is running, and
  * the file is written again within that time, Vite can read the file before the
  * last write, and keep serving what it read until the file changes again.
+ *
+ * The routes are looked up before the file is read, so that nothing is awaited
+ * between the read and the write. Edits saved during the lookup are kept.
  */
 const removeScaffoldRoutes = async ({
   model,
   path,
   nestScaffoldByModel,
 }: ScaffoldTaskArgs) => {
+  const routes = await scaffoldRoutes({ model, path, nestScaffoldByModel })
   const routesPath = getPaths().web.routes
   const routesContent = readFile(routesPath)
-  const routes = await scaffoldRoutes({ model, path, nestScaffoldByModel })
 
   let newRoutesContent = removeRoutesFromRoutesContent(
     routesContent,
