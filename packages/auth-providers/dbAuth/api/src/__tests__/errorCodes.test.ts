@@ -122,7 +122,7 @@ beforeEach(() => {
         throw prismaError()
       },
       passwordValidation: (password) => {
-        if (password === 'weak') {
+        if (password.trim() === 'weak') {
           throw new PasswordValidationError('Too weak')
         }
 
@@ -209,6 +209,26 @@ describe('the error code in the response', () => {
       errorCode: 'failed',
     })
   })
+
+  it.each([[1], [true], [['a']], [{}]])(
+    'is field_required when the username or password is %j',
+    async (value) => {
+      const requests = [
+        { method: 'login', username: value, password: PASSWORD },
+        { method: 'login', username: USERNAME, password: value },
+        { method: 'signup', username: value, password: PASSWORD },
+        { method: 'signup', username: 'new@example.com', password: value },
+        { method: 'forgotPassword', username: value },
+      ]
+
+      for (const request of requests) {
+        expect(await send(request)).toMatchObject({
+          statusCode: 400,
+          errorCode: 'field_required',
+        })
+      }
+    },
+  )
 
   it.each([
     [{ resetToken: '', password: 'new' }, 'reset_token_invalid'],
