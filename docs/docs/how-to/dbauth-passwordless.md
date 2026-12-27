@@ -80,7 +80,7 @@ export const generateLoginToken = async ({ email }) => {
       .padStart(6, '0')
     console.log('OTP:', randomNumber) // email the user this number
 
-    const [loginToken, salt] = hashPassword(randomNumber)
+    const [loginToken, salt] = await hashPassword(randomNumber)
 
     const loginTokenExpiresAt = new Date()
     loginTokenExpiresAt.setMinutes(loginTokenExpiresAt.getMinutes() + 15)

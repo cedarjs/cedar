@@ -916,3 +916,44 @@ describe('8.x: live query record keys', () => {
     assert.doesNotMatch(stdout, TITLE)
   })
 })
+
+describe('8.x: async hashPassword()', () => {
+  const TITLE = /dbAuth's hashPassword\(\) is async/
+  const importLine =
+    "import { hashPassword } from '@cedarjs/auth-dbauth-api'\n\n"
+
+  test('reports calls without await', () => {
+    const { status, stdout, stderr } = runWithFiles({
+      'scripts/seed.ts':
+        importLine +
+        'const [hashedPassword, salt] = hashPassword(user.password)\n',
+      'api/src/services/users/users.ts':
+        importLine + 'const [loginToken, salt] = hashPassword(token)\n',
+      'api/src/services/admins/admins.ts':
+        importLine + 'const [hash, salt] = await hashPassword(password)\n',
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.match(stdout, TITLE)
+    assert.match(
+      stdout,
+      /^ {2}api\/src\/services\/users\/users\.ts\n {2}scripts\/seed\.ts$/m,
+    )
+    assert.doesNotMatch(stdout, /admins\.ts/)
+  })
+
+  test('reports nothing for comments and other hashPassword functions', () => {
+    const { status, stdout } = runWithFiles({
+      'scripts/seed.ts':
+        "//   import { hashPassword } from '@cedarjs/auth-dbauth-api'\n" +
+        '//     const [hash, salt] = hashPassword(user.password)\n',
+      'api/src/lib/passwords.ts':
+        "import { hashPassword } from 'src/lib/bcrypt'\n\n" +
+        'export const hash = hashPassword(password)\n',
+    })
+
+    assert.equal(status, 0)
+    assert.doesNotMatch(stdout, TITLE)
+  })
+})

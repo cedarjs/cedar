@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { promisify } from 'node:util'
 
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 
@@ -7,22 +8,16 @@ import { getEventHeader, isFetchApiRequest } from '@cedarjs/api'
 import { getConfig, getConfigPath } from '@cedarjs/project-config'
 
 import * as DbAuthError from './errors.js'
+import { DEFAULT_SCRYPT_OPTIONS } from './scryptOptions.js'
+import type { ScryptOptions } from './scryptOptions.js'
 
-type ScryptOptions = {
-  cost?: number
-  blockSize?: number
-  parallelization?: number
-  N?: number
-  r?: number
-  p?: number
-  maxmem?: number
-}
-
-const DEFAULT_SCRYPT_OPTIONS: ScryptOptions = {
-  cost: 2 ** 14,
-  blockSize: 8,
-  parallelization: 1,
-}
+const scrypt = promisify<
+  crypto.BinaryLike,
+  crypto.BinaryLike,
+  number,
+  ScryptOptions,
+  Buffer
+>(crypto.scrypt)
 
 const getPort = () => {
   try {
@@ -219,22 +214,20 @@ export const hashToken = (token: string) => {
 // salt and hashes using that. Either way, returns an array with [hash, salt]
 // normalizes the string in case it contains unicode characters: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/normalize
 // TODO: Add validation that the options are valid values for the scrypt algorithm
-export const hashPassword = (
+export const hashPassword = async (
   text: string,
   {
     salt = crypto.randomBytes(32).toString('hex'),
     options = DEFAULT_SCRYPT_OPTIONS,
   }: { salt?: string; options?: ScryptOptions } = {},
-) => {
-  const encryptedString = crypto
-    .scryptSync(text.normalize('NFC'), salt, 32, options)
-    .toString('hex')
-  const optionsToString = [
-    options.cost,
-    options.blockSize,
-    options.parallelization,
+): Promise<[hashedPassword: string, salt: string]> => {
+  const { cost, blockSize, parallelization } = options
+  const hash = await scrypt(text.normalize('NFC'), salt, 32, options)
+
+  return [
+    [hash.toString('hex'), cost, blockSize, parallelization].join('|'),
+    salt,
   ]
-  return [`${encryptedString}|${optionsToString.join('|')}`, salt]
 }
 
 // uses the old algorithm from CryptoJS:

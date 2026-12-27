@@ -1538,7 +1538,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     }
 
     const createUserWithPassword = async (id = 1) => {
-      const [hashedPassword, salt] = hashPassword(PASSWORD)
+      const [hashedPassword, salt] = await hashPassword(PASSWORD)
       return Object.assign(await createUser(id), { hashedPassword, salt })
     }
 

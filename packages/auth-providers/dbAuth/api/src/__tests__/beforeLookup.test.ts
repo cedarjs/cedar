@@ -72,8 +72,8 @@ afterAll(() => {
   vi.unstubAllEnvs()
 })
 
-beforeEach(() => {
-  const [hashedPassword, salt] = hashPassword(PASSWORD)
+beforeEach(async () => {
+  const [hashedPassword, salt] = await hashPassword(PASSWORD)
   const user = { id: 1, email: USERNAME, hashedPassword, salt }
 
   beforeLookup.mockReset()
