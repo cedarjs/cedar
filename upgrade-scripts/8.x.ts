@@ -1038,6 +1038,8 @@ async function main() {
         '      `Query.${pluralize(fieldName)}`,\n' +
         '      `${table}:${recordId}`,\n' +
         '    ]',
+      'If a model uses `@@map`, its table name is different from its GraphQL\n' +
+        'type name. Translate it to the type name in the last key.',
       'Make the change by hand. Running `setup-live-queries` with `--force`\n' +
         'also overwrites your live query migration.',
     ])

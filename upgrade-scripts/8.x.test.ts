@@ -890,6 +890,7 @@ describe('8.x: live query record keys', () => {
     assert.match(stdout, TITLE)
     assert.match(stdout, /^ {2}api\/src\/lib\/liveQueriesListener\.ts$/m)
     assert.match(stdout, /^ {6}`\$\{table\}:\$\{recordId\}`,$/m)
+    assert.match(stdout, /If a model uses `@@map`/)
   })
 
   test('reports nothing when the record key uses the table name', () => {
