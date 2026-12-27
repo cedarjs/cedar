@@ -893,7 +893,7 @@ export class DbAuthHandler<
 
     const { username } = this.normalizedRequest.jsonBody || {}
     // was the username sent in at all?
-    if (!username || username.trim() === '') {
+    if (typeof username !== 'string' || username.trim() === '') {
       throw new DbAuthError.UsernameRequiredError(
         (this.options.forgotPassword as ForgotPasswordFlowOptions)?.errors
           ?.usernameRequired || `Username is required`,
@@ -2397,16 +2397,13 @@ export class DbAuthHandler<
   }
 
   // verifies that a username and password are correct, and returns the user if so
-  async _verifyUser(
-    username: string | undefined,
-    password: string | undefined,
-  ) {
+  async _verifyUser(username: unknown, password: unknown) {
     // do we have all the query params we need to check the user?
     if (
-      !username ||
-      username.toString().trim() === '' ||
-      !password ||
-      password.toString().trim() === ''
+      typeof username !== 'string' ||
+      username.trim() === '' ||
+      typeof password !== 'string' ||
+      password.trim() === ''
     ) {
       throw new DbAuthError.UsernameAndPasswordRequiredError(
         (this.options.login as LoginFlowOptions)?.errors
@@ -2639,10 +2636,9 @@ export class DbAuthHandler<
   }
 
   // checks that a single field meets validation requirements
-  // currently checks for presence only
-  _validateField(name: string, value: string | undefined): value is string {
-    // check for presence
-    if (!value || value.trim() === '') {
+  // currently checks that it's a string, and that it isn't blank
+  _validateField(name: string, value: unknown): value is string {
+    if (typeof value !== 'string' || value.trim() === '') {
       throw new DbAuthError.FieldRequiredError(
         name,
         (this.options.signup as SignupFlowOptions)?.errors?.fieldMissing,
