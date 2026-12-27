@@ -293,6 +293,38 @@ describe('webAuthn', () => {
     })
   })
 
+  it('asks for another device in register() only when told to', async () => {
+    const options = {
+      challenge: 'the-challenge',
+      authenticatorSelection: { residentKey: 'required' },
+      hints: [],
+    }
+    xhrMock.responseText = JSON.stringify(options)
+
+    try {
+      await new WebAuthnClient().register()
+      await new WebAuthnClient().register({ device: 'other' })
+    } finally {
+      xhrMock.responseText = '{}'
+    }
+
+    expect(vi.mocked(startRegistration).mock.calls.slice(-2)).toEqual([
+      [{ optionsJSON: options }],
+      [
+        {
+          optionsJSON: {
+            challenge: 'the-challenge',
+            authenticatorSelection: {
+              residentKey: 'required',
+              authenticatorAttachment: 'cross-platform',
+            },
+            hints: ['hybrid'],
+          },
+        },
+      ],
+    ])
+  })
+
   it('uses default rwjs api url when calling register()', async () => {
     const webAuthnClient = new WebAuthnClient()
     await webAuthnClient.register()

@@ -5758,7 +5758,7 @@ import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
-type Action = { type: 'add' } | { type: 'delete'; id: string }
+type Action = { type: 'add'; device?: 'other' } | { type: 'delete'; id: string }
 
 const hasErrorCode = (error: unknown, code: string) => {
   return error instanceof Error && 'code' in error && error.code === code
@@ -5799,14 +5799,13 @@ const PasskeysPage = () => {
 
     try {
       if (action.type === 'add') {
-        await webAuthn?.register()
+        await webAuthn?.register({ device: action.device })
         toast.success('Passkey added!')
       } else {
         await webAuthn?.deletePasskey(action.id)
         toast.success('Passkey deleted!')
       }
 
-      setUnconfirmedAction(undefined)
       await loadPasskeys()
     } catch (error) {
       // The server decides when users have to confirm who they are. See
@@ -5814,7 +5813,6 @@ const PasskeysPage = () => {
       if (hasErrorCode(error, 'confirmation_required')) {
         setUnconfirmedAction(action)
       } else {
-        setUnconfirmedAction(undefined)
         showError(error)
       }
     } finally {
@@ -5834,6 +5832,7 @@ const PasskeysPage = () => {
       return
     }
 
+    setUnconfirmedAction(undefined)
     await run(action)
   }
 
@@ -5997,6 +5996,16 @@ const PasskeysPage = () => {
                         Add a passkey
                       </button>
                     </div>
+                    <div className="rw-button-group">
+                      <button
+                        type="button"
+                        className="rw-button"
+                        onClick={() => run({ type: 'add', device: 'other' })}
+                        disabled={pending}
+                      >
+                        Add a passkey on another device
+                      </button>
+                    </div>
                   </>
                 )}
                 {passkeysSupported === false && (
@@ -6027,7 +6036,7 @@ import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
-type Action = { type: 'add' } | { type: 'delete'; id: string }
+type Action = { type: 'add'; device?: 'other' } | { type: 'delete'; id: string }
 
 const hasErrorCode = (error: unknown, code: string) => {
   return error instanceof Error && 'code' in error && error.code === code
@@ -6078,14 +6087,13 @@ const PasskeysPage = () => {
 
     try {
       if (action.type === 'add') {
-        await webAuthn?.register()
+        await webAuthn?.register({ device: action.device })
         toast.success('Passkey added!')
       } else {
         await webAuthn?.deletePasskey(action.id)
         toast.success('Passkey deleted!')
       }
 
-      setUnconfirmedAction(undefined)
       await loadPasskeys()
     } catch (error) {
       // The server decides when users have to confirm who they are. See
@@ -6093,7 +6101,6 @@ const PasskeysPage = () => {
       if (hasErrorCode(error, 'confirmation_required')) {
         setUnconfirmedAction(action)
       } else {
-        setUnconfirmedAction(undefined)
         showError(error)
       }
     } finally {
@@ -6113,6 +6120,7 @@ const PasskeysPage = () => {
       return
     }
 
+    setUnconfirmedAction(undefined)
     await run(action)
   }
 
@@ -6310,6 +6318,16 @@ const PasskeysPage = () => {
                         disabled={pending}
                       >
                         Add a passkey
+                      </button>
+                    </div>
+                    <div className="rw-button-group">
+                      <button
+                        type="button"
+                        className="rw-button"
+                        onClick={() => run({ type: 'add', device: 'other' })}
+                        disabled={pending}
+                      >
+                        Add a passkey on another device
                       </button>
                     </div>
                   </>

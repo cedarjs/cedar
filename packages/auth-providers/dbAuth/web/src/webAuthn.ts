@@ -410,11 +410,25 @@ export default class WebAuthnClient {
   /**
    * Creates a passkey for the logged in user. They have to confirm who they are
    * first, for example with `confirmIdentity()`.
+   *
+   * `webAuthn.type` on the api side decides what kind of device the browser asks
+   * for. With `device: 'other'` it always asks for another device than this one,
+   * usually a phone that the user scans a QR code with.
    */
-  async register() {
+  async register({ device }: { device?: 'other' } = {}) {
     this.stopAutofill?.()
 
     const options = await this.registrationOptions()
+
+    if (device === 'other') {
+      options.authenticatorSelection = {
+        ...options.authenticatorSelection,
+        authenticatorAttachment: 'cross-platform',
+      }
+      // Browsers that support hints show the QR code first
+      options.hints = ['hybrid']
+    }
+
     let regResponse
 
     const { startRegistration } = await import('@simplewebauthn/browser')

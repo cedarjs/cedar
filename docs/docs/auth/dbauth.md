@@ -1093,11 +1093,13 @@ export const handler = async (event, context) => {
 
 ### WebAuthn `type` Option
 
-The config option `webAuthn.type` can be set to `any`, `platform` or `cross-platform`:
+The config option `webAuthn.type` tells the browser what kind of device to ask for when a user creates a passkey. It can be set to `any`, `platform` or `cross-platform`:
 
-- `platform` means to _only_ allow embedded devices (TouchID, FaceID, Windows Hello) to be used
-- `cross-platform` means to _only_ allow third party devices (like a Yubikey USB fingerprint reader)
-- `any` means to allow both platform and cross-platform devices
+- `platform` means to ask for embedded devices (TouchID, FaceID, Windows Hello)
+- `cross-platform` means to ask for other devices (like a phone, or a Yubikey USB fingerprint reader)
+- `any` means to ask for both platform and cross-platform devices
+
+It's not a restriction, because dbAuth doesn't check what kind of device a passkey was created on. With `platform`, users can still [add a passkey on another device](#managing-passkeys).
 
 Whatever the type is, dbAuth only registers [discoverable credentials](https://web.dev/articles/webauthn-discoverable-credentials), also known as passkeys. TouchID, FaceID, Windows Hello and password managers support them. Some security keys don't, or have no room for more of them, and then registering fails.
 
@@ -1423,10 +1425,16 @@ const passkeys = await client?.getPasskeys()
 await client?.confirmIdentity({ password })
 await client?.register()
 
+// Lets the user add one on another device, for example their phone
+await client?.confirmIdentity({ password })
+await client?.register({ device: 'other' })
+
 // Deletes one. The user confirms with one of their passkeys here
 await client?.confirmIdentity()
 await client?.deletePasskey(id)
 ```
+
+Password managers only sync passkeys between devices that they're on. A passkey that's saved in Apple's Passwords app on a Mac can't be used on an Android phone, for example, so the user needs one for the phone too. With `device: 'other'` the browser asks for another device than the one it's running on, whatever [`webAuthn.type`](#webauthn-type-option) is. The user scans a QR code with their phone, or uses a security key. What it looks like is up to the browser. The generated page has a button for this.
 
 Each passkey has an `id` and `transports`, a list of how the browser can reach it, for example `internal`, `hybrid` or `usb`. That's usually not enough for users to tell their passkeys apart, so the generated page also shows when each one was added. For that it needs a `createdAt` field in your model and in `allowedCredentialFields`. `yarn cedar setup auth dbAuth --webauthn` adds both. Without them, the page numbers the passkeys instead:
 
