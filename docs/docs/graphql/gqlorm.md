@@ -38,7 +38,7 @@ to evolve as the feature matures.
 ## What gqlorm provides
 
 - **Auto-generated GraphQL types and resolvers** from your Prisma schema. No
-  manual SDL required for basic CRUD reads
+  manual SDL required for basic reads, and mutations for the models you choose
 - **ORM-style query builder** on the frontend: `db.todo.findMany()`,
   `db.post.findUnique({ where: { id: 1 } })`, etc.
 - **Real-time data** using live queries. The `useLiveQuery` hook automatically
@@ -47,8 +47,9 @@ to evolve as the feature matures.
   queries are invalidated and re-fetched automatically. This makes updates
   agnostic to where the change originated: a GraphQL mutation, a background job,
   a direct database write, or an external service
-- **Automatic auth scoping:** Queries are scoped to the current user and
-  organization when your schema includes membership fields
+- **Automatic auth scoping:** Queries and mutations require a logged-in user, and
+  are scoped to the current user and organization when your schema includes
+  membership fields
 - **Sensitive-field filtering.** Fields like `password`, `secret`, and `token`
   are redacted from the GraphQL API by default
 
@@ -239,6 +240,55 @@ model InternalAuditLog {
 }
 ```
 
+Cedar's own `BackgroundJob` model and data migration models never get generated
+queries or mutations. Write an SDL file for `BackgroundJob` if you want to show
+your jobs to admins, for example.
+
+### Make a model public
+
+Generated queries require a logged-in user. Add `/// @gqlorm public` above a
+model to let anyone read **all** of its records, even when they're logged out:
+
+```prisma title="api/db/schema.prisma"
+/// @gqlorm public
+model Announcement {
+  id    Int    @id @default(autoincrement())
+  title String
+}
+```
+
+This only affects reads. It also turns off the user and organization scoping
+described [below](#auth-and-multi-tenancy) for the model's queries, but not for
+its mutations.
+
+### Generate mutations for a model
+
+gqlorm only generates queries by default. Add `/// @gqlorm mutations` above a
+model to also get mutations for creating, updating and deleting single records:
+
+```prisma title="api/db/schema.prisma"
+/// @gqlorm mutations
+model SavedFilter {
+  id     Int    @id @default(autoincrement())
+  name   String
+  userId Int
+}
+```
+
+This generates `createSavedFilter`, `updateSavedFilter` and `deleteSavedFilter`.
+The model needs an `@id` field, and a `userId` or `organizationId` field that
+says who its records belong to.
+
+:::warning
+
+Users can create, update and delete all records they own, and set any visible
+field on them. Don't generate mutations for models where owning a record grants
+access to something, like a `UserRole` model with `userId` and `name` fields, or
+the `OAuth` model that dbAuth uses. Write an SDL file and a service for those
+instead.
+
+:::
+
 ### Hide or show a field
 
 Add `/// @gqlorm hide` or `/// @gqlorm show` above a field:
@@ -267,19 +317,39 @@ to confirm the hide (`/// @gqlorm hide`) or override it (`/// @gqlorm show`).
 
 ## Auth and multi-tenancy
 
-When your Prisma schema includes a membership model (by default `Membership`)
-with `userId` and `organizationId` fields, gqlorm automatically scopes generated
-resolvers:
+All generated queries and mutations require a logged-in user, except queries for
+models marked with [`/// @gqlorm public`](#make-a-model-public). What that user
+gets access to depends on the fields in the model:
 
-- **User scoping** — if a model has a `userId` field, `findMany` returns only
-  rows belonging to `currentUser.id`, and `findUnique` verifies ownership before
-  returning the record.
-- **Organization scoping** — if a model has an `organizationId` field and a
-  `Membership` model exists, `findMany` restricts results to organizations the
-  current user belongs to.
+| Fields in the model                               | Queries return                                      | Mutations, if [turned on](#generate-mutations-for-a-model) |
+| :------------------------------------------------ | :-------------------------------------------------- | :--------------------------------------------------------- |
+| `userId`                                          | The user's own records                              | For the user's own records                                 |
+| `organizationId`                                  | Records in organizations the user is a member of    | For records in those organizations                         |
+| Both                                              | The user's own records in those organizations       | For the user's own records in those                        |
+| Neither                                           | All records, to every logged-in user                | Not available                                              |
+| `organizationId`, but there's no membership model | Nothing, unless the model also has a `userId` field | Not available                                              |
 
-The membership model itself is exempt from organization scoping (it is the
-source of membership data).
+Scoping also works when the `userId` or `organizationId` field is hidden with
+`/// @gqlorm hide`.
+
+When Cedar generates the backend it prints a warning with the names of the models
+that every logged-in user can read, and of those that get no queries. If the
+access they get isn't what you want, you can:
+
+- add a `userId` or `organizationId` field to the model
+- write an SDL file for the model, to decide who can do what
+- hide the model with `/// @gqlorm hide`
+- make it readable by everyone with `/// @gqlorm public`
+
+### The membership model
+
+Organization scoping needs a model that says which users belong to which
+organizations. By default that's a model named `Membership`, with `userId` and
+`organizationId` fields.
+
+Users can read their own memberships, but gqlorm never generates mutations
+for the membership model. Who can join an organization or change a role is up to
+your app, so write your own SDL and services for that.
 
 ### Configuring membership fields
 
@@ -298,7 +368,8 @@ membershipOrganizationField = "teamId"
 Cedar generates `.cedar/gqlorm/backend.ts` during the build. This file:
 
 1. Exports a `schema` object (a `gql` document) with GraphQL types for each
-   visible model and `Query` fields for `findMany` and `findUnique`.
+   visible model, `Query` fields for `findMany` and `findUnique`, and `Mutation`
+   fields for models marked with `/// @gqlorm mutations`.
 2. Exports a `createGqlormResolvers(db)` factory that returns resolver functions
    wired to your Prisma client.
 
@@ -315,14 +386,15 @@ passes it to `createGqlormResolvers`, so the generated resolvers are merged into
 your GraphQL schema automatically.
 
 If you already have a manually-written SDL file that defines a type with the
-same name (e.g. `type Todo { ... }` in `api/src/graphql/todos.sdl.ts`), gqlorm
+same name (e.g. `type Todo { ... }` anywhere in `api/src/graphql/`), gqlorm
 skips generating that model to avoid duplicate-type errors.
 
 ## Limitations and known behavior
 
-- **Read-only for now** — gqlorm currently generates queries (`findMany`,
-  `findUnique`, `findFirst`, etc). Mutations (`create`, `update`, `delete`) are
-  not yet auto-generated.
+- **The query builder is read-only** — it supports `findMany`, `findUnique`,
+  `findFirst`, etc. To use
+  [generated mutations](#generate-mutations-for-a-model), write the GraphQL
+  mutation yourself and use `useMutation`.
 - **Scalar and enum fields only** — relation fields are excluded from the
   generated schema. You can still use `include` in the query builder, but nested
   relations default to selecting `id` only unless the schema is extended.

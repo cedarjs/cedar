@@ -269,6 +269,21 @@ test('Generating gqlorm schema task is included when experimental.gqlorm.enabled
   `)
 })
 
+test('Generating gqlorm schema task is included when only building the api side', async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  mockGetConfig.mockReturnValue({
+    experimental: { gqlorm: { enabled: true } },
+  })
+
+  await handler({ workspace: ['api'] })
+
+  const firstCallArg = vi.mocked(Listr).mock.calls[0][0]
+  const tasks = Array.isArray(firstCallArg) ? firstCallArg : [firstCallArg]
+  expect(tasks.map((x: ListrTask) => x.title)).toContain(
+    'Generating gqlorm schema...',
+  )
+})
+
 test('telemetry does not include package names or the api root path', async () => {
   vi.spyOn(console, 'log').mockImplementation(() => {})
 

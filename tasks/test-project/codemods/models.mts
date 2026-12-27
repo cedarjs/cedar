@@ -53,7 +53,8 @@ export const stall = `model Stall {
   produce     Produce[]
 }`
 
-export const todo = `model Todo {
+export const todo = `/// @gqlorm public
+model Todo {
   id        Int      @id @default(autoincrement())
   title     String
   body      String?

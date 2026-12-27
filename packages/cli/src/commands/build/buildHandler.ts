@@ -220,7 +220,9 @@ export const handler = async ({
       title: gqlFeaturesTaskTitle,
       task: generate,
     },
-    workspace.includes('web') &&
+    // The web side needs the model schema, and the api side needs the GraphQL
+    // schema and resolvers
+    (workspace.includes('web') || workspace.includes('api')) &&
       cedarConfig.experimental?.gqlorm?.enabled && {
         title: 'Generating gqlorm schema...',
         task: async () => {
