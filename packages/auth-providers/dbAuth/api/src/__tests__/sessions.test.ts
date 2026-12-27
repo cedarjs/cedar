@@ -503,6 +503,7 @@ describe('DbAuthHandler with sessions', () => {
   ])(
     'checks the password again when it %s during a login',
     async (_, newPassword, errorCode) => {
+      let changedIn = requestWith()
       const [hashedPassword, salt] = await hashPassword(newPassword)
       const { body, next } = await send('login', requestWith(), credentials, {
         login: {
@@ -512,6 +513,8 @@ describe('DbAuthHandler with sessions', () => {
               data: { hashedPassword, salt },
             })
             await sessions.endAll('ada')
+            // The browser that changed the password gets a new session
+            changedIn = await logIn('ada')
 
             return user
           },
@@ -520,7 +523,8 @@ describe('DbAuthHandler with sessions', () => {
       })
 
       expect(body.errorCode).toBe(errorCode)
-      expect(db.userSession.rows).toHaveLength(errorCode ? 0 : 1)
+      expect(db.userSession.rows).toHaveLength(errorCode ? 1 : 2)
+      expect(await sessions.read(changedIn)).toMatchObject({ id: 'ada' })
       expect((await sessions.read(next)) === null).toBe(Boolean(errorCode))
     },
   )

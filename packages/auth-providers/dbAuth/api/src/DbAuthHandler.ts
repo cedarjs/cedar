@@ -1034,26 +1034,32 @@ export class DbAuthHandler<
     const { username, password } = this.normalizedRequest.jsonBody || {}
     const dbUser = await this._verifyUser(username, password)
     const handlerUser = await this._callLoginHandler(dbUser)
-    const response = await this._loginResponse(handlerUser)
+    const { sessions } = this.options
 
-    // The password can have been changed since it was checked. That ends all of the
-    // user's sessions, but this one can have been saved right after
-    if (
-      this.options.sessions &&
-      // `_verifyUser()` throws if it isn't a string
-      !(await this._isCurrentPassword(dbUser, password as string))
-    ) {
-      await this.options.sessions.endAll(
-        handlerUser[this.options.authFields.id],
-      )
-
-      throw new DbAuthError.IncorrectPasswordError(
-        dbUser[this.options.authFields.username],
-        (this.options.login as LoginFlowOptions)?.errors?.incorrectPassword,
-      )
+    if (!sessions) {
+      return this._loginResponse(handlerUser)
     }
 
-    return response
+    return this._loginResponse(handlerUser, 200, {
+      ...sessions,
+      // The password can have been changed since it was checked. That ends all of
+      // the user's sessions, but this one can have been saved right after
+      create: async (session) => {
+        const id = await sessions.create(session)
+
+        // `_verifyUser()` throws if the password isn't a string
+        if (await this._isCurrentPassword(dbUser, password as string)) {
+          return id
+        }
+
+        await sessions.end({ id, userId: session.userId })
+
+        throw new DbAuthError.IncorrectPasswordError(
+          dbUser[this.options.authFields.username],
+          (this.options.login as LoginFlowOptions)?.errors?.incorrectPassword,
+        )
+      },
+    })
   }
 
   // Lets the app stop a login before the user is looked up. Passkey logins don't
@@ -2780,13 +2786,14 @@ export class DbAuthHandler<
   _loginResponse(
     user: Record<string, any>,
     statusCode = 200,
+    sessions = this.options.sessions,
   ): Promise<[Record<string, any>, Headers, { statusCode: number }]> {
     return createLoginResponse(user, {
       cookie: this.options.cookie,
       allowedUserFields: this.allowedUserFields,
       expiresAt: this.sessionExpiresDate,
       statusCode,
-      sessions: this.options.sessions,
+      sessions,
       request: this.event,
       userIdField: this.options.authFields.id,
     })
