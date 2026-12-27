@@ -227,6 +227,15 @@ export const handler = createGraphQLHandler({
       expect(runTask(graphqlTs, libAuthWithSessions)).toEqual(expectedGraphqlTs)
     })
 
+    it('keeps an auth decoder that spans several lines', () => {
+      const graphqlTs = expectedGraphqlTs.replace(
+        '{ sessions })',
+        '{\n  sessions,\n})',
+      )
+
+      expect(runTask(graphqlTs, libAuthWithSessions)).toEqual(graphqlTs)
+    })
+
     it('does not use sessions that lib/auth does not export', () => {
       const graphqlTs = expectedGraphqlTs
         .replace(', sessions }', ' }')

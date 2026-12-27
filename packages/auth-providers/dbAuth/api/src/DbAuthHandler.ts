@@ -921,7 +921,7 @@ export class DbAuthHandler<
     // returning anything truthy from the handler keeps the user logged in, with
     // a freshly issued session cookie
     if (response) {
-      return this._loginResponse(user)
+      return this._passwordLoginResponse(user, user, newPassword)
     } else {
       return [JSON.stringify({}), await this._endSession()]
     }
@@ -1034,32 +1034,13 @@ export class DbAuthHandler<
     const { username, password } = this.normalizedRequest.jsonBody || {}
     const dbUser = await this._verifyUser(username, password)
     const handlerUser = await this._callLoginHandler(dbUser)
-    const { sessions } = this.options
 
-    if (!sessions) {
-      return this._loginResponse(handlerUser)
-    }
-
-    return this._loginResponse(handlerUser, 200, {
-      ...sessions,
-      // The password can have been changed since it was checked. That ends all of
-      // the user's sessions, but this one can have been saved right after
-      create: async (session) => {
-        const id = await sessions.create(session)
-
-        // `_verifyUser()` throws if the password isn't a string
-        if (await this._isCurrentPassword(dbUser, password as string)) {
-          return id
-        }
-
-        await sessions.end({ id, userId: session.userId })
-
-        throw new DbAuthError.IncorrectPasswordError(
-          dbUser[this.options.authFields.username],
-          (this.options.login as LoginFlowOptions)?.errors?.incorrectPassword,
-        )
-      },
-    })
+    return this._passwordLoginResponse(
+      handlerUser,
+      dbUser,
+      // `_verifyUser()` throws if it isn't a string
+      password as string,
+    )
   }
 
   // Lets the app stop a login before the user is looked up. Passkey logins don't
@@ -1187,7 +1168,7 @@ export class DbAuthHandler<
 
     // returning the user from the handler means to log them in automatically
     if (response) {
-      return this._loginResponse(user)
+      return this._passwordLoginResponse(user, user, password)
     } else {
       return [JSON.stringify({}), await this._endSession()]
     }
@@ -2799,10 +2780,50 @@ export class DbAuthHandler<
     })
   }
 
+  // Logs in a user whose password was checked, or who just chose a new one.
+  // `passwordUser` is the user as it was then.
+  //
+  // The password can have been changed since. That ends all of the user's sessions,
+  // but this one can have been saved right after
+  _passwordLoginResponse(
+    user: Record<string, any>,
+    passwordUser: Record<string, any>,
+    password: string,
+  ) {
+    const { sessions } = this.options
+
+    if (!sessions) {
+      return this._loginResponse(user)
+    }
+
+    return this._loginResponse(user, 200, {
+      ...sessions,
+      create: async (session) => {
+        const id = await sessions.create(session)
+
+        if (await this._isCurrentPassword(passwordUser, password)) {
+          return id
+        }
+
+        await sessions.end({ id, userId: session.userId })
+
+        throw new DbAuthError.IncorrectPasswordError(
+          passwordUser[this.options.authFields.username],
+          (this.options.login as LoginFlowOptions)?.errors?.incorrectPassword,
+        )
+      },
+    })
+  }
+
   // Ends the session in the request, and returns the headers that make the browser
   // delete the cookie
   async _endSession(): Promise<Headers> {
-    await this.options.sessions?.endCurrent(this.event)
+    try {
+      await this.options.sessions?.endCurrent(this.event)
+    } catch (e) {
+      // The browser can still be logged out
+      console.error('dbAuth could not end the session', e)
+    }
 
     return this._deleteSessionHeader
   }

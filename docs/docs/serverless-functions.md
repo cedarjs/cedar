@@ -817,6 +817,7 @@ const myHandler = async (event: APIGatewayEvent, context: Context) => {
 export const handler = useRequireAuth({
   handlerFn: myHandler,
   getCurrentUser,
+  // Leave out `sessions` if your app doesn't save sessions in the database
   authDecoder: createAuthDecoder(cookieName, { sessions }),
 })
 ```

@@ -246,17 +246,17 @@ export class OAuthHandler<
       return this._redirectWithError('flow_not_enabled', providerKey)
     }
 
-    let sessionUserId: OAuthTransactionData['sessionUserId']
-
-    if (flow === 'link' || flow === 'confirm') {
-      const session = await this._getSession()
-      if (!session) {
-        return this._redirectWithError('not_authenticated', providerKey)
-      }
-      sessionUserId = session[this.options.authFields.id]
-    }
-
     try {
+      let sessionUserId: OAuthTransactionData['sessionUserId']
+
+      if (flow === 'link' || flow === 'confirm') {
+        const session = await this._getSession()
+        if (!session) {
+          return await this._redirectWithError('not_authenticated', providerKey)
+        }
+        sessionUserId = session[this.options.authFields.id]
+      }
+
       // `_callback` doesn't check this again. It only links the identity when it
       // gets the encrypted transaction cookie that's created below
       const headers =

@@ -87,10 +87,12 @@ const INTERNAL_AUTH_MODELS = ['UserSession']
 interface NamedField {
   name: string
   type: string
+  kind?: string
 }
 
 const isInternalAuthRelation = (field: NamedField) => {
-  return INTERNAL_AUTH_MODELS.includes(field.type)
+  // An app can have an enum with the same name
+  return field.kind !== 'enum' && INTERNAL_AUTH_MODELS.includes(field.type)
 }
 
 /**

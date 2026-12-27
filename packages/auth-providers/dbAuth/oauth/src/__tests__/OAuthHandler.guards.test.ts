@@ -1575,6 +1575,28 @@ describe('OAuthHandler guards', () => {
       )
     })
 
+    it.each(['link', 'confirm'] as const)(
+      'redirects with an error when the session can not be read for a %s flow',
+      async (flow) => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        const response = await new OAuthHandler(
+          authorizeEvent({ provider: 'mock', flow }),
+          lambdaContext,
+          {
+            ...baseOptions,
+            sessions: {
+              ...createSessionsMock(null),
+              read: vi.fn().mockRejectedValue(new Error('DB unavailable')),
+            },
+            providers: { mock: mockStrategy() },
+          },
+        ).invoke()
+
+        expect(response.statusCode).toBe(302)
+        expect(errorCodeOf(response)).toBe('server_error')
+      },
+    )
+
     it('does not link an identity when the session has ended', async () => {
       const user = db.user.create({ data: { email: 'me@example.com' } })
       const event = callbackEvent({

@@ -503,11 +503,17 @@ import { OAuthHandler } from '@cedarjs/auth-dbauth-oauth'
 import initDbAuthMiddleware from '@cedarjs/auth-dbauth-middleware'
 
 import { handler as dbAuthHandler } from '$api/src/functions/auth'
-import { getCurrentUser, oauthOptions, sessions } from '$api/src/lib/auth'
+import {
+  cookieName,
+  getCurrentUser,
+  oauthOptions,
+  sessions,
+} from '$api/src/lib/auth'
 
 const authMw = initDbAuthMiddleware({
   dbAuthHandler,
   getCurrentUser,
+  cookieName,
   // Pass it to `OAuthHandler` too, in `oauthOptions`
   sessions,
   oauthHandler: (req, context) =>

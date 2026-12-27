@@ -41,6 +41,13 @@ describe('hasModel', () => {
   it('returns false when the model is not declared', () => {
     expect(hasModel(BASE_SCHEMA, 'Organization')).toBe(false)
   })
+
+  it('ignores models that are commented out', () => {
+    const schema =
+      BASE_SCHEMA + '\n// model UserSession {\n//   id String\n// }\n'
+
+    expect(hasModel(schema, 'UserSession')).toBe(false)
+  })
 })
 
 describe('hasIntegerUserId', () => {

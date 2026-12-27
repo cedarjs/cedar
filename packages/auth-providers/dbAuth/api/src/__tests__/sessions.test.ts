@@ -529,6 +529,53 @@ describe('DbAuthHandler with sessions', () => {
     },
   )
 
+  it.each(['changePassword', 'resetPassword'] as const)(
+    'does not log the user in after %s when the password changes again',
+    async (method) => {
+      const request = await logIn('ada')
+      const [hashedPassword, salt] = await hashPassword('the latest password')
+      const handler = async () => {
+        await db.user.updateMany({
+          where: { id: 'ada' },
+          data: { hashedPassword, salt },
+        })
+        await sessions.endAll('ada')
+
+        return true
+      }
+
+      const { statusCode, body } = await send(
+        method,
+        request,
+        {
+          currentPassword: password,
+          newPassword: 'a whole new password',
+          resetToken: 'reset-me',
+          password: 'a whole new password',
+        },
+        { [method]: { handler } },
+      )
+
+      expect(statusCode).toBe(400)
+      expect(body.errorCode).toBe('invalid_credentials')
+      expect(db.userSession.rows).toEqual([])
+    },
+  )
+
+  it('deletes the cookie when the session could not be ended', async () => {
+    const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const request = await logIn('ada')
+    vi.spyOn(db.userSession, 'deleteMany').mockRejectedValue(
+      new Error('DB unavailable'),
+    )
+
+    const { statusCode, cookie } = await send('logout', request)
+
+    expect(statusCode).toBe(200)
+    expect(cookie).toBe('session=')
+    expect(consoleError).toHaveBeenCalled()
+  })
+
   it('ends all sessions when the password changes and the user is logged out', async () => {
     await logIn('ada')
     const request = await logIn('ada')

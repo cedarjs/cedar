@@ -256,7 +256,7 @@ export const createAuthDecoderFunction = {
       ? 'const authDecoder = createAuthDecoder(cookieName, { sessions })'
       : 'const authDecoder = createAuthDecoder(cookieName)'
     const existingAuthDecoderCreation =
-      /^const authDecoder = createAuthDecoder\(cookieName\b.*\)/m
+      /^const authDecoder = createAuthDecoder\(\s*cookieName\b/m
 
     const content = fs.readFileSync(graphqlPath, 'utf-8')
 

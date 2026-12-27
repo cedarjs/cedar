@@ -415,7 +415,7 @@ changePassword: {
 
 This handler is invoked after the new password has been saved to the database, with the (sanitized) user as its argument. It's a good place to send the user an email letting them know their password was changed, so they can react if it wasn't them. Returning something truthy keeps the user logged in, with a freshly issued session cookie. Return `false` to log them out instead, and redirect them to the login page from the Change Password page.
 
-Changing the password ends the user's sessions in all other browsers and on all other devices. See [Ending Sessions](#ending-sessions).
+If your app [saves sessions in the database](#ending-sessions), changing the password also ends the user's sessions in all other browsers and on all other devices.
 
 ### changePassword.allowReusedPassword
 
