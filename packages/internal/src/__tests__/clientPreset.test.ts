@@ -24,6 +24,8 @@ vi.mock('@cedarjs/project-config', async (importOriginal) => {
   }
 })
 
+import { copyFixture } from './copyFixture.js'
+
 const FIXTURE_PATH = path.resolve(
   __dirname,
   '../../../../__fixtures__/example-todo-main',
@@ -101,17 +103,7 @@ describe('Generate client preset', () => {
       const projectCopy = fs.mkdtempSync(
         path.join(cacheDir, 'cedar-client-preset-'),
       )
-      // Other test files write to the fixture while it's copied: temporary
-      // directories in `.cedar`, which holds generated files, and a
-      // temporary `codegen.yml`. Neither is part of the fixture, and a
-      // directory removed while it's being copied crashes the test worker
-      const leftOut = new Set(
-        ['.cedar', 'codegen.yml'].map((name) => path.join(FIXTURE_PATH, name)),
-      )
-      fs.cpSync(FIXTURE_PATH, projectCopy, {
-        recursive: true,
-        filter: (source) => !leftOut.has(source),
-      })
+      copyFixture(FIXTURE_PATH, projectCopy)
       process.env.CEDAR_CWD = projectCopy
 
       const probeFile = path.join(

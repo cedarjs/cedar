@@ -40,6 +40,8 @@ import {
 } from '../generate/graphqlCodeGen.js'
 import { generateGraphQLSchema } from '../generate/graphqlSchema.js'
 
+import { copyFixture } from './copyFixture.js'
+
 const FIXTURE_PATH = path.resolve(
   __dirname,
   '../../../../__fixtures__/example-todo-main',
@@ -57,6 +59,25 @@ afterEach(() => {
   vi.restoreAllMocks()
   mockConfig.parsedScalars = {}
 })
+
+/**
+ * Runs `callback` with a temporary copy of the fixture as the current project
+ */
+async function withFixtureCopy<T>(
+  callback: (projectCopy: string) => Promise<T>,
+) {
+  const projectCopy = fs.mkdtempSync(path.join(os.tmpdir(), 'cedar-codegen-'))
+
+  try {
+    copyFixture(FIXTURE_PATH, projectCopy)
+    process.env.CEDAR_CWD = projectCopy
+
+    return await callback(projectCopy)
+  } finally {
+    process.env.CEDAR_CWD = FIXTURE_PATH
+    fs.rmSync(projectCopy, { recursive: true, force: true })
+  }
+}
 
 vi.mock('@cedarjs/project-config', async (importOriginal) => {
   const originalProjectConfig = await importOriginal<typeof ProjectConfig>()
@@ -135,25 +156,18 @@ test('Generate gql typedefs api', async () => {
 })
 
 test('passes service field resolvers to the mapped model types', async () => {
-  const serviceFile = path.join(
-    FIXTURE_PATH,
-    'api/src/services/todos/todoFields.ts',
-  )
-
-  fs.writeFileSync(
-    serviceFile,
-    `export const Todo = {
+  await withFixtureCopy(async (projectCopy) => {
+    fs.writeFileSync(
+      path.join(projectCopy, 'api/src/services/todos/todoFields.ts'),
+      `export const Todo = {
   status: () => 'done',
   body() {
     return 'body'
   },
 }
 `,
-  )
+    )
 
-  // Wrapping in `try` to make sure the service file is always deleted, even if
-  // the test fails
-  try {
     await generateGraphQLSchema()
     const {
       typeDefFiles: [outputPath],
@@ -164,9 +178,7 @@ test('passes service field resolvers to the mapped model types', async () => {
     expect(gqlTypesOutput).toContain(
       'Todo: MergePrismaWithSdlTypes<PrismaTodo, MakeRelationsOptional<Todo, AllMappedModels>, AllMappedModels, "body" | "status">;',
     )
-  } finally {
-    fs.rmSync(serviceFile)
-  }
+  })
 })
 
 /**
@@ -274,13 +286,10 @@ test('generated web types type-check without skipLibCheck', async () => {
   // A copy of the fixture with an operation that uses an input type and an
   // enum. Codegen writes the schema's input types and enums once, and the
   // operation types refer to them
-  const projectCopy = fs.mkdtempSync(path.join(os.tmpdir(), 'cedar-codegen-'))
-  fs.cpSync(FIXTURE_PATH, projectCopy, { recursive: true })
-  process.env.CEDAR_CWD = projectCopy
-
-  fs.writeFileSync(
-    path.join(projectCopy, 'api/src/graphql/posts.sdl.ts'),
-    dedent`
+  await withFixtureCopy(async (projectCopy) => {
+    fs.writeFileSync(
+      path.join(projectCopy, 'api/src/graphql/posts.sdl.ts'),
+      dedent`
       export const schema = gql\`
         enum PostStatus {
           DRAFT
@@ -303,16 +312,16 @@ test('generated web types type-check without skipLibCheck', async () => {
         }
       \`
     `,
-  )
+    )
 
-  const probeFile = path.join(
-    projectCopy,
-    'web/src/components/PostProbe/PostProbe.js',
-  )
-  fs.mkdirSync(path.dirname(probeFile), { recursive: true })
-  fs.writeFileSync(
-    probeFile,
-    dedent`
+    const probeFile = path.join(
+      projectCopy,
+      'web/src/components/PostProbe/PostProbe.js',
+    )
+    fs.mkdirSync(path.dirname(probeFile), { recursive: true })
+    fs.writeFileSync(
+      probeFile,
+      dedent`
       export const MUTATION = gql\`
         mutation PostProbe_CreatePost($input: CreatePostInput!) {
           createPost(input: $input) {
@@ -322,12 +331,11 @@ test('generated web types type-check without skipLibCheck', async () => {
         }
       \`
     `,
-  )
+    )
 
-  const dbStub = path.join(projectCopy, 'db.d.ts')
-  fs.writeFileSync(dbStub, DB_STUB)
+    const dbStub = path.join(projectCopy, 'db.d.ts')
+    fs.writeFileSync(dbStub, DB_STUB)
 
-  try {
     await generateGraphQLSchema()
     const {
       typeDefFiles: [graphqlTypesPath],
@@ -350,27 +358,19 @@ test('generated web types type-check without skipLibCheck', async () => {
     })
 
     expect(getTypeErrors(program, [graphqlTypesPath])).toEqual([])
-  } finally {
-    process.env.CEDAR_CWD = FIXTURE_PATH
-    fs.rmSync(projectCopy, { recursive: true, force: true })
-  }
+  })
 })
 
 test('respects user provided codegen config', async () => {
-  const customCodegenConfigPath = path.join(FIXTURE_PATH, 'codegen.yml')
-
-  // Add codegen.yml to fixture folder
-  fs.writeFileSync(
-    customCodegenConfigPath,
-    `config:
+  await withFixtureCopy(async (projectCopy) => {
+    fs.writeFileSync(
+      path.join(projectCopy, 'codegen.yml'),
+      `config:
   omitOperationSuffix: false
   namingConvention:
     typeNames: change-case-all#upperCase`,
-  )
+    )
 
-  // Wrapping in `try` to make sure codegen.yml is always deleted, even if the
-  // test fails
-  try {
     await generateGraphQLSchema()
     const {
       typeDefFiles: [outputPath],
@@ -384,26 +384,19 @@ test('respects user provided codegen config', async () => {
     // because we override omitOperationSuffix to false, it should append QUERY
     // for __fixtures__/example-todo-main/../NumTodosCell.js
     expect(gqlTypesOutput).toContain('NUMTODOSCELL_GETCOUNTQUERY')
-  } finally {
-    // Delete added codegen.yml
-    fs.rmSync(customCodegenConfigPath)
-  }
+  })
 })
 
 describe('user provided codegen scalars', () => {
-  const customCodegenConfigPath = path.join(FIXTURE_PATH, 'codegen.yml')
-
   // Runs `generate` with the given `codegen.yml` and returns the generated
   // types
   async function generateWithCodegenConfig(
     generate: typeof generateTypeDefGraphQLApi,
     codegenConfig: string,
   ) {
-    fs.writeFileSync(customCodegenConfigPath, codegenConfig)
+    return withFixtureCopy(async (projectCopy) => {
+      fs.writeFileSync(path.join(projectCopy, 'codegen.yml'), codegenConfig)
 
-    // Wrapping in `try` to make sure codegen.yml is always deleted, even if
-    // the test fails
-    try {
       await generateGraphQLSchema()
 
       const {
@@ -411,9 +404,7 @@ describe('user provided codegen scalars', () => {
       } = await generate()
 
       return fs.readFileSync(outputPath, 'utf-8')
-    } finally {
-      fs.rmSync(customCodegenConfigPath)
-    }
+    })
   }
 
   // The scalars Cedar maps itself, which must not fall back to `any`
