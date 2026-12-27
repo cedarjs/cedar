@@ -831,6 +831,10 @@ const passkeys = await client?.getPasskeys()
 await client?.confirmIdentity()
 await client?.register()
 
+// Lets the user add one on another device, usually by scanning a QR code with a phone
+await client?.confirmIdentity()
+await client?.register({ device: 'other' })
+
 // Deletes one of them
 await client?.confirmIdentity()
 await client?.deletePasskey(id)
