@@ -497,14 +497,16 @@ function wrapWithSet(
   ].join(newLineAndIndent)
 }
 
-/** Update the project's routes file */
-export function addRoutesToRouterTask(
+/**
+ * Adds the routes that `routesContent` doesn't already have to its `<Router>`,
+ * and returns the updated content
+ */
+export function addRoutesToRoutesContent(
+  routesContent: string,
   routes: string[],
   layout?: string,
   privateSetProps?: Record<string, string>,
-) {
-  const cedarPaths = getPaths()
-  const routesContent = readFile(cedarPaths.web.routes).toString()
+): string {
   let newRoutes = routes.filter((route) => !routesContent.match(route))
 
   if (newRoutes.length) {
@@ -538,14 +540,32 @@ export function addRoutesToRouterTask(
         )
       : newRoutes.join(newLineAndIndent)
 
-    const newRoutesContent = routesContent.replace(
+    return routesContent.replace(
       routerStart,
       `${routerStart + routesBatch + newLineAndIndent}`,
     )
+  }
 
-    writeFile(cedarPaths.web.routes, newRoutesContent, {
-      overwriteExisting: true,
-    })
+  return routesContent
+}
+
+/** Update the project's routes file */
+export function addRoutesToRouterTask(
+  routes: string[],
+  layout?: string,
+  privateSetProps?: Record<string, string>,
+) {
+  const routesPath = getPaths().web.routes
+  const routesContent = readFile(routesPath)
+  const newRoutesContent = addRoutesToRoutesContent(
+    routesContent,
+    routes,
+    layout,
+    privateSetProps,
+  )
+
+  if (newRoutesContent !== routesContent) {
+    writeFile(routesPath, newRoutesContent, { overwriteExisting: true })
   }
 }
 
@@ -602,20 +622,31 @@ function removeEmtpySet(routesContent: string, layout: string) {
  * @param routes - Route names
  */
 export function removeRoutesFromRouterTask(routes: string[], layout?: string) {
-  const cedarPaths = getPaths()
-  const routesContent = readFile(cedarPaths.web.routes).toString()
+  const routesPath = getPaths().web.routes
+  const newRoutesContent = removeRoutesFromRoutesContent(
+    readFile(routesPath),
+    routes,
+    layout,
+  )
+
+  writeFile(routesPath, newRoutesContent, { overwriteExisting: true })
+}
+
+/**
+ * Removes the routes with the given names, and the `<Set>` for `layout` if that
+ * leaves it empty, from `routesContent`. Returns the updated content
+ */
+export function removeRoutesFromRoutesContent(
+  routesContent: string,
+  routes: string[],
+  layout?: string,
+): string {
   const newRoutesContent = routes.reduce((content, route) => {
     const matchRouteByName = new RegExp(`\\s*<Route[^>]*name="${route}"[^>]*/>`)
     return content.replace(matchRouteByName, '')
   }, routesContent)
 
-  const routesWithoutEmptySet = layout
-    ? removeEmtpySet(newRoutesContent, layout)
-    : newRoutesContent
-
-  writeFile(cedarPaths.web.routes, routesWithoutEmptySet, {
-    overwriteExisting: true,
-  })
+  return layout ? removeEmtpySet(newRoutesContent, layout) : newRoutesContent
 }
 
 /**
