@@ -1092,3 +1092,48 @@ It also matters for tests and scripts that call `createGraphQLHandler` or
 
 If the build fails for a field that only has `@deprecated`, add `@requireAuth` to
 it, or `@skipAuth` if it should be public.
+
+## Live queries update when a nested record changes
+
+A live query updates when any record it contains changes in the database. That
+includes nested records, like `author` here:
+
+```graphql
+query @live {
+  todos {
+    id
+    author {
+      id
+      name
+    }
+  }
+}
+```
+
+### Upgrading
+
+This only affects apps that have run
+`yarn cedar experimental setup-live-queries`. The code that listens for database
+changes is part of your app, so you need to update it yourself.
+
+In `api/src/lib/liveQueriesListener.ts`, change `getKeysToInvalidate()` to this:
+
+```ts
+function getKeysToInvalidate({ table, recordId }: GetKeysToInvalidateArgs) {
+  // Using `toLowerCase()` rather than `toLocaleLowerCase()` because we want
+  // consistent casing across all locales.
+  const fieldName = table.charAt(0).toLowerCase() + table.slice(1)
+
+  const keys = [
+    `Query.${fieldName}`,
+    `Query.${pluralize(fieldName)}`,
+    `${table}:${recordId}`,
+  ]
+
+  return keys
+}
+```
+
+The last key has to match the name of the GraphQL type, for example `User:1`. If
+a model uses `@@map`, its table name is different from its type name, and you need
+to translate the name here.
