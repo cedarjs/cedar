@@ -14,6 +14,8 @@ const projectPaths = getPaths()
 // directory of their own
 const apiFunctionPatterns = ['**/*.{js,ts}']
 
+const apiSourcePatterns = ['**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}']
+
 const exclude = ['**/node_modules/**', '**/dist/**']
 
 /**
@@ -555,6 +557,41 @@ async function findPasskeyRegistrations() {
   return files.sort()
 }
 
+/**
+ * Finds code that calls dbAuth's `hashPassword()` without `await`, like seed
+ * scripts and services
+ */
+async function findSyncHashPasswordCalls() {
+  const files: string[] = []
+
+  for (const dir of [projectPaths.api.base, projectPaths.scripts]) {
+    if (!fs.existsSync(dir)) {
+      continue
+    }
+
+    for await (const file of fs.promises.glob(apiSourcePatterns, {
+      cwd: dir,
+      exclude,
+    })) {
+      const filePath = path.join(dir, file)
+      const content = await fs.promises.readFile(filePath, 'utf8')
+      // Generated seed scripts can have a commented out example
+      const code = content.replace(/^\s*\/\/.*$/gm, '')
+
+      if (
+        code.includes('@cedarjs/auth-dbauth-api') &&
+        /(?<!\bawait\s+)\bhashPassword\(/.test(code)
+      ) {
+        files.push(
+          path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
+        )
+      }
+    }
+  }
+
+  return files.sort()
+}
+
 async function findWebAuthnCookieUse() {
   const isEnabledFiles: string[] = []
   const expiresFiles: string[] = []
@@ -972,6 +1009,17 @@ async function main() {
         'Without that, `register()` throws an error.',
       'You do not have to change a login page that you generate again.',
       'See https://cedarjs.com/docs/auth/dbauth#confirming-who-the-user-is',
+    ])
+  }
+
+  const syncHashPasswordFiles = await findSyncHashPasswordCalls()
+
+  if (syncHashPasswordFiles.length > 0) {
+    warn("dbAuth's hashPassword() is async", [
+      'Found calls to `hashPassword()` without `await` in:\n\n' +
+        syncHashPasswordFiles.map((file) => `  ${file}`).join('\n'),
+      'It returns a promise, so add `await` after upgrading:\n\n' +
+        '    const [hashedPassword, salt] = await hashPassword(password)',
     ])
   }
 

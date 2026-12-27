@@ -154,6 +154,32 @@ To offer it, pass the full options instead (see the
 generate the page with
 `yarn cedar g dbAuth --skip-forgot --skip-login --skip-reset --skip-signup`.
 
+## dbAuth hashes passwords with stronger settings
+
+dbAuth hashes passwords with scrypt, using settings that
+[OWASP recommends](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt):
+`N=2^14, r=8, p=5`. This makes it five times as much work to guess a password from
+a leaked database as with the settings in CedarJS 7.
+
+Existing passwords keep working. When a user logs in with their password, dbAuth
+hashes it again with the new settings and saves it. You don't have to change your
+database.
+
+Hashing takes about five times as long, which is around 0.1 seconds on a fast
+computer. Your API server can handle other requests in the meantime.
+
+### Upgrading
+
+`hashPassword()` from `@cedarjs/auth-dbauth-api` is async. If you call it, in a seed
+script for example, add `await`:
+
+```diff
+- const [hashedPassword, salt] = hashPassword(user.password)
++ const [hashedPassword, salt] = await hashPassword(user.password)
+```
+
+`yarn cedar upgrade` lists the files where you need to do this.
+
 ## dbAuth reads the auth method from one place
 
 `DbAuthHandler` reads the auth method from the query string for `GET` requests

@@ -69,8 +69,8 @@ afterAll(() => {
   vi.unstubAllEnvs()
 })
 
-beforeEach(() => {
-  const [hashedPassword, salt] = hashPassword(PASSWORD)
+beforeEach(async () => {
+  const [hashedPassword, salt] = await hashPassword(PASSWORD)
   const inOneHour = new Date(Date.now() + 60 * 60 * 1000)
 
   users = [

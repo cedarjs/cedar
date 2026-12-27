@@ -50,7 +50,7 @@ export default async () => {
     //   ]
     //
     //   for (const user of users) {
-    //     const [hashedPassword, salt] = hashPassword(user.password)
+    //     const [hashedPassword, salt] = await hashPassword(user.password)
     //     await db.user.create({
     //       data: {
     //         name: user.name,

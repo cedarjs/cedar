@@ -40,6 +40,7 @@ import {
   encodeLoginChallenge,
   LOGIN_CHALLENGE_COOKIE_NAME,
 } from './loginChallenge.js'
+import { isWeakerThanDefault } from './scryptOptions.js'
 import {
   buildCookieAttributes,
   createAuthProviderCookieString,
@@ -844,12 +845,12 @@ export class DbAuthHandler<
 
     if (
       !options.allowReusedPassword &&
-      this._passwordMatches(user, newPassword)
+      (await this._passwordMatches(user, newPassword))
     ) {
       throw new DbAuthError.ReusedPasswordError(options.errors?.reusedPassword)
     }
 
-    const [hashedPassword, salt] = hashPassword(newPassword)
+    const [hashedPassword, salt] = await hashPassword(newPassword)
 
     try {
       // A reset token that is still outstanding would let whoever holds it
@@ -1068,25 +1069,23 @@ export class DbAuthHandler<
     ;(this.options.signup as SignupFlowOptions).passwordValidation?.(password)
 
     let user = await this._findUserByToken(resetToken)
-    const storedHash = user[this.options.authFields.hashedPassword]
-
-    // Users created through OAuth can exist without a password and salt.
-    // `hashPassword` generates a salt when it's `undefined`
-    const [hashedPassword, salt] = hashPassword(password, {
-      salt: user[this.options.authFields.salt] ?? undefined,
-    })
-    const [legacyHashedPassword] = legacyHashPassword(password, salt)
 
     if (
       !(this.options.resetPassword as ResetPasswordFlowOptions)
         .allowReusedPassword &&
-      (storedHash === hashedPassword || storedHash === legacyHashedPassword)
+      (await this._passwordMatches(user, password))
     ) {
       throw new DbAuthError.ReusedPasswordError(
         (this.options.resetPassword as ResetPasswordFlowOptions)?.errors
           ?.reusedPassword,
       )
     }
+
+    // Users created through OAuth can exist without a password and salt.
+    // `hashPassword` generates a salt when it's `undefined`
+    const [hashedPassword, salt] = await hashPassword(password, {
+      salt: user[this.options.authFields.salt] ?? undefined,
+    })
 
     const data = {
       [this.options.authFields.hashedPassword]: hashedPassword,
@@ -2447,7 +2446,8 @@ export class DbAuthHandler<
   // compares the hashed plain text password just submitted using those options
   // with the one in the database. Falls back to the legacy CryptoJS algorihtm
   // if no options are present. No password is correct for a user without a stored
-  // hash, like one created through OAuth.
+  // hash, like one created through OAuth. When the password is correct, a hash
+  // that is weaker than the default is replaced.
   async _verifyPassword(user: Record<string, unknown>, password: string) {
     // The auth fields are strings in the database, and can be nullable
     const storedHash = user[this.options.authFields.hashedPassword] as
@@ -2455,17 +2455,22 @@ export class DbAuthHandler<
     const options = extractHashingOptions(storedHash || '')
 
     if (!storedHash) {
-      // Takes as long as checking a wrong password does, so that the response
-      // time doesn't give away that the user has no password
-      hashPassword(password)
+      // Takes as long as checking a wrong password against a hash with the
+      // default options does, so that the response time doesn't give away that
+      // the user has no password
+      await hashPassword(password)
     } else if (Object.keys(options).length) {
       // hashed using the node:crypto algorithm
-      const [hashedPassword] = hashPassword(password, {
+      const [hashedPassword] = await hashPassword(password, {
         salt: user[this.options.authFields.salt] as string,
         options,
       })
 
       if (hashedPassword === storedHash) {
+        if (isWeakerThanDefault(options)) {
+          await this._upgradePasswordHash(user, password)
+        }
+
         return user
       }
     } else {
@@ -2476,17 +2481,8 @@ export class DbAuthHandler<
       )
 
       if (legacyHashedPassword === storedHash) {
-        const [newHashedPassword] = hashPassword(password, {
-          salt: user[this.options.authFields.salt] as string,
-        })
+        await this._upgradePasswordHash(user, password)
 
-        // update user's hash to the new algorithm
-        await this.dbAccessor.update({
-          where: {
-            [this.options.authFields.id]: user[this.options.authFields.id],
-          },
-          data: { [this.options.authFields.hashedPassword]: newHashedPassword },
-        })
         return user
       }
     }
@@ -2497,16 +2493,40 @@ export class DbAuthHandler<
     )
   }
 
+  // Hashes a password that is known to be correct with the default options, and
+  // saves it. Only replaces the hash the password was checked against, so that
+  // it can't undo a password change that happens at the same time
+  async _upgradePasswordHash(user: Record<string, unknown>, password: string) {
+    const { id, hashedPassword, salt } = this.options.authFields
+
+    const [newHashedPassword] = await hashPassword(password, {
+      salt: user[salt] as string,
+    })
+
+    await this.dbAccessor.updateMany({
+      where: { [id]: user[id], [hashedPassword]: user[hashedPassword] },
+      data: { [hashedPassword]: newHashedPassword },
+    })
+  }
+
   // compares a plain text password with the user's stored hash, using the
   // same algorithm and options the stored hash was created with. Unlike
-  // `_verifyPassword` this has no side effects and does not throw
-  _passwordMatches(user: Record<string, unknown>, password: string) {
-    const storedHash = user[this.options.authFields.hashedPassword] as string
+  // `_verifyPassword` this has no side effects and does not throw. No password
+  // matches a user without a stored hash, like one created through OAuth
+  async _passwordMatches(user: Record<string, unknown>, password: string) {
+    // The auth fields are strings in the database, and can be nullable
+    const storedHash = user[this.options.authFields.hashedPassword] as
+      string | null | undefined
     const salt = user[this.options.authFields.salt] as string
+
+    if (!storedHash) {
+      return false
+    }
+
     const options = extractHashingOptions(storedHash)
 
     const [hashedPassword] = Object.keys(options).length
-      ? hashPassword(password, { salt, options })
+      ? await hashPassword(password, { salt, options })
       : legacyHashPassword(password, salt)
 
     return hashedPassword === storedHash
@@ -2566,7 +2586,7 @@ export class DbAuthHandler<
       await this._validateNewUsername(username)
 
       // if we get here everything is good, call the app's signup handler
-      const [hashedPassword, salt] = hashPassword(password)
+      const [hashedPassword, salt] = await hashPassword(password)
       const newUser = await (this.options.signup as SignupFlowOptions).handler({
         username,
         hashedPassword,

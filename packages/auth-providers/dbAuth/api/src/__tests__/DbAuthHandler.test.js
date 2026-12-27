@@ -26,7 +26,7 @@ import {
 import { DbAuthHandler } from '../DbAuthHandler'
 import * as dbAuthError from '../errors'
 import { encodeLoginChallenge } from '../loginChallenge'
-import { encryptSession, hashToken } from '../shared'
+import { encryptSession, hashPassword, hashToken } from '../shared'
 
 // mock prisma db client
 const DbMock = class {
@@ -143,7 +143,7 @@ const createDbUser = async (attributes = {}) => {
       email: 'rob@cedarjs.com',
       // default hashedPassword is from `node:crypto`
       hashedPassword:
-        '230847bea5154b6c7d281d09593ad1be26fa03a93c04a73bcc2b608c073a8213|16384|8|1',
+        'e007a3b3da67947d87775cfcd35802940b07e23c2af2ddc03763bf252746c3fb|16384|8|5',
       salt: 'ba8b7807c6de6d6a892ef27f4073c603',
       ...attributes,
     },
@@ -2520,7 +2520,7 @@ describe('dbAuth', () => {
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
-      expect(() => dbAuth.resetPassword()).not.toThrow()
+      await expect(dbAuth.resetPassword()).resolves.toBeDefined()
     })
 
     it('throws no error if passwordValidation function is undefined', async () => {
@@ -2541,7 +2541,7 @@ describe('dbAuth', () => {
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
-      expect(() => dbAuth.resetPassword()).not.toThrow()
+      await expect(dbAuth.resetPassword()).resolves.toBeDefined()
     })
 
     it('throws an error if no user found with resetToken', async () => {
@@ -2620,6 +2620,28 @@ describe('dbAuth', () => {
       })
       options.resetPassword.allowReusedPassword = false
       let dbAuth = new DbAuthHandler(event, context, options)
+      await dbAuth.init()
+
+      await expect(dbAuth.resetPassword()).rejects.toThrow(
+        dbAuthError.ReusedPasswordError,
+      )
+    })
+
+    it('throws for a reused password when the old hash has other scrypt settings', async () => {
+      const [hashedPassword, salt] = await hashPassword('password', {
+        options: { cost: 2 ** 14, blockSize: 8, parallelization: 1 },
+      })
+      const tokenExpires = new Date()
+      tokenExpires.setHours(tokenExpires.getHours() + 1)
+      await createDbUser({
+        resetToken: hashToken('1234'),
+        resetTokenExpiresAt: tokenExpires,
+        hashedPassword,
+        salt,
+      })
+      event.body = JSON.stringify({ password: 'password', resetToken: '1234' })
+      options.resetPassword.allowReusedPassword = false
+      const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
       await expect(dbAuth.resetPassword()).rejects.toThrow(
@@ -2708,7 +2730,7 @@ describe('dbAuth', () => {
         expectLoggedInResponse(await dbAuth.resetPassword())
 
         const dbUser = await db.user.findUnique({ where: { id: user.id } })
-        expect(dbUser.hashedPassword).toMatch(/^[0-9a-f]{64}\|16384\|8\|1$/)
+        expect(dbUser.hashedPassword).toMatch(/^[0-9a-f]{64}\|16384\|8\|5$/)
         expect(dbUser.salt).toMatch(/^[0-9a-f]{64}$/)
         expect(dbUser.resetToken).toBeNull()
 
@@ -2770,7 +2792,7 @@ describe('dbAuth', () => {
 
         // the password is now hashed by node:crypto
         const dbUser = await db.user.findUnique({ where: { id: user.id } })
-        expect(dbUser.hashedPassword).toMatch(/^[0-9a-f]{64}\|16384\|8\|1$/)
+        expect(dbUser.hashedPassword).toMatch(/^[0-9a-f]{64}\|16384\|8\|5$/)
         await expect(
           dbAuth._verifyUser(user.email, 'password'),
         ).resolves.toMatchObject({ id: user.id })
@@ -3110,7 +3132,7 @@ describe('dbAuth', () => {
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
-      expect(() => dbAuth.signup()).not.toThrow()
+      await expect(dbAuth.signup()).resolves.toBeDefined()
     })
 
     it('throws no error if passwordValidation function is undefined', async () => {
@@ -3123,7 +3145,7 @@ describe('dbAuth', () => {
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
-      expect(() => dbAuth.signup()).not.toThrow()
+      await expect(dbAuth.signup()).resolves.toBeDefined()
     })
 
     it('creates a new user and logs them in', async () => {
@@ -3899,7 +3921,7 @@ describe('dbAuth', () => {
 
       expect(user.userId).toEqual(7)
       expect(db.user.records[0].hashedPassword).toEqual(
-        'f20d69d478fa1afc85057384e21bd457a76b23b23e2a94f5bd982976f700a552|16384|8|1',
+        'f4ea554174a50e357743a8a8d09dc82cc7bfd7bf047d0b9195965fcfadcf3999|16384|8|5',
       )
     })
 
@@ -3917,7 +3939,7 @@ describe('dbAuth', () => {
 
       // password now hashed by node:crypto
       expect(user.hashedPassword).toEqual(
-        'f20d69d478fa1afc85057384e21bd457a76b23b23e2a94f5bd982976f700a552|16384|8|1',
+        'f4ea554174a50e357743a8a8d09dc82cc7bfd7bf047d0b9195965fcfadcf3999|16384|8|5',
       )
       // salt should remain the same
       expect(user.salt).toEqual('2ef27f4073c603ba8b7807c6de6d6a89')
@@ -3927,7 +3949,9 @@ describe('dbAuth', () => {
       options.authFields.id = 'userId'
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
-      const update = vi.spyOn(dbAuth.dbAccessor, 'update').mockResolvedValue({})
+      const updateMany = vi
+        .spyOn(dbAuth.dbAccessor, 'updateMany')
+        .mockResolvedValueOnce({ count: 1 })
 
       await dbAuth._verifyPassword(
         {
@@ -3940,9 +3964,85 @@ describe('dbAuth', () => {
         'password',
       )
 
-      expect(update).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { userId: 7 } }),
+      expect(updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ userId: 7 }),
+        }),
       )
+    })
+
+    describe('hashes made with other scrypt settings', () => {
+      const salt = 'ba8b7807c6de6d6a892ef27f4073c603'
+      const weakHash =
+        '230847bea5154b6c7d281d09593ad1be26fa03a93c04a73bcc2b608c073a8213|16384|8|1'
+
+      it('hashes the password again when the settings are weaker', async () => {
+        const dbUser = await createDbUser({ hashedPassword: weakHash, salt })
+        const dbAuth = new DbAuthHandler(event, context, options)
+        await dbAuth.init()
+
+        await dbAuth._verifyUser(dbUser.email, 'password')
+
+        const user = await db.user.findFirst({ where: { id: dbUser.id } })
+        expect(user.hashedPassword).toEqual(
+          'e007a3b3da67947d87775cfcd35802940b07e23c2af2ddc03763bf252746c3fb|16384|8|5',
+        )
+        expect(user.salt).toEqual(salt)
+        // The new hash works too
+        await expect(
+          dbAuth._verifyUser(dbUser.email, 'password'),
+        ).resolves.toMatchObject({ id: dbUser.id })
+      })
+
+      it('keeps the hash when the password is wrong', async () => {
+        const dbUser = await createDbUser({ hashedPassword: weakHash, salt })
+        const dbAuth = new DbAuthHandler(event, context, options)
+        await dbAuth.init()
+
+        await expect(
+          dbAuth._verifyUser(dbUser.email, 'incorrect'),
+        ).rejects.toThrow(dbAuthError.IncorrectPasswordError)
+
+        const user = await db.user.findFirst({ where: { id: dbUser.id } })
+        expect(user.hashedPassword).toEqual(weakHash)
+      })
+
+      it.each([
+        ['the default', undefined],
+        ['stronger', { cost: 2 ** 14, blockSize: 8, parallelization: 6 }],
+      ])(
+        'keeps the hash when the settings are %s',
+        async (_, scryptOptions) => {
+          const [hashedPassword] = await hashPassword('password', {
+            salt,
+            options: scryptOptions,
+          })
+          const dbUser = await createDbUser({ hashedPassword, salt })
+          const dbAuth = new DbAuthHandler(event, context, options)
+          await dbAuth.init()
+          const updateMany = vi.spyOn(dbAuth.dbAccessor, 'updateMany')
+
+          await dbAuth._verifyUser(dbUser.email, 'password')
+
+          expect(updateMany).not.toHaveBeenCalled()
+        },
+      )
+
+      it('does not undo a password change that happens at the same time', async () => {
+        const dbUser = await createDbUser({ hashedPassword: weakHash, salt })
+        const dbAuth = new DbAuthHandler(event, context, options)
+        await dbAuth.init()
+        const staleUser = { ...dbUser }
+        await db.user.update({
+          where: { id: dbUser.id },
+          data: { hashedPassword: 'changed' },
+        })
+
+        await dbAuth._verifyPassword(staleUser, 'password')
+
+        const user = await db.user.findFirst({ where: { id: dbUser.id } })
+        expect(user.hashedPassword).toEqual('changed')
+      })
     })
   })
 

@@ -136,7 +136,7 @@ const createDbUser = async (attributes = {}) => {
       email: 'rob@cedarjs.com',
       // default hashedPassword is from `node:crypto`
       hashedPassword:
-        '230847bea5154b6c7d281d09593ad1be26fa03a93c04a73bcc2b608c073a8213|16384|8|1',
+        'e007a3b3da67947d87775cfcd35802940b07e23c2af2ddc03763bf252746c3fb|16384|8|5',
       salt: 'ba8b7807c6de6d6a892ef27f4073c603',
       ...attributes,
     },
@@ -2502,7 +2502,7 @@ describe('dbAuth', () => {
       const dbAuth = new DbAuthHandler(req, context, options)
       await dbAuth.init()
 
-      expect(() => dbAuth.signup()).not.toThrow()
+      await expect(dbAuth.signup()).resolves.toBeDefined()
     })
 
     it('throws no error if passwordValidation function is undefined', async () => {
@@ -2520,7 +2520,7 @@ describe('dbAuth', () => {
       const dbAuth = new DbAuthHandler(req, context, options)
       await dbAuth.init()
 
-      expect(() => dbAuth.signup()).not.toThrow()
+      await expect(dbAuth.signup()).resolves.toBeDefined()
     })
 
     it('creates a new user and logs them in', async () => {
@@ -3394,7 +3394,7 @@ describe('dbAuth', () => {
 
       // password now hashed by node:crypto
       expect(user.hashedPassword).toEqual(
-        'f20d69d478fa1afc85057384e21bd457a76b23b23e2a94f5bd982976f700a552|16384|8|1',
+        'f4ea554174a50e357743a8a8d09dc82cc7bfd7bf047d0b9195965fcfadcf3999|16384|8|5',
       )
       // salt should remain the same
       expect(user.salt).toEqual('2ef27f4073c603ba8b7807c6de6d6a89')
