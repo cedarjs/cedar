@@ -61,7 +61,7 @@ describe('tenancy dbCodemod', () => {
     fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {})
   })
 
-  it("keeps dbAuth's sessions global when the app has them", async () => {
+  it('adds the models in the globalModels option to allExcept', async () => {
     const tempDir = fs.mkdtempSync(
       path.join(fs.realpathSync(os.tmpdir()), 'cedar-test-'),
     )
@@ -75,14 +75,14 @@ describe('tenancy dbCodemod', () => {
     await runTransform({
       transformPath: path.join(__dirname, '../dbCodemod.ts'),
       targetPaths: [tempFilePath],
-      options: { userSession: true },
+      options: { globalModels: ['userSession', 'oAuth'] },
     })
 
     const formatted = await formatCode(fs.readFileSync(tempFilePath, 'utf-8'))
 
     expect(formatted).toContain(
       await formatCode(
-        "allExcept: ['user', 'organization', 'membership', 'userSession']",
+        "allExcept: ['user', 'organization', 'membership', 'userSession', 'oAuth']",
       ).then((code) => code.trim().replace(/;$/, '')),
     )
 

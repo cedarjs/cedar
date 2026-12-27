@@ -18,7 +18,10 @@ import {
   webAuthnCreateUserModelTask as webAuthnOauthCreateUserModelTask,
   webAuthnOauthNotes,
 } from './oauth.setupData.js'
-import { libAuthExportsSessions } from './sessions.setupData.js'
+import {
+  libAuthExportsSessions,
+  requireAuthDirectiveTask,
+} from './sessions.setupData.js'
 import type { Args } from './setup.js'
 import {
   notes,
@@ -150,6 +153,7 @@ export async function handler({
       webAuthn ? webAuthnExtraTask : extraTask,
       createDbUserModelTask,
       createAuthDecoderFunction,
+      requireAuthDirectiveTask,
       // `false` is `--no-oauth`
       includeOAuth || oauth === false
         ? configureOAuthProvidersTask(oauthProviders, oneMoreThing)

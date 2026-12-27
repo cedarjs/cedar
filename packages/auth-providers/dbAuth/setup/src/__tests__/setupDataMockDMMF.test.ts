@@ -107,7 +107,7 @@ vi.mock('@cedarjs/cli-helpers/auth/setupHelpers', () => {
 
         for (const task of args.extraTasks) {
           if (task?.task) {
-            await task.task(ctx, undefined as any)
+            await task.task(ctx, { skip: () => {} } as any)
           }
         }
       }

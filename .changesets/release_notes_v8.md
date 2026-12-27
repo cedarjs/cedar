@@ -989,6 +989,8 @@ before its cookie expires:
 - When a user logs out, their session ends on the server too.
 - When a user changes their password, they are logged out in all other browsers.
   When they reset it, they are logged out everywhere.
+- Subscriptions and live queries stop sending data to a user whose session has
+  ended.
 - Your services can list and end the sessions of a user, for a page where users
   log out their other devices, or when you block someone:
 
@@ -1011,7 +1013,8 @@ dbAuth docs.
 
 New apps get this from `yarn cedar setup auth dbAuth`. Existing apps work without
 it, and we recommend that you add it. You need a `UserSession` model and to pass
-`sessions` to `DbAuthHandler` and `createAuthDecoder()`. All users have to log in
+`sessions` to `DbAuthHandler` and `createAuthDecoder()`, and to check the session
+in `@requireAuth` if you use subscriptions or live queries. All users have to log in
 again once. See
 [Adding It to an Existing App](https://cedarjs.com/docs/auth/dbauth#adding-it-to-an-existing-app).
 

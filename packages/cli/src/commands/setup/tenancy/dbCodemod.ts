@@ -18,8 +18,7 @@ const DEFAULT_GLOBAL_MODELS = ['user', 'organization', 'membership']
  * inline (pre-v8 shape) and `CEDAR_CODEMOD_ERR_DB_SHAPE_NOT_FOUND` when no `db`
  * export is found at all.
  *
- * `options.userSession` adds dbAuth's `UserSession` model to `allExcept`. dbAuth
- * reads a session before it's known which organization a request is for.
+ * `options.globalModels` is a list of more models to add to `allExcept`.
  *
  * `options.tenantField`, when set, is emitted as the extension's
  * `tenantField` option; both options are passed through `runTransform`'s `options` to
@@ -65,9 +64,12 @@ export default function transform(
   const tenantField =
     typeof options.tenantField === 'string' ? options.tenantField : undefined
 
-  const globalModels = options.userSession
-    ? [...DEFAULT_GLOBAL_MODELS, 'userSession']
-    : DEFAULT_GLOBAL_MODELS
+  const globalModels = [
+    ...DEFAULT_GLOBAL_MODELS,
+    ...(Array.isArray(options.globalModels)
+      ? options.globalModels.map(String)
+      : []),
+  ]
 
   const configProperties = [
     ...(tenantField

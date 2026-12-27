@@ -794,11 +794,53 @@ To log out everyone, delete all rows: `db.userSession.deleteMany()`. Changing [`
 A few things to know:
 
 - Checking a session is one database query, by primary key, for each request from a logged in user.
-- A [subscription or live query](../realtime.md) checks who the user is when it starts. If the session is ended after that, the subscription goes on until the browser disconnects.
 - `userAgent` is what the browser said it was when the user logged in. It can be anything, so show it to the user, but don't base decisions on it.
 - Rows for sessions that have expired are deleted the next time the same user logs in.
 - The generators skip relations to `UserSession`, so that they don't add your users' sessions to your GraphQL API.
-- If you use [multi-tenancy](../tenancy.md), `userSession` has to be in `allExcept` in `api/src/lib/db.ts`. dbAuth needs to read the session before it's known which organization the request is for. `yarn cedar setup tenancy` adds it if you have the model.
+- If you use [multi-tenancy](../tenancy.md), `userSession` has to be in `allExcept` in `api/src/lib/db.ts`, and so do the models for [passkeys](#webauthn) and [OAuth](#oauth), if you have them. See [the tenancy docs](../tenancy.md#tenancyconfig).
+
+### Subscriptions and Live Queries
+
+A [subscription or live query](../realtime.md) finds out who the user is when it starts, and then stays open. To stop it from sending more to someone whose session has ended, the `@requireAuth` directive looks up the session again before each result:
+
+```ts title="api/src/directives/requireAuth/requireAuth.ts"
+import {
+  AuthenticationError,
+  createValidatorDirective,
+} from '@cedarjs/graphql-server'
+
+import { requireAuth as applicationRequireAuth, sessions } from 'src/lib/auth'
+
+// ...
+
+const validate: RequireAuthValidate = ({ directiveArgs, info }) => {
+  const { roles } = directiveArgs
+  applicationRequireAuth({ roles })
+
+  // Subscriptions and live queries stay open, and this runs again for every
+  // result they send. The user's session can have ended since they started
+  const operation = info?.operation
+  const staysOpen =
+    operation?.operation === 'subscription' ||
+    operation?.directives?.some(({ name }) => name.value === 'live')
+
+  if (staysOpen) {
+    return requireCurrentSession()
+  }
+}
+
+async function requireCurrentSession() {
+  if (!(await sessions.current(context.request))) {
+    throw new AuthenticationError("You don't have permission to do that.")
+  }
+}
+```
+
+`yarn cedar setup auth dbAuth` adds this, unless you have changed the directive. Then you have to add it yourself.
+
+When the session has ended, the browser gets an error with the code `UNAUTHENTICATED` instead of the next result. The connection stays open until the browser closes it.
+
+The check is one database query for each result and field with `@requireAuth`. Other queries and mutations don't do it, because their session is looked up when the request comes in. If you have your own directives for subscriptions or live queries, add the same check to them.
 
 ### Adding It to an Existing App
 
@@ -809,7 +851,8 @@ To add it:
 1. Add the `UserSession` model and the `sessions` field on `User`, as [above](#how-its-set-up). If the `id` of your `User` model is an `Int`, `userId` has to be an `Int` too. If your user model has another name, use that as the type of `user`. If its id field has another name, use that in `references`.
 2. Run `yarn cedar prisma migrate dev`.
 3. Export `sessions` from `api/src/lib/auth.ts`, and pass it to everything that reads or creates a session, as [above](#how-its-set-up).
-4. Make sure that `login.expires` is set in `api/src/functions/auth.ts`. It's in there if you haven't removed it.
+4. If you use subscriptions or live queries, make `@requireAuth` [check the session](#subscriptions-and-live-queries).
+5. Make sure that `login.expires` is set in `api/src/functions/auth.ts`. It's in there if you haven't removed it.
 
 When you deploy this, everyone has to log in again once, because their cookies don't belong to a saved session.
 

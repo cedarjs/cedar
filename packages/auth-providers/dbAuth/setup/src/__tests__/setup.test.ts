@@ -1,3 +1,4 @@
+import type nodeFs from 'node:fs'
 import path from 'node:path'
 
 import { fs as memfs, vol } from 'memfs'
@@ -18,6 +19,7 @@ import { standardAuthHandler } from '@cedarjs/cli-helpers/auth/setupHelpers'
 import type { AuthHandlerArgs } from '@cedarjs/cli-helpers/auth/setupHelpers'
 vi.mock('node:fs', async () => ({ ...memfs, default: memfs }))
 
+import { requireAuthDirectiveTask } from '../sessions.setupData'
 import { createAuthDecoderFunction, handler } from '../setupHandler'
 
 const CEDAR_CWD = process.env.CEDAR_CWD
@@ -66,7 +68,10 @@ vi.mock('@cedarjs/cli-helpers/paths', () => {
   return {
     getPaths: () => ({
       base: cedarProjectPath,
-      api: { lib: path.join(cedarProjectPath, 'api/src/lib') },
+      api: {
+        lib: path.join(cedarProjectPath, 'api/src/lib'),
+        directives: path.join(cedarProjectPath, 'api/src/directives'),
+      },
     }),
   }
 })
@@ -229,6 +234,79 @@ export const handler = createGraphQLHandler({
       const libAuthTs = "export const cookieName = 'session_%port%'\n"
 
       expect(runTask(graphqlTs, libAuthTs)).toEqual(graphqlTs)
+    })
+  })
+
+  describe('requireAuthDirectiveTask', () => {
+    const libAuthWithSessions = 'export const sessions = createSessions({ db })'
+
+    // What `create-cedar-app` puts in new apps
+    const readTemplate = async (ext: string) => {
+      const fs = await vi.importActual<typeof nodeFs>('node:fs')
+
+      return fs.readFileSync(
+        path.resolve(
+          __dirname,
+          '../../../../../create-cedar-app/templates',
+          ext,
+          `api/src/directives/requireAuth/requireAuth.${ext}`,
+        ),
+        'utf-8',
+      )
+    }
+
+    const runTask = (directive: string, libAuth: string, ext = 'ts') => {
+      const directivePath = `api/src/directives/requireAuth/requireAuth.${ext}`
+      const skip = vi.fn()
+
+      vol.reset()
+      vol.fromJSON(
+        { [directivePath]: directive, [`api/src/lib/auth.${ext}`]: libAuth },
+        cedarProjectPath,
+      )
+      requireAuthDirectiveTask.task(undefined, { skip })
+
+      return {
+        skip,
+        updated: vol.toJSON()[path.join(cedarProjectPath, directivePath)] ?? '',
+      }
+    }
+
+    it.each(['ts', 'js'])(
+      'checks the session of open subscriptions in new apps (%s)',
+      async (ext) => {
+        const template = await readTemplate(ext)
+        const { updated, skip } = runTask(template, libAuthWithSessions, ext)
+
+        expect(skip).not.toHaveBeenCalled()
+        expect(updated).toMatchSnapshot()
+
+        // Running setup again doesn't change it
+        const second = runTask(updated, libAuthWithSessions, ext)
+        expect(second.skip).toHaveBeenCalled()
+        expect(second.updated).toEqual(updated)
+      },
+    )
+
+    it('does not change the directive when lib/auth has no sessions', async () => {
+      const template = await readTemplate('ts')
+      const { updated, skip } = runTask(template, 'export const cookieName = 1')
+
+      expect(skip).toHaveBeenCalled()
+      expect(updated).toEqual(template)
+    })
+
+    it('does not change a customized directive', async () => {
+      const customized = (await readTemplate('ts')).replace(
+        'applicationRequireAuth({ roles })',
+        'applicationRequireAuth({ roles, plan: "pro" })',
+      )
+      const { updated, skip } = runTask(customized, libAuthWithSessions)
+
+      expect(skip).toHaveBeenCalledWith(
+        expect.stringContaining('#subscriptions-and-live-queries'),
+      )
+      expect(updated).toEqual(customized)
     })
   })
 
