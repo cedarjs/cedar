@@ -390,7 +390,7 @@ test('respects user provided codegen config', async () => {
   }
 })
 
-describe('user provided codegen scalars', () => {
+describe('merging user provided codegen config', () => {
   const customCodegenConfigPath = path.join(FIXTURE_PATH, 'codegen.yml')
 
   // Runs `generate` with the given `codegen.yml` and returns the generated
@@ -477,6 +477,75 @@ describe('user provided codegen scalars', () => {
       expectBuiltInScalars(gqlTypes, side)
     },
   )
+
+  const cedarFlags = {
+    resolvers: true,
+    query: true,
+    mutation: true,
+    field: false,
+  }
+
+  test.each([
+    {
+      name: 'an object adds to the built-in flags',
+      config: '{ field: true }',
+      expected: { ...cedarFlags, field: true },
+    },
+    {
+      name: 'an object can turn a built-in flag off',
+      config: '{ query: false }',
+      expected: { ...cedarFlags, query: false },
+    },
+    {
+      name: 'true replaces the built-in flags',
+      config: 'true',
+      expected: { resolvers: true, query: true, mutation: true, field: true },
+    },
+    {
+      name: 'false replaces the built-in flags',
+      config: 'false',
+      expected: {
+        resolvers: false,
+        query: false,
+        mutation: false,
+        field: false,
+      },
+    },
+    {
+      name: 'an empty key keeps the built-in flags',
+      config: '',
+      expected: cedarFlags,
+    },
+    {
+      name: 'an unset key keeps the built-in flags',
+      config: undefined,
+      expected: cedarFlags,
+    },
+  ])('avoidOptionals: $name', async ({ config, expected }) => {
+    const gqlTypes = await generateWithCodegenConfig(
+      generateTypeDefGraphQLApi,
+      config === undefined
+        ? `config:
+  enumsAsTypes: true`
+        : `config:
+  avoidOptionals: ${config}`,
+    )
+
+    // One generated member for each flag. It's optional when the flag is off
+    const member = (name: string, required: boolean, type: string) =>
+      `  ${name}${required ? '' : '?'}: ${type}<`
+
+    expect(gqlTypes).toContain(
+      member('body', expected.resolvers, 'OptArgsResolverFn'),
+    )
+    expect(gqlTypes).toContain(
+      member('todos', expected.query, 'OptArgsResolverFn'),
+    )
+    expect(gqlTypes).toContain(
+      member('createTodo', expected.mutation, 'Resolver'),
+    )
+    expect(gqlTypes).toContain(member('currentUser', expected.field, 'Maybe'))
+  })
 })
 
 describe('graphql.parsedScalars', () => {
