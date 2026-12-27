@@ -257,6 +257,11 @@ interface WebAuthnFlowOptions<TUser = UserType> {
      * of security key that it's in. Optional, and not saved without this
      */
     aaguid?: string
+    /**
+     * Holds the name that the user has given the passkey. Optional, and users
+     * can't name their passkeys without this
+     */
+    name?: string
   }
   /**
    * Fields of your credential model that logged in users get when they list their
@@ -444,6 +449,7 @@ export type AuthMethodNames =
   | 'webAuthnDeleteCredential'
   | 'webAuthnRegOptions'
   | 'webAuthnRegister'
+  | 'webAuthnRenameCredential'
   | 'webAuthnSignup'
   | 'webAuthnSignupOptions'
   | 'validateResetToken'
@@ -538,6 +544,7 @@ export class DbAuthHandler<
       'webAuthnConfirmOptions',
       'webAuthnCredentials',
       'webAuthnDeleteCredential',
+      'webAuthnRenameCredential',
     ]
   }
 
@@ -563,6 +570,7 @@ export class DbAuthHandler<
       webAuthnConfirmOptions: 'GET',
       webAuthnCredentials: 'GET',
       webAuthnDeleteCredential: 'POST',
+      webAuthnRenameCredential: 'POST',
     }
   }
 
@@ -1947,10 +1955,57 @@ export class DbAuthHandler<
         ),
         id: credential[credentialFields.id],
         transports: transports ? JSON.parse(transports) : [],
+        ...(credentialFields.name && {
+          name: credential[credentialFields.name],
+        }),
       }
     })
 
     return [passkeys, new Headers([['cache-control', 'no-store']])]
+  }
+
+  // Saves the logged in user's own name for one of their passkeys. An empty name
+  // removes it. It's only for display, so they don't have to confirm who they are
+  async webAuthnRenameCredential(): Promise<AuthMethodOutput> {
+    if (!this.options.webAuthn?.enabled) {
+      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
+    }
+
+    const { credentialFields } = this.options.webAuthn
+
+    if (!credentialFields.name) {
+      throw new DbAuthError.WebAuthnError(
+        'Add `name` to `webAuthn.credentialFields` to let users name passkeys',
+      )
+    }
+
+    const { id, name } = this.normalizedRequest.jsonBody || {}
+
+    // Prisma uses an object as a filter, and that could match other passkeys
+    if (typeof id !== 'string' || !id) {
+      throw new DbAuthError.WebAuthnError('Missing Id in request')
+    }
+
+    if (typeof name !== 'string' || name.length > 100) {
+      throw new DbAuthError.WebAuthnError(
+        'The name has to be text with at most 100 characters',
+      )
+    }
+
+    const user = await this._getCurrentUser()
+    const { count } = await this.dbCredentialAccessor.updateMany({
+      where: {
+        [credentialFields.id]: id,
+        [credentialFields.userId]: user[this.options.authFields.id],
+      },
+      data: { [credentialFields.name]: name.trim() || null },
+    })
+
+    if (!count) {
+      throw new DbAuthError.PasskeyNotFoundError()
+    }
+
+    return [true]
   }
 
   // Deletes one of the logged in user's passkeys

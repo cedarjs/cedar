@@ -984,6 +984,7 @@ model UserCredential {
   transports String?
   counter    BigInt
   aaguid     String?
+  name       String?
   createdAt  DateTime @default(now())
 }
 // highlight-end
@@ -1068,6 +1069,7 @@ export const handler = async (event, context) => {
         transports: 'transports',
         counter: 'counter',
         aaguid: 'aaguid',
+        name: 'name',
       },
       allowedCredentialFields: ['createdAt', 'aaguid'],
     },
@@ -1089,7 +1091,7 @@ export const handler = async (event, context) => {
 - `webAuthn.timeout`: how long to wait for a device to be used in milliseconds (defaults to 60 seconds). It's also how long the server accepts a [login](#signing-in-with-a-passkey) after it has started. Logins that use the browser's [autofill](#passkeys-in-the-browsers-autofill) get at least 10 minutes
 - `webAuthn.allowedCredentialFields`: an optional list of extra fields in your credential model that users get when they [list their passkeys](#managing-passkeys)
 - `webAuthn.hasOtherLoginMethod`: an optional function that tells if a user can log in without a password or a passkey. See [Managing Passkeys](#managing-passkeys)
-- `webAuthn.credentialFields`: lists the expected field names that dbAuth uses internally mapped to what they're actually called in your model. `id`, `userId`, `publicKey`, `transports` and `counter` are required. `aaguid` is optional, and lets you [show which password manager a passkey is in](#showing-which-password-manager-a-passkey-is-in).
+- `webAuthn.credentialFields`: lists the expected field names that dbAuth uses internally mapped to what they're actually called in your model. `id`, `userId`, `publicKey`, `transports` and `counter` are required. `aaguid` is optional, and lets you [show which password manager a passkey is in](#showing-which-password-manager-a-passkey-is-in). `name` is optional too, and lets users [name their passkeys](#letting-users-name-their-passkeys).
 
 ### WebAuthn `type` Option
 
@@ -1229,6 +1231,7 @@ const { isAuthenticated, client, logIn } = useAuth()
 - `client.signUp({ username, ...userAttributes })`: returns a Promise which presents the prompt to create a passkey, and then creates a user that logs in with it. It will either resolve with the response from the server or throw an error. See [Signing Up with a Passkey](#signing-up-with-a-passkey)
 - `client.authenticateWithAutofill({ signal })`: like `client.authenticate()`, but the user picks the passkey in the browser's autofill. See [Passkeys in the Browser's Autofill](#passkeys-in-the-browsers-autofill)
 - `client.getPasskeys()`: returns a Promise which resolves to a list of the logged in user's passkeys. See [Managing Passkeys](#managing-passkeys)
+- `client.renamePasskey(id, name)`: returns a Promise which saves the logged in user's own name for one of their passkeys. It will either resolve with `true` or throw an error. See [Letting Users Name Their Passkeys](#letting-users-name-their-passkeys)
 - `client.deletePasskey(id)`: returns a Promise which deletes one of the logged in user's passkeys. It will either resolve with `true` or throw an error. See [Managing Passkeys](#managing-passkeys). The user has to [confirm who they are](#confirming-who-the-user-is) first
 - `client.confirmIdentity()`: returns a Promise which presents the prompt to scan the logged in user's fingerprint/face. With `client.confirmIdentity({ password })` it checks their password instead. It will either resolve with `true` or throw an error. See [Confirming Who the User Is](#confirming-who-the-user-is)
 
@@ -1453,6 +1456,35 @@ webAuthn: {
 ```
 
 If you add the field to an app that already has passkeys, those get the time of the migration, not the time they were added.
+
+#### Letting Users Name Their Passkeys
+
+Users with more than one passkey can give them names, like "Work laptop". `yarn cedar setup auth dbAuth --webauthn` sets this up, and the generated page then has a "Rename" button for each passkey. In other apps, add a field to your model, run `yarn cedar prisma migrate dev`, and then add the field to `credentialFields`:
+
+```prisma title="api/db/schema.prisma"
+model UserCredential {
+  // ...
+  name       String?
+}
+```
+
+```ts title="api/src/functions/auth.ts"
+webAuthn: {
+  // ...
+  credentialFields: {
+    // ...
+    name: 'name',
+  },
+},
+```
+
+`client.getPasskeys()` then returns a `name` for each passkey, which is `null` until the user has named it. Save one with `client.renamePasskey()`:
+
+```tsx
+await client?.renamePasskey(id, 'Work laptop')
+```
+
+A name can have up to 100 characters, and an empty one removes it. Users don't have to [confirm who they are](#confirming-who-the-user-is) to rename a passkey, because the name is only for display.
 
 #### Showing Which Password Manager a Passkey Is In
 

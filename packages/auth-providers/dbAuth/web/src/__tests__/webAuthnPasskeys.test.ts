@@ -50,6 +50,31 @@ describe('getPasskeys()', () => {
   })
 })
 
+describe('renamePasskey()', () => {
+  it('sends the name to the server', async () => {
+    respondWith(200, true)
+
+    expect(await createClient().renamePasskey('the-passkey', 'Pixel')).toBe(
+      true,
+    )
+    expect(mockFetch).toHaveBeenCalledExactlyOnceWith(
+      AUTH_URL,
+      expect.objectContaining({
+        method: 'POST',
+        body: '{"id":"the-passkey","name":"Pixel","method":"webAuthnRenameCredential"}',
+      }),
+    )
+  })
+
+  it('throws with the message from the server', async () => {
+    respondWith(400, { error: 'The name is too long' })
+
+    await expect(createClient().renamePasskey('id', 'Pixel')).rejects.toThrow(
+      'The name is too long',
+    )
+  })
+})
+
 describe('deletePasskey()', () => {
   it('deletes the passkey', async () => {
     respondWith(200, true)

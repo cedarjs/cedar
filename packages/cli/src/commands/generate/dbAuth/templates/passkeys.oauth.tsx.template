@@ -110,6 +110,26 @@ const PasskeysPage = () => {
     await run(action)
   }
 
+  const rename = async (id: string, currentName: string) => {
+    const name = prompt('Name of the passkey', currentName)
+
+    // the user canceled
+    if (name === null) {
+      return
+    }
+
+    setPending(true)
+
+    try {
+      await webAuthn?.renamePasskey(id, name)
+      await loadPasskeys()
+    } catch (error) {
+      showError(error)
+    } finally {
+      setPending(false)
+    }
+  }
+
   // Tells password managers which account the password is for. It's only there if
   // `getCurrentUser()` in api/src/lib/auth.js returns `email`. If your users log
   // in with something else, use that field here
@@ -259,22 +279,39 @@ const PasskeysPage = () => {
                 {!!passkeys?.length && (
                   <table className="rw-table">
                     <tbody>
-                      {passkeys.map(({ id, createdAt }, index) => {
+                      {passkeys.map(({ id, name, createdAt }, index) => {
                         // `createdAt` is only there if it's in
                         // `webAuthn.allowedCredentialFields` in
                         // api/src/functions/auth.js
-                        const name = createdAt
+                        const added = createdAt
                           ? 'Added ' + new Date(String(createdAt)).toLocaleString()
                           : 'Passkey ' + (index + 1)
+                        const title = name || added
 
                         return (
                           <tr key={id}>
-                            <td>{name}</td>
+                            <td>{title}</td>
                             <td>
                               <nav className="rw-table-actions">
+                                {/*
+                                 * `name` is only there if it's in
+                                 * `webAuthn.credentialFields` in
+                                 * api/src/functions/auth.js
+                                 */}
+                                {name !== undefined && (
+                                  <button
+                                    type="button"
+                                    title={'Rename passkey: ' + title}
+                                    className="rw-button rw-button-small"
+                                    onClick={() => rename(id, name ?? '')}
+                                    disabled={pending}
+                                  >
+                                    Rename
+                                  </button>
+                                )}
                                 <button
                                   type="button"
-                                  title={'Delete passkey: ' + name}
+                                  title={'Delete passkey: ' + title}
                                   className="rw-button rw-button-small rw-button-red"
                                   onClick={() => run({ type: 'delete', id })}
                                   disabled={pending}

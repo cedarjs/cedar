@@ -803,6 +803,14 @@ The page shows when each passkey was added if you add
 `api/src/functions/auth.ts`. Passkeys that your users already have get the time of
 the migration.
 
+Users can also name their passkeys. The page has a "Rename" button for each one
+if you:
+
+1. Add `name String?` to your `UserCredential` model and run
+   `yarn cedar prisma migrate dev`.
+2. Add `name: 'name'` to `webAuthn.credentialFields` in
+   `api/src/functions/auth.ts`.
+
 dbAuth can also save each passkey's AAGUID, which tells which password manager or
 type of security key it's in. Browsers only send it when a passkey is created, so
 it's a good idea to start saving it now, even if you don't use it yet:
@@ -834,6 +842,9 @@ await client?.register()
 // Lets the user add one on another device, usually by scanning a QR code with a phone
 await client?.confirmIdentity()
 await client?.register({ device: 'other' })
+
+// Saves the user's own name for one of them
+await client?.renamePasskey(id, 'Work laptop')
 
 // Deletes one of them
 await client?.confirmIdentity()

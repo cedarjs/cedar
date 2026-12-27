@@ -59,6 +59,11 @@ export interface Passkey {
   id: string
   /** How the browser can reach it, for example `internal`, `hybrid` or `usb` */
   transports: string[]
+  /**
+   * The user's own name for it, or `null`. Only there if
+   * `webAuthn.credentialFields.name` is set on the api side
+   */
+  name?: string | null
   /** The fields in `webAuthn.allowedCredentialFields` on the api side */
   [field: string]: unknown
 }
@@ -622,6 +627,25 @@ export default class WebAuthnClient {
     }
 
     return json
+  }
+
+  /**
+   * Saves the logged in user's own name for one of their passkeys. An empty name
+   * removes it. Needs `webAuthn.credentialFields.name` on the api side.
+   */
+  async renamePasskey(id: string, name: string) {
+    const response = await this.post({
+      id,
+      name,
+      method: 'webAuthnRenameCredential',
+    })
+    const json = await response.json()
+
+    if (!response.ok) {
+      throw new WebAuthnPasskeyError(json.error, toErrorCode(json.errorCode))
+    }
+
+    return true
   }
 
   /**
