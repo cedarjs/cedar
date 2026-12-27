@@ -627,6 +627,37 @@ function hasWebAuthnExpires(filePath: string, code: string) {
   return found
 }
 
+/**
+ * Finds the live query listener `setup-live-queries` generated, if the keys it
+ * invalidates for single records don't start with the name of the GraphQL type.
+ * Returns its path relative to the project root
+ */
+function findLowercaseLiveQueryRecordKey() {
+  const listenerPath = ['ts', 'js']
+    .map((ext) => path.join(projectPaths.api.lib, `liveQueriesListener.${ext}`))
+    .find((filePath) => fs.existsSync(filePath))
+
+  if (!listenerPath) {
+    return undefined
+  }
+
+  const code = fs.readFileSync(listenerPath, 'utf8')
+
+  // The variable that has the table name with a lowercase first letter
+  const lowercaseName = code.match(
+    /\b(\w+)\s*=\s*table\.charAt\(0\)\.toLowerCase\(\)/,
+  )?.[1]
+
+  if (!lowercaseName || !code.includes('`${' + lowercaseName + '}:${')) {
+    return undefined
+  }
+
+  return path
+    .relative(projectPaths.base, listenerPath)
+    .split(path.sep)
+    .join('/')
+}
+
 async function main() {
   // Set by any check that has found something the user must fix before
   // upgrading. Checked once at the end so every problem gets reported in one
@@ -988,6 +1019,27 @@ async function main() {
       'After upgrading, change the import path in those files to\n' +
         '`@cedarjs/web/ssr-middleware`. The path only resolves once the\n' +
         'upgrade has installed the new version of `@cedarjs/web`.',
+    ])
+  }
+
+  const liveQueriesListener = findLowercaseLiveQueryRecordKey()
+
+  if (liveQueriesListener) {
+    warn('Live queries miss changes to nested records', [
+      'Found a record key that starts with a lowercase letter in:\n\n' +
+        `  ${liveQueriesListener}`,
+      'Live queries keep track of records by GraphQL type name, like `User:1`.\n' +
+        'The code in your app uses `user:1`, so a live query does not update\n' +
+        'when a record nested in its result changes.',
+      'In `getKeysToInvalidate()`, use the table name as it is in the last key:\n\n' +
+        '    const fieldName = table.charAt(0).toLowerCase() + table.slice(1)\n\n' +
+        '    const keys = [\n' +
+        '      `Query.${fieldName}`,\n' +
+        '      `Query.${pluralize(fieldName)}`,\n' +
+        '      `${table}:${recordId}`,\n' +
+        '    ]',
+      'Make the change by hand. Running `setup-live-queries` with `--force`\n' +
+        'also overwrites your live query migration.',
     ])
   }
 

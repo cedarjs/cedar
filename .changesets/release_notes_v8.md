@@ -1114,7 +1114,8 @@ query @live {
 
 This only affects apps that have run
 `yarn cedar experimental setup-live-queries`. The code that listens for database
-changes is part of your app, so you need to update it yourself.
+changes is part of your app, so you need to update it yourself. `yarn cedar
+upgrade` tells you if your app needs the change.
 
 In `api/src/lib/liveQueriesListener.ts`, change `getKeysToInvalidate()` to this:
 
