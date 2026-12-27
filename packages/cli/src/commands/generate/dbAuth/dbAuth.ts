@@ -5,11 +5,17 @@ import { getYargsDefaults, createHandler } from '../yargsCommandHelpers.js'
 
 export const command = 'dbAuth'
 export const description =
-  'Generate Login, Signup, Forgot Password, Reset Password, Change Password and Passkeys pages for dbAuth'
+  'Generate Login, Signup, Forgot Password, Reset Password, Change Password, Devices and Passkeys pages for dbAuth'
 export const builder = (yargs: Argv) => {
   yargs
     .option('skip-change', {
       description: 'Skip generating the Change Password page',
+      type: 'boolean',
+      default: false,
+    })
+    .option('skip-devices', {
+      description:
+        'Skip generating the Devices page, which is only generated if your app saves sessions',
       type: 'boolean',
       default: false,
     })

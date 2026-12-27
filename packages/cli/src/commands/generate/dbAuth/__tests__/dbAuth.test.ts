@@ -28,6 +28,7 @@ const mockFiles: Record<string, string> = {}
 
 const dbAuthTemplateFiles = [
   'changePassword.tsx.template',
+  'devices.tsx.template',
   'forgotPassword.tsx.template',
   'login.tsx.template',
   'login.webAuthn.tsx.template',
@@ -40,6 +41,8 @@ const dbAuthTemplateFiles = [
   'signup.oauth.tsx.template',
   'signup.webAuthn.tsx.template',
   'signup.webAuthn.oauth.tsx.template',
+  'userSessions.sdl.ts.template',
+  'userSessions.ts.template',
 ]
 dbAuthTemplateFiles.forEach((templateFilename) => {
   mockFiles[path.join(__dirname, `../templates/${templateFilename}`)] = actualFs
@@ -133,6 +136,62 @@ describe('dbAuth', () => {
         )
       ],
     ).toMatchSnapshot()
+  })
+
+  describe('devices page', () => {
+    const libAuth = 'export const sessions = createSessions({ db })\n'
+    const devicesFiles = [
+      '/path/to/project/web/src/pages/DevicesPage/DevicesPage.tsx',
+      '/path/to/project/api/src/graphql/userSessions.sdl.ts',
+      '/path/to/project/api/src/services/userSessions/userSessions.ts',
+    ].map((file) => path.normalize(file))
+
+    it('is created for JavaScript', async () => {
+      vol.fromJSON({ [path.join(getPaths().api.lib, 'auth.js')]: libAuth })
+      const files = await dbAuth.files({})
+
+      devicesFiles
+        .map((file) => file.replace(/\.ts(x?)$/, '.js$1'))
+        .forEach((file) => {
+          expect(files[file]).toBeTruthy()
+          expect(files[file]).not.toContain('types/graphql')
+        })
+    })
+
+    it.each([
+      { savesSessions: true, skipDevices: false, hasPage: true },
+      { savesSessions: true, skipDevices: true, hasPage: false },
+      { savesSessions: false, skipDevices: false, hasPage: false },
+    ])(
+      'has files, a route and is mentioned only when it is created ($savesSessions, $skipDevices)',
+      async ({ savesSessions, skipDevices, hasPage }) => {
+        vol.fromJSON({
+          [path.join(getPaths().api.lib, 'auth.ts')]: savesSessions
+            ? libAuth
+            : "export const cookieName = 'session'\n",
+        })
+
+        await dbAuth.handler({
+          listr2: { silentRendererCondition: true },
+          typescript: true,
+          usernameLabel: 'email',
+          passwordLabel: 'password',
+          webauthn: false,
+          skipDevices,
+        })
+
+        const routes = fs.readFileSync(getPaths().web.routes).toString()
+        const route =
+          '<Route path="/devices" page={DevicesPage} name="devices" />'
+        const message = vi.mocked(console).log.mock.calls.at(-1)?.[0]
+
+        expect(devicesFiles.map((file) => fs.existsSync(file))).toEqual(
+          devicesFiles.map(() => hasPage),
+        )
+        expect(routes.includes(route)).toBe(hasPage)
+        expect(message.includes('DevicesPage')).toBe(hasPage)
+      },
+    )
   })
 
   describe('passkeys page', () => {

@@ -21,7 +21,10 @@ import {
   writeFilesTask,
 } from '../../../lib/index.js'
 import { prepareForRollback } from '../../../lib/rollback.js'
-import { templateForComponentFile } from '../yargsHandlerHelpers.js'
+import {
+  templateForComponentFile,
+  templateForFile,
+} from '../yargsHandlerHelpers.js'
 
 /**
  * The routes for the pages that are generated. A skipped page doesn't get a
@@ -29,6 +32,7 @@ import { templateForComponentFile } from '../yargsHandlerHelpers.js'
  */
 function routesFor({
   skipChange,
+  skipDevices,
   skipForgot,
   skipLogin,
   skipPasskeys,
@@ -38,6 +42,7 @@ function routesFor({
 }: Pick<
   DbAuthFilesOptions,
   | 'skipChange'
+  | 'skipDevices'
   | 'skipForgot'
   | 'skipLogin'
   | 'skipPasskeys'
@@ -54,6 +59,8 @@ function routesFor({
       `<Route path="/reset-password" page={ResetPasswordPage} name="resetPassword" />`,
     !skipChange &&
       `<Route path="/change-password" page={ChangePasswordPage} name="changePassword" />`,
+    shouldAddDevicesPage(skipDevices) &&
+      `<Route path="/devices" page={DevicesPage} name="devices" />`,
     webauthn &&
       !skipPasskeys &&
       `<Route path="/passkeys" page={PasskeysPage} name="passkeys" />`,
@@ -80,6 +87,8 @@ function isEmailLabel(label: string) {
 export interface DbAuthFilesOptions {
   typescript?: boolean
   skipChange?: boolean
+  /** The Devices page is only generated when the app saves sessions */
+  skipDevices?: boolean
   skipForgot?: boolean
   skipLogin?: boolean
   /** The Passkeys page is only generated when `webauthn` is `true` */
@@ -105,9 +114,11 @@ interface DbAuthCtx {
 
 function getPostInstallMessage({
   isDbAuthSetup,
+  hasDevicesPage,
   hasPasskeysPage,
 }: {
   isDbAuthSetup: boolean
+  hasDevicesPage: boolean
   hasPasskeysPage: boolean
 }) {
   return [
@@ -124,6 +135,9 @@ function getPostInstallMessage({
     '   to after submitting those forms.\n',
     '   ChangePasswordPage is for users who are already logged in. Link to it from',
     '   wherever your app lets users manage their account.\n',
+    hasDevicesPage &&
+      '   DevicesPage is where logged in users see where they are logged in, and log\n' +
+        '   out their other devices. Link to it too.\n',
     hasPasskeysPage &&
       '   PasskeysPage is where logged in users add and delete their passkeys. Link to\n' +
         "   it too, because it's the only way for existing users to get a passkey.\n",
@@ -140,6 +154,7 @@ function getPostInstallMessage({
 export const files = async ({
   typescript,
   skipChange,
+  skipDevices,
   skipForgot,
   skipLogin,
   skipPasskeys,
@@ -226,6 +241,37 @@ export const files = async ({
     )
   }
 
+  if (shouldAddDevicesPage(skipDevices)) {
+    const extension = typescript ? '.ts' : '.js'
+
+    filesList.push(
+      await templateForComponentFile({
+        name: 'Devices',
+        suffix: 'Page',
+        extension: extension + 'x',
+        webPathSection: 'pages',
+        generator: 'dbAuth',
+        templatePath: 'devices.tsx.template',
+        templateVars,
+      }),
+      await templateForFile({
+        name: 'userSessions',
+        side: 'api',
+        sidePathSection: 'graphql',
+        generator: 'dbAuth',
+        outputPath: 'userSessions.sdl' + extension,
+        templatePath: 'userSessions.sdl.ts.template',
+      }),
+      await templateForComponentFile({
+        name: 'userSessions',
+        extension,
+        apiPathSection: 'services',
+        generator: 'dbAuth',
+        templatePath: 'userSessions.ts.template',
+      }),
+    )
+  }
+
   if (webauthn && !skipPasskeys) {
     filesList.push(
       await templateForComponentFile({
@@ -303,6 +349,7 @@ const tasks = ({
   force,
   typescript,
   skipChange,
+  skipDevices,
   skipForgot,
   skipLogin,
   skipPasskeys,
@@ -435,6 +482,7 @@ const tasks = ({
           const filesObj = await files({
             typescript,
             skipChange,
+            skipDevices,
             skipForgot,
             skipLogin,
             skipPasskeys,
@@ -456,6 +504,7 @@ const tasks = ({
           addRoutesToRouterTask(
             routesFor({
               skipChange,
+              skipDevices,
               skipForgot,
               skipLogin,
               skipPasskeys,
@@ -500,6 +549,7 @@ export const handler = async (
   recordTelemetryAttributes({
     command: 'generate dbAuth',
     skipChange: yargs.skipChange,
+    skipDevices: yargs.skipDevices,
     skipForgot: yargs.skipForgot,
     skipLogin: yargs.skipLogin,
     skipPasskeys: yargs.skipPasskeys,
@@ -521,6 +571,7 @@ export const handler = async (
     console.log(
       getPostInstallMessage({
         isDbAuthSetup: isDbAuthSetup(),
+        hasDevicesPage: shouldAddDevicesPage(yargs.skipDevices),
         hasPasskeysPage: Boolean(t.ctx?.hasPasskeysPage),
       }),
     )
@@ -549,6 +600,24 @@ function isDbAuthSetup() {
   }
 
   return false
+}
+
+/**
+ * The Devices page needs the `sessions` that `cedar setup auth dbAuth` adds to
+ * `api/src/lib/auth`. Existing apps might not have it
+ */
+function shouldAddDevicesPage(skipDevices?: boolean) {
+  if (skipDevices) {
+    return false
+  }
+
+  return ['auth.ts', 'auth.js']
+    .map((file) => path.join(getPaths().api.lib, file))
+    .some(
+      (file) =>
+        fs.existsSync(file) &&
+        /^export const sessions\b/m.test(fs.readFileSync(file, 'utf-8')),
+    )
 }
 
 function isWebAuthnEnabled() {
