@@ -1130,11 +1130,15 @@ export class DbAuthHandler<
       )
     }
 
-    // check if password is valid
-    const { password } = this.normalizedRequest.jsonBody || {}
-    ;(this.options.signup as SignupFlowOptions).passwordValidation?.(
-      password as string,
-    )
+    const { username, password } = this.normalizedRequest.jsonBody || {}
+
+    // `passwordValidation` is only called when there is a password to check
+    if (
+      this._validateField('username', username) &&
+      this._validateField('password', password)
+    ) {
+      ;(this.options.signup as SignupFlowOptions).passwordValidation?.(password)
+    }
 
     const userOrMessage = await this._createUser()
 

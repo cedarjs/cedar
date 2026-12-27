@@ -122,7 +122,7 @@ beforeEach(() => {
         throw prismaError()
       },
       passwordValidation: (password) => {
-        if (password === 'weak') {
+        if (password.trim() === 'weak') {
           throw new PasswordValidationError('Too weak')
         }
 
