@@ -1196,3 +1196,42 @@ function getKeysToInvalidate({ table, recordId }: GetKeysToInvalidateArgs) {
 The last key has to match the name of the GraphQL type, for example `User:1`. If
 a model uses `@@map`, its table name is different from its type name, and you need
 to translate the name here.
+
+## gqlorm: public queries and mutations are opt-in
+
+If you've turned on the experimental gqlorm feature, the queries it generates
+require a logged-in user, and it only generates mutations for the models you
+choose. Both are controlled with comments in `schema.prisma`:
+
+```prisma
+/// @gqlorm public
+model Announcement {
+  id    Int    @id @default(autoincrement())
+  title String
+}
+
+/// @gqlorm mutations
+model SavedFilter {
+  id     Int    @id @default(autoincrement())
+  name   String
+  userId Int
+}
+```
+
+- `/// @gqlorm public` lets anyone read all records of a model
+- `/// @gqlorm mutations` generates mutations for creating, updating and deleting
+  single records. The model needs a `userId` or `organizationId` field that says who
+  its records belong to. The membership model never gets mutations.
+
+gqlorm doesn't generate anything for `BackgroundJob`. When there's no membership
+model, models with an `organizationId` field don't get any mutations, and they only
+get queries if they have a `userId` field or are marked as public.
+
+### Upgrading
+
+Add `/// @gqlorm public` to models that logged-out users should be able to read, and
+`/// @gqlorm mutations` to models whose generated mutations you use. Cedar prints a
+warning with the names of the models that every logged-in user can read, and of those
+that don't get any queries. See the
+[gqlorm docs](https://cedarjs.com/docs/graphql/gqlorm#auth-and-multi-tenancy) for all
+the details.

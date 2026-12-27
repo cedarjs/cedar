@@ -14,6 +14,15 @@ const INTERNAL_MODEL_NAMES = new Set([
   'Cedar_DataMigration',
 ])
 
+// Cedar models that should not get generated GraphQL fields. They stay in the
+// frontend model schema, so an app that writes its own SDL file for one of them
+// can still query it with gqlorm. Job handlers and errors can contain data from
+// any user.
+const BACKEND_INTERNAL_MODEL_NAMES = new Set([
+  ...INTERNAL_MODEL_NAMES,
+  'BackgroundJob',
+])
+
 // Substrings that indicate a field likely contains sensitive data.
 // Fields whose lowercased name contains any of these strings are auto-hidden
 // unless the field has an explicit @gqlorm show directive.
@@ -62,7 +71,14 @@ export interface BackendModelInfo {
   camelName: string // camelCase, e.g. "todo"
   pluralName: string // plural camelCase, e.g. "todos"
   fields: BackendFieldInfo[]
+  // Fields that are left out of the GraphQL API. They're needed to scope models
+  // where the user or organization field is hidden.
+  hiddenFields: BackendFieldInfo[]
   idField: BackendFieldInfo | undefined
+  // The model is marked with `/// @gqlorm public`
+  isPublic: boolean
+  // The model is marked with `/// @gqlorm mutations`
+  allowMutations: boolean
 }
 
 export interface GqlormBackendConfig {
@@ -100,6 +116,20 @@ function hasDirective(
   return doc
     .split('\n')
     .some((line) => line.trimStart().startsWith(`@gqlorm ${directive}`))
+}
+
+/**
+ * Check whether a model documentation comment contains a directive that opens up
+ * access to the model. Unlike `hide` and `show`, these have to match as a whole
+ * word.
+ */
+function hasAccessDirective(
+  doc: string | undefined,
+  directive: 'public' | 'mutations',
+): boolean {
+  const regex = new RegExp(`^@gqlorm ${directive}(\\s|$)`)
+
+  return (doc ?? '').split('\n').some((line) => regex.test(line.trimStart()))
 }
 
 function isSensitiveField(fieldName: string): boolean {
@@ -423,7 +453,7 @@ export function buildBackendModelInfo(dmmf: DMMF.Document): BackendModelInfo[] {
   const models: BackendModelInfo[] = []
 
   for (const model of dmmf.datamodel.models) {
-    if (INTERNAL_MODEL_NAMES.has(model.name)) {
+    if (BACKEND_INTERNAL_MODEL_NAMES.has(model.name)) {
       continue
     }
 
@@ -432,6 +462,7 @@ export function buildBackendModelInfo(dmmf: DMMF.Document): BackendModelInfo[] {
     }
 
     const fields: BackendFieldInfo[] = []
+    const hiddenFields: BackendFieldInfo[] = []
 
     for (const field of model.fields) {
       // Only include scalar and enum fields
@@ -439,8 +470,18 @@ export function buildBackendModelInfo(dmmf: DMMF.Document): BackendModelInfo[] {
         continue
       }
 
+      const fieldInfo: BackendFieldInfo = {
+        name: field.name,
+        graphqlType: mapDmmfTypeToGraphql(field.type, field.kind),
+        isRequired: field.isRequired,
+        isId: field.isId,
+        hasDefaultValue: field.hasDefaultValue,
+        isUpdatedAt: field.isUpdatedAt ?? false,
+      }
+
       // Rule 1: explicit @gqlorm hide → exclude, no warning
       if (hasDirective(field.documentation, 'hide')) {
+        hiddenFields.push(fieldInfo)
         continue
       }
 
@@ -450,18 +491,12 @@ export function buildBackendModelInfo(dmmf: DMMF.Document): BackendModelInfo[] {
       // Rule 3: sensitivity heuristic → exclude with warning
       if (!isShown && isSensitiveField(field.name)) {
         // Warning already emitted by buildModelSchema which runs first
+        hiddenFields.push(fieldInfo)
         continue
       }
 
       // Rule 4: include by default (or Rule 2)
-      fields.push({
-        name: field.name,
-        graphqlType: mapDmmfTypeToGraphql(field.type, field.kind),
-        isRequired: field.isRequired,
-        isId: field.isId,
-        hasDefaultValue: field.hasDefaultValue,
-        isUpdatedAt: field.isUpdatedAt ?? false,
-      })
+      fields.push(fieldInfo)
     }
 
     if (fields.length > 0) {
@@ -474,7 +509,10 @@ export function buildBackendModelInfo(dmmf: DMMF.Document): BackendModelInfo[] {
         camelName,
         pluralName,
         fields,
+        hiddenFields,
         idField: fields.find((f) => f.isId),
+        isPublic: hasAccessDirective(model.documentation, 'public'),
+        allowMutations: hasAccessDirective(model.documentation, 'mutations'),
       })
     }
   }
@@ -487,10 +525,17 @@ export function buildBackendModelInfo(dmmf: DMMF.Document): BackendModelInfo[] {
 // ---------------------------------------------------------------------------
 
 /**
- * Regex that matches `type <PascalCaseName> {` in GraphQL SDL content embedded
- * inside gql template literals. Captures the type name.
+ * Regex that matches GraphQL type definitions embedded inside gql template
+ * literals, with or without interfaces and directives:
+ *
+ * - `type Post {`
+ * - `type Post implements Node {`
+ * - `type Post @key(fields: "id") {`
+ *
+ * Captures the type name.
  */
-const TYPE_DEF_REGEX = /\btype\s+([A-Z]\w*)\s*\{/g
+const TYPE_DEF_REGEX =
+  /\btype\s+([A-Za-z_]\w*)\b(?=\s*(?:(?:implements\b|@)[^{]*)?\{)/g
 
 /**
  * Names that are structural in GraphQL and should not be treated as
@@ -499,7 +544,8 @@ const TYPE_DEF_REGEX = /\btype\s+([A-Z]\w*)\s*\{/g
 const STRUCTURAL_TYPE_NAMES = new Set(['Query', 'Mutation', 'Subscription'])
 
 /**
- * Scan all SDL files in the given directory and return the set of GraphQL type
+ * Scan all SDL files in the given directory, including its subdirectories
+ * (matching the `src/graphql/**\/*.sdl.{js,ts}` import in apps), and return the set of GraphQL type
  * names that are already defined by user-authored SDLs.
  *
  * This prevents gqlorm from generating duplicate type definitions that would
@@ -514,10 +560,15 @@ export function getExistingSdlTypeNames(graphqlDir: string): Set<string> {
 
   // TODO(gqlorm): Is this still needed? We don't genreate __gqlorm__.sdl.ts
   // anymore, do we?
-  const sdlFiles = fs.readdirSync(graphqlDir).filter((file) => {
-    // Match *.sdl.ts and *.sdl.js but NOT the generated __gqlorm__.sdl.ts
-    return /\.sdl\.(ts|js)$/.test(file) && !file.startsWith('__gqlorm__')
-  })
+  const sdlFiles = fs
+    .readdirSync(graphqlDir, { recursive: true, encoding: 'utf-8' })
+    .filter((file) => {
+      // Match *.sdl.ts and *.sdl.js but NOT the generated __gqlorm__.sdl.ts
+      return (
+        /\.sdl\.(ts|js)$/.test(file) &&
+        !path.basename(file).startsWith('__gqlorm__')
+      )
+    })
 
   for (const file of sdlFiles) {
     const content = fs.readFileSync(path.join(graphqlDir, file), 'utf-8')
@@ -534,6 +585,217 @@ export function getExistingSdlTypeNames(graphqlDir: string): Set<string> {
   }
 
   return typeNames
+}
+
+// ---------------------------------------------------------------------------
+// Access rules
+// ---------------------------------------------------------------------------
+
+export interface ModelAccess {
+  /**
+   * Who the generated queries return records to:
+   *
+   * - `public`: anyone, because the model is marked with `@gqlorm public`
+   * - `scoped`: the user or the organizations the records belong to
+   * - `authenticated`: every logged-in user, because nothing in the model says
+   *   who its records belong to
+   * - `none`: no one. The model says who its records belong to, but that can't
+   *   be enforced, so nothing is generated for it.
+   */
+  read: 'public' | 'scoped' | 'authenticated' | 'none'
+  /** Records belong to the user in the configured user field */
+  hasUserField: boolean
+  /** Records belong to the organization in the configured organization field */
+  useOrgScoping: boolean
+  canCreate: boolean
+  canUpdate: boolean
+  canDelete: boolean
+  /** Fields that clients can set in create and update mutations */
+  writableFields: BackendFieldInfo[]
+  /** Hidden fields that resolvers have to select to be able to scope records */
+  hiddenScopingFields: BackendFieldInfo[]
+}
+
+/**
+ * Decide what gqlorm generates for a model, and who gets access to it.
+ *
+ * Mutations are only generated for models that are marked with
+ * `@gqlorm mutations`, because they let users create any record they would own.
+ * That's not safe for records that grant access to something, like user roles,
+ * and gqlorm can't tell which ones do.
+ *
+ * Marked models also need to belong to a user or to an organization, and can't
+ * be the membership model. Being allowed to join an organization or to change a
+ * role depends on rules that only the app knows.
+ */
+export function getModelAccess(
+  model: BackendModelInfo,
+  config: GqlormBackendConfig,
+): ModelAccess {
+  const hasField = (fields: BackendFieldInfo[], name: string) =>
+    fields.some((f) => f.name === name)
+
+  const allFields = [...model.fields, ...model.hiddenFields]
+  const hasUserField = hasField(allFields, config.membershipUserField)
+  const hasOrgField = hasField(allFields, config.membershipOrganizationField)
+
+  // The membership model is where organization scoping gets its data from.
+  // Scoping it by organization would be a self-referential N+1.
+  const isMembershipModel = model.camelName === config.membershipModelCamel
+  const useOrgScoping =
+    hasOrgField && config.membershipModelExists && !isMembershipModel
+
+  const isMissingMembershipModel =
+    hasOrgField && !config.membershipModelExists && !isMembershipModel
+
+  const isScoped = hasUserField || useOrgScoping
+
+  let read: ModelAccess['read'] = 'authenticated'
+  if (model.isPublic) {
+    read = 'public'
+  } else if (isScoped) {
+    read = 'scoped'
+  } else if (hasOrgField || isMembershipModel) {
+    read = 'none'
+  }
+
+  const canWrite =
+    model.allowMutations &&
+    !!model.idField &&
+    isScoped &&
+    !isMembershipModel &&
+    !isMissingMembershipModel
+
+  const writableFields = model.fields.filter(
+    (field) =>
+      !field.isId &&
+      !field.isUpdatedAt &&
+      field.name !== config.membershipUserField,
+  )
+
+  // GraphQL input types need at least one field
+  const canSetFields = canWrite && writableFields.length > 0
+
+  return {
+    read,
+    hasUserField,
+    useOrgScoping,
+    // Creating a record in an organization requires the client to say which one
+    canCreate:
+      canSetFields &&
+      (!useOrgScoping ||
+        hasField(model.fields, config.membershipOrganizationField)),
+    canUpdate: canSetFields,
+    canDelete: canWrite,
+    writableFields,
+    hiddenScopingFields: model.hiddenFields.filter(
+      (f) =>
+        f.name === config.membershipUserField ||
+        f.name === config.membershipOrganizationField,
+    ),
+  }
+}
+
+/**
+ * Describe the models that gqlorm can't scope to a user or an organization, or
+ * can't generate requested mutations for, and what to do about them.
+ */
+export function getAccessWarnings(
+  models: BackendModelInfo[],
+  config: GqlormBackendConfig,
+): string[] {
+  const {
+    membershipModel,
+    membershipUserField: userField,
+    membershipOrganizationField: orgField,
+  } = config
+
+  const names = (
+    matches: (access: ModelAccess, model: BackendModelInfo) => boolean,
+  ) =>
+    models
+      .filter((model) => matches(getModelAccess(model, config), model))
+      .map((model) => model.modelName)
+
+  const alternatives =
+    `  - Write an SDL file for the model, to decide who can do what\n` +
+    `  - Add \`/// @gqlorm hide\` to the model, to leave it out\n` +
+    `  - Add \`/// @gqlorm public\` to the model, to let anyone read all of ` +
+    `its records, even when logged out\n`
+
+  const warnings: string[] = []
+
+  const authenticated = names((access) => access.read === 'authenticated')
+  if (authenticated.length > 0) {
+    warnings.push(
+      `[gqlorm] These models have no \`${userField}\` or \`${orgField}\` ` +
+        `field: ${authenticated.join(', ')}. Every logged-in user can read ` +
+        `all of their records. To change that, do one of the following:\n\n` +
+        `  - Add a \`${userField}\` or \`${orgField}\` field to the model, ` +
+        `to limit access to the records' owners\n` +
+        alternatives,
+    )
+  }
+
+  const withheld = names((access) => access.read === 'none')
+  if (withheld.length > 0) {
+    warnings.push(
+      `[gqlorm] No queries are generated for these models: ` +
+        `${withheld.join(', ')}. Their records belong to organizations, and ` +
+        `gqlorm needs a \`${membershipModel}\` model with \`${userField}\` ` +
+        `and \`${orgField}\` fields to know which users belong to which ` +
+        `organization. Do one of the following:\n\n` +
+        `  - Add that model to your Prisma schema, or configure ` +
+        `\`membershipModel\`, \`membershipUserField\` and ` +
+        `\`membershipOrganizationField\` under \`[experimental.gqlorm]\` in ` +
+        `cedar.toml\n` +
+        alternatives,
+    )
+  }
+
+  const withoutMutations = names(
+    (access, model) => model.allowMutations && !access.canDelete,
+  )
+  if (withoutMutations.length > 0) {
+    warnings.push(
+      `[gqlorm] \`/// @gqlorm mutations\` has no effect on these models: ` +
+        `${withoutMutations.join(', ')}. Mutations are only generated for ` +
+        `models with a visible \`@id\` field and a \`${userField}\` or ` +
+        `\`${orgField}\` field. Models with a \`${orgField}\` field also ` +
+        `need a \`${membershipModel}\` model, which never gets mutations ` +
+        `itself. Write an SDL file and a service for the mutations you need, ` +
+        `or remove the directive.\n`,
+    )
+  }
+
+  return warnings
+}
+
+/**
+ * Emit the code that rejects requests without a current user.
+ */
+function pushAuthCheck(
+  lines: string[],
+  { needsUserId }: { needsUserId: boolean },
+): void {
+  lines.push('        if (!context.currentUser) {')
+  lines.push(
+    `          throw new AuthenticationError("You don't have permission to do that.")`,
+  )
+  lines.push('        }')
+
+  if (!needsUserId) {
+    return
+  }
+
+  lines.push("        const currentUserId = context.currentUser['id']")
+  lines.push(
+    '        if (currentUserId === undefined || currentUserId === null) {',
+  )
+  lines.push(
+    `          throw new AuthenticationError("Could not determine the current user's ID.")`,
+  )
+  lines.push('        }')
 }
 
 /**
@@ -553,38 +815,26 @@ export function getExistingSdlTypeNames(graphqlDir: string): Set<string> {
  * dependency on the generated Prisma client path or @prisma/client.
  */
 export function generateGqlormBackendContent(
-  models: BackendModelInfo[],
+  allModels: BackendModelInfo[],
   config: GqlormBackendConfig = DEFAULT_GQLORM_BACKEND_CONFIG,
 ): string {
+  const models = allModels
+    .map((model) => {
+      const access = getModelAccess(model, config)
+
+      return {
+        ...model,
+        access,
+        selectFields: [...model.fields, ...access.hiddenScopingFields],
+      }
+    })
+    .filter((model) => model.access.read !== 'none')
+
   if (models.length === 0) {
     return ''
   }
 
-  // Only non-membership models count: the Membership model itself is exempt
-  // from org-scoping (it IS the source of org membership data).
-  const anyModelNeedsOrgScoping =
-    config.membershipModelExists &&
-    models.some(
-      (m) =>
-        m.camelName !== config.membershipModelCamel &&
-        m.fields.some((f) => f.name === config.membershipOrganizationField),
-    )
-
-  // True when at least one model will emit auth guards — used to decide
-  // whether AuthenticationError / ForbiddenError need to be imported.
-  const anyModelNeedsAuth = models.some((m) => {
-    const hasUserField = m.fields.some(
-      (f) => f.name === config.membershipUserField,
-    )
-    const hasOrgField = m.fields.some(
-      (f) => f.name === config.membershipOrganizationField,
-    )
-    const isMembership = m.camelName === config.membershipModelCamel
-    return (
-      hasUserField ||
-      (hasOrgField && config.membershipModelExists && !isMembership)
-    )
-  })
+  const anyModelNeedsOrgScoping = models.some((m) => m.access.useOrgScoping)
 
   const lines: string[] = [
     '// This file is auto-generated by Cedar gqlorm codegen.',
@@ -592,11 +842,6 @@ export function generateGqlormBackendContent(
     '// To hide a model from gqlorm, add /// @gqlorm hide in schema.prisma.',
     '',
     "import gql from 'graphql-tag'",
-    ...(anyModelNeedsAuth
-      ? [
-          "import { AuthenticationError, ForbiddenError } from '@cedarjs/graphql-server'",
-        ]
-      : []),
     '',
     '// Minimal context type used in auth checks',
     'interface GqlormContext {',
@@ -612,7 +857,9 @@ export function generateGqlormBackendContent(
 
   // --- GqlormDb interface ---
   for (const model of models) {
-    const selectType = model.fields.map((f) => `${f.name}: true`).join('; ')
+    const selectType = model.selectFields
+      .map((f) => `${f.name}: true`)
+      .join('; ')
 
     lines.push(`  ${model.camelName}: {`)
 
@@ -622,7 +869,7 @@ export function generateGqlormBackendContent(
     lines.push(`      select: Partial<{ ${selectType} }>`)
     lines.push('    }): Promise<')
     lines.push('      Array<{')
-    for (const field of model.fields) {
+    for (const field of model.selectFields) {
       const tsType = graphqlTypeToTsInterfaceType(
         field.graphqlType,
         field.isRequired,
@@ -639,7 +886,7 @@ export function generateGqlormBackendContent(
       lines.push(`      where: { ${model.idField.name}: ${idTsType} }`)
       lines.push(`      select: { ${selectType} }`)
       lines.push('    }): Promise<{')
-      for (const field of model.fields) {
+      for (const field of model.selectFields) {
         const tsType = graphqlTypeToTsInterfaceType(
           field.graphqlType,
           field.isRequired,
@@ -659,27 +906,12 @@ export function generateGqlormBackendContent(
       lines.push('    }): Promise<Record<string, unknown> | null>')
     }
 
-    lines.push('    create(args: {')
-    lines.push('      data: Record<string, unknown>')
-    lines.push(`      select: { ${selectType} }`)
-    lines.push('    }): Promise<{')
-    for (const field of model.fields) {
-      const tsType = graphqlTypeToTsInterfaceType(
-        field.graphqlType,
-        field.isRequired,
-      )
-      lines.push(`      ${field.name}: ${tsType}`)
-    }
-    lines.push('    }>')
-
-    if (model.idField) {
-      const idTsType = graphqlTypeToTsType(model.idField.graphqlType)
-      lines.push('    update(args: {')
-      lines.push(`      where: { ${model.idField.name}: ${idTsType} }`)
+    if (model.access.canCreate) {
+      lines.push('    create(args: {')
       lines.push('      data: Record<string, unknown>')
       lines.push(`      select: { ${selectType} }`)
       lines.push('    }): Promise<{')
-      for (const field of model.fields) {
+      for (const field of model.selectFields) {
         const tsType = graphqlTypeToTsInterfaceType(
           field.graphqlType,
           field.isRequired,
@@ -687,12 +919,32 @@ export function generateGqlormBackendContent(
         lines.push(`      ${field.name}: ${tsType}`)
       }
       lines.push('    }>')
+    }
 
+    if (model.idField && model.access.canUpdate) {
+      const idTsType = graphqlTypeToTsType(model.idField.graphqlType)
+      lines.push('    update(args: {')
+      lines.push(`      where: { ${model.idField.name}: ${idTsType} }`)
+      lines.push('      data: Record<string, unknown>')
+      lines.push(`      select: { ${selectType} }`)
+      lines.push('    }): Promise<{')
+      for (const field of model.selectFields) {
+        const tsType = graphqlTypeToTsInterfaceType(
+          field.graphqlType,
+          field.isRequired,
+        )
+        lines.push(`      ${field.name}: ${tsType}`)
+      }
+      lines.push('    }>')
+    }
+
+    if (model.idField && model.access.canDelete) {
+      const idTsType = graphqlTypeToTsType(model.idField.graphqlType)
       lines.push('    delete(args: {')
       lines.push(`      where: { ${model.idField.name}: ${idTsType} }`)
       lines.push(`      select: { ${selectType} }`)
       lines.push('    }): Promise<{')
-      for (const field of model.fields) {
+      for (const field of model.selectFields) {
         const tsType = graphqlTypeToTsInterfaceType(
           field.graphqlType,
           field.isRequired,
@@ -741,47 +993,31 @@ export function generateGqlormBackendContent(
     lines.push('  }')
     lines.push('')
 
-    if (!model.idField) {
-      continue
+    if (model.access.canCreate) {
+      lines.push(`  input Create${model.modelName}Input {`)
+      for (const field of model.access.writableFields) {
+        const isClientRequired = field.isRequired && !field.hasDefaultValue
+        const nullMark = isClientRequired ? '!' : ''
+        lines.push(`    ${field.name}: ${field.graphqlType}${nullMark}`)
+      }
+      lines.push('  }')
+      lines.push('')
     }
 
-    const writableFields = model.fields.filter(
-      (field) =>
-        !field.isId &&
-        !field.isUpdatedAt &&
-        field.name !== config.membershipUserField,
-    )
-
-    lines.push(`  input Create${model.modelName}Input {`)
-    for (const field of writableFields) {
-      const isClientRequired = field.isRequired && !field.hasDefaultValue
-      const nullMark = isClientRequired ? '!' : ''
-      lines.push(`    ${field.name}: ${field.graphqlType}${nullMark}`)
+    if (model.access.canUpdate) {
+      lines.push(`  input Update${model.modelName}Input {`)
+      for (const field of model.access.writableFields) {
+        lines.push(`    ${field.name}: ${field.graphqlType}`)
+      }
+      lines.push('  }')
+      lines.push('')
     }
-    lines.push('  }')
-    lines.push('')
-
-    lines.push(`  input Update${model.modelName}Input {`)
-    for (const field of writableFields) {
-      lines.push(`    ${field.name}: ${field.graphqlType}`)
-    }
-    lines.push('  }')
-    lines.push('')
   }
 
   lines.push('  type Query {')
   for (const model of models) {
-    const hasUserField = model.fields.some(
-      (f) => f.name === config.membershipUserField,
-    )
-    const hasOrgField = model.fields.some(
-      (f) => f.name === config.membershipOrganizationField,
-    )
-    const isMembershipModel = model.camelName === config.membershipModelCamel
-    const needsAuth =
-      hasUserField ||
-      (hasOrgField && config.membershipModelExists && !isMembershipModel)
-    const authDirective = needsAuth ? '@requireAuth' : '@skipAuth'
+    const authDirective =
+      model.access.read === 'public' ? '@skipAuth' : '@requireAuth'
     lines.push(
       `    ${model.pluralName}: [${model.modelName}!]! ${authDirective}`,
     )
@@ -793,35 +1029,38 @@ export function generateGqlormBackendContent(
     }
   }
   lines.push('  }')
-  lines.push('')
-  lines.push('  type Mutation {')
-  for (const model of models) {
-    if (model.idField) {
-      const hasUserField = model.fields.some(
-        (f) => f.name === config.membershipUserField,
-      )
-      const hasOrgField = model.fields.some(
-        (f) => f.name === config.membershipOrganizationField,
-      )
-      const isMembershipModel = model.camelName === config.membershipModelCamel
-      const needsAuth =
-        hasUserField ||
-        (hasOrgField && config.membershipModelExists && !isMembershipModel)
-      const authDirective = needsAuth ? '@requireAuth' : '@skipAuth'
-      const idNullMark = model.idField.isRequired ? '!' : ''
 
-      lines.push(
-        `    create${model.modelName}(input: Create${model.modelName}Input!): ${model.modelName}! ${authDirective}`,
-      )
-      lines.push(
-        `    update${model.modelName}(${model.idField.name}: ${model.idField.graphqlType}${idNullMark}, input: Update${model.modelName}Input!): ${model.modelName}! ${authDirective}`,
-      )
-      lines.push(
-        `    delete${model.modelName}(${model.idField.name}: ${model.idField.graphqlType}${idNullMark}): ${model.modelName}! ${authDirective}`,
-      )
+  const anyModelHasMutations = models.some(
+    (m) => m.access.canCreate || m.access.canUpdate || m.access.canDelete,
+  )
+
+  if (anyModelHasMutations) {
+    lines.push('')
+    lines.push('  type Mutation {')
+    for (const model of models) {
+      if (model.access.canCreate) {
+        lines.push(
+          `    create${model.modelName}(input: Create${model.modelName}Input!): ${model.modelName}! @requireAuth`,
+        )
+      }
+
+      if (model.idField && model.access.canUpdate) {
+        const idNullMark = model.idField.isRequired ? '!' : ''
+        lines.push(
+          `    update${model.modelName}(${model.idField.name}: ${model.idField.graphqlType}${idNullMark}, input: Update${model.modelName}Input!): ${model.modelName}! @requireAuth`,
+        )
+      }
+
+      if (model.idField && model.access.canDelete) {
+        const idNullMark = model.idField.isRequired ? '!' : ''
+        lines.push(
+          `    delete${model.modelName}(${model.idField.name}: ${model.idField.graphqlType}${idNullMark}): ${model.modelName}! @requireAuth`,
+        )
+      }
     }
+    lines.push('  }')
   }
-  lines.push('  }')
+
   lines.push('`')
   lines.push('')
 
@@ -838,40 +1077,23 @@ export function generateGqlormBackendContent(
 
   for (let i = 0; i < models.length; i++) {
     const model = models[i]
-    const selectObj = model.fields.map((f) => `${f.name}: true`).join(', ')
+    const selectObj = model.selectFields
+      .map((f) => `${f.name}: true`)
+      .join(', ')
 
-    const hasUserField = model.fields.some(
-      (f) => f.name === config.membershipUserField,
-    )
-    const hasOrgField = model.fields.some(
-      (f) => f.name === config.membershipOrganizationField,
-    )
-    // The Membership model is exempt from org-scoping: it is the authoritative
-    // source of org membership data, so scoping it by org would be a
-    // self-referential N+1 (querying memberships to scope the membership query).
-    const isMembershipModel = model.camelName === config.membershipModelCamel
-    const useOrgScoping =
-      hasOrgField && config.membershipModelExists && !isMembershipModel
+    const { read } = model.access
+    // Queries for public models return all records, no matter who owns them
+    const hasUserField = read === 'scoped' && model.access.hasUserField
+    const useOrgScoping = read === 'scoped' && model.access.useOrgScoping
+    const contextArg = read === 'public' ? '_context' : 'context'
 
     // findMany resolver
     lines.push(
-      `      ${model.pluralName}: async (_root: unknown, _args: unknown, ${hasUserField || useOrgScoping ? 'context' : '_context'}: GqlormContext) => {`,
+      `      ${model.pluralName}: async (_root: unknown, _args: unknown, ${contextArg}: GqlormContext) => {`,
     )
 
     if (hasUserField || useOrgScoping) {
-      lines.push('        if (!context.currentUser) {')
-      lines.push(
-        `          throw new AuthenticationError("You don't have permission to do that.")`,
-      )
-      lines.push('        }')
-      lines.push("        const currentUserId = context.currentUser['id']")
-      lines.push(
-        '        if (currentUserId === undefined || currentUserId === null) {',
-      )
-      lines.push(
-        `          throw new AuthenticationError("Could not determine the current user's ID.")`,
-      )
-      lines.push('        }')
+      pushAuthCheck(lines, { needsUserId: true })
       lines.push('        const where: Record<string, unknown> = {}')
 
       if (hasUserField) {
@@ -906,6 +1128,10 @@ export function generateGqlormBackendContent(
       lines.push(`          select: { ${selectObj} },`)
       lines.push('        })')
     } else {
+      if (read !== 'public') {
+        pushAuthCheck(lines, { needsUserId: false })
+      }
+
       lines.push(`        return db.${model.camelName}.findMany({`)
       lines.push(`          select: { ${selectObj} },`)
       lines.push('        })')
@@ -918,23 +1144,11 @@ export function generateGqlormBackendContent(
       const idFieldName = model.idField.name
       const tsType = graphqlTypeToTsType(model.idField.graphqlType)
       lines.push(
-        `      ${model.camelName}: async (_root: unknown, { ${idFieldName} }: { ${idFieldName}: ${tsType} }, ${hasUserField || useOrgScoping ? 'context' : '_context'}: GqlormContext) => {`,
+        `      ${model.camelName}: async (_root: unknown, { ${idFieldName} }: { ${idFieldName}: ${tsType} }, ${contextArg}: GqlormContext) => {`,
       )
 
-      if (hasUserField || useOrgScoping) {
-        lines.push('        if (!context.currentUser) {')
-        lines.push(
-          `          throw new AuthenticationError("You don't have permission to do that.")`,
-        )
-        lines.push('        }')
-        lines.push("        const currentUserId = context.currentUser['id']")
-        lines.push(
-          '        if (currentUserId === undefined || currentUserId === null) {',
-        )
-        lines.push(
-          `          throw new AuthenticationError("Could not determine the current user's ID.")`,
-        )
-        lines.push('        }')
+      if (read !== 'public') {
+        pushAuthCheck(lines, { needsUserId: read === 'scoped' })
       }
 
       lines.push('')
@@ -995,106 +1209,82 @@ export function generateGqlormBackendContent(
   }
 
   lines.push('    },')
-  lines.push('    Mutation: {')
+
+  if (anyModelHasMutations) {
+    lines.push('    Mutation: {')
+  }
 
   for (const model of models) {
-    if (!model.idField) {
-      // Mutations are only generated for models with a unique ID field.
+    const { hasUserField, useOrgScoping, canCreate, canUpdate, canDelete } =
+      model.access
+
+    const selectObj = model.selectFields
+      .map((f) => `${f.name}: true`)
+      .join(', ')
+
+    if (canCreate) {
+      lines.push(
+        `      create${model.modelName}: async (_root: unknown, { input }: { input: Record<string, unknown> }, context: GqlormContext) => {`,
+      )
+
+      pushAuthCheck(lines, { needsUserId: true })
+      lines.push('        const data: Record<string, unknown> = { ...input }')
+
+      if (hasUserField) {
+        lines.push(
+          `        data['${config.membershipUserField}'] = currentUserId`,
+        )
+      }
+
+      if (useOrgScoping) {
+        lines.push(
+          `        const organizationId = data['${config.membershipOrganizationField}']`,
+        )
+        lines.push(
+          '        if (organizationId === undefined || organizationId === null) {',
+        )
+        lines.push(
+          `          throw new ForbiddenError('Organization membership is required for this operation')`,
+        )
+        lines.push('        }')
+        lines.push(
+          `        const membership = await db.${config.membershipModelCamel}.findFirst({`,
+        )
+        lines.push('          where: {')
+        lines.push(`            ${config.membershipUserField}: currentUserId,`)
+        lines.push(
+          `            ${config.membershipOrganizationField}: organizationId,`,
+        )
+        lines.push('          },')
+        lines.push('        })')
+        lines.push('        if (!membership) {')
+        lines.push(
+          `          throw new ForbiddenError('Not authorized to access this resource')`,
+        )
+        lines.push('        }')
+      }
+
+      lines.push(`        return db.${model.camelName}.create({`)
+      lines.push('          data,')
+      lines.push(`          select: { ${selectObj} },`)
+      lines.push('        })')
+      lines.push('      },')
+    }
+
+    // Mutations are only generated for models with a unique ID field.
+    if (!model.idField || !canDelete) {
       continue
     }
 
-    const selectObj = model.fields.map((f) => `${f.name}: true`).join(', ')
-    const hasUserField = model.fields.some(
-      (f) => f.name === config.membershipUserField,
-    )
-    const hasOrgField = model.fields.some(
-      (f) => f.name === config.membershipOrganizationField,
-    )
-    const isMembershipModel = model.camelName === config.membershipModelCamel
-    const useOrgScoping =
-      hasOrgField && config.membershipModelExists && !isMembershipModel
     const idFieldName = model.idField.name
     const idTsType = graphqlTypeToTsType(model.idField.graphqlType)
-    lines.push(
-      `      create${model.modelName}: async (_root: unknown, { input }: { input: Record<string, unknown> }, ${hasUserField || useOrgScoping ? 'context' : '_context'}: GqlormContext) => {`,
-    )
 
-    if (hasUserField || useOrgScoping) {
-      lines.push('        if (!context.currentUser) {')
+    if (canUpdate) {
       lines.push(
-        `          throw new AuthenticationError("You don't have permission to do that.")`,
+        `      update${model.modelName}: async (_root: unknown, { ${idFieldName}, input }: { ${idFieldName}: ${idTsType}; input: Record<string, unknown> }, context: GqlormContext) => {`,
       )
-      lines.push('        }')
-      lines.push("        const currentUserId = context.currentUser['id']")
-      lines.push(
-        '        if (currentUserId === undefined || currentUserId === null) {',
-      )
-      lines.push(
-        `          throw new AuthenticationError("Could not determine the current user's ID.")`,
-      )
-      lines.push('        }')
-    }
 
-    lines.push('        const data: Record<string, unknown> = { ...input }')
-
-    if (hasUserField) {
-      lines.push(
-        `        data['${config.membershipUserField}'] = currentUserId`,
-      )
-    }
-
-    if (useOrgScoping) {
-      lines.push(
-        `        const organizationId = data['${config.membershipOrganizationField}']`,
-      )
-      lines.push(
-        '        if (organizationId === undefined || organizationId === null) {',
-      )
-      lines.push(
-        `          throw new ForbiddenError('Organization membership is required for this operation')`,
-      )
-      lines.push('        }')
-      lines.push(
-        `        const membership = await db.${config.membershipModelCamel}.findFirst({`,
-      )
-      lines.push('          where: {')
-      lines.push(`            ${config.membershipUserField}: currentUserId,`)
-      lines.push(
-        `            ${config.membershipOrganizationField}: organizationId,`,
-      )
-      lines.push('          },')
-      lines.push('        })')
-      lines.push('        if (!membership) {')
-      lines.push(
-        `          throw new ForbiddenError('Not authorized to access this resource')`,
-      )
-      lines.push('        }')
-    }
-
-    lines.push(`        return db.${model.camelName}.create({`)
-    lines.push('          data,')
-    lines.push(`          select: { ${selectObj} },`)
-    lines.push('        })')
-    lines.push('      },')
-
-    lines.push(
-      `      update${model.modelName}: async (_root: unknown, { ${idFieldName}, input }: { ${idFieldName}: ${idTsType}; input: Record<string, unknown> }, ${hasUserField || useOrgScoping ? 'context' : '_context'}: GqlormContext) => {`,
-    )
-
-    if (hasUserField || useOrgScoping) {
-      lines.push('        if (!context.currentUser) {')
-      lines.push(
-        `          throw new AuthenticationError("You don't have permission to do that.")`,
-      )
-      lines.push('        }')
-      lines.push("        const currentUserId = context.currentUser['id']")
-      lines.push(
-        '        if (currentUserId === undefined || currentUserId === null) {',
-      )
-      lines.push(
-        `          throw new AuthenticationError("Could not determine the current user's ID.")`,
-      )
-      lines.push('        }')
+      pushAuthCheck(lines, { needsUserId: true })
       lines.push(
         `        const existingRecord = await db.${model.camelName}.findUnique({`,
       )
@@ -1157,33 +1347,20 @@ export function generateGqlormBackendContent(
         )
         lines.push('        }')
       }
-    }
 
-    if (!(hasUserField || useOrgScoping)) {
-      lines.push(
-        `        const existingRecord = await db.${model.camelName}.findUnique({`,
-      )
+      lines.push(`        return db.${model.camelName}.update({`)
       lines.push(`          where: { ${idFieldName} },`)
+      lines.push('          data,')
       lines.push(`          select: { ${selectObj} },`)
       lines.push('        })')
-      lines.push('        if (!existingRecord) {')
-      lines.push(
-        `          throw new ForbiddenError('Not authorized to access this resource')`,
-      )
-      lines.push('        }')
-      lines.push('        const data: Record<string, unknown> = { ...input }')
+      lines.push('      },')
     }
-    lines.push(`        return db.${model.camelName}.update({`)
-    lines.push(`          where: { ${idFieldName} },`)
-    lines.push('          data,')
-    lines.push(`          select: { ${selectObj} },`)
-    lines.push('        })')
-    lines.push('      },')
 
     lines.push(
-      `      delete${model.modelName}: async (_root: unknown, { ${idFieldName} }: { ${idFieldName}: ${idTsType} }, ${hasUserField || useOrgScoping ? 'context' : '_context'}: GqlormContext) => {`,
+      `      delete${model.modelName}: async (_root: unknown, { ${idFieldName} }: { ${idFieldName}: ${idTsType} }, context: GqlormContext) => {`,
     )
 
+    pushAuthCheck(lines, { needsUserId: true })
     lines.push(
       `        const existingRecord = await db.${model.camelName}.findUnique({`,
     )
@@ -1196,48 +1373,32 @@ export function generateGqlormBackendContent(
     )
     lines.push('        }')
 
-    if (hasUserField || useOrgScoping) {
-      lines.push('        if (!context.currentUser) {')
+    if (hasUserField) {
       lines.push(
-        `          throw new AuthenticationError("You don't have permission to do that.")`,
+        `        if (existingRecord.${config.membershipUserField} !== currentUserId) {`,
+      )
+      lines.push(
+        `          throw new ForbiddenError('Not authorized to access this resource')`,
       )
       lines.push('        }')
-      lines.push("        const currentUserId = context.currentUser['id']")
+    }
+
+    if (useOrgScoping) {
       lines.push(
-        '        if (currentUserId === undefined || currentUserId === null) {',
+        `        const membership = await db.${config.membershipModelCamel}.findFirst({`,
       )
+      lines.push('          where: {')
+      lines.push(`            ${config.membershipUserField}: currentUserId,`)
       lines.push(
-        `          throw new AuthenticationError("Could not determine the current user's ID.")`,
+        `            ${config.membershipOrganizationField}: existingRecord.${config.membershipOrganizationField},`,
+      )
+      lines.push('          },')
+      lines.push('        })')
+      lines.push('        if (!membership) {')
+      lines.push(
+        `          throw new ForbiddenError('Not authorized to access this resource')`,
       )
       lines.push('        }')
-
-      if (hasUserField) {
-        lines.push(
-          `        if (existingRecord.${config.membershipUserField} !== currentUserId) {`,
-        )
-        lines.push(
-          `          throw new ForbiddenError('Not authorized to access this resource')`,
-        )
-        lines.push('        }')
-      }
-
-      if (useOrgScoping) {
-        lines.push(
-          `        const membership = await db.${config.membershipModelCamel}.findFirst({`,
-        )
-        lines.push('          where: {')
-        lines.push(`            ${config.membershipUserField}: currentUserId,`)
-        lines.push(
-          `            ${config.membershipOrganizationField}: existingRecord.${config.membershipOrganizationField},`,
-        )
-        lines.push('          },')
-        lines.push('        })')
-        lines.push('        if (!membership) {')
-        lines.push(
-          `          throw new ForbiddenError('Not authorized to access this resource')`,
-        )
-        lines.push('        }')
-      }
     }
 
     lines.push(`        return db.${model.camelName}.delete({`)
@@ -1252,10 +1413,25 @@ export function generateGqlormBackendContent(
     lines.pop()
   }
 
-  lines.push('    },')
+  if (anyModelHasMutations) {
+    lines.push('    },')
+  }
+
   lines.push('  }')
   lines.push('}')
   lines.push('')
+
+  // Only import what's used, to avoid TS6133 errors
+  const usedErrors = ['AuthenticationError', 'ForbiddenError'].filter((name) =>
+    lines.some((line) => line.includes(`throw new ${name}(`)),
+  )
+  if (usedErrors.length > 0) {
+    lines.splice(
+      lines.indexOf("import gql from 'graphql-tag'") + 1,
+      0,
+      `import { ${usedErrors.join(', ')} } from '@cedarjs/graphql-server'`,
+    )
+  }
 
   return lines.join('\n')
 }
@@ -1377,25 +1553,16 @@ export async function generateGqlormArtifacts(): Promise<{
       (m) => !existingTypes.has(m.modelName),
     )
 
-    // Warn when org scoping can't be applied because the membership model is missing
-    const anyModelHasOrgField = gqlormModels.some((m) =>
-      m.fields.some((f) => f.name === membershipOrganizationField),
-    )
-    if (anyModelHasOrgField && !membershipModelExists) {
-      console.warn(
-        `[gqlorm] One or more models have a \`${membershipOrganizationField}\` field, ` +
-          `but the membership model "${membershipModel}" was not found in the schema. ` +
-          `Organization-based access scoping will not be applied for these models. ` +
-          `Add a \`${membershipModel}\` model to your schema.prisma or configure ` +
-          `\`experimental.gqlorm.membershipModel\` in cedar.toml.`,
-      )
+    for (const warning of getAccessWarnings(gqlormModels, backendConfig)) {
+      console.warn(warning)
     }
 
-    if (gqlormModels.length > 0) {
-      const backendContent = generateGqlormBackendContent(
-        gqlormModels,
-        backendConfig,
-      )
+    const backendContent = generateGqlormBackendContent(
+      gqlormModels,
+      backendConfig,
+    )
+
+    if (backendContent) {
       fs.mkdirSync(backendOutputDir, { recursive: true })
       fs.writeFileSync(backendOutputPath, backendContent)
       files.push(backendOutputPath)

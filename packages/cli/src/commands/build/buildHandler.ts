@@ -220,15 +220,32 @@ export const handler = async ({
       title: gqlFeaturesTaskTitle,
       task: generate,
     },
-    workspace.includes('web') &&
-      cedarConfig.experimental?.gqlorm?.enabled && {
+    // The compiled api side imports the generated backend from `.cedar/`, which
+    // isn't part of `api/dist`. Docker images that only contain `api/dist` can't
+    // load it, so building just the api side doesn't add a backend. It only
+    // updates one that already exists, to not use outdated access rules.
+    cedarConfig.experimental?.gqlorm?.enabled &&
+      (workspace.includes('web') ||
+        (workspace.includes('api') &&
+          fs.existsSync(
+            path.join(cedarPaths.generated.base, 'gqlorm', 'backend.ts'),
+          ))) && {
         title: 'Generating gqlorm schema...',
         task: async () => {
           const { errors } = await generateGqlormArtifacts()
+
+          // The api build picks up any backend that's already been generated,
+          // so continuing could give the app outdated access rules
           if (errors.length > 0) {
-            for (const { message } of errors) {
-              console.warn(`Warning: ${message}`)
-            }
+            throw new Error(
+              errors
+                .map(({ message, error }) => {
+                  const cause =
+                    error instanceof Error ? error.message : String(error)
+                  return `${message}: ${cause}`
+                })
+                .join('\n'),
+            )
           }
         },
       },

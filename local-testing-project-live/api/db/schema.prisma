@@ -57,6 +57,7 @@ model Contact {
   createdAt DateTime @default(now())
 }
 
+/// @gqlorm public
 model Todo {
   id        Int      @id @default(autoincrement())
   title     String
