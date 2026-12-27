@@ -347,13 +347,15 @@ export function apiTasksList({
 
   const taskList = [
     {
-      title: 'Adding post and user model to prisma',
+      title: 'Adding post, user and user session models to prisma',
       task: async () => {
-        // Need both here since they have a relation
-        const { post, user } = await import('./codemods/models.mts')
+        // Need all of them here since they have relations to each other
+        const { post, user, userSession } =
+          await import('./codemods/models.mts')
 
         await addModel(post)
         await addModel(user)
+        await addModel(userSession)
 
         return exec(
           `${cedarBin} cedar prisma migrate dev --name create_post_user`,

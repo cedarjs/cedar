@@ -129,7 +129,24 @@ describe('detectServerAuth', () => {
       detectServerAuth(
         "import { createAuthDecoder } from '@cedarjs/auth-dbauth-api'\n",
       ),
-    ).toEqual({ decoderPackage: '@cedarjs/auth-dbauth-api', usesFactory: true })
+    ).toEqual({
+      decoderPackage: '@cedarjs/auth-dbauth-api',
+      usesFactory: true,
+      usesSessions: false,
+    })
+  })
+
+  it('recognizes that the decoder uses dbAuth sessions', () => {
+    expect(
+      detectServerAuth(
+        "import { createAuthDecoder } from '@cedarjs/auth-dbauth-api'\n" +
+          'const authDecoder = createAuthDecoder(cookieName, { sessions })\n',
+      ),
+    ).toEqual({
+      decoderPackage: '@cedarjs/auth-dbauth-api',
+      usesFactory: true,
+      usesSessions: true,
+    })
   })
 
   it('recognizes a ready-made decoder', () => {
@@ -140,6 +157,7 @@ describe('detectServerAuth', () => {
     ).toEqual({
       decoderPackage: '@cedarjs/auth-supabase-api',
       usesFactory: false,
+      usesSessions: false,
     })
   })
 
@@ -176,7 +194,11 @@ main()
 
   it('wires the authenticator for a dbAuth app', () => {
     const result = addUploadsPlugin(SERVER, {
-      auth: { decoderPackage: '@cedarjs/auth-dbauth-api', usesFactory: true },
+      auth: {
+        decoderPackage: '@cedarjs/auth-dbauth-api',
+        usesFactory: true,
+        usesSessions: false,
+      },
     })
 
     expect(result).toContain(
@@ -196,9 +218,30 @@ main()
     )
   })
 
+  it('passes the sessions of a dbAuth app to the auth decoder', () => {
+    const result = addUploadsPlugin(SERVER, {
+      auth: {
+        decoderPackage: '@cedarjs/auth-dbauth-api',
+        usesFactory: true,
+        usesSessions: true,
+      },
+    })
+
+    expect(result).toContain(
+      "import { cookieName, getCurrentUser, sessions } from 'src/lib/auth'",
+    )
+    expect(result).toContain(
+      'const authDecoder = createAuthDecoder(cookieName, { sessions })',
+    )
+  })
+
   it('sorts the dbAuth imports into their groups', () => {
     const result = addUploadsPlugin(SERVER, {
-      auth: { decoderPackage: '@cedarjs/auth-dbauth-api', usesFactory: true },
+      auth: {
+        decoderPackage: '@cedarjs/auth-dbauth-api',
+        usesFactory: true,
+        usesSessions: false,
+      },
     })
 
     expect(importSection(result))
@@ -308,7 +351,11 @@ import { targets } from 'src/lib/uploads'
 
   it('wires the authenticator for a provider that exports authDecoder', () => {
     const result = addUploadsPlugin(SERVER, {
-      auth: { decoderPackage: '@cedarjs/auth-clerk-api', usesFactory: false },
+      auth: {
+        decoderPackage: '@cedarjs/auth-clerk-api',
+        usesFactory: false,
+        usesSessions: false,
+      },
     })
 
     expect(result).toContain(
@@ -341,7 +388,11 @@ main()
 `
 
     const result = addUploadsPlugin(custom, {
-      auth: { decoderPackage: '@cedarjs/auth-dbauth-api', usesFactory: true },
+      auth: {
+        decoderPackage: '@cedarjs/auth-dbauth-api',
+        usesFactory: true,
+        usesSessions: false,
+      },
     })
 
     expect(result).toBe(`import { createServer } from '@cedarjs/api-server'
@@ -361,6 +412,7 @@ async function main() {
 ${uploadsServerRegistration(custom, {
   decoderPackage: '@cedarjs/auth-dbauth-api',
   usesFactory: true,
+  usesSessions: false,
 })}
   await server.start()
 }

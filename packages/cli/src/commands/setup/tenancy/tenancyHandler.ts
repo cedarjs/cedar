@@ -322,8 +322,12 @@ export const handler = async ({ tenantField, force }: TenancyOptions) => {
           const transformResult = await runTransform({
             transformPath: path.join(import.meta.dirname, 'dbCodemod.js'),
             targetPaths: [dbPath],
-            options:
-              tenantField !== DEFAULT_TENANT_FIELD ? { tenantField } : {},
+            options: {
+              ...(tenantField !== DEFAULT_TENANT_FIELD && { tenantField }),
+              ...(hasModel(preflightSchema, 'UserSession') && {
+                userSession: true,
+              }),
+            },
           })
 
           if (transformResult.error) {
@@ -745,7 +749,8 @@ export const handler = async ({ tenantField, force }: TenancyOptions) => {
              then ${c.highlight(dataMigrateCommand)} to give every existing user a
              default organization.
           2. \`db.ts\`'s tenancy extension scopes every model except
-             User/Organization/Membership. For each existing model (e.g.
+             User/Organization/Membership (and dbAuth's UserSession, if you
+             have it). For each existing model (e.g.
              Contact) whose rows belong to one organization, add
              ${c.highlight('organizationId String')} plus ${c.highlight('@@index([organizationId])')} to it in
              schema.prisma, and switch its fields from ${c.highlight('@requireAuth')}

@@ -52,6 +52,18 @@ model User {
   salt                String
   resetToken          String?
   resetTokenExpiresAt DateTime?
+  sessions            UserSession[]
+}
+
+model UserSession {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent String?
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([userId])
 }
 
 // highlight-start

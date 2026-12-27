@@ -16,12 +16,16 @@ import { isBuiltin } from 'node:module'
 export interface UploadsServerAuth {
   decoderPackage: string
   usesFactory: boolean
+  /** The auth decoder is created with the app's dbAuth `sessions` */
+  usesSessions: boolean
 }
 
 const START_LINE = /^([ \t]*)await server\.start\(\)/m
 
 const FACTORY_IMPORT =
   /import\s*\{[^}]*\bcreateAuthDecoder\b[^}]*\}\s*from\s*['"](@cedarjs\/auth-[a-z0-9-]+-api)['"]/
+const FACTORY_CALL_WITH_SESSIONS =
+  /\bcreateAuthDecoder\(\s*cookieName\s*,\s*\{\s*sessions\s*,?\s*\}/
 const DECODER_IMPORT =
   /import\s*\{[^}]*\bauthDecoder\b[^}]*\}\s*from\s*['"](@cedarjs\/auth-[a-z0-9-]+-api)['"]/
 
@@ -36,13 +40,21 @@ export function detectServerAuth(
   const factory = FACTORY_IMPORT.exec(graphqlSource)
 
   if (factory) {
-    return { decoderPackage: factory[1], usesFactory: true }
+    return {
+      decoderPackage: factory[1],
+      usesFactory: true,
+      usesSessions: FACTORY_CALL_WITH_SESSIONS.test(graphqlSource),
+    }
   }
 
   const decoder = DECODER_IMPORT.exec(graphqlSource)
 
   if (decoder) {
-    return { decoderPackage: decoder[1], usesFactory: false }
+    return {
+      decoderPackage: decoder[1],
+      usesFactory: false,
+      usesSessions: false,
+    }
   }
 
   return null
@@ -150,6 +162,10 @@ export function uploadsServerImports(
 
     if (auth.usesFactory && !hasBinding(source, 'authDecoder')) {
       authNames.unshift('cookieName')
+
+      if (auth.usesSessions) {
+        authNames.push('sessions')
+      }
     }
 
     specs.push({ names: authNames, from: 'src/lib/auth' })
@@ -322,9 +338,12 @@ export function uploadsServerRegistration(
 `
   }
 
+  const decoderArgs = auth.usesSessions
+    ? 'cookieName, { sessions }'
+    : 'cookieName'
   const decoder =
     auth.usesFactory && !hasBinding(source, 'authDecoder')
-      ? '  const authDecoder = createAuthDecoder(cookieName)\n\n'
+      ? `  const authDecoder = createAuthDecoder(${decoderArgs})\n\n`
       : ''
 
   return `${decoder}  await server.register(cedarUploadsPlugin, {

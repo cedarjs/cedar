@@ -25,6 +25,18 @@ export const user = `model User {
   resetTokenExpiresAt DateTime?
   roles               String?
   posts               Post[]
+  sessions            UserSession[]
+}`
+
+export const userSession = `model UserSession {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent String?
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([userId])
 }`
 
 export const produce = `model Produce {

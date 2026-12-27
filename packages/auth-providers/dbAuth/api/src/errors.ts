@@ -352,3 +352,31 @@ export class IdentityNotConfirmedError extends DbAuthError {
     this.name = 'IdentityNotConfirmedError'
   }
 }
+
+/** Thrown when a session has to be looked up in the database, but can't be */
+export class UncheckedSessionError extends Error {
+  constructor() {
+    super(
+      'This session is saved in the database, and has to be looked up there to ' +
+        "know that it hasn't ended. Pass `sessions` from `api/src/lib/auth` to " +
+        'what is reading the session: `createAuthDecoder(cookieName, { sessions })`, ' +
+        '`OAuthHandler` or `initDbAuthMiddleware()`. In your own code, replace ' +
+        '`dbAuthSession()` with `await sessions.read(request)`. See ' +
+        'https://cedarjs.com/docs/auth/dbauth#ending-sessions',
+    )
+    this.name = 'UncheckedSessionError'
+  }
+}
+
+export class SessionModelNotFoundError extends Error {
+  constructor(modelAccessor: string) {
+    super(
+      `dbAuth can't find \`db.${modelAccessor}\`, which is where sessions are ` +
+        'saved. Add the model to `schema.prisma` and run `yarn cedar prisma ' +
+        'migrate dev`. If the model has another name, change `modelAccessor` in ' +
+        '`createSessions()`. See ' +
+        'https://cedarjs.com/docs/auth/dbauth#ending-sessions',
+    )
+    this.name = 'SessionModelNotFoundError'
+  }
+}

@@ -19,12 +19,13 @@ model User {
   salt                String
   resetToken          String?
   resetTokenExpiresAt DateTime?
+  sessions            UserSession[]
   // highlight-next-line
   roles               String
 }
 ```
 
-If the `id` of your `User` model is an `Int` (for example because you started from the [Cedar Tutorial repo](https://github.com/cedarjs/cedar-tutorial)), change it to `String @id @default(uuid())` as above, so that the ids of new users can't be guessed or counted. Once the migration below has been applied, log in again, since your current session holds the numeric id.
+If the `id` of your `User` model is an `Int` (for example because you started from the [Cedar Tutorial repo](https://github.com/cedarjs/cedar-tutorial)), change it to `String @id @default(uuid())` as above, so that the ids of new users can't be guessed or counted. If you have a `UserSession` model, change its `userId` to a `String` too. Once the migration below has been applied, log in again, since your current session holds the numeric id.
 
 Next we'll (try) to migrate the database:
 
@@ -51,6 +52,7 @@ model User {
   salt                String
   resetToken          String?
   resetTokenExpiresAt DateTime?
+  sessions            UserSession[]
   // highlight-next-line
   roles               String @default("moderator")
 }

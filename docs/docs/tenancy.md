@@ -135,7 +135,8 @@ immediately to every model that already existed before `setup tenancy` ran: each
 one is tenant-owned as soon as setup finishes, so its queries throw
 `TenantScopeError` until you either give it `organizationId String` plus
 `@@index([organizationId])`, or add it to `allExcept` because it's meant to stay
-global.
+global. If you have dbAuth's `UserSession` model, `setup tenancy` adds
+`userSession` to the list.
 
 ### Behavior
 

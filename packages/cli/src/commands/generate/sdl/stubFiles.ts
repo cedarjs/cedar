@@ -8,6 +8,7 @@ import { getPaths } from '@cedarjs/project-config'
 
 import { writeFile } from '../../../lib/index.js'
 import { getSchema } from '../../../lib/schemaHelpers.js'
+import { redactedModelFields } from '../helpers.js'
 
 const STUB_HASH_MARKER = '@cedar-generator-stub-hash'
 const STUB_HASH_MARKER_REGEX = new RegExp(
@@ -135,11 +136,18 @@ export async function missingRelatedModels(
       continue
     }
 
+    const redactedFields = redactedModelFields(model.fields)
+
     for (const field of model.fields) {
-      // Only fields with a `relationName` are actual relations to other
+      // Redacted fields aren't in the generated SDL, so it doesn't need a type
+      // for them. Only fields with a `relationName` are actual relations to other
       // models (`kind === 'object'` alone would also match Prisma composite
       // types, which aren't models)
-      if (!field.relationName || seen.has(field.type)) {
+      if (
+        !field.relationName ||
+        redactedFields.includes(field.name) ||
+        seen.has(field.type)
+      ) {
         continue
       }
 

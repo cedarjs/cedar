@@ -473,9 +473,7 @@ const modelRelatedVariables = (model: ScaffoldModel) => {
 
   // The SDL generator excludes these fields from the GraphQL schema, so
   // cells, forms and display pages must not reference them either
-  const redactedFields = redactedModelFields(
-    model.fields.map((field) => field.name),
-  )
+  const redactedFields = redactedModelFields(model.fields)
 
   const columns = model.fields
     .filter((field) => field.kind !== 'object')

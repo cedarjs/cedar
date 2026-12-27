@@ -113,6 +113,18 @@ export type AuthContextPayload = [
   },
 ]
 
+/**
+ * Turns the token, or the cookies, in a request into what `getCurrentUser()` gets
+ * as its first argument.
+ *
+ * Returns `null` if it can't tell who the user is, for example because the request
+ * uses another auth provider. The next decoder is then tried, and
+ * `getCurrentUser()` is called even if there are no more decoders.
+ *
+ * Returns `false` if it knows that nobody is logged in, for example because the
+ * session has ended. The request is then handled like one without any
+ * credentials, and `getCurrentUser()` isn't called.
+ */
 export type Decoder = (
   token: string,
   type: string,
@@ -122,11 +134,12 @@ export type Decoder = (
     request?: Request
     context?: LambdaContext
   },
-) => Promise<Decoded>
+) => Promise<Decoded | false>
 
 /**
  * Get the authorization information from the request headers and request context.
- * @returns [decoded, { type, schema, token }, { event, context }]
+ * @returns [decoded, { type, schema, token }, { event, context }], or `undefined`
+ * if the request has no credentials, or if a decoder says that nobody is logged in
  **/
 export const getAuthenticationContext = async ({
   authDecoder,
@@ -182,7 +195,7 @@ export const getAuthenticationContext = async ({
     authDecoders = [authDecoder]
   }
 
-  let decoded = null
+  let decoded: Decoded = null
 
   const normalizedEvent = isFetchApiRequest(event)
     ? await requestToBaseEvent(event)
@@ -191,11 +204,17 @@ export const getAuthenticationContext = async ({
 
   let i = 0
   while (!decoded && i < authDecoders.length) {
-    decoded = await authDecoders[i](token, type, {
+    const result = await authDecoders[i](token, type, {
       event: normalizedEvent,
       request: underlyingRequest,
       context,
     })
+
+    if (result === false) {
+      return undefined
+    }
+
+    decoded = result
     i++
   }
 

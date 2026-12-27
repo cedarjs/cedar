@@ -981,6 +981,43 @@ passwordValidation: (password) => {
 It's used when users sign up, reset their password or change it. Users with a
 shorter password can still log in.
 
+## dbAuth can end sessions
+
+dbAuth can save every login in your database, so that a session can be ended
+before its cookie expires:
+
+- When a user logs out, their session ends on the server too.
+- When a user changes their password, they are logged out in all other browsers.
+  When they reset it, they are logged out everywhere.
+- Your services can list and end the sessions of a user, for a page where users
+  log out their other devices, or when you block someone:
+
+```ts
+import { sessions } from 'src/lib/auth'
+
+export const mySessions = () => sessions.list(context.currentUser!.id)
+
+export const endSession = ({ id }: { id: string }) => {
+  return sessions.end({ id, userId: context.currentUser!.id })
+}
+
+export const endOtherSessions = () => sessions.endOthers(context.request)
+```
+
+See [Ending Sessions](https://cedarjs.com/docs/auth/dbauth#ending-sessions) in the
+dbAuth docs.
+
+### Upgrading
+
+New apps get this from `yarn cedar setup auth dbAuth`. Existing apps work without
+it, and we recommend that you add it. You need a `UserSession` model and to pass
+`sessions` to `DbAuthHandler` and `createAuthDecoder()`. All users have to log in
+again once. See
+[Adding It to an Existing App](https://cedarjs.com/docs/auth/dbauth#adding-it-to-an-existing-app).
+
+A custom auth decoder can return `false` to say that nobody is logged in.
+`getCurrentUser()` isn't called for that request.
+
 ## dbAuth tells you why a call failed
 
 When a dbAuth call fails, the result has an `errorCode` next to `error`. You can

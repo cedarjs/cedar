@@ -18,6 +18,7 @@ import {
   webAuthnCreateUserModelTask as webAuthnOauthCreateUserModelTask,
   webAuthnOauthNotes,
 } from './oauth.setupData.js'
+import { libAuthExportsSessions } from './sessions.setupData.js'
 import type { Args } from './setup.js'
 import {
   notes,
@@ -244,22 +245,30 @@ export const createAuthDecoderFunction = {
       throw new Error('Could not find your graphql file path')
     }
 
-    const authDecoderCreation =
-      'const authDecoder = createAuthDecoder(cookieName)'
+    // The project can have a `lib/auth` file that the user chose to keep, with no
+    // `sessions` in it
+    const useSessions = libAuthExportsSessions()
+    const authDecoderCreation = useSessions
+      ? 'const authDecoder = createAuthDecoder(cookieName, { sessions })'
+      : 'const authDecoder = createAuthDecoder(cookieName)'
+    const existingAuthDecoderCreation =
+      /^const authDecoder = createAuthDecoder\(cookieName\b.*\)/m
 
     const content = fs.readFileSync(graphqlPath, 'utf-8')
 
     let newContent = content.replace(
-      'import { getCurrentUser } from',
-      'import { cookieName, getCurrentUser } from',
+      /import \{ (?:cookieName, )?getCurrentUser \} from/,
+      useSessions
+        ? 'import { cookieName, getCurrentUser, sessions } from'
+        : 'import { cookieName, getCurrentUser } from',
     )
 
-    const authDecoderCreationRegexp = new RegExp(
-      '^' + escapeRegExp(authDecoderCreation),
-      'm',
-    )
-
-    if (!authDecoderCreationRegexp.test(newContent)) {
+    if (existingAuthDecoderCreation.test(newContent)) {
+      newContent = newContent.replace(
+        'const authDecoder = createAuthDecoder(cookieName)',
+        authDecoderCreation,
+      )
+    } else {
       newContent = newContent.replace(
         'export const handler = createGraphQLHandler({',
         authDecoderCreation +
@@ -274,9 +283,4 @@ export const createAuthDecoderFunction = {
 
     fs.writeFileSync(graphqlPath, newContent)
   },
-}
-
-// https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_Expressions#escaping
-function escapeRegExp(str: string) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') // $& means the whole matched string
 }

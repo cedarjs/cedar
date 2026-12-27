@@ -16,6 +16,7 @@ import {
   decryptSession,
   getSession,
 } from '@cedarjs/auth-dbauth-api'
+import type { DbAuthSessions } from '@cedarjs/auth-dbauth-api'
 import { OAuthHandler } from '@cedarjs/auth-dbauth-oauth'
 import type {
   OAuthHandlerOptions,
@@ -186,6 +187,59 @@ describe('dbAuthMiddleware', () => {
     // Allow react render, because body is not defined, and status code not redirect
     expect(res).toHaveProperty('body', undefined)
     expect(res).toHaveProperty('status', 200)
+  })
+
+  describe('with sessions', () => {
+    const run = async (read: DbAuthSessions['read']) => {
+      const getCurrentUser = vi.fn(async () => ({ id: 'user-1' }))
+      const [middleware] = initDbAuthMiddleware({
+        getCurrentUser,
+        dbAuthHandler: vi.fn(),
+        sessions: {
+          read,
+          current: vi.fn(),
+          list: vi.fn(),
+          create: vi.fn(),
+          end: vi.fn(),
+          endCurrent: vi.fn(),
+          endOthers: vi.fn(),
+          endAll: vi.fn(),
+        },
+      })
+      const req = new MiddlewareRequest(
+        new Request('http://localhost:8911', {
+          headers: { Cookie: 'session=encrypted;auth-provider=dbAuth' },
+        }),
+      )
+      const res = await middleware(req, MiddlewareResponse.next())
+
+      return { req, res, getCurrentUser }
+    }
+
+    it('logs the user in when the session is in the database', async () => {
+      const { req } = await run(async () => ({ id: 'user-1' }))
+
+      expect(req.serverAuthState.get().isAuthenticated).toBe(true)
+    })
+
+    it('removes the cookies when the session has ended', async () => {
+      const { req, res, getCurrentUser } = await run(async () => null)
+
+      expect(getCurrentUser).not.toHaveBeenCalled()
+      expect(req.serverAuthState.get().isAuthenticated).toBe(false)
+      expect(res?.toResponse().headers.getSetCookie()).toEqual([
+        expect.stringMatching(/^session=;/),
+        expect.stringMatching(/^auth-provider=;/),
+      ])
+    })
+
+    it('does not hide that the database is down', async () => {
+      const read = async () => {
+        throw new Error("Can't reach the database")
+      }
+
+      await expect(run(read)).rejects.toThrow("Can't reach the database")
+    })
   })
 
   it('handles a currentUser request', async () => {

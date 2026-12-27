@@ -66,6 +66,7 @@ vi.mock('@cedarjs/cli-helpers/paths', () => {
   return {
     getPaths: () => ({
       base: cedarProjectPath,
+      api: { lib: path.join(cedarProjectPath, 'api/src/lib') },
     }),
   }
 })
@@ -170,6 +171,65 @@ export const handler = createGraphQLHandler({
     const updatedGraphqlTs2 =
       vol.toJSON()[cedarProjectPath + '/api/src/functions/graphql.ts']
     expect(updatedGraphqlTs).toEqual(updatedGraphqlTs2)
+  })
+
+  describe('createAuthDecoderFunction with sessions', () => {
+    const graphqlTsPath = 'api/src/functions/graphql.ts'
+    const libAuthTsPath = 'api/src/lib/auth.ts'
+    const libAuthWithSessions =
+      "export const cookieName = 'session_%port%'\n" +
+      'export const sessions = createSessions({ db })\n'
+    const expectedGraphqlTs = `import { cookieName, getCurrentUser, sessions } from 'src/lib/auth'
+
+const authDecoder = createAuthDecoder(cookieName, { sessions })
+
+export const handler = createGraphQLHandler({
+  authDecoder,
+  getCurrentUser,
+})
+`
+
+    const runTask = (graphqlTs: string, libAuthTs: string) => {
+      vol.fromJSON(
+        { [graphqlTsPath]: graphqlTs, [libAuthTsPath]: libAuthTs },
+        cedarProjectPath,
+      )
+      createAuthDecoderFunction.task()
+
+      return vol.toJSON()[path.join(cedarProjectPath, graphqlTsPath)] ?? ''
+    }
+
+    it('passes the sessions from lib/auth to the auth decoder', () => {
+      const graphqlTs = `import { getCurrentUser } from 'src/lib/auth'
+
+export const handler = createGraphQLHandler({
+  authDecoder,
+  getCurrentUser,
+})
+`
+
+      const updated = runTask(graphqlTs, libAuthWithSessions)
+
+      expect(updated).toEqual(expectedGraphqlTs)
+      expect(runTask(updated, libAuthWithSessions)).toEqual(updated)
+    })
+
+    it('adds the sessions to an existing auth decoder', () => {
+      const graphqlTs = expectedGraphqlTs
+        .replace(', sessions }', ' }')
+        .replace(', { sessions }', '')
+
+      expect(runTask(graphqlTs, libAuthWithSessions)).toEqual(expectedGraphqlTs)
+    })
+
+    it('does not use sessions that lib/auth does not export', () => {
+      const graphqlTs = expectedGraphqlTs
+        .replace(', sessions }', ' }')
+        .replace(', { sessions }', '')
+      const libAuthTs = "export const cookieName = 'session_%port%'\n"
+
+      expect(runTask(graphqlTs, libAuthTs)).toEqual(graphqlTs)
+    })
   })
 
   it('prompts to generate pages', async () => {

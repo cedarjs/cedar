@@ -765,7 +765,7 @@ The `useRequireAuth` wrapper configures your handler's `context` so that you can
 
 - import `useRequireAuth` from `@cedarjs/graphql-server`
 - import your app's custom `getCurrentUser` and the `isAuthenticated` check from `src/lib/auth`
-- import your auth provider's `authDecoder`
+- import your auth provider's `authDecoder`. For dbAuth, create it with `createAuthDecoder()` like in `api/src/functions/graphql.ts`
 - implement your serverless function as you would, but do not `export` it (see `myHandler` below).
 - pass your implementation, `getCurrentUser` and `authDecoder` to the `useRequireAuth` wrapper and export its return
 - check if the user `isAuthenticated()` and, if not, handle the unauthenticated case by returning a `401` status code (for example)
@@ -774,12 +774,17 @@ The `useRequireAuth` wrapper configures your handler's `context` so that you can
 import type { APIGatewayEvent, Context } from 'aws-lambda'
 
 // highlight-next-line
-import { authDecoder } from '@cedarjs/auth-dbauth-api'
+import { createAuthDecoder } from '@cedarjs/auth-dbauth-api'
 // highlight-next-line
 import { useRequireAuth } from '@cedarjs/graphql-server'
 
 // highlight-next-line
-import { getCurrentUser, isAuthenticated } from 'src/lib/auth'
+import {
+  cookieName,
+  getCurrentUser,
+  isAuthenticated,
+  sessions,
+} from 'src/lib/auth'
 import { logger } from 'src/lib/logger'
 
 const myHandler = async (event: APIGatewayEvent, context: Context) => {
@@ -812,7 +817,7 @@ const myHandler = async (event: APIGatewayEvent, context: Context) => {
 export const handler = useRequireAuth({
   handlerFn: myHandler,
   getCurrentUser,
-  authDecoder,
+  authDecoder: createAuthDecoder(cookieName, { sessions }),
 })
 ```
 

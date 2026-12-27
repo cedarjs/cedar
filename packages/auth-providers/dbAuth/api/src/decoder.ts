@@ -2,12 +2,29 @@ import type { APIGatewayProxyEvent } from 'aws-lambda'
 
 import type { Decoder } from '@cedarjs/api'
 
+import type { DbAuthSessions } from './sessions.js'
 import { dbAuthSession } from './shared.js'
 
-export const createAuthDecoder = (cookieNameTemplate: string): Decoder => {
+export interface AuthDecoderOptions {
+  /**
+   * The return value of `createSessions()`. Pass it here if you pass it to
+   * `DbAuthHandler`
+   */
+  sessions?: DbAuthSessions
+}
+
+export const createAuthDecoder = (
+  cookieNameTemplate: string,
+  { sessions }: AuthDecoderOptions = {},
+): Decoder => {
   return async (_token, type, req) => {
     if (type !== 'dbAuth') {
       return null
+    }
+
+    if (sessions) {
+      // `false` means that nobody is logged in
+      return (await sessions.read(req.event)) ?? false
     }
 
     const session = dbAuthSession(req.event, cookieNameTemplate)

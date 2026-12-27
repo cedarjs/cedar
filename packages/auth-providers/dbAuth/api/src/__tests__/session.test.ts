@@ -205,14 +205,14 @@ describe('createLoginResponse()', () => {
     salt: 'salty',
   }
 
-  it('returns the sanitized user as the body', () => {
-    const [body] = createLoginResponse(user, { expiresAt: 'now' })
+  it('returns the sanitized user as the body', async () => {
+    const [body] = await createLoginResponse(user, { expiresAt: 'now' })
 
     expect(body).toEqual({ id: 9, email: 'rob@cedarjs.com' })
   })
 
-  it('honors a custom `allowedUserFields` list', () => {
-    const [body] = createLoginResponse(user, {
+  it('honors a custom `allowedUserFields` list', async () => {
+    const [body] = await createLoginResponse(user, {
       expiresAt: 'now',
       allowedUserFields: ['id'],
     })
@@ -220,16 +220,16 @@ describe('createLoginResponse()', () => {
     expect(body).toEqual({ id: 9 })
   })
 
-  it('defaults the status code to 200', () => {
-    const [, , { statusCode }] = createLoginResponse(user, {
+  it('defaults the status code to 200', async () => {
+    const [, , { statusCode }] = await createLoginResponse(user, {
       expiresAt: 'now',
     })
 
     expect(statusCode).toEqual(200)
   })
 
-  it('honors a custom status code', () => {
-    const [, , { statusCode }] = createLoginResponse(user, {
+  it('honors a custom status code', async () => {
+    const [, , { statusCode }] = await createLoginResponse(user, {
       expiresAt: 'now',
       statusCode: 201,
     })
@@ -237,14 +237,14 @@ describe('createLoginResponse()', () => {
     expect(statusCode).toEqual(201)
   })
 
-  it('returns a csrf-token header', () => {
-    const [, headers] = createLoginResponse(user, { expiresAt: 'now' })
+  it('returns a csrf-token header', async () => {
+    const [, headers] = await createLoginResponse(user, { expiresAt: 'now' })
 
     expect(headers.get('csrf-token')).toMatch(UUID_REGEX)
   })
 
-  it('sets both the session and auth-provider cookies', () => {
-    const [, headers] = createLoginResponse(user, { expiresAt: 'now' })
+  it('sets both the session and auth-provider cookies', async () => {
+    const [, headers] = await createLoginResponse(user, { expiresAt: 'now' })
     const setCookie = headers.getSetCookie()
 
     expect(setCookie.some((cookie) => cookie.startsWith('session='))).toEqual(
@@ -255,8 +255,8 @@ describe('createLoginResponse()', () => {
     ).toEqual(true)
   })
 
-  it('pairs the session cookie CSRF token with the csrf-token header', () => {
-    const [, headers] = createLoginResponse(user, { expiresAt: 'now' })
+  it('pairs the session cookie CSRF token with the csrf-token header', async () => {
+    const [, headers] = await createLoginResponse(user, { expiresAt: 'now' })
     const csrfHeader = headers.get('csrf-token')
 
     const setCookie = headers.getSetCookie()
@@ -271,8 +271,8 @@ describe('createLoginResponse()', () => {
     expect(sessionData).toEqual({ id: 9, email: 'rob@cedarjs.com' })
   })
 
-  it('honors cookie config: name and attributes', () => {
-    const [, headers] = createLoginResponse(user, {
+  it('honors cookie config: name and attributes', async () => {
+    const [, headers] = await createLoginResponse(user, {
       expiresAt: 'Sat, 01 Jan 2050 00:00:00 GMT',
       cookie: {
         name: 'my_session',

@@ -957,3 +957,37 @@ describe('8.x: async hashPassword()', () => {
     assert.doesNotMatch(stdout, TITLE)
   })
 })
+
+describe('8.x: dbAuth sessions in the database', () => {
+  const TITLE = /Recommended for dbAuth: save sessions in your database/
+
+  const authFunction = (options: string) => {
+    return `
+      const authHandler = new DbAuthHandler(event, context, {
+        changePassword: { enabled: false },
+        ${options}
+      })
+    `
+  }
+
+  test('recommends the sessions option without aborting', () => {
+    const { status, stdout, stderr } = runWithFiles({
+      'api/src/functions/auth.ts': authFunction('login: loginOptions,'),
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.match(stdout, TITLE)
+    assert.match(stdout, /api\/src\/functions\/auth\.ts/)
+  })
+
+  test('says nothing to apps that have it, or that do not use dbAuth', () => {
+    const { status, stdout } = runWithFiles({
+      'api/src/functions/auth.ts': authFunction('sessions,'),
+      'api/src/functions/hello.ts': 'export const handler = () => {}',
+    })
+
+    assert.equal(status, 0)
+    assert.doesNotMatch(stdout, TITLE)
+  })
+})

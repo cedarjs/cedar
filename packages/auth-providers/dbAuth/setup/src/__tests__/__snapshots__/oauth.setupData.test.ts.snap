@@ -13,7 +13,7 @@ import {
   githubProvider,
 } from '@cedarjs/auth-dbauth-oauth'
 
-import { cookieName } from 'src/lib/auth'
+import { cookieName, sessions } from 'src/lib/auth'
 import { db } from 'src/lib/db'
 
 // Any request whose path falls under this prefix is routed to the OAuth
@@ -172,6 +172,9 @@ export const handler = async (
         attributes: cookieAttributes,
         name: cookieName,
       },
+
+      // Use the same \`sessions\` here as for the \`DbAuthHandler\` below
+      sessions,
     })
 
     return await oauthHandler.invoke()
@@ -379,6 +382,10 @@ export const handler = async (
       name: cookieName,
     },
 
+    // Saves every login in your database, so that it can be ended before it
+    // expires. See https://cedarjs.com/docs/auth/dbauth#ending-sessions
+    sessions,
+
     changePassword: changePasswordOptions,
     forgotPassword: forgotPasswordOptions,
     login: loginOptions,
@@ -404,7 +411,7 @@ import {
   googleProvider,
 } from '@cedarjs/auth-dbauth-oauth'
 
-import { cookieName } from 'src/lib/auth'
+import { cookieName, sessions } from 'src/lib/auth'
 import { db } from 'src/lib/db'
 
 // Any request whose path falls under this prefix is routed to the OAuth
@@ -563,6 +570,9 @@ export const handler = async (
         attributes: cookieAttributes,
         name: cookieName,
       },
+
+      // Use the same \`sessions\` here as for the \`DbAuthHandler\` below
+      sessions,
     })
 
     return await oauthHandler.invoke()
@@ -769,6 +779,10 @@ export const handler = async (
       attributes: cookieAttributes,
       name: cookieName,
     },
+
+    // Saves every login in your database, so that it can be ended before it
+    // expires. See https://cedarjs.com/docs/auth/dbauth#ending-sessions
+    sessions,
 
     changePassword: changePasswordOptions,
     forgotPassword: forgotPasswordOptions,
@@ -796,7 +810,7 @@ import {
   githubProvider,
 } from '@cedarjs/auth-dbauth-oauth'
 
-import { cookieName } from 'src/lib/auth'
+import { cookieName, sessions } from 'src/lib/auth'
 import { db } from 'src/lib/db'
 
 // Any request whose path falls under this prefix is routed to the OAuth
@@ -960,6 +974,9 @@ export const handler = async (
         attributes: cookieAttributes,
         name: cookieName,
       },
+
+      // Use the same \`sessions\` here as for the \`DbAuthHandler\` below
+      sessions,
     })
 
     return await oauthHandler.invoke()
@@ -1167,6 +1184,10 @@ export const handler = async (
       name: cookieName,
     },
 
+    // Saves every login in your database, so that it can be ended before it
+    // expires. See https://cedarjs.com/docs/auth/dbauth#ending-sessions
+    sessions,
+
     changePassword: changePasswordOptions,
     forgotPassword: forgotPasswordOptions,
     login: loginOptions,
@@ -1193,7 +1214,7 @@ import {
   githubProvider,
 } from '@cedarjs/auth-dbauth-oauth'
 
-import { cookieName } from 'src/lib/auth'
+import { cookieName, sessions } from 'src/lib/auth'
 import { db } from 'src/lib/db'
 
 // Any request whose path falls under this prefix is routed to the OAuth
@@ -1359,6 +1380,9 @@ export const handler = async (
         attributes: cookieAttributes,
         name: cookieName,
       },
+
+      // Use the same \`sessions\` here as for the \`DbAuthHandler\` below
+      sessions,
     })
 
     return await oauthHandler.invoke()
@@ -1563,6 +1587,10 @@ export const handler = async (
       attributes: cookieAttributes,
       name: cookieName,
     },
+
+    // Saves every login in your database, so that it can be ended before it
+    // expires. See https://cedarjs.com/docs/auth/dbauth#ending-sessions
+    sessions,
 
     changePassword: changePasswordOptions,
     forgotPassword: forgotPasswordOptions,

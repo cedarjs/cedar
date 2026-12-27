@@ -59,6 +59,7 @@ model User {
   // highlight-end
   resetToken          String?
   resetTokenExpiresAt DateTime?
+  sessions            UserSession[]
 }
 ```
 
@@ -166,6 +167,7 @@ export const handler = async (event, context) => {
       },
       sessionExpires: 60 * 60 * 24 * 365 * 10,
       cookie: { attributes: cookieAttributes, name: cookieName },
+      sessions,
     })
 
     return await oauthHandler.invoke()
@@ -501,11 +503,13 @@ import { OAuthHandler } from '@cedarjs/auth-dbauth-oauth'
 import initDbAuthMiddleware from '@cedarjs/auth-dbauth-middleware'
 
 import { handler as dbAuthHandler } from '$api/src/functions/auth'
-import { oauthOptions } from '$api/src/lib/auth'
+import { getCurrentUser, oauthOptions, sessions } from '$api/src/lib/auth'
 
 const authMw = initDbAuthMiddleware({
   dbAuthHandler,
   getCurrentUser,
+  // Pass it to `OAuthHandler` too, in `oauthOptions`
+  sessions,
   oauthHandler: (req, context) =>
     new OAuthHandler(req, context, oauthOptions).invoke(),
   // oauthUrl? optional, defaults to '/auth/oauth'
