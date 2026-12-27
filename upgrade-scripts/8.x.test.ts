@@ -862,3 +862,57 @@ describe('8.x: confirming who the user is for dbAuth', () => {
     assert.doesNotMatch(stdout, TITLE)
   })
 })
+
+describe('8.x: live query record keys', () => {
+  const TITLE = /Live queries miss changes to nested records/
+
+  const listener = (name: string, recordKey: string) =>
+    'function getKeysToInvalidate({ table, recordId }: Args) {\n' +
+    `  const ${name} = table.charAt(0).toLowerCase() + table.slice(1)\n\n` +
+    '  const keys = [\n' +
+    `    \`Query.\${${name}}\`,\n` +
+    `    \`Query.\${pluralize(${name})}\`,\n` +
+    `    ${recordKey},\n` +
+    '  ]\n\n' +
+    '  return keys\n' +
+    '}\n'
+
+  test('reports a record key with a lowercase first letter', () => {
+    const { status, stdout, stderr } = runWithFiles({
+      'api/src/lib/liveQueriesListener.ts': listener(
+        'typeName',
+        '`${typeName}:${recordId}`',
+      ),
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.match(stdout, TITLE)
+    assert.match(stdout, /^ {2}api\/src\/lib\/liveQueriesListener\.ts$/m)
+    assert.match(stdout, /^ {6}`\$\{table\}:\$\{recordId\}`,$/m)
+    assert.match(stdout, /If a model uses `@@map`/)
+  })
+
+  test('reports nothing when the record key uses the table name', () => {
+    for (const name of ['typeName', 'fieldName']) {
+      const { status, stdout } = runWithFiles({
+        'api/src/lib/liveQueriesListener.ts': listener(
+          name,
+          '`${table}:${recordId}`',
+        ),
+      })
+
+      assert.equal(status, 0)
+      assert.doesNotMatch(stdout, TITLE)
+    }
+  })
+
+  test('reports nothing for apps without live queries', () => {
+    const { status, stdout } = runWithFiles({
+      'api/src/lib/logger.ts': 'export const logger = {}\n',
+    })
+
+    assert.equal(status, 0)
+    assert.doesNotMatch(stdout, TITLE)
+  })
+})
