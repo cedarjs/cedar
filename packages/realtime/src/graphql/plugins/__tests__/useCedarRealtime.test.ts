@@ -1,11 +1,20 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
+
 import {
   createTestkit,
   createSpiedPlugin,
   assertStreamExecutionValue,
 } from '@envelop/testing'
+import { makeExecutableSchema } from '@graphql-tools/schema'
+import type { Redis } from 'ioredis'
 import { describe, it, expect } from 'vitest'
 
-import { useCedarRealtime, InMemoryLiveQueryStore } from '../useCedarRealtime'
+import {
+  useCedarRealtime,
+  InMemoryLiveQueryStore,
+  liveQueryStore,
+} from '../useCedarRealtime'
+import type { CedarRealtimeOptions } from '../useCedarRealtime'
 
 import { testQuery, testLiveQuery, testSchema } from './__fixtures__/common'
 
@@ -118,5 +127,66 @@ describe('useCedarRealtime', () => {
       }),
       extendContext: expect.any(Function),
     })
+  })
+
+  describe('the async context of a live query', () => {
+    // The parts of a Redis client that the live query store uses
+    function createRedisClient() {
+      const listeners: ((channel: string, message: string) => void)[] = []
+
+      const client = {
+        subscribe: () => {},
+        on: (_event: string, listener: (typeof listeners)[number]) => {
+          listeners.push(listener)
+        },
+        publish: (channel: string, message: string) => {
+          listeners.forEach((listener) => listener(channel, message))
+        },
+      }
+
+      return client as unknown as Redis
+    }
+
+    const redis = createRedisClient()
+
+    const stores: [
+      string,
+      NonNullable<CedarRealtimeOptions['liveQueries']>['store'],
+    ][] = [
+      ['in-memory', 'in-memory'],
+      ['Redis', { redis: { publishClient: redis, subscribeClient: redis } }],
+    ]
+
+    it.each(stores)(
+      'should be the one it was started in when it updates (%s store)',
+      async (_name, store) => {
+        const request = new AsyncLocalStorage<string>()
+        const schema = makeExecutableSchema({
+          typeDefs: 'type Query { request: String }',
+          resolvers: { Query: { request: () => request.getStore() } },
+        })
+        const testkit = createTestkit(
+          [useCedarRealtime({ liveQueries: { store } })],
+          schema,
+        )
+
+        const result = await request.run('live query', () =>
+          testkit.execute('query @live { request }', {}, {}),
+        )
+
+        assertStreamExecutionValue(result)
+        const first = await result.next()
+        expect(first.value.data).toEqual({ request: 'live query' })
+
+        await request.run('mutation', () =>
+          liveQueryStore?.invalidate('Query.request'),
+        )
+
+        const update = await result.next()
+        expect(update.value.data).toEqual({ request: 'live query' })
+
+        await result.return?.()
+      },
+    )
   })
 })

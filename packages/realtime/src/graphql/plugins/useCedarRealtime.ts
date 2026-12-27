@@ -1,3 +1,5 @@
+import { AsyncResource } from 'node:async_hooks'
+
 import type { Plugin as EnvelopPlugin } from '@envelop/core'
 import { useLiveQuery } from '@envelop/live-query'
 import { mergeSchemas } from '@graphql-tools/schema'
@@ -249,6 +251,16 @@ export const useCedarRealtime = (
 
       if (options.enableDeferStream) {
         addPlugin(useDeferStream() as EnvelopPlugin)
+      }
+    },
+    onExecute({ executeFn, setExecuteFn }) {
+      if (liveQueriesEnabled) {
+        // A live query is executed again by whatever invalidates it, which is
+        // usually another request. Binding makes the resolvers get the async
+        // context of the request that started the live query, which is where the
+        // global `context` is stored. `liveQueryPlugin` comes after this plugin,
+        // so this is the function it calls for each execution
+        setExecuteFn(AsyncResource.bind(executeFn))
       }
     },
     onContextBuilding() {
