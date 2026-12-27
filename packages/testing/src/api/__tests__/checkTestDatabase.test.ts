@@ -5,6 +5,9 @@ const { getPrismaDatasourceProvider } = vi.hoisted(() => ({
 }))
 
 vi.mock('@cedarjs/project-config', () => ({
+  getPaths: () => ({
+    api: { base: '/app/api', prismaConfig: '/app/api/prisma.config.cjs' },
+  }),
   getPrismaDatasourceProvider,
 }))
 

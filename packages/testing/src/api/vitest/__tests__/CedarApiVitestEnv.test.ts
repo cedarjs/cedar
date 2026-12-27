@@ -18,6 +18,7 @@ vi.mock('@cedarjs/project-config', () => ({
 beforeEach(() => {
   getPaths.mockReturnValue({
     base: '/app',
+    api: { base: '/app/api' },
     generated: { base: '/app/.cedar' },
   })
 
@@ -27,6 +28,14 @@ beforeEach(() => {
 })
 
 describe('setup', () => {
+  it('uses the same absolute SQLite URL as the reset command', async () => {
+    process.env.TEST_DATABASE_URL = 'file:./db/test.db'
+    await CedarApiVitestEnvironment.setup()
+    expect(process.env.DATABASE_URL).toBe(
+      `file:${path.resolve('/app/api/db/test.db')}`,
+    )
+  })
+
   it('points DATABASE_URL at TEST_DATABASE_URL', async () => {
     process.env.DATABASE_URL = 'postgres://host:5432/myapp'
     process.env.TEST_DATABASE_URL = 'postgres://host:5432/myapp_test'

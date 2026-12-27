@@ -101,6 +101,7 @@ interface DatabaseIdentity {
   host?: string
   port?: string
   database?: string
+  sqlitePaths?: string[]
 }
 
 // A trailing dot in a hostname is a valid, DNS-equivalent way of writing an
@@ -154,6 +155,15 @@ function parseUriIdentity(url: string): DatabaseIdentity | undefined {
   }
 }
 
+// Match the SQLite adapter in Cedar's api/src/lib/db. The Vitest process
+// and Prisma's reset config can both live outside the api directory.
+function resolveSqliteUrl(url: string) {
+  if (!url.startsWith('file:.')) {
+    return url
+  }
+  return `file:${path.resolve(getPaths().api.base, url.slice('file:'.length))}`
+}
+
 /**
  * Parses a database connection string into the pieces that identify *which*
  * database it points at (as opposed to `getUrlScheme`, which only looks at
@@ -167,7 +177,26 @@ function parseDatabaseIdentity(url: string): DatabaseIdentity | undefined {
   }
 
   if (scheme === 'file:') {
-    return { scheme, database: path.resolve(url.slice('file:'.length)) }
+    const filename = url.slice('file:'.length).split('?')[0]
+    if (url.startsWith('file:.')) {
+      // Cedar's adapter resolves from api/, while Prisma resolves from the
+      // project's config directory. A reset must avoid both locations.
+      const { base, prismaConfig } = getPaths().api
+      return {
+        scheme,
+        sqlitePaths: [
+          path.resolve(base, filename),
+          path.resolve(path.dirname(prismaConfig), filename),
+        ],
+      }
+    }
+    if (!path.isAbsolute(filename)) {
+      throw new Error(
+        'Cannot confirm the location of a relative SQLite database. ' +
+          'Use an absolute file: URL or an api-relative path such as file:./db/test.db.',
+      )
+    }
+    return { scheme, sqlitePaths: [path.resolve(filename)] }
   }
 
   if (scheme === 'sqlserver:') {
@@ -185,7 +214,7 @@ function identitiesMatch(a: DatabaseIdentity, b: DatabaseIdentity): boolean {
   }
 
   if (schemeA === 'file:') {
-    return !!a.database && a.database === b.database
+    return a.sqlitePaths?.some((file) => b.sqlitePaths?.includes(file)) ?? false
   }
 
   // Without a database name on both sides we can't confirm they're the same
@@ -230,7 +259,12 @@ export function checkTestDatabaseIdentity(
   testDatabaseUrl: string,
   mainDatabaseUrl: string | undefined,
   usedFallback: boolean,
+  mainDatabaseEnvVar = 'DATABASE_URL',
 ) {
+  // The SQLite adapter can treat query parameters as part of the filename.
+  if (testDatabaseUrl.startsWith('file:') && testDatabaseUrl.includes('?')) {
+    throw new Error('Use a SQLite TEST_DATABASE_URL without query parameters.')
+  }
   if (!mainDatabaseUrl) {
     if (usedFallback) {
       return
@@ -239,9 +273,9 @@ export function checkTestDatabaseIdentity(
     const redactedTestUrl = redactDatabaseUrl(testDatabaseUrl)
     throw new Error(
       `TEST_DATABASE_URL (${redactedTestUrl}) is set, but there's no ` +
-        `DATABASE_URL to confirm it isn't the same database your app ` +
+        `${mainDatabaseEnvVar} to confirm it isn't the same database your app ` +
         `actually uses. Refusing to run a destructive reset without that ` +
-        `confirmation.\n\nSet DATABASE_URL (even to a placeholder) so ` +
+        `confirmation.\n\nSet ${mainDatabaseEnvVar} (even to a placeholder) so ` +
         `Cedar can verify TEST_DATABASE_URL points somewhere different.`,
     )
   }
@@ -258,7 +292,7 @@ export function checkTestDatabaseIdentity(
     const redactedTestUrl = redactDatabaseUrl(testDatabaseUrl)
     throw new Error(
       `TEST_DATABASE_URL (${redactedTestUrl}) points at the same database ` +
-        `as DATABASE_URL. Refusing to run a destructive reset against ` +
+        `as ${mainDatabaseEnvVar}. Refusing to run a destructive reset against ` +
         `your app's main database.\n\nSet TEST_DATABASE_URL to a ` +
         `dedicated test database.`,
     )
@@ -277,7 +311,7 @@ export function resolveTestDatabaseUrl(env: NodeJS.ProcessEnv = process.env) {
   const defaultDb = `file:${path.join(getPaths().generated.base, 'test.db')}`
 
   return {
-    url: env.TEST_DATABASE_URL || defaultDb,
+    url: resolveSqliteUrl(env.TEST_DATABASE_URL || defaultDb),
     usedFallback,
   }
 }
