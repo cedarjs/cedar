@@ -678,7 +678,12 @@ export class DbAuthHandler<
         this.event,
       )) as PartialRequest<Params>
 
-      if (this.options.sessions && !this.hasInvalidSession) {
+      // Logging out has to work also when the session can't be looked up
+      if (
+        this.options.sessions &&
+        !this.hasInvalidSession &&
+        (await this._getAuthMethod()) !== 'logout'
+      ) {
         this.session =
           (await this.options.sessions.read(this.event)) ?? undefined
       }

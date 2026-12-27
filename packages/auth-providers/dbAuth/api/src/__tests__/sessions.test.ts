@@ -565,9 +565,9 @@ describe('DbAuthHandler with sessions', () => {
   it('deletes the cookie when the session could not be ended', async () => {
     const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
     const request = await logIn('ada')
-    vi.spyOn(db.userSession, 'deleteMany').mockRejectedValue(
-      new Error('DB unavailable'),
-    )
+    const error = new Error('DB unavailable')
+    vi.spyOn(db.userSession, 'findUnique').mockRejectedValue(error)
+    vi.spyOn(db.userSession, 'deleteMany').mockRejectedValue(error)
 
     const { statusCode, cookie } = await send('logout', request)
 

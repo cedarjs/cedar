@@ -260,11 +260,25 @@ export const createAuthDecoderFunction = {
 
     const content = fs.readFileSync(graphqlPath, 'utf-8')
 
+    // Keeps everything else that's imported from the file
     let newContent = content.replace(
-      /import \{ (?:cookieName, )?getCurrentUser \} from/,
-      useSessions
-        ? 'import { cookieName, getCurrentUser, sessions } from'
-        : 'import { cookieName, getCurrentUser } from',
+      /import \{([^}]*)\}(?= from ['"]src\/lib\/auth(?:\.js)?['"])/,
+      (_, specifiers: string) => {
+        const names = specifiers
+          .split(',')
+          .map((name) => name.trim())
+          .filter(Boolean)
+
+        if (!names.includes('cookieName')) {
+          names.unshift('cookieName')
+        }
+
+        if (useSessions && !names.includes('sessions')) {
+          names.push('sessions')
+        }
+
+        return `import { ${names.join(', ')} }`
+      },
     )
 
     if (existingAuthDecoderCreation.test(newContent)) {
@@ -281,7 +295,7 @@ export const createAuthDecoderFunction = {
       )
     }
 
-    if (!newContent.includes('import { cookieName')) {
+    if (!/import \{[^}]*\bcookieName\b/.test(newContent)) {
       throw new Error('Failed to import cookieName')
     }
 

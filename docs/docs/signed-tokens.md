@@ -225,7 +225,8 @@ const calendarConnect = async (_event: APIGatewayProxyEvent) => {
 export const handler = useRequireAuth({
   handlerFn: calendarConnect,
   getCurrentUser,
-  // Leave out `sessions` if your app doesn't save sessions in the database
+  // If your app doesn't save sessions in the database, leave out `sessions` here
+  // and in the import
   authDecoder: createAuthDecoder(cookieName, { sessions }),
 })
 ```
