@@ -934,7 +934,9 @@ async function main() {
         content.includes('new DbAuthHandler(') &&
         !/\bsessions\b/.test(content)
       ) {
-        filesWithoutSessions.push(path.relative(projectPaths.base, filePath))
+        filesWithoutSessions.push(
+          path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
+        )
       }
     }
   }

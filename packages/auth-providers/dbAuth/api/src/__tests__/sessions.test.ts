@@ -496,6 +496,35 @@ describe('DbAuthHandler with sessions', () => {
     expect(await sessions.read(next)).toMatchObject({ id: 'ada' })
   })
 
+  it.each([
+    ['changes', 'a whole new password', 'invalid_credentials'],
+    // Like when another login saves a stronger hash of the password
+    ['is hashed again', password, undefined],
+  ])(
+    'checks the password again when it %s during a login',
+    async (_, newPassword, errorCode) => {
+      const [hashedPassword, salt] = await hashPassword(newPassword)
+      const { body, next } = await send('login', requestWith(), credentials, {
+        login: {
+          handler: async (user) => {
+            await db.user.updateMany({
+              where: { id: 'ada' },
+              data: { hashedPassword, salt },
+            })
+            await sessions.endAll('ada')
+
+            return user
+          },
+          expires: 3600,
+        },
+      })
+
+      expect(body.errorCode).toBe(errorCode)
+      expect(db.userSession.rows).toHaveLength(errorCode ? 0 : 1)
+      expect((await sessions.read(next)) === null).toBe(Boolean(errorCode))
+    },
+  )
+
   it('ends all sessions when the password changes and the user is logged out', async () => {
     await logIn('ada')
     const request = await logIn('ada')

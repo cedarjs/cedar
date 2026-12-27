@@ -1034,8 +1034,26 @@ export class DbAuthHandler<
     const { username, password } = this.normalizedRequest.jsonBody || {}
     const dbUser = await this._verifyUser(username, password)
     const handlerUser = await this._callLoginHandler(dbUser)
+    const response = await this._loginResponse(handlerUser)
 
-    return this._loginResponse(handlerUser)
+    // The password can have been changed since it was checked. That ends all of the
+    // user's sessions, but this one can have been saved right after
+    if (
+      this.options.sessions &&
+      // `_verifyUser()` throws if it isn't a string
+      !(await this._isCurrentPassword(dbUser, password as string))
+    ) {
+      await this.options.sessions.endAll(
+        handlerUser[this.options.authFields.id],
+      )
+
+      throw new DbAuthError.IncorrectPasswordError(
+        dbUser[this.options.authFields.username],
+        (this.options.login as LoginFlowOptions)?.errors?.incorrectPassword,
+      )
+    }
+
+    return response
   }
 
   // Lets the app stop a login before the user is looked up. Passkey logins don't
@@ -2548,6 +2566,25 @@ export class DbAuthHandler<
     throw new DbAuthError.IncorrectPasswordError(
       user[this.options.authFields.username] as string,
       (this.options.login as LoginFlowOptions)?.errors?.incorrectPassword,
+    )
+  }
+
+  // Reads the user again, to see if `password` still is the user's password
+  async _isCurrentPassword(user: Record<string, unknown>, password: string) {
+    const { id, hashedPassword } = this.options.authFields
+    const current = await this.dbAccessor.findFirst({
+      where: { [id]: user[id] },
+    })
+
+    if (!current) {
+      return false
+    }
+
+    // The hash is also replaced when a login saves a stronger hash of the same
+    // password
+    return (
+      current[hashedPassword] === user[hashedPassword] ||
+      this._passwordMatches(current, password)
     )
   }
 

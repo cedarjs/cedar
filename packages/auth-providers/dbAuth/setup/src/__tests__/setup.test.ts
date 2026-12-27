@@ -201,7 +201,7 @@ export const handler = createGraphQLHandler({
       )
       createAuthDecoderFunction.task()
 
-      return vol.toJSON()[path.join(cedarProjectPath, graphqlTsPath)] ?? ''
+      return vol.toJSON()[`${cedarProjectPath}/${graphqlTsPath}`] ?? ''
     }
 
     it('passes the sessions from lib/auth to the auth decoder', () => {
@@ -268,7 +268,7 @@ export const handler = createGraphQLHandler({
 
       return {
         skip,
-        updated: vol.toJSON()[path.join(cedarProjectPath, directivePath)] ?? '',
+        updated: vol.toJSON()[`${cedarProjectPath}/${directivePath}`] ?? '',
       }
     }
 
