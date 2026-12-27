@@ -140,6 +140,7 @@ vi.mock('@cedarjs/prerender/detection', () => {
 })
 
 import { recordTelemetryAttributes } from '@cedarjs/cli-helpers/telemetry'
+import { generateGqlormArtifacts } from '@cedarjs/internal/dist/generate/gqlormSchema'
 
 import { handler } from '../buildHandler.js'
 
@@ -281,6 +282,29 @@ test('Generating gqlorm schema task is included when only building the api side'
   const tasks = Array.isArray(firstCallArg) ? firstCallArg : [firstCallArg]
   expect(tasks.map((x: ListrTask) => x.title)).toContain(
     'Generating gqlorm schema...',
+  )
+})
+
+test('the build fails when the gqlorm schema can not be generated', async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  mockGetConfig.mockReturnValue({
+    experimental: { gqlorm: { enabled: true } },
+  })
+  vi.mocked(generateGqlormArtifacts).mockResolvedValueOnce({
+    files: [],
+    errors: [{ message: 'Failed to generate', error: new Error('disk full') }],
+  })
+
+  await handler({ workspace: ['api'] })
+
+  const firstCallArg = vi.mocked(Listr).mock.calls[0][0]
+  const tasks = Array.isArray(firstCallArg) ? firstCallArg : [firstCallArg]
+  const gqlormTask = tasks.find(
+    (x: ListrTask) => x.title === 'Generating gqlorm schema...',
+  )
+
+  await expect(gqlormTask?.task({}, {} as never)).rejects.toThrow(
+    'Failed to generate: disk full',
   )
 })
 

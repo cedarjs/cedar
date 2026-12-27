@@ -277,7 +277,8 @@ model SavedFilter {
 
 This generates `createSavedFilter`, `updateSavedFilter` and `deleteSavedFilter`.
 The model needs an `@id` field, and a `userId` or `organizationId` field that
-says who its records belong to.
+says who its records belong to. If the `organizationId` field is hidden there's no
+create mutation, because users can't say which organization the record is for.
 
 :::warning
 

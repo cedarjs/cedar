@@ -227,10 +227,19 @@ export const handler = async ({
         title: 'Generating gqlorm schema...',
         task: async () => {
           const { errors } = await generateGqlormArtifacts()
+
+          // The api build picks up any backend that's already been generated,
+          // so continuing could give the app outdated access rules
           if (errors.length > 0) {
-            for (const { message } of errors) {
-              console.warn(`Warning: ${message}`)
-            }
+            throw new Error(
+              errors
+                .map(({ message, error }) => {
+                  const cause =
+                    error instanceof Error ? error.message : String(error)
+                  return `${message}: ${cause}`
+                })
+                .join('\n'),
+            )
           }
         },
       },

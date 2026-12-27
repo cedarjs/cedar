@@ -1223,8 +1223,9 @@ model SavedFilter {
   single records. The model needs a `userId` or `organizationId` field that says who
   its records belong to. The membership model never gets mutations.
 
-gqlorm doesn't generate anything for `BackgroundJob`, or for models with an
-`organizationId` field when there's no membership model and no `userId` field.
+gqlorm doesn't generate anything for `BackgroundJob`. When there's no membership
+model, models with an `organizationId` field don't get any mutations, and they only
+get queries if they have a `userId` field or are marked as public.
 
 ### Upgrading
 
