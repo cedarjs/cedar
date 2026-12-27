@@ -5,13 +5,22 @@ import type * as ProjectConfigModule from '@cedarjs/project-config'
 
 import { handler } from '../upgradeHandler.js'
 
-const listrInstances = vi.hoisted((): Listr2Module.Listr[] => [])
+const listrInstances = vi.hoisted(
+  (): Listr2Module.Listr<Listr2Module.ListrContext, 'silent'>[] => [],
+)
 
 vi.mock('listr2', async (importOriginal) => {
   const listr2 = await importOriginal<typeof Listr2Module>()
 
-  class RecordingListr extends listr2.Listr {
-    constructor(...args: ConstructorParameters<typeof listr2.Listr>) {
+  class RecordingListr extends listr2.Listr<
+    Listr2Module.ListrContext,
+    'silent'
+  > {
+    constructor(
+      ...args: ConstructorParameters<
+        typeof listr2.Listr<Listr2Module.ListrContext, 'silent'>
+      >
+    ) {
       const [tasks, options] = args
       super(tasks, { ...options, renderer: 'silent' })
       listrInstances.push(this)

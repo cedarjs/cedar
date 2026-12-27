@@ -11,7 +11,6 @@ import {
   generateTemplate,
 } from '../../../lib/index.js'
 import { prepareForRollback } from '../../../lib/rollback.js'
-// @ts-expect-error - No types for JS files
 import { verifyModelName } from '../../../lib/schemaHelpers.js'
 import { validateName } from '../helpers.js'
 

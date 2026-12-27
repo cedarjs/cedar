@@ -1,5 +1,7 @@
 import fs from 'node:fs'
+import path from 'node:path'
 
+import execa from 'execa'
 import { vi, describe, it, expect } from 'vitest'
 import type { Mock } from 'vitest'
 
@@ -82,4 +84,25 @@ describe('storybookHandler', () => {
       `${storybookConfigPath}/preview-body.html`,
     )
   })
+
+  it.each(['public/storybook', 'custom/dir'])(
+    'builds to %s in the web side',
+    async (buildDirectory) => {
+      await handler({
+        open: false,
+        build: true,
+        ci: false,
+        port: 7910,
+        buildDirectory,
+        smokeTest: false,
+      })
+
+      const outputDir = path.resolve('/redwood-app/web', buildDirectory)
+
+      expect(execa.command).toHaveBeenLastCalledWith(
+        expect.stringContaining(`--output-dir "${outputDir}"`),
+        expect.anything(),
+      )
+    },
+  )
 })

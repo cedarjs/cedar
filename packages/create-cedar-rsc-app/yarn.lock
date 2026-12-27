@@ -373,10 +373,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@isaacs/nonrecursive-glob-match@npm:^1.1.0":
-  version: 1.1.0
-  resolution: "@isaacs/nonrecursive-glob-match@npm:1.1.0"
-  checksum: 10c0/89f8535f3d8147649360de992f58fba2b0e97b687e18cdc16c5b34a6c52afff4f474d05c5a0b6411708614f368cf19c41b037d3a1c6c6821e02aee967d888e98
+"@isaacs/nonrecursive-glob-match@npm:^1.1.8":
+  version: 1.1.9
+  resolution: "@isaacs/nonrecursive-glob-match@npm:1.1.9"
+  checksum: 10c0/4a1db545c06f23d07cfaf329c267cea1818f039096b869e5f85de978df7ebbc9eb59a268773586693f0b3c67330a3467e167277ccd7a178dabdcb3d4de5a54ba
   languageName: node
   linkType: hard
 
@@ -857,12 +857,12 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/node@npm:*, @types/node@npm:24.19.4":
-  version: 24.19.4
-  resolution: "@types/node@npm:24.19.4"
+"@types/node@npm:*, @types/node@npm:24.19.5":
+  version: 24.19.5
+  resolution: "@types/node@npm:24.19.5"
   dependencies:
     undici-types: "npm:>=7.24.0 <7.24.7"
-  checksum: 10c0/3fce002ce5d6baa78be1b03f24ef676a12d14ef22a600ad07e78308d10ae62fb10d8ac18a67bcdcdd631a6f1de2129cb9e0c1d2badab85e36fc075d319191d99
+  checksum: 10c0/3f58465bcb7d413f0d1677a1d32b42a786e4649d02f0aeea185ba99b7cdfa881c1f491121ed05c57df1372249a26428a55d0f647fe60d6faacb394b659ce969a
   languageName: node
   linkType: hard
 
@@ -880,10 +880,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@types/which@npm:3.0.4":
-  version: 3.0.4
-  resolution: "@types/which@npm:3.0.4"
-  checksum: 10c0/036e4cb243ebfd5cf4893be2ab3b9a60a22368811c1f1c78fb8fc70cadc274024282d04b8d7c0948268372600003252d84e2d3a5e064014a543a5da235c5989d
+"@types/which@npm:3.0.5":
+  version: 3.0.5
+  resolution: "@types/which@npm:3.0.5"
+  checksum: 10c0/2c3d717b45eac24b8e84442a2be31fb633fe1be265259ca0cc813a4ca83711d0bbefeaf97fa86325e6535fc041efa4882c51aafe9f02031e8edc423b81b39234
   languageName: node
   linkType: hard
 
@@ -1277,8 +1277,8 @@ __metadata:
     "@eslint-community/eslint-plugin-eslint-comments": "npm:^4.3.0"
     "@eslint/js": "npm:9.39.5"
     "@types/eslint-plugin-markdown": "npm:^2.0.2"
-    "@types/node": "npm:24.19.4"
-    "@types/which": "npm:3.0.4"
+    "@types/node": "npm:24.19.5"
+    "@types/which": "npm:3.0.5"
     "@types/yauzl-promise": "npm:4.0.1"
     ansis: "npm:4.5.0"
     ci-info: "npm:4.5.0"
@@ -2097,14 +2097,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"glob@npm:^14.0.3":
-  version: 14.0.6
-  resolution: "glob@npm:14.0.6"
+"glob@npm:^15.0.3":
+  version: 15.0.9
+  resolution: "glob@npm:15.0.9"
   dependencies:
-    minimatch: "npm:^11.0.5"
-    minipass: "npm:^7.1.3"
-    path-scurry: "npm:^3.0.0"
-  checksum: 10c0/5b8621a6a363abc630de0a542f0f8d0a919a0a5e154626b5fdf1e97425e8709783b0b27cc1eb9d65a5ce097db84e904fe50f8f1dc8c0579c49583c0ac30f8ac7
+    minimatch: "npm:^11.0.19"
+    path-scurry: "npm:^4.1.4"
+  checksum: 10c0/7b00f74a2428daf5b2c15f2166e2534f17772357e98c4fdf50ec35901e79e77823405d70a5d88312f7a6816f516a175f95b02dbeba1ed1a50b4a0806aad43d3d
   languageName: node
   linkType: hard
 
@@ -2462,7 +2461,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"lru-cache@npm:^11.0.0, lru-cache@npm:^11.1.0":
+"lru-cache@npm:^11.1.0":
   version: 11.3.6
   resolution: "lru-cache@npm:11.3.6"
   checksum: 10c0/3afe3e3000e424c18b640dcea5776b5c1de8684b7dac9718d58792dff1a4692b38cc14e263cbb41bdab98ffcf5408f003b33133b179ce5d271284be72a3ff2a9
@@ -2516,13 +2515,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"minimatch@npm:^11.0.1, minimatch@npm:^11.0.5":
-  version: 11.0.9
-  resolution: "minimatch@npm:11.0.9"
+"minimatch@npm:^11.0.1, minimatch@npm:^11.0.19":
+  version: 11.0.19
+  resolution: "minimatch@npm:11.0.19"
   dependencies:
-    "@isaacs/nonrecursive-glob-match": "npm:^1.1.0"
+    "@isaacs/nonrecursive-glob-match": "npm:^1.1.8"
     brace-expansion: "npm:^5.0.12"
-  checksum: 10c0/17c8b5caebaa8c1ecc1c6d58028d192f0e94ebe03976bb9f348920c107cde3185614f74543fe40dfc79ecf0bd74158b816633fc9a8f66da32c0d5327ecbb91e9
+  checksum: 10c0/1af3f2a65a4cf938ce5b27c93c7dbcdf9ad8725031486809b2313af0ec0c1ea50e3bae3f0b48b61b670eb9c1d5807975f8e6f86194a45f00d8eba6042fe9e76d
   languageName: node
   linkType: hard
 
@@ -2548,13 +2547,6 @@ __metadata:
   version: 1.2.8
   resolution: "minimist@npm:1.2.8"
   checksum: 10c0/19d3fcdca050087b84c2029841a093691a91259a47def2f18222f41e7645a0b7c44ef4b40e88a1e58a40c84d2ef0ee6047c55594d298146d0eb3f6b737c20ce6
-  languageName: node
-  linkType: hard
-
-"minipass@npm:^7.1.2, minipass@npm:^7.1.3":
-  version: 7.1.3
-  resolution: "minipass@npm:7.1.3"
-  checksum: 10c0/539da88daca16533211ea5a9ee98dc62ff5742f531f54640dd34429e621955e91cc280a91a776026264b7f9f6735947629f920944e9c1558369e8bf22eb33fbb
   languageName: node
   linkType: hard
 
@@ -2797,13 +2789,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"path-scurry@npm:^3.0.0":
-  version: 3.0.0
-  resolution: "path-scurry@npm:3.0.0"
-  dependencies:
-    lru-cache: "npm:^11.0.0"
-    minipass: "npm:^7.1.2"
-  checksum: 10c0/3256223b51952732bc5460f574143d7d9904cd6d68fac3072906162c90e9f27fdf6f3fe812287e65a876f92d73c12a58368b28749ed07a58bdb04dc76f60a938
+"path-scurry@npm:^4.1.4":
+  version: 4.1.4
+  resolution: "path-scurry@npm:4.1.4"
+  checksum: 10c0/1b2d384af74caf9ea0d4c0ab97a5c81333648b87b86f94cf6ab9b0d01392218ea6a35854ef4f734a0745d6ed7ae61ca86270dcf62bf491cd8c79b42ee23d37b9
   languageName: node
   linkType: hard
 
@@ -2973,14 +2962,14 @@ __metadata:
   linkType: hard
 
 "rimraf@npm:^6.0.1":
-  version: 6.1.4
-  resolution: "rimraf@npm:6.1.4"
+  version: 6.1.5
+  resolution: "rimraf@npm:6.1.5"
   dependencies:
-    glob: "npm:^14.0.3"
+    glob: "npm:^15.0.3"
     package-json-from-dist: "npm:^1.0.1"
   bin:
     rimraf: dist/esm/bin.mjs
-  checksum: 10c0/ccad0545c95a76aebe3b1120bc87b2fbc724c81ead08986dce56f28b6579db50a17b557dc813ed2e0f69915e6c2bbf667d294fec8215fc41902d0edd10ad6fbf
+  checksum: 10c0/fdc2cc99c629cb195bbc098f920e608394d37663bddca4100a3b3b6e2be4b838b8711a40433d8f0cf3243d0bcbfbc55d5815ef27082535029c71680292afdf3b
   languageName: node
   linkType: hard
 

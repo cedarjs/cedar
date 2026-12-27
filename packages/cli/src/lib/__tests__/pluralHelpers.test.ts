@@ -28,7 +28,7 @@ test('validatePlural returns error message if plural is empty - unicode ETB', ()
 test('ensureUniquePlural sets irregular rule from user input if singular is same as plural', async () => {
   const uncountableModel = 'pokemon'
   const userPluralInput = 'pikapika'
-  prompts.inject(userPluralInput)
+  prompts.inject([userPluralInput])
 
   await helpers.ensureUniquePlural({ model: uncountableModel })
 
@@ -39,7 +39,7 @@ test('ensureUniquePlural sets irregular rule from user input if singular is same
 test('ensureUniquePlural skips any rule if singular and plural are already different', async () => {
   const singular = 'post'
   const plural = 'posts'
-  // prompts.inject('pikapika') // should not ask for input
+  // prompts.inject(['pikapika']) // should not ask for input
 
   await helpers.ensureUniquePlural({ model: singular })
 
@@ -50,7 +50,7 @@ test('ensureUniquePlural skips any rule if singular and plural are already diffe
 test('ensureUniquePlural handles PascalCase models', async () => {
   const uncountableModel = 'CustomPokemon'
   const userPluralInput = 'CustomPokemonii'
-  prompts.inject(userPluralInput)
+  prompts.inject([userPluralInput])
 
   await helpers.ensureUniquePlural({ model: uncountableModel })
 
@@ -61,7 +61,7 @@ test('ensureUniquePlural handles PascalCase models', async () => {
 test('ensureUniquePlural handles PascalCase models, with *List input', async () => {
   const uncountableModel = 'FarmEquipment'
   const userPluralInput = 'FarmEquipmentList'
-  prompts.inject(userPluralInput)
+  prompts.inject([userPluralInput])
 
   await helpers.ensureUniquePlural({ model: uncountableModel })
 

@@ -1,8 +1,11 @@
 import type { CorsConfig } from '@cedarjs/api'
-import type { DbAuthCookieConfig } from '@cedarjs/auth-dbauth-api'
+import type {
+  DbAuthCookieConfig,
+  IdentityConfirmationOptions,
+} from '@cedarjs/auth-dbauth-api'
 
 /**
- * The three flows a caller can start an OAuth transaction with, plus the
+ * The four flows a caller can start an OAuth transaction with, plus the
  * `unlink` flow which never leaves the app (no redirect round-trip).
  *
  * - `login`: the `(provider, providerUserId)` identity must already exist.
@@ -12,12 +15,16 @@ import type { DbAuthCookieConfig } from '@cedarjs/auth-dbauth-api'
  *   provider's email matches an existing account (the user should log in
  *   and link instead).
  * - `link`: attaches a provider identity to the account of the currently
- *   logged-in dbAuth user. Requires a valid dbAuth session cookie.
+ *   logged-in dbAuth user. Requires a valid dbAuth session cookie, and that the
+ *   user has confirmed who they are.
+ * - `confirm`: lets the logged-in dbAuth user confirm who they are with a
+ *   provider identity that's already linked to their account. It doesn't change
+ *   anything in the database, or who is logged in.
  * - `unlink`: removes a provider identity from the current dbAuth user's
  *   account. JSON POST, no redirect, refuses to remove the last identity
- *   from an account with no password.
+ *   from an account with no password. Requires the same confirmation as `link`.
  */
-export type OAuthFlow = 'login' | 'signup' | 'link' | 'unlink'
+export type OAuthFlow = 'login' | 'signup' | 'link' | 'confirm' | 'unlink'
 
 /**
  * Canonical profile a strategy hands back to the OAuth handler once the
@@ -200,23 +207,53 @@ export interface OAuthSignupHandlerOptions {
 
 export type UserType = Record<string | number, any>
 
+/**
+ * The parts of `DbAuthHandlerOptions['login']` that apply to OAuth logins, so
+ * the same object can be passed to both `DbAuthHandler` and `OAuthHandler`.
+ */
+export type OAuthLoginOptions<TUser extends UserType = UserType> =
+  | {
+      /**
+       * Only controls username/password logins, which `DbAuthHandler` takes
+       * care of. OAuth logins are controlled by which `providers` there are.
+       */
+      enabled?: boolean
+      /**
+       * Called with the user from the database when someone who already has an
+       * account logs in with a provider, before they are logged in. Return the
+       * user to log them in, or throw to keep them out. The browser is then
+       * redirected to `redirects.error` with the `login_rejected` code.
+       */
+      handler: (user: TUser) => any
+    }
+  | { enabled: false }
+
 export interface OAuthRedirects {
   /** Path or absolute URL to send the browser to after a successful login. */
   afterLogin: string
   /** Defaults to `afterLogin` when omitted. */
   afterSignup?: string
-  /** Defaults to `afterLogin` when omitted. */
+  /**
+   * Where users go when they have linked an account, or confirmed who they are,
+   * if the page that started it didn't pass `returnTo` to `getOAuthUrl()`.
+   * Defaults to `afterLogin` when omitted.
+   */
   afterLink?: string
   /**
    * Path or absolute URL to send the browser to on failure. The stable
    * error code is appended as `?error=<code>&provider=<name>` (additional
    * existing query params are preserved).
+   *
+   * When a logged-in user fails to link an account or to confirm who they are,
+   * they go to the `returnTo` that was passed to `getOAuthUrl()` instead, if
+   * there is one. It gets the same query params.
    */
   error: string
 }
 
 export interface OAuthHandlerOptions<
   TDb extends object = Record<string, unknown>,
+  TUser extends UserType = UserType,
 > {
   /** Prisma client (or a compatible mock in tests). */
   db: TDb
@@ -246,6 +283,12 @@ export interface OAuthHandlerOptions<
   /** Defaults to `/auth/oauth`. */
   basePath?: string
   redirects: OAuthRedirects
+  /**
+   * The same login options that are passed to `DbAuthHandler`. Required, so
+   * that users who are kept out by `login.handler()` can't get in with OAuth
+   * because it wasn't configured here.
+   */
+  login: OAuthLoginOptions<TUser>
   signup:
     | {
         enabled?: boolean
@@ -254,6 +297,12 @@ export interface OAuthHandlerOptions<
         ) => UserType | Promise<UserType>
       }
     | { enabled: false }
+  /**
+   * How logged in users confirm who they are before they link or unlink an
+   * account. By default they have to do it every time. Pass the same object as to
+   * `DbAuthHandler`.
+   */
+  identityConfirmation?: IdentityConfirmationOptions<TUser>
   /** How long the minted session lasts, in seconds. Mirrors `DbAuthHandlerOptions['login'].expires`. */
   sessionExpires: number
   /** How long the OAuth transaction cookie is valid for, in seconds. Defaults to 600 (10 minutes). */

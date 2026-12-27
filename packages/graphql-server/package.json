@@ -1,6 +1,6 @@
 {
   "name": "@cedarjs/graphql-server",
-  "version": "7.2.0",
+  "version": "7.3.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cedarjs/cedar.git",
@@ -29,7 +29,7 @@
   "scripts": {
     "build": "node ./build.mts",
     "build:pack": "yarn pack -o cedarjs-graphql-server.tgz",
-    "build:types": "tsc --build --verbose ./tsconfig.build.json",
+    "build:types": "tsc -p ./tsconfig.build.json",
     "build:watch": "nodemon --watch src --ext \"js,jsx,ts,tsx\" --ignore dist --exec \"yarn build\"",
     "check:attw": "yarn cedar-fwtools-attw",
     "check:package": "concurrently npm:check:attw yarn:publint",
@@ -40,9 +40,9 @@
     "@cedarjs/api": "workspace:*",
     "@cedarjs/context": "workspace:*",
     "@envelop/core": "catalog:",
-    "@envelop/disable-introspection": "10.0.1",
-    "@envelop/filter-operation-type": "10.0.1",
-    "@envelop/on-resolve": "8.0.1",
+    "@envelop/disable-introspection": "10.0.2",
+    "@envelop/filter-operation-type": "10.0.2",
+    "@envelop/on-resolve": "8.0.2",
     "@escape.tech/graphql-armor": "3.2.1",
     "@graphql-hive/logger": "1.2.0",
     "@graphql-tools/merge": "catalog:",

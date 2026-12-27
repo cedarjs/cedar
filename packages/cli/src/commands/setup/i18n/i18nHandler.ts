@@ -8,9 +8,7 @@ import { colors as c } from '@cedarjs/cli-helpers/colors'
 import { addWorkspacePackages } from '@cedarjs/cli-helpers/packageManager/packages'
 import { errorTelemetry } from '@cedarjs/telemetry'
 
-// @ts-expect-error - No types for JS files
 import extendStorybookConfiguration from '../../../lib/configureStorybook.js'
-// @ts-expect-error - No types for JS files
 import { fileIncludes } from '../../../lib/extendFile.js'
 import { getPaths, writeFile } from '../../../lib/index.js'
 

@@ -12,7 +12,7 @@ export const description =
 export const EXPERIMENTAL_TOPIC_ID = '4866'
 
 export const builder = (yargs: Argv) => {
-  yargs
+  return yargs
     .option('force', {
       alias: 'f',
       default: false,

@@ -1,7 +1,15 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-import { afterAll, beforeEach, it, describe, vi, beforeAll } from 'vitest'
+import {
+  afterAll,
+  beforeEach,
+  it,
+  describe,
+  vi,
+  beforeAll,
+  inject,
+} from 'vitest'
 
 import type { CurrentUser } from '@cedarjs/auth'
 import { getPaths, getPrismaSchemas } from '@cedarjs/project-config'
@@ -15,6 +23,12 @@ import {
 } from '../../permissions/mockPermissions.js'
 
 import { emptyTablesInWorkingOrder } from './teardown.js'
+import {
+  isTestDatabaseMarkedInUse,
+  markTestDatabaseInUse,
+  removeTestDatabaseInUseMarker,
+  removeTestDatabaseStamp,
+} from './testDatabaseStamp.js'
 
 // Attempt to emulate the request context isolation behavior
 // This is a little more complicated than it would necessarily need to be
@@ -56,6 +70,16 @@ beforeEach(() => {
   mockContextStore.set('context', {})
 })
 
+declare module 'vitest' {
+  interface ProvidedContext {
+    /**
+     * Why the api project's global setup couldn't reset the test database
+     * before a watch mode rerun, or an empty string when it is ready.
+     */
+    cedarTestDatabaseError: string
+  }
+}
+
 declare global {
   // eslint-disable-next-line no-var
   var mockCurrentUser: (currentUser: Partial<CurrentUser>) => void
@@ -84,6 +108,33 @@ declare global {
 }
 
 globalThis.defineScenario = defineScenario
+
+// A setup file of the project's own that runs before this one may already
+// have imported the database, so the value it left is kept
+let dbImported = Boolean(globalThis.__cedarjs_db_imported__)
+
+if (dbImported && process.env.CEDAR_SKIP_DB_PUSH !== '1') {
+  markTestDatabaseInUse()
+}
+
+// The code injected into the project's `src/lib/db` sets this global when a
+// test file imports the database, however late in the file that happens.
+// Marking the test database as in use at that moment, before the file can
+// write a single row, is what lets a later file or run know about rows a
+// file left behind because it ended before its cleanup.
+Object.defineProperty(globalThis, '__cedarjs_db_imported__', {
+  configurable: true,
+  get() {
+    return dbImported
+  },
+  set(value: boolean) {
+    dbImported = value
+
+    if (value && process.env.CEDAR_SKIP_DB_PUSH !== '1') {
+      markTestDatabaseInUse()
+    }
+  },
+})
 
 const cedarPaths = getPaths()
 
@@ -204,9 +255,14 @@ async function configureTeardown() {
     teardownOrder = JSON.parse(fs.readFileSync(TEARDOWN_CACHE_PATH).toString())
   }
 
-  // check the number of models in case we've added or removed any models since
-  // cache was built
-  if (teardownOrder.length !== schemaModels.length) {
+  // The cached order is only usable while it names exactly the schema's
+  // models. A model that was added, removed or renamed since the cache was
+  // built means starting over from the schema's own order.
+  const cacheMatchesSchema =
+    teardownOrder.length === schemaModels.length &&
+    schemaModels.every((modelName) => teardownOrder.includes(modelName))
+
+  if (!cacheMatchesSchema) {
     teardownOrder = schemaModels
   }
 
@@ -215,19 +271,105 @@ async function configureTeardown() {
 }
 
 beforeAll(async () => {
+  // In watch mode the global setup resets the test database before a rerun
+  // when the schema changed. It can't fail the rerun itself without ending
+  // the watch process, so it passes the reason on for each test file to fail
+  // with.
+  const testDatabaseError = inject('cedarTestDatabaseError')
+
+  if (testDatabaseError) {
+    throw new Error(testDatabaseError)
+  }
+
+  // The marker is present when an earlier file or run opened the test
+  // database and ended before emptying it. Those rows have to be gone before
+  // this file's first query, which for a file that only imports the database
+  // inside a test is later than this hook. Importing the database here makes
+  // the cleanup below run for such a file too.
+  if (
+    !wasDbImported() &&
+    process.env.CEDAR_SKIP_DB_PUSH !== '1' &&
+    isTestDatabaseMarkedInUse()
+  ) {
+    await getProjectDb()
+  }
+
   await configureTeardown()
+  await emptyTables()
 })
 
-afterAll(() => {
+afterAll(async () => {
+  // A file that only imports the database inside a test hadn't imported it
+  // yet when `beforeAll` ran, so the order to empty the tables in still has
+  // to be worked out. Emptying the tables here keeps that file's rows out of
+  // the next file.
+  //
+  // After a failed reset the database is in an unknown state, and the file
+  // has already failed with the reason, so there is nothing to empty.
+  if (!inject('cedarTestDatabaseError')) {
+    if (teardownOrder.length === 0) {
+      await configureTeardown()
+    }
+
+    const tablesWereEmptied = await emptyTables()
+
+    // Every row this file wrote is gone. When nothing was emptied (the
+    // database is mocked, or left alone with `--no-db-push`), rows an
+    // earlier file left behind may still be there, so the marker stays.
+    if (tablesWereEmptied) {
+      removeTestDatabaseInUseMarker()
+    }
+  }
+
   // afterAll runs after all the tests in a single test file, and then for the
   // next test file the code that's injected in src/lib/db.ts in the user's
   // project will set this to `true` again if it's imported
   globalThis.__cedarjs_db_imported__ = false
 })
 
+/**
+ * Empties every table of the Prisma schema's models before and after each
+ * test file that uses the database, whatever its tests, earlier files or
+ * earlier runs left behind (a test that creates rows without a scenario, or
+ * a run that was interrupted before its scenario teardown). This is what
+ * lets the test database's structure be kept from one file to the next, and
+ * from one run to the next, rather than rebuilt.
+ *
+ * With `--no-db-push` the test database is left entirely to the developer,
+ * who may not even have one running, so nothing is emptied.
+ */
+async function emptyTables() {
+  if (process.env.CEDAR_SKIP_DB_PUSH === '1') {
+    return false
+  }
+
+  try {
+    return await teardown()
+  } catch (e) {
+    // A table that can't be emptied usually means the test database is not
+    // the one the stored fingerprint describes: it was dropped, recreated or
+    // changed outside of Cedar. Removing the stamp makes the next run reset
+    // it.
+    removeTestDatabaseStamp()
+
+    const message = e instanceof Error ? e.message : String(e)
+
+    throw new Error(
+      'Could not empty the test database. It may be out of sync with your ' +
+        'Prisma schema. Run the tests again to reset it.\n\n' +
+        message,
+      { cause: e },
+    )
+  }
+}
+
+/**
+ * Returns whether the tables were emptied, which only happens when the test
+ * file imported the project's database.
+ */
 async function teardown() {
   if (!wasDbImported()) {
-    return
+    return false
   }
 
   const quoteStyle = await getQuoteStyle()
@@ -244,6 +386,8 @@ async function teardown() {
     originalTeardownOrder = deepCopy(teardownOrder)
     fs.writeFileSync(TEARDOWN_CACHE_PATH, JSON.stringify(teardownOrder))
   }
+
+  return true
 }
 
 const seedScenario = async (scenario: Record<string, any>) => {

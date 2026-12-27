@@ -297,7 +297,7 @@ describe('in javascript (default) mode', () => {
         expect(inputValue).toBe(expected)
         // A `datetime-local` input's value is read back as local time when the
         // form is submitted, which is what `new Date()` does with it
-        expect(new Date(inputValue).toISOString()).toBe(stored)
+        expect(new Date(expected).toISOString()).toBe(stored)
       }
 
       expect(formatDatetime(null)).toBeUndefined()

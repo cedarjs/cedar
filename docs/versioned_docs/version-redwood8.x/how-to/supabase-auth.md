@@ -28,7 +28,7 @@ Before getting started, there are a few steps you should complete:
 
 ### About the Supabase Quick Starts
 
-Why the React Quick Start before the Redwood? I found it helpful to first interact directly with the [Supabase Client](https://github.com/supabase/supabase-js). Eventually, you'll use the [Redwood Auth wrapper](../authentication.md#supabase), which provides a level of abstraction and a clean, consistent style. But I needed a couple hours of direct client experimentation to gain comfort in the Redwood one.
+Why the React Quick Start before the Redwood? I found it helpful to first interact directly with the [Supabase Client](https://github.com/supabase/supabase-js). Eventually, you'll use the [Redwood Auth wrapper](../auth/supabase.md), which provides a level of abstraction and a clean, consistent style. But I needed a couple hours of direct client experimentation to gain comfort in the Redwood one.
 
 So, just this once, I hereby give you permission to fire-up Create React App as you follow-along the Supabase React Quick Start. I worked through it first. Then I worked through the Supabase Redwood Quick start, observing the slight differences. This helped me understand the details that the Redwood wrapper abstracts for us.
 
@@ -178,7 +178,7 @@ const SignupPage = () => {
 //...
 ```
 
-The _something_ we need to do is—surprise!—sign up. To do this, we'll need a way to communicate with `<AuthProvider />` and the Supabase GoTrue-JS client we passed to it. Look no further than the [`useAuth` hook](../authentication.md#api), which lets us subscribe to our auth state and its properties. In our case, we'll be glad to now have access to `client` and, thusly, our Supabase GoTrue-JS instance and [all of its functions](https://github.com/supabase/supabase-js).
+The _something_ we need to do is—surprise!—sign up. To do this, we'll need a way to communicate with `<AuthProvider />` and the Supabase GoTrue-JS client we passed to it. Look no further than the [`useAuth` hook](../authentication.md#destructuring-the-useauth-hook), which lets us subscribe to our auth state and its properties. In our case, we'll be glad to now have access to `client` and, thusly, our Supabase GoTrue-JS instance and [all of its functions](https://github.com/supabase/supabase-js).
 
 Let's import `useAuth` and destructure `client` from it in our component:
 
@@ -559,7 +559,7 @@ yarn redwood generate component navigation
 ```
 
 This creates `web/src/components/Navigation/Navigation.js`. In that file, let's import [the `Link` component and the `routes` object](../router.md#link-and-named-route-functions) from `@cedarjs/router`.
-We'll also import [`useAuth`](../authentication.md#api) since we'll need to subscribe to the auth state for our component to decide what to render:
+We'll also import [`useAuth`](../authentication.md#destructuring-the-useauth-hook) since we'll need to subscribe to the auth state for our component to decide what to render:
 
 ```jsx title="web/src/components/Navigation/Navigation.js"
 import { Link, routes } from '@cedarjs/router'
@@ -677,7 +677,7 @@ We've configured Supabase GoTrue Auth with Redwood Auth, created a Sign Up page,
 
 As you continue refining your app, the following resources may come in handy:
 
-- [Redwood Supabase Auth Installation & Setup](../authentication.md#supabase)
+- [Redwood Supabase Auth Installation & Setup](../auth/supabase.md)
 - [Redwood Auth Playground](https://redwood-playground-auth.netlify.app/supabase)
 - [Redwood Supabase Auth Client Implementation](https://github.com/cedarjs/cedar/blob/main/packages/auth/src/authClients/supabase.ts)
 - [Supabase GoTrue client implementation](https://github.com/supabase/gotrue-js/blob/d7b334a4283027c65814aa81715ffead262f0bfa/src/GoTrueClient.ts)

@@ -5,7 +5,7 @@ import type {
   Clerk as ClerkClient,
   GetTokenOptions,
   SignOutOptions,
-} from '@clerk/types'
+} from '@clerk/react/types'
 
 import type { CurrentUser } from '@cedarjs/auth'
 import { createAuthentication } from '@cedarjs/auth'

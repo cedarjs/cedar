@@ -5,6 +5,7 @@ import { terminalLink } from 'termi-link'
 import type { Argv } from 'yargs'
 
 import { standardAuthBuilder } from '@cedarjs/cli-helpers/auth/setupHelpers'
+import { colors } from '@cedarjs/cli-helpers/colors'
 import { addRootPackages } from '@cedarjs/cli-helpers/packageManager/packages'
 import { recordTelemetryAttributes } from '@cedarjs/cli-helpers/telemetry'
 
@@ -34,7 +35,7 @@ export async function builder(yargs: Argv) {
       'auth0',
       'Set up auth for Auth0',
       (yargs: Argv) => standardAuthBuilder(yargs),
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth auth0',
           force: args.force,
@@ -49,7 +50,7 @@ export async function builder(yargs: Argv) {
       ['azure-active-directory', 'azureActiveDirectory'],
       'Set up auth for Azure Active Directory',
       (yargs: Argv) => standardAuthBuilder(yargs),
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth azure-active-directory',
           force: args.force,
@@ -66,7 +67,7 @@ export async function builder(yargs: Argv) {
       'clerk',
       'Set up auth for Clerk',
       (yargs: Argv) => standardAuthBuilder(yargs),
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth clerk',
           force: args.force,
@@ -81,7 +82,7 @@ export async function builder(yargs: Argv) {
       'custom',
       'Set up a custom auth provider',
       (yargs: Argv) => standardAuthBuilder(yargs),
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth custom',
           force: args.force,
@@ -103,6 +104,17 @@ export async function builder(yargs: Argv) {
             description: 'Include WebAuthn support (TouchID/FaceID)',
             type: 'boolean',
           })
+          .option('oauth', {
+            alias: 'o',
+            default: null,
+            description:
+              'Include OAuth support for the given comma-separated providers ' +
+              '(google, github), e.g. --oauth google,github',
+            // yargs falls back to the default for a bare `--oauth`, which would
+            // silently set up dbAuth without OAuth
+            requiresArg: true,
+            type: 'string',
+          })
           .option('createUserModel', {
             alias: 'u',
             default: null,
@@ -116,23 +128,37 @@ export async function builder(yargs: Argv) {
             type: 'boolean',
           })
       },
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth dbAuth',
           force: args.force,
           verbose: args.verbose,
-          webauthn: args.webauthn,
+          // `--webauthn` defaults to `null`, which isn't a telemetry value
+          webauthn: args.webauthn ?? undefined,
+          // Only records that OAuth is used. The value is free-form text. It's
+          // `null` without the option, and `false` for `--no-oauth`
+          oauth: args.oauth ? true : undefined,
         })
         const handler = await getAuthSetupHandler('@cedarjs/auth-dbauth-setup')
         console.log()
-        handler(args)
+
+        try {
+          await handler(args)
+        } catch (e) {
+          // The message can contain what the user typed, like the name of an
+          // unknown `--oauth` provider, so it's not recorded in telemetry
+          console.error(
+            colors.error(e instanceof Error ? e.message : String(e)),
+          )
+          process.exitCode = 1
+        }
       },
     )
     .command(
       'firebase',
       'Set up auth for Firebase',
       (yargs: Argv) => standardAuthBuilder(yargs),
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth firebase',
           force: args.force,
@@ -149,7 +175,7 @@ export async function builder(yargs: Argv) {
       'netlify',
       'Set up auth for Netlify',
       (yargs: Argv) => standardAuthBuilder(yargs),
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth netlify',
           force: args.force,
@@ -164,7 +190,7 @@ export async function builder(yargs: Argv) {
       'supabase',
       'Set up auth for Supabase',
       (yargs: Argv) => standardAuthBuilder(yargs),
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth supabase',
           force: args.force,
@@ -181,7 +207,7 @@ export async function builder(yargs: Argv) {
       'supertokens',
       'Set up auth for SuperTokens',
       (yargs: Argv) => standardAuthBuilder(yargs),
-      async (args: Record<string, unknown>) => {
+      async (args) => {
         recordTelemetryAttributes({
           command: 'setup auth supertokens',
           force: args.force,
@@ -194,11 +220,13 @@ export async function builder(yargs: Argv) {
         handler(args)
       },
     )
+
+  return yargs
 }
 
 function directToCustomAuthCommand(
   provider: string,
-): [string, boolean, () => void, () => void] {
+): [string, false, () => void, () => void] {
   // cmd, description, builder, handler
   return [
     provider,
@@ -347,3 +375,8 @@ function isInstalled(module: string): boolean {
     return false
   }
 }
+
+// The yargs types require every command module to export a handler. The
+// subcommands registered in `builder` do the work, so this handler does
+// nothing.
+export const handler = () => {}

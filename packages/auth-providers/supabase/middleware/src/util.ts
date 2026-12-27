@@ -2,7 +2,7 @@ import { AUTH_PROVIDER_HEADER } from '@cedarjs/api'
 import type {
   MiddlewareRequest,
   MiddlewareResponse,
-} from '@cedarjs/web/middleware'
+} from '@cedarjs/web/ssr-middleware'
 
 /**
  * Clear the Supabase and auth cookies from the request and response
@@ -33,4 +33,12 @@ export const clearAuthState = (
 
   // clear auth-provider cookies
   res.cookies.unset(AUTH_PROVIDER_HEADER)
+}
+
+/**
+ * The Supabase SDK uses this error for network failures and 5xx responses, for
+ * example when fetching the project's signing keys
+ */
+export const isRetryableFetchError = (error: unknown) => {
+  return error instanceof Error && error.name === 'AuthRetryableFetchError'
 }

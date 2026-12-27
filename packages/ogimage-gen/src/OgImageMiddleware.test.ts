@@ -7,7 +7,7 @@ import { vi, describe, beforeEach, afterEach, test, expect } from 'vitest'
 
 import type { RWRouteManifestItem } from '@cedarjs/internal'
 import { ensurePosixPath } from '@cedarjs/project-config'
-import { MiddlewareResponse } from '@cedarjs/web/middleware'
+import { MiddlewareResponse } from '@cedarjs/web/ssr-middleware'
 
 import OgImageMiddleware from './OgImageMiddleware'
 

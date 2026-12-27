@@ -1,7 +1,6 @@
 import fs from 'node:fs'
 import path from 'path'
 
-// @ts-expect-error - Types not available for JS files
 import { getPaths } from './index.js'
 
 /**

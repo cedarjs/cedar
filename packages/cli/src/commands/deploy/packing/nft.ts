@@ -1,7 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
-// @ts-expect-error - @vercel/nft has no bundled type declarations
 import { nodeFileTrace } from '@vercel/nft'
 import archiver from 'archiver'
 

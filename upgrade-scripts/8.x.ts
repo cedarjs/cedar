@@ -403,6 +403,40 @@ function isMissingCedarPublicHoist() {
 }
 
 /**
+ * Returns the major and minor version of the CedarJS release the project is
+ * on: the installed `@cedarjs/core`, or the version the root package.json
+ * declares for it if it isn't installed. Returns `undefined` if neither gives
+ * a version, for example for a range like `latest`.
+ */
+function findCurrentCedarVersion() {
+  const installedPkgJsonPath = path.join(
+    projectPaths.base,
+    'node_modules',
+    '@cedarjs',
+    'core',
+    'package.json',
+  )
+  const rootPkgJsonPath = path.join(projectPaths.base, 'package.json')
+  let version: unknown
+
+  if (fs.existsSync(installedPkgJsonPath)) {
+    version = JSON.parse(fs.readFileSync(installedPkgJsonPath, 'utf8')).version
+  } else if (fs.existsSync(rootPkgJsonPath)) {
+    const pkg = JSON.parse(fs.readFileSync(rootPkgJsonPath, 'utf8'))
+    version =
+      pkg.devDependencies?.['@cedarjs/core'] ??
+      pkg.dependencies?.['@cedarjs/core']
+  }
+
+  const match =
+    typeof version === 'string' ? /(\d+)\.(\d+)\./.exec(version) : null
+
+  return match
+    ? { major: Number(match[1]), minor: Number(match[2]) }
+    : undefined
+}
+
+/**
  * Whether the project has a root `ecosystem.config.js` that exports its pm2
  * config with `module.exports`. Cedar projects are ES modules, so Node loads
  * that file as an ES module, where `module.exports` exports nothing.
@@ -417,11 +451,211 @@ function hasCommonJsEcosystemConfig() {
   return /\bmodule\.exports\b/.test(fs.readFileSync(configPath, 'utf8'))
 }
 
+/**
+ * Finds the use of `@clerk/clerk-react` on the web side: whether
+ * web/package.json declares it, and which files in web/src mention it
+ */
+async function findClerkReactV5() {
+  const webPkgJsonPath = path.join(projectPaths.web.base, 'package.json')
+  const webPkg = fs.existsSync(webPkgJsonPath)
+    ? JSON.parse(fs.readFileSync(webPkgJsonPath, 'utf8'))
+    : {}
+  const isDeclared = Boolean(
+    webPkg.dependencies?.['@clerk/clerk-react'] ??
+    webPkg.devDependencies?.['@clerk/clerk-react'],
+  )
+  const files: string[] = []
+
+  if (fs.existsSync(projectPaths.web.src)) {
+    for await (const file of fs.promises.glob(webSrcPatterns, {
+      cwd: projectPaths.web.src,
+      exclude,
+    })) {
+      const filePath = path.join(projectPaths.web.src, file)
+      const content = await fs.promises.readFile(filePath, 'utf8')
+
+      if (/['"]@clerk\/clerk-react(?:\/[^'"]*)?['"]/.test(content)) {
+        files.push(
+          path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
+        )
+      }
+    }
+  }
+
+  return { isDeclared, files: files.sort() }
+}
+
+// The module specifiers that resolve to the streaming SSR middleware module
+// in CedarJS 7, in any quote style, as used by `import`, `require()`,
+// `import()` and `vi.mock()`
+const ssrMiddlewareSpecifierRegex =
+  /(['"`])@cedarjs\/web\/(?:dist\/server\/)?middleware\1/
+
+const ssrMiddlewareSourcePatterns = ['**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}']
+
+/**
+ * Finds the files in web/src and api/src that have a
+ * `@cedarjs/web/middleware` or `@cedarjs/web/dist/server/middleware` module
+ * specifier. Returns their paths, relative to the project root
+ */
+async function findSsrMiddlewareImports() {
+  const files: string[] = []
+
+  for (const srcDir of [projectPaths.web.src, projectPaths.api.src]) {
+    if (!fs.existsSync(srcDir)) {
+      continue
+    }
+
+    for await (const file of fs.promises.glob(ssrMiddlewareSourcePatterns, {
+      cwd: srcDir,
+      exclude,
+    })) {
+      const filePath = path.join(srcDir, file)
+      const code = await fs.promises.readFile(filePath, 'utf8')
+
+      if (ssrMiddlewareSpecifierRegex.test(code)) {
+        files.push(
+          path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
+        )
+      }
+    }
+  }
+
+  return files.sort()
+}
+
+/**
+ * Finds what's left of dbAuth's `webAuthn` cookie: the files in web/src that call
+ * the WebAuthn client's `isEnabled()`, and the files in api/src that set
+ * `webAuthn.expires`. Returns their paths, relative to the project root
+ */
+// Finds code that adds passkeys for logged in users
+async function findPasskeyRegistrations() {
+  const files: string[] = []
+
+  if (!fs.existsSync(projectPaths.web.src)) {
+    return files
+  }
+
+  for await (const file of fs.promises.glob(webSrcPatterns, {
+    cwd: projectPaths.web.src,
+    exclude,
+  })) {
+    const filePath = path.join(projectPaths.web.src, file)
+    const code = await fs.promises.readFile(filePath, 'utf8')
+
+    // These are the names in the docs and in the generated login page
+    if (/\b(client|webAuthn)\s*(\?\.|\.)\s*register\(\s*\)/.test(code)) {
+      files.push(
+        path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
+      )
+    }
+  }
+
+  return files.sort()
+}
+
+async function findWebAuthnCookieUse() {
+  const isEnabledFiles: string[] = []
+  const expiresFiles: string[] = []
+
+  const toProjectPath = (filePath: string) =>
+    path.relative(projectPaths.base, filePath).split(path.sep).join('/')
+
+  if (fs.existsSync(projectPaths.web.src)) {
+    for await (const file of fs.promises.glob(webSrcPatterns, {
+      cwd: projectPaths.web.src,
+      exclude,
+    })) {
+      const filePath = path.join(projectPaths.web.src, file)
+      const code = await fs.promises.readFile(filePath, 'utf8')
+
+      // The client comes from `useAuth()`. Other libraries have functions with
+      // this name too
+      if (code.includes('.isEnabled(') && /\buseAuth\b/.test(code)) {
+        isEnabledFiles.push(toProjectPath(filePath))
+      }
+    }
+  }
+
+  if (fs.existsSync(projectPaths.api.src)) {
+    for await (const file of fs.promises.glob(apiFunctionPatterns, {
+      cwd: projectPaths.api.src,
+      exclude,
+    })) {
+      const filePath = path.join(projectPaths.api.src, file)
+      const code = await fs.promises.readFile(filePath, 'utf8')
+
+      if (
+        code.includes('DbAuthHandler') &&
+        hasWebAuthnExpires(filePath, code)
+      ) {
+        expiresFiles.push(toProjectPath(filePath))
+      }
+    }
+  }
+
+  return {
+    isEnabledFiles: isEnabledFiles.sort(),
+    expiresFiles: expiresFiles.sort(),
+  }
+}
+
+/** Tells if `code` has an object like `webAuthn: { expires: 60 }` */
+function hasWebAuthnExpires(filePath: string, code: string) {
+  let found = false
+
+  const visitor = new Visitor({
+    Property(node) {
+      if (
+        node.key.type === 'Identifier' &&
+        node.key.name === 'webAuthn' &&
+        node.value.type === 'ObjectExpression'
+      ) {
+        found ||= node.value.properties.some(
+          (property) =>
+            property.type === 'Property' &&
+            property.key.type === 'Identifier' &&
+            property.key.name === 'expires',
+        )
+      }
+    },
+  })
+
+  visitor.visit(parseSync(filePath, code).program)
+
+  return found
+}
+
 async function main() {
   // Set by any check that has found something the user must fix before
   // upgrading. Checked once at the end so every problem gets reported in one
   // pass, rather than the user fixing one and rerunning to find the next
   let shouldAbort = false
+
+  // `cedar upgrade` runs the CLI the project has installed. From 7.2.0 on, it
+  // also sets Vite and Vitest to the versions the target release uses, which
+  // Cedar 8 needs because it moves to a new Vitest major. Older CLIs leave
+  // them on the old versions, and the project's tests stop running.
+  const currentVersion = findCurrentCedarVersion()
+
+  if (
+    currentVersion &&
+    (currentVersion.major < 7 ||
+      (currentVersion.major === 7 && currentVersion.minor < 2))
+  ) {
+    shouldAbort = true
+
+    fail('Upgrade to CedarJS 7.2 first', [
+      `Your project is on CedarJS ${currentVersion.major}.` +
+        `${currentVersion.minor}. Upgrading to this release needs the\n` +
+        'upgrade command from CedarJS 7.2 or later, which also updates Vite\n' +
+        'and Vitest to the versions CedarJS uses. Without it, your tests stop\n' +
+        'running after the upgrade.',
+      'Upgrade to 7.2 first, then run this upgrade again:\n\n' +
+        '    yarn cedar upgrade -t 7.2.0',
+    ])
+  }
 
   const missingPrismaPackages = findMissingPrismaPackages()
 
@@ -584,6 +818,30 @@ async function main() {
     ])
   }
 
+  const clerkReactV5 = await findClerkReactV5()
+
+  if (clerkReactV5.isDeclared || clerkReactV5.files.length > 0) {
+    warn('Replace @clerk/clerk-react with @clerk/react', [
+      "Cedar's Clerk integration works with @clerk/react v6, from Clerk's\n" +
+        'Core 3 release. Clerk has deprecated @clerk/clerk-react, and refuses\n' +
+        'sign-in with it for newly created Clerk applications.',
+      '1. Replace the package:\n\n' +
+        '    yarn workspace web remove @clerk/clerk-react\n' +
+        '    yarn workspace web add @clerk/react@^6',
+      '2. Import from `@clerk/react` instead of `@clerk/clerk-react`' +
+        (clerkReactV5.files.length > 0
+          ? ' in:\n\n' +
+            clerkReactV5.files.map((file) => `    ${file}`).join('\n')
+          : '.'),
+      "3. If you use more of Clerk's SDK than the generated web/src/auth.tsx\n" +
+        "does, run Clerk's codemod for the other changes. It replaces\n" +
+        '`SignedIn`, `SignedOut` and `Protect` with `Show`, for example:\n\n' +
+        '    yarn dlx @clerk/upgrade',
+      'See https://clerk.com/docs/guides/development/upgrading/upgrade-guides/core-3\n' +
+        'for all the changes in Core 3.',
+    ])
+  }
+
   const filesMissingChangePassword: string[] = []
 
   if (fs.existsSync(projectPaths.api.functions)) {
@@ -635,6 +893,57 @@ async function main() {
     ])
   }
 
+  const webAuthnCookieUse = await findWebAuthnCookieUse()
+
+  if (webAuthnCookieUse.isEnabledFiles.length > 0) {
+    warn('Removed from the dbAuth WebAuthn client: isEnabled()', [
+      'Found calls to `isEnabled()` in:\n\n' +
+        webAuthnCookieUse.isEnabledFiles.map((file) => `  ${file}`).join('\n'),
+      'dbAuth has no `webAuthn` cookie, and the WebAuthn client has no\n' +
+        '`isEnabled()`. Calling it throws an error. Login pages that\n' +
+        '`yarn cedar g dbAuth --webauthn` generated with CedarJS 7 or earlier\n' +
+        'call it while they render, so they crash after the upgrade.',
+      'Generate the login page again after upgrading, with\n' +
+        '`yarn cedar g dbAuth --webauthn --skip-change --skip-forgot\n' +
+        '--skip-reset --skip-signup --force`, or change it as described in\n' +
+        'https://cedarjs.com/docs/auth/dbauth#signing-in-with-a-passkey',
+      'The command also generates a page where logged in users add and delete\n' +
+        'their passkeys, at /passkeys. It is how existing users get a passkey,\n' +
+        'because the login page does not ask them to add one. Use\n' +
+        '`--skip-passkeys` if you do not want it, or if your app already has a\n' +
+        '`PasskeysPage`, because the command overwrites that too.',
+      'The command overwrites the login page, including changes you have made to it.\n' +
+        'If your app uses the OAuth support in dbAuth, the new page has buttons\n' +
+        'for Google and GitHub. Delete the ones you do not use, and add buttons\n' +
+        'for other providers again.',
+    ])
+  }
+
+  if (webAuthnCookieUse.expiresFiles.length > 0) {
+    warn('Removed dbAuth option: webAuthn.expires', [
+      'Found `webAuthn.expires` in: ' +
+        webAuthnCookieUse.expiresFiles.join(', '),
+      'Remove the option. It set how long the browser kept the `webAuthn`\n' +
+        'cookie, which dbAuth does not use. Your auth function fails\n' +
+        'type-check until it is removed. Keep `login.expires`, which sets how\n' +
+        'long users stay logged in.',
+    ])
+  }
+
+  const passkeyRegistrationFiles = await findPasskeyRegistrations()
+
+  if (passkeyRegistrationFiles.length > 0) {
+    warn('dbAuth users have to confirm who they are to add a passkey', [
+      'Found calls to `register()` on the dbAuth WebAuthn client in:\n\n' +
+        passkeyRegistrationFiles.map((file) => `  ${file}`).join('\n'),
+      'Logged in users have to confirm who they are right before it, with\n' +
+        '`client.confirmIdentity()` or `client.confirmIdentity({ password })`.\n' +
+        'Without that, `register()` throws an error.',
+      'You do not have to change a login page that you generate again.',
+      'See https://cedarjs.com/docs/auth/dbauth#confirming-who-the-user-is',
+    ])
+  }
+
   const filesWithRedwoodUserType: string[] = []
 
   if (fs.existsSync(projectPaths.api.lib)) {
@@ -662,6 +971,23 @@ async function main() {
         'package), so nothing breaks if you keep the old name. Renaming it\n' +
         'to CedarUser keeps your project in sync with the current Cedar\n' +
         'templates.',
+    ])
+  }
+
+  const filesWithSsrMiddlewareImports = await findSsrMiddlewareImports()
+
+  if (filesWithSsrMiddlewareImports.length > 0) {
+    warn('New import path: @cedarjs/web/ssr-middleware', [
+      'Found imports of `@cedarjs/web/middleware` or\n' +
+        '`@cedarjs/web/dist/server/middleware` in:\n\n' +
+        filesWithSsrMiddlewareImports.map((file) => `  ${file}`).join('\n'),
+      'The streaming SSR middleware classes and types (`Middleware`,\n' +
+        '`MiddlewareRequest`, `MiddlewareResponse`, ...) are exported from\n' +
+        '`@cedarjs/web/ssr-middleware`. The two paths above are not exports\n' +
+        'of `@cedarjs/web`.',
+      'After upgrading, change the import path in those files to\n' +
+        '`@cedarjs/web/ssr-middleware`. The path only resolves once the\n' +
+        'upgrade has installed the new version of `@cedarjs/web`.',
     ])
   }
 

@@ -20,7 +20,7 @@ export const builder = (yargs: Argv) => {
     type: 'boolean',
   })
 
-  yargs.option('verbose', {
+  return yargs.option('verbose', {
     alias: 'v',
     default: false,
     description: 'Print more',

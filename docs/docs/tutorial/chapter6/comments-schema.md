@@ -45,7 +45,7 @@ model Contact {
 }
 
 model User {
-  id                  Int @id @default(autoincrement())
+  id                  String @id @default(uuid())
   name                String?
   email               String @unique
   hashedPassword      String

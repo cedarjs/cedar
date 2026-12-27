@@ -7,10 +7,15 @@ import {
   describe,
   expect,
   it,
+  onTestFinished,
   vi,
 } from 'vitest'
 
-import { decryptSession, getSession } from '@cedarjs/auth-dbauth-api'
+import {
+  DbAuthHandler,
+  decryptSession,
+  getSession,
+} from '@cedarjs/auth-dbauth-api'
 import { OAuthHandler } from '@cedarjs/auth-dbauth-oauth'
 import type {
   OAuthHandlerOptions,
@@ -20,7 +25,7 @@ import {
   MiddlewareRequest as MWRequest,
   MiddlewareRequest,
   MiddlewareResponse,
-} from '@cedarjs/web/middleware'
+} from '@cedarjs/web/ssr-middleware'
 
 import { middlewareDefaultAuthProviderState } from '../../../../../auth/dist/AuthProvider/AuthProviderState.js'
 import type { DbAuthMiddlewareOptions } from '../index.js'
@@ -236,10 +241,14 @@ describe('dbAuthMiddleware', () => {
     it('handles a login request', async () => {
       const user = { id: 2, email: 'user-login@example.com' }
       const request = new Request(
-        'http://localhost:8911/middleware/dbauth/auth?method=login',
+        'http://localhost:8911/middleware/dbauth/auth',
         {
           method: 'POST',
-          body: JSON.stringify({ username: user.email, password: 'password' }),
+          body: JSON.stringify({
+            method: 'login',
+            username: user.email,
+            password: 'password',
+          }),
         },
       )
 
@@ -273,11 +282,45 @@ describe('dbAuthMiddleware', () => {
       expect(res).toHaveProperty('status', 200)
     })
 
+    it('does not write the auth request or response to the console', async () => {
+      const consoleSpies = [
+        vi.spyOn(console, 'log').mockImplementation(() => {}),
+        vi.spyOn(console, 'info').mockImplementation(() => {}),
+        vi.spyOn(console, 'debug').mockImplementation(() => {}),
+      ]
+
+      const req = new MWRequest(
+        new Request('http://localhost:8911/middleware/dbauth/auth', {
+          method: 'POST',
+          body: JSON.stringify({ method: 'login' }),
+        }),
+      )
+
+      const [middleware] = initDbAuthMiddleware({
+        cookieName: 'session_8911',
+        getCurrentUser: async () => ({}),
+        dbAuthHandler: async () => ({
+          body: JSON.stringify({ id: 2 }),
+          headers: { 'set-cookie': 'session_8911=some-encrypted-cookie' },
+          statusCode: 200,
+        }),
+      })
+
+      const res = await middleware(req, MiddlewareResponse.next())
+
+      const consoleCalls = consoleSpies.flatMap((spy) => spy.mock.calls)
+      consoleSpies.forEach((spy) => spy.mockRestore())
+
+      expect(res).toHaveProperty('status', 200)
+      expect(consoleCalls).toEqual([])
+    })
+
     it('handles a logout request', async () => {
       const request = new Request(
-        'http://localhost:8911/middleware/dbauth/auth?method=logout',
+        'http://localhost:8911/middleware/dbauth/auth',
         {
           method: 'POST',
+          body: JSON.stringify({ method: 'logout' }),
         },
       )
 
@@ -318,10 +361,11 @@ describe('dbAuthMiddleware', () => {
         name: 'user-signup',
       }
       const request = new Request(
-        'http://localhost:8911/middleware/dbauth/auth?method=signUp',
+        'http://localhost:8911/middleware/dbauth/auth',
         {
           method: 'POST',
           body: JSON.stringify({
+            method: 'signup',
             username: user.email,
             name: user.name,
             password: 'password',
@@ -374,10 +418,13 @@ describe('dbAuthMiddleware', () => {
     it('handles a forgotPassword request', async () => {
       const resetToken = JSON.stringify({ resetToken: 'reset-token' })
       const request = new Request(
-        'http://localhost:8911/middleware/dbauth/auth?method=forgotPassword',
+        'http://localhost:8911/middleware/dbauth/auth',
         {
           method: 'POST',
-          body: JSON.stringify({ username: 'forgotten@example.com' }),
+          body: JSON.stringify({
+            method: 'forgotPassword',
+            username: 'forgotten@example.com',
+          }),
         },
       )
 
@@ -403,8 +450,7 @@ describe('dbAuthMiddleware', () => {
     })
 
     it('handles a getToken request', async () => {
-      const cookieHeader =
-        'session=ko6iXKV11DSjb6kFJ4iwcf1FEqa5wPpbL1sdtKiV51Y=|cQaYkOPG/r3ILxWiFiz90w=='
+      const cookieHeader = 'session=session-value'
 
       const request = new Request(
         'http://localhost:8911/middleware/dbauth/auth?method=getToken',
@@ -439,10 +485,13 @@ describe('dbAuthMiddleware', () => {
 
     it('handles a validateResetToken request', async () => {
       const request = new Request(
-        'http://localhost:8911/middleware/dbauth/auth?method=validateResetToken',
+        'http://localhost:8911/middleware/dbauth/auth',
         {
           method: 'POST',
-          body: JSON.stringify({ resetToken: 'some-reset-token' }),
+          body: JSON.stringify({
+            method: 'validateResetToken',
+            resetToken: 'some-reset-token',
+          }),
         },
       )
 
@@ -512,16 +561,102 @@ describe('dbAuthMiddleware', () => {
       const res = await middleware(req, MiddlewareResponse.next())
       expect(res?.body).toBe(regOptionsBody)
     })
-    // @todo: implement the following tests when try out webAuth
-    //   it('handles a webAuthnRegister', async () => {
-    //     //: 'POST',
-    //   })
-    //   it('handles a webAuthnAuthOptions', async () => {
-    //     //: 'GET',
-    //   })
-    //   it('handles a webAuthnAuthenticate', async () => {
-    //     //: 'POST',
-    //   })
+
+    it('keeps all cookies from a webAuthnAuthenticate request', async () => {
+      const setCookies = [
+        'auth-provider=dbAuth;HttpOnly;Path=/',
+        'session_8911=abc|def|ghi;HttpOnly;Path=/',
+        'passkey-login-challenge=;HttpOnly;Path=/;Expires=Thu, 01 Jan 1970 00:00:00 GMT',
+      ]
+
+      const [middleware] = initDbAuthMiddleware({
+        cookieName: 'session_8911',
+        getCurrentUser: async () => ({}),
+        dbAuthHandler: async () => ({
+          body: 'true',
+          headers: { 'set-cookie': setCookies },
+          statusCode: 200,
+        }),
+      })
+
+      const res = await middleware(
+        new MWRequest(
+          new Request('http://localhost:8911/middleware/dbauth/auth', {
+            method: 'POST',
+            body: JSON.stringify({ method: 'webAuthnAuthenticate' }),
+          }),
+        ),
+        MiddlewareResponse.next(),
+      )
+
+      expect(res?.toResponse().headers.getSetCookie()).toEqual(setCookies)
+    })
+
+    it('lets DbAuthHandler start a passkey login', async () => {
+      vi.stubEnv('SESSION_SECRET', '540d03ebb00b441f8f7442cbc39958ad')
+      onTestFinished(() => {
+        vi.unstubAllEnvs()
+      })
+
+      const disabled = { enabled: false } as const
+      const [middleware] = initDbAuthMiddleware({
+        getCurrentUser: async () => ({}),
+        dbAuthHandler: (req) =>
+          new DbAuthHandler(req, undefined, {
+            db: { user: {}, userCredential: {} },
+            authModelAccessor: 'user',
+            credentialModelAccessor: 'userCredential',
+            authFields: {
+              id: 'id',
+              username: 'email',
+              hashedPassword: 'hashedPassword',
+              salt: 'salt',
+              resetToken: 'resetToken',
+              resetTokenExpiresAt: 'resetTokenExpiresAt',
+              challenge: 'webAuthnChallenge',
+            },
+            cookie: { attributes: { HttpOnly: true, Path: '/' } },
+            changePassword: disabled,
+            forgotPassword: disabled,
+            login: disabled,
+            resetPassword: disabled,
+            signup: disabled,
+            webAuthn: {
+              enabled: true,
+              expires: 60,
+              name: 'Test',
+              domain: 'localhost',
+              origin: 'http://localhost:8911',
+              credentialFields: {
+                id: 'id',
+                userId: 'userId',
+                publicKey: 'publicKey',
+                transports: 'transports',
+                counter: 'counter',
+              },
+            },
+          }).invoke(),
+      })
+
+      const res = await middleware(
+        new MWRequest(
+          new Request(
+            'http://localhost:8911/middleware/dbauth?method=webAuthnAuthOptions',
+          ),
+        ),
+        MiddlewareResponse.next(),
+      )
+      const response = res?.toResponse()
+
+      expect(response?.status).toBe(200)
+      expect(await response?.json()).toMatchObject({
+        challenge: expect.any(String),
+        rpId: 'localhost',
+      })
+      expect(response?.headers.getSetCookie()).toEqual([
+        expect.stringMatching(/^passkey-login-challenge=.+HttpOnly/),
+      ])
+    })
   })
 
   describe('exception case handling', async () => {
@@ -895,6 +1030,7 @@ describe('dbAuthMiddleware', () => {
         providers: { mock: mockOAuthStrategy() },
         redirects: { afterLogin: '/dashboard', error: '/auth/error' },
         signup: { enabled: false },
+        login: { handler: (user) => user },
         sessionExpires: 60 * 60,
       }
     }
@@ -1005,10 +1141,14 @@ describe('dbAuthMiddleware', () => {
       const user = { id: 2, email: 'user-login@example.com' }
 
       const request = new Request(
-        'http://localhost:8911/middleware/dbauth/auth?method=login',
+        'http://localhost:8911/middleware/dbauth/auth',
         {
           method: 'POST',
-          body: JSON.stringify({ username: user.email, password: 'password' }),
+          body: JSON.stringify({
+            method: 'login',
+            username: user.email,
+            password: 'password',
+          }),
         },
       )
       const req = new MWRequest(request)

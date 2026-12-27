@@ -11,7 +11,7 @@ import { getPaths } from '@cedarjs/project-config'
 export const command = 'lint [paths..]'
 export const description = 'Lint your files'
 export const builder = (yargs: Argv) => {
-  yargs
+  return yargs
     .positional('paths', {
       description:
         'Specify file(s) or directory(ies) to lint relative to project root',

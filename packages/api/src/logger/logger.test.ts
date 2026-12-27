@@ -1,3 +1,4 @@
+import type { EventEmitter } from 'node:events'
 import { existsSync, readFileSync, statSync } from 'node:fs'
 import os from 'os'
 import { join } from 'path'
@@ -11,8 +12,11 @@ const hostname = os.hostname()
 import { createLogger, emitLogLevels } from '../logger/index.js'
 import type { LoggerOptions, BaseLogger } from '../logger/index.js'
 
-const once = (emitter, name) => {
-  return new Promise((resolve, reject) => {
+/** A parsed JSON log line */
+type LogStatement = Record<string, unknown>
+
+const once = (emitter: EventEmitter, name: string) => {
+  return new Promise<LogStatement>((resolve, reject) => {
     if (name !== 'error') {
       emitter.once('error', reject)
     }
@@ -37,7 +41,7 @@ const sink = () => {
   return logStatement
 }
 
-const watchFileCreated = (filename) => {
+const watchFileCreated = (filename: string) => {
   return new Promise((resolve, reject) => {
     const TIMEOUT = 800
     const INTERVAL = 100
@@ -60,32 +64,19 @@ const watchFileCreated = (filename) => {
 
 const setupLogger = (
   loggerOptions?: LoggerOptions,
-  destination?: string,
-  showConfig?: boolean,
 ): {
   logger: BaseLogger
-  logSinkData?: Promise<unknown>
+  logSinkData: Promise<LogStatement>
 } => {
-  if (destination) {
-    const logger = createLogger({
-      options: { ...loggerOptions },
-      destination: destination,
-      showConfig,
-    })
+  const stream = sink()
+  const logSinkData = once(stream, 'data')
 
-    return { logger }
-  } else {
-    const stream = sink()
-    const logSinkData = once(stream, 'data')
+  const logger = createLogger({
+    options: { ...loggerOptions },
+    destination: stream,
+  })
 
-    const logger = createLogger({
-      options: { ...loggerOptions },
-      destination: stream,
-      showConfig,
-    })
-
-    return { logger, logSinkData }
-  }
+  return { logger, logSinkData }
 }
 
 describe('logger', () => {
@@ -189,7 +180,8 @@ describe('logger', () => {
       expect(logStatement['msg']).toEqual('test of an access token')
 
       expect(logStatement).toHaveProperty('event')
-      expect(logStatement['event']['headers']['authorization']).toEqual(
+      expect(logStatement).toHaveProperty(
+        'event.headers.authorization',
         '[Redacted]',
       )
     })
@@ -273,7 +265,7 @@ describe('logger', () => {
       )
 
       expect(logStatement).toHaveProperty('data.hashedPassword')
-      expect(logStatement['data']['hashedPassword']).toEqual('[Redacted]')
+      expect(logStatement).toHaveProperty('data.hashedPassword', '[Redacted]')
     })
 
     test('it redacts a hashedPassword key in user data by default', async () => {
@@ -295,7 +287,8 @@ describe('logger', () => {
       )
 
       expect(logStatement).toHaveProperty('data.user.hashedPassword')
-      expect(logStatement['data']['user']['hashedPassword']).toEqual(
+      expect(logStatement).toHaveProperty(
+        'data.user.hashedPassword',
         '[Redacted]',
       )
     })
@@ -331,7 +324,7 @@ describe('logger', () => {
       expect(logStatement['msg']).toEqual('test of a redacted data salt')
 
       expect(logStatement).toHaveProperty('data.salt')
-      expect(logStatement['data']['salt']).toEqual('[Redacted]')
+      expect(logStatement).toHaveProperty('data.salt', '[Redacted]')
     })
 
     test('it redacts a salt key in user data by default', async () => {
@@ -351,7 +344,7 @@ describe('logger', () => {
       expect(logStatement['msg']).toEqual('test of a redacted user data salt')
 
       expect(logStatement).toHaveProperty('data.user.salt')
-      expect(logStatement['data']['user']['salt']).toEqual('[Redacted]')
+      expect(logStatement).toHaveProperty('data.user.salt', '[Redacted]')
     })
 
     test('it redacts the email key by default', async () => {
@@ -378,7 +371,10 @@ describe('logger', () => {
         '_' + Math.random().toString(36).substr(2, 9),
       )
 
-      const { logger } = setupLogger({ level: 'trace' }, tmp)
+      const logger = createLogger({
+        options: { level: 'trace' },
+        destination: tmp,
+      })
 
       logger.warn('logged a warning to a temp file')
 

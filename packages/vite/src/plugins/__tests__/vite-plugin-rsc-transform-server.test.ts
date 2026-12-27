@@ -440,3 +440,34 @@ describe('rscTransformUseServerPlugin module scoped "use server"', () => {
     `)
   })
 })
+
+describe('rscTransformUseServerPlugin server references registry', () => {
+  afterEach(() => {
+    vi.unstubAllGlobals()
+  })
+
+  it('keeps track of which modules have server actions', async () => {
+    const references = new Set<string>()
+    vi.stubGlobal('__cedarjs__server_references', references)
+    // No serverEntryFiles, just like in dev
+    const devTransform = getPluginTransform({})
+    const action = 'export async function save() {}'
+
+    await devTransform(`'use server'\n${action}`, '/app/actions.ts')
+    await devTransform(
+      `export async function save() { 'use server' }`,
+      '/app/functionScoped.ts',
+    )
+    await devTransform(`// Not 'use server'\n${action}`, '/app/comment.ts')
+    await devTransform(action, '/app/plain.ts')
+
+    expect([...references]).toEqual([
+      '/app/actions.ts',
+      '/app/functionScoped.ts',
+    ])
+
+    await devTransform(action, '/app/actions.ts')
+
+    expect([...references]).toEqual(['/app/functionScoped.ts'])
+  })
+})

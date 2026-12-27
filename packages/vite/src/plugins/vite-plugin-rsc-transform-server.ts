@@ -12,6 +12,8 @@ export function rscTransformUseServerPlugin(
   return {
     name: 'rsc-transform-use-server-plugin',
     transform: async function (code, id) {
+      globalThis.__cedarjs__server_references?.delete(id)
+
       // Do a quick check for the exact string. If it doesn't exist, don't
       // bother parsing. This check doesn't have to be perfect. It's just a
       // quick check to avoid doing a full parse to build an AST.
@@ -126,6 +128,12 @@ export function rscTransformUseServerPlugin(
         }
 
         transformedCode = result.code
+      }
+
+      // Only set in dev, where it's the list of modules that the RSC request
+      // handler is allowed to call server actions in
+      if (transformedCode.includes('registerServerReference(')) {
+        globalThis.__cedarjs__server_references?.add(builtFileName)
       }
 
       return transformedCode

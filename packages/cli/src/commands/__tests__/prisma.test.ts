@@ -98,6 +98,10 @@ test('the prisma command does not inherit stdin', async () => {
   // that can never be answered and hangs forever instead of failing fast.
   // stdout/stderr are still inherited so Prisma's normal output/formatting
   // reaches the user.
-  const options = vi.mocked(execa.sync).mock.calls[0][2]
-  expect(options?.stdio).toEqual(['pipe', 'inherit', 'inherit'])
+  expect(execa.sync).toHaveBeenNthCalledWith(
+    1,
+    expect.anything(),
+    expect.anything(),
+    expect.objectContaining({ stdio: ['pipe', 'inherit', 'inherit'] }),
+  )
 })

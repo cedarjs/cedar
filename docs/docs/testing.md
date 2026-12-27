@@ -734,6 +734,8 @@ describe('HomePage', () => {
 
 Here we call `mockCurrentUser()` before the `render()` call. Right now our code only references the `name` of the current user, but you would want this object to include everything a real user contains, maybe an `email` and an array of `roles`. It doesn't have to, though: `mockCurrentUser()` takes any part of the user `getCurrentUser()` returns, so a test only needs the fields it uses.
 
+The user is reset after each test, so call `mockCurrentUser()` in each test that needs a user, or in a `beforeEach`. A `beforeAll` only covers the first test. To use the same user for all tests in a file, call it at the top level of the file, outside of any `describe` or `it`.
+
 We introduced `waitFor()` which waits for a render update before passing/failing the expectation. Although `findByRole()` will wait for an update, it will raise an error if the element is not found (similar to `getByRole()`). So here we had to switch to `queryByRole()`, but that version isn't async, so we added `waitFor()` to get the async behavior back.
 
 The async behavior here is important. Even after setting the user with `mockCurrentUser()`, `currentUser` may be `null` during the initial render because it's being resolved. Waiting for a render update before passing/failing the exception gives the resolver a chance to execute and populate `currentUser`.
@@ -1388,7 +1390,13 @@ Does anyone else find it confusing that the software itself is called a "databas
 
 :::
 
-When you start your test suite you may notice some output from Prisma talking about migrating the database. Cedar will automatically run `yarn cedar prisma db push` against your test database to make sure it's up-to-date.
+When you start your test suite you may notice some output from Prisma talking about migrating the database. Cedar will automatically run `yarn cedar prisma db push` against your test database to make sure it's up-to-date. This happens at the start of a test run, and only if your Prisma schema changed since the last time Cedar did it. In watch mode, the same check happens before each rerun.
+
+Skipping `db push` never leaves old data behind: Cedar empties the tables of all your Prisma models before and after every api test file that uses the database.
+
+If your test database ends up out of sync with your schema anyway (for example because it was changed or recreated outside of Cedar), run `yarn cedar test api --db-push` to sync it regardless. In watch mode `--db-push` applies when the run starts, and reruns go back to checking for schema changes. `--no-db-push` does the opposite: Cedar leaves the test database alone, and doesn't empty its tables around a test file either.
+
+Cedar remembers the schema it last pushed in your project's `.cedar` directory, so each checkout of your project keeps its own record. Give every checkout (git worktree, second clone) its own test database. If two checkouts with different schemas share one, a checkout can't tell that the other one changed the database, and you need `--db-push` whenever you switch between them.
 
 :::warning[What if I have custom migration SQL?]
 

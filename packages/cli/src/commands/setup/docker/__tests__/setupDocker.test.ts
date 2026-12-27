@@ -1,4 +1,5 @@
 import { vi, test, describe, expect } from 'vitest'
+import yargs from 'yargs'
 
 import { recordTelemetryAttributes } from '@cedarjs/cli-helpers/telemetry'
 
@@ -45,32 +46,25 @@ describe('setupDocker', () => {
   })
 
   test('builder configures command options force and verbose ', () => {
-    const mockYargs = {
-      option: vi.fn(),
-      epilogue: vi.fn(),
-    }
-    mockYargs.option.mockReturnValue(mockYargs)
-    mockYargs.epilogue.mockReturnValue(mockYargs)
+    const argv = yargs([])
+    const optionSpy = vi.spyOn(argv, 'option')
 
-    builder(mockYargs)
+    builder(argv)
 
-    expect(mockYargs.option.mock.calls[0][0]).toMatchInlineSnapshot(`"force"`)
-    expect(mockYargs.option.mock.calls[0][1]).toMatchInlineSnapshot(`
-      {
-        "alias": "f",
-        "default": false,
-        "description": "Overwrite existing configuration",
-        "type": "boolean",
-      }
-    `)
+    expect(optionSpy).toHaveBeenNthCalledWith(1, 'force', {
+      alias: 'f',
+      default: false,
+      description: 'Overwrite existing configuration',
+      type: 'boolean',
+    })
   })
 
   test('the handler calls recordTelemetryAttributes', async () => {
-    await handler({})
+    await handler({ force: false })
 
     expect(recordTelemetryAttributes).toHaveBeenCalledWith({
       command: 'setup docker',
-      force: undefined,
+      force: false,
       verbose: undefined,
     })
   })

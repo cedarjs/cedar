@@ -119,7 +119,7 @@
     },
     "packages/auth-providers/dbAuth/middleware": {
       // publint: see the general */{api,setup,middleware} entry above.
-      // ts-toolbelt: not imported directly, but needed for `tsc --build` --
+      // ts-toolbelt: not imported directly, but needed for `build:types` --
       // index.ts imports a type from @cedarjs/graphql-server that re-exports
       // @cedarjs/api's types.d.ts wholesale, which itself imports from
       // ts-toolbelt. TS must resolve it to load that .d.ts at all.

@@ -214,3 +214,28 @@ export function createBuilder(cmd: string, dir = '') {
     return execa(cmd, args, execaOptions)
   }
 }
+
+/**
+ * Sets `siteUrl` in the `[web]` section of the project's cedar.toml (or
+ * redwood.toml). With a site URL `<Metadata>` renders absolute URLs, which
+ * the prerender smoke tests check. A config file that already has a `siteUrl`
+ * is left as it is.
+ */
+export function addSiteUrl(projectPath: string) {
+  const cedarTomlPath = path.join(projectPath, 'cedar.toml')
+  const rwTomlPath = path.join(projectPath, 'redwood.toml')
+  const tomlPath = fs.existsSync(cedarTomlPath) ? cedarTomlPath : rwTomlPath
+  const tomlContent = fs.readFileSync(tomlPath, 'utf-8')
+
+  if (/^\s*siteUrl\s*=/m.test(tomlContent)) {
+    return
+  }
+
+  fs.writeFileSync(
+    tomlPath,
+    tomlContent.replace(
+      /^([ \t]*)apiUrl = .*$/m,
+      '$&\n$1siteUrl = "https://example.com"',
+    ),
+  )
+}

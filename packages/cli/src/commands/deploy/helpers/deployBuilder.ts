@@ -2,21 +2,21 @@ import { terminalLink } from 'termi-link'
 import type { Argv } from 'yargs'
 
 export const deployBuilder = (yargs: Argv) => {
-  yargs
+  return yargs
     .option('build', {
       description: 'Build for production',
       type: 'boolean',
-      default: 'true',
+      default: true,
     })
     .option('prisma', {
       description: 'Apply database migrations',
       type: 'boolean',
-      default: 'true',
+      default: true,
     })
     .option('data-migrate', {
       description: 'Migrate the data in your database',
       type: 'boolean',
-      default: 'true',
+      default: true,
       alias: 'dm',
     })
     .epilogue(

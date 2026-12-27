@@ -37,12 +37,12 @@ describe('cedar serve api --ud', () => {
     // NOTE: `cedar serve --ud` does not exist yet, so we start the API and
     // web servers separately. When both-side UD serving lands, simplify this
     // to a single command.
-    // 1. Start the UD API server, keeping its output for step 8. The server
-    // inherits NODE_ENV=test from Vitest, where Cedar's logger is silent, so
-    // LOG_LEVEL turns error logs back on
+    // 1. Start the UD API server, keeping its output for steps 8 and 9. The
+    // server inherits NODE_ENV=test from Vitest, where Cedar's logger is
+    // silent, so LOG_LEVEL turns error and request logs back on
     const apiServer = autoStop(
       $({
-        env: { ...process.env, LOG_LEVEL: 'warn' },
+        env: { ...process.env, LOG_LEVEL: 'info' },
       })`yarn node ${cedar} serve api --ud --port ${API_PORT}`,
     )
     let apiOutput = ''
@@ -119,16 +119,26 @@ describe('cedar serve api --ud', () => {
 
     // Only complete lines are parsed. The last element after splitting is
     // either empty or a line the server is still writing
-    const findBoomLog = () =>
+    const logEntries = () =>
       apiOutput
         .split('\n')
         .slice(0, -1)
         .filter((line) => line.startsWith('{'))
         .map((line) => JSON.parse(line))
-        .find((entry) => entry.err?.message === 'boom from the fixture')
+    const findBoomLog = () =>
+      logEntries().find(
+        (entry) => entry.err?.message === 'boom from the fixture',
+      )
+    const findRequestLog = (url: string) =>
+      logEntries().find(
+        (entry) => entry.msg === 'request completed' && entry.req?.url === url,
+      )
 
     const start = Date.now()
-    while (!findBoomLog() && Date.now() - start < 5_000) {
+    while (
+      !(findBoomLog() && findRequestLog('/boom?token=[Redacted]')) &&
+      Date.now() - start < 5_000
+    ) {
       await sleep(100)
     }
 
@@ -140,5 +150,23 @@ describe('cedar serve api --ud', () => {
     })
     expect(boomLog.reqId).toEqual(expect.any(String))
     expect(apiOutput).not.toContain('secret-token')
+
+    // 9. Every request is logged with its status and response time. The
+    // request that threw is logged as a 500, with the same request id as its
+    // error
+    expect(findRequestLog('/boom?token=[Redacted]')).toMatchObject({
+      level: 30,
+      req: { method: 'GET' },
+      res: { statusCode: 500 },
+      responseTime: expect.any(Number),
+      reqId: boomLog.reqId,
+    })
+    expect(findRequestLog('/legacyHello')).toMatchObject({
+      res: { statusCode: 200 },
+    })
+    expect(findRequestLog('/graphql')).toMatchObject({
+      req: { method: 'POST' },
+      res: { statusCode: 200 },
+    })
   }, 90_000)
 })

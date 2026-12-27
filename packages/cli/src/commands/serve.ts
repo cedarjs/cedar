@@ -13,10 +13,10 @@ import { recordTelemetryAttributes } from '@cedarjs/cli-helpers/telemetry'
 import { writeApiProcessMeta } from '@cedarjs/project-config'
 import * as webServerCLIConfig from '@cedarjs/web-server'
 
-// @ts-expect-error - Types not available for JS files
 import { getPaths, getConfig } from '../lib/index.js'
 import { serverFileExists } from '../lib/project.js'
 
+import { createSpaFallback } from './serveUdSpaFallback.js'
 import { webSsrServerHandler } from './serveWebHandler.js'
 
 /**
@@ -221,8 +221,9 @@ export const builder = async (yargs: Argv) => {
           // 1. staticMiddleware: serve files from web/dist/ (SPA assets)
           // 2. apiProxy: forward API-prefixed requests to UD Fetchable on API
           //    port
-          // 3. spaFallback: serve the unprerendered SPA shell for client-side
-          //    routing
+          // 3. spaFallback: respond with 404 for missing files in /assets/, and
+          //    serve the unprerendered SPA shell for client-side routing for
+          //    everything else
           const { staticMiddleware } = await import('srvx/static')
           const apiUrl = getConfig().web.apiUrl
           const webDist = getPaths().web.dist
@@ -286,10 +287,7 @@ export const builder = async (yargs: Argv) => {
                   duplex: 'half',
                 })
               },
-              () => {
-                const headers = { 'Content-Type': 'text/html' }
-                return new Response(spaHtml, { headers })
-              },
+              createSpaFallback(spaHtml),
             ],
             port: webPort,
             hostname: webHost,
@@ -550,6 +548,8 @@ export const builder = async (yargs: Argv) => {
         'https://cedarjs.com/docs/cli-commands#serve',
       )}`,
     )
+
+  return yargs
 }
 
 function webSideIsBuilt(isStreamingOrRSC: boolean) {
@@ -567,3 +567,8 @@ function webSideIsBuilt(isStreamingOrRSC: boolean) {
     return fs.existsSync(path.join(getPaths().web.dist, 'index.html'))
   }
 }
+
+// The yargs types require every command module to export a handler. The
+// subcommands registered in `builder` do the work, so this handler does
+// nothing.
+export const handler = () => {}

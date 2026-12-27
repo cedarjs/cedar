@@ -404,13 +404,13 @@ const VALIDATORS = {
   length: (value: unknown, name: string, options: LengthValidatorOptions) => {
     const len = String(value).length
 
-    if (options.min && len < options.min) {
+    if (options.min != null && len < options.min) {
       validationError('minLength', name, options, { min: options.min })
     }
-    if (options.max && len > options.max) {
+    if (options.max != null && len > options.max) {
       validationError('maxLength', name, options, { max: options.max })
     }
-    if (options.equal && len !== options.equal) {
+    if (options.equal != null && len !== options.equal) {
       validationError('equalLength', name, options, { equal: options.equal })
     }
     if (
@@ -499,7 +499,9 @@ const VALIDATORS = {
       if (options.even && (value as number) % 2 !== 0) {
         validationError('evenNumericality', name, options)
       }
-      if (options.odd && (value as number) % 2 !== 1) {
+      // The remainder has the sign of the value, so it's -1 for negative odd
+      // numbers
+      if (options.odd && Math.abs((value as number) % 2) !== 1) {
         validationError('oddNumericality', name, options)
       }
       if (options.positive && (value as number) <= 0) {

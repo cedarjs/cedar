@@ -9,7 +9,7 @@ export const builder = (yargs: Argv) => {
     description: 'Name of the page',
     type: 'string',
   })
-  yargs.positional('path', {
+  return yargs.positional('path', {
     description: 'URL path to the page. Defaults to name',
     type: 'string',
   })

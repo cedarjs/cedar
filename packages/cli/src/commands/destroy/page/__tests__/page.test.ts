@@ -10,6 +10,7 @@ vi.mock('../../../../lib', async (importOriginal) => {
 
 import fs from 'node:fs'
 
+import { Listr } from 'listr2'
 import { vol } from 'memfs'
 import { vi, beforeEach, afterEach, test, expect } from 'vitest'
 
@@ -21,6 +22,15 @@ import type * as Lib from '../../../../lib/index.js'
 import { getPaths } from '../../../../lib/index.js'
 import { files } from '../../../generate/page/pageHandler.js'
 import { tasks } from '../pageHandler.js'
+
+/**
+ * Runs one task of a task list on its own, with the silent renderer.
+ */
+function runTask(taskList: Listr, index: number) {
+  return new Listr([taskList.tasks[index].task], {
+    silentRendererCondition: true,
+  }).run()
+}
 
 vi.mock('@cedarjs/project-config', async (importOriginal) => {
   const path = await import('node:path')
@@ -83,10 +93,11 @@ afterEach(() => {
 
 test('destroys page files', async () => {
   const unlinkSpy = vi.spyOn(fs, 'unlinkSync')
-  const t = tasks({ name: 'About' })
-  t.options.renderer = 'silent'
+  // An empty path makes the handler use the default route path, the same as
+  // leaving out the path argument on the command line
+  const t = tasks({ name: 'About', path: '' })
 
-  return t.tasks[0].run().then(async () => {
+  return runTask(t, 0).then(async () => {
     const generatedFiles = Object.keys(await files({ name: 'About' }))
     expect(generatedFiles.length).toEqual(unlinkSpy.mock.calls.length)
     generatedFiles.forEach((f) => expect(unlinkSpy).toHaveBeenCalledWith(f))
@@ -108,10 +119,11 @@ test('destroys page files with stories and tests', async () => {
   })
 
   const unlinkSpy = vi.spyOn(fs, 'unlinkSync')
-  const t = tasks(fileOptions)
-  t.options.renderer = 'silent'
+  // An empty path makes the handler use the default route path, the same as
+  // leaving out the path argument on the command line
+  const t = tasks({ name: 'About', path: '' })
 
-  return t.tasks[0].run().then(async () => {
+  return runTask(t, 0).then(async () => {
     const generatedFiles = Object.keys(await files(fileOptions))
     expect(generatedFiles.length).toEqual(unlinkSpy.mock.calls.length)
     generatedFiles.forEach((f) => expect(unlinkSpy).toHaveBeenCalledWith(f))
@@ -119,10 +131,11 @@ test('destroys page files with stories and tests', async () => {
 })
 
 test('cleans up route from Routes.js', async () => {
-  const t = tasks({ name: 'About' })
-  t.options.renderer = 'silent'
+  // An empty path makes the handler use the default route path, the same as
+  // leaving out the path argument on the command line
+  const t = tasks({ name: 'About', path: '' })
 
-  return t.tasks[1].run().then(() => {
+  return runTask(t, 1).then(() => {
     const routes = fs.readFileSync(getPaths().web.routes, 'utf-8')
     expect(routes).toEqual(
       [
@@ -137,9 +150,8 @@ test('cleans up route from Routes.js', async () => {
 
 test('cleans up route with a custom path from Routes.js', async () => {
   const t = tasks({ name: 'About', path: '/about-us' })
-  t.options.renderer = 'silent'
 
-  return t.tasks[1].run().then(() => {
+  return runTask(t, 1).then(() => {
     const routes = fs.readFileSync(getPaths().web.routes, 'utf-8')
     expect(routes).toEqual(
       [

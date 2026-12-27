@@ -1,0 +1,48 @@
+const ERROR_CODES = [
+  'canceled',
+  'invalid_credentials',
+  'login_rejected',
+  'field_required',
+  'password_rejected',
+  'password_reused',
+  'password_not_set',
+  'reset_token_invalid',
+  'reset_token_expired',
+  'passkey_not_found',
+  'cannot_delete_last_passkey',
+  'confirmation_required',
+  'not_authenticated',
+  'flow_not_enabled',
+  'untrusted_origin',
+  'failed',
+] as const
+
+/**
+ * Why a dbAuth call failed. The server sends all of them except `canceled`:
+ * - `canceled`: the user closed the passkey prompt, or it timed out. Browsers
+ *   don't tell which, and they can also give this error when the device doesn't
+ *   have a passkey to use
+ * - `invalid_credentials`: the username or the password is wrong. It doesn't tell
+ *   which, because that would reveal if the username exists
+ * - `login_rejected`: `login.beforeLookup()` or `login.handler()` threw an error
+ * - `field_required`: a username or a password is missing
+ * - `password_rejected`: `signup.passwordValidation()` didn't accept the password
+ * - `password_reused`: the new password is the same as the old one
+ * - `password_not_set`: the logged in user doesn't have a password
+ * - `reset_token_invalid`: the reset token is missing or wrong, or has been used
+ * - `reset_token_expired`: the reset token is too old
+ * - `passkey_not_found`: the server doesn't have the passkey, or the user doesn't
+ *   have any
+ * - `cannot_delete_last_passkey`: the user couldn't log in without the passkey
+ * - `confirmation_required`: the user has to confirm who they are first, for
+ *   example with `confirmIdentity()`
+ * - `not_authenticated`: the user isn't logged in
+ * - `flow_not_enabled`: the app has turned this off
+ * - `untrusted_origin`: the request came from a site that the server doesn't trust
+ * - `failed`: anything else, for example that the username is taken
+ */
+export type DbAuthErrorCode = (typeof ERROR_CODES)[number]
+
+export function toErrorCode(value: unknown): DbAuthErrorCode {
+  return ERROR_CODES.find((code) => code === value) ?? 'failed'
+}

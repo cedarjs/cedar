@@ -6,8 +6,8 @@ import type {
   FastifyInstance,
 } from 'fastify'
 
+import { serializeRequest } from '@cedarjs/api/logger'
 import { coerceRootPath } from '@cedarjs/fastify-web/dist/helpers.js'
-import { serializeRequest } from '@cedarjs/fastify-web/dist/serializeRequest.js'
 
 import { getAPIHost, getAPIPort, getAPIRootPath } from './cliHelpers.js'
 

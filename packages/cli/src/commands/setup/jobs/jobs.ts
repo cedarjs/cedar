@@ -7,7 +7,7 @@ export const description =
   'Sets up the config file and parent directory for background jobs'
 
 export const builder = (yargs: Argv) => {
-  yargs
+  return yargs
     .option('force', {
       alias: 'f',
       default: false,

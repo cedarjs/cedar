@@ -12,7 +12,7 @@ export async function handler({
 }: {
   npmPackage: string
   force: boolean
-  _: string[]
+  _: (string | number)[]
 }) {
   // Extract package name and version which the user provided
   const isScoped = npmPackage.startsWith('@')
@@ -22,7 +22,8 @@ export async function handler({
 
   // Extract any additional arguments that came after a '--'
   // See: https://github.com/yargs/yargs/blob/main/docs/tricks.md#stop-parsing
-  const additionalOptionsToForward = _args.slice(2) ?? []
+  // yargs parses numeric arguments after `--` as numbers
+  const additionalOptionsToForward = _args.slice(2).map(String)
 
   // If we're using force don't attempt anything fancy, just run the package after some messaging
   if (force) {
@@ -173,12 +174,22 @@ interface Choice {
   message: string
 }
 
+// enquirer's type declarations don't include `Select`, but the module exports
+// it at runtime. See the same workaround in `lib/plugin.ts`
+const { Select } = enq as unknown as {
+  Select: new (options: {
+    name: string
+    message: string
+    choices: Choice[]
+  }) => { run(): Promise<string> }
+}
+
 async function promptWithChoices(
   message: string,
   choices: Choice[],
 ): Promise<string | null> {
   try {
-    const prompt = new enq.Select({
+    const prompt = new Select({
       name: message.substring(0, 8).toLowerCase(),
       message,
       choices,

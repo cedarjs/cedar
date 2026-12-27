@@ -14,8 +14,8 @@ import type * as ServerAuthProviderModule from '@cedarjs/auth/dist/AuthProvider/
 import { getConfig, getPaths } from '@cedarjs/project-config'
 import type * as LocationModule from '@cedarjs/router/location'
 import type { TagDescriptor } from '@cedarjs/web'
-import type { MiddlewareResponse } from '@cedarjs/web/middleware'
 import type * as ServerInjectModule from '@cedarjs/web/serverInject'
+import type { MiddlewareResponse } from '@cedarjs/web/ssr-middleware'
 
 import type { ServerEntryType } from '../types.js'
 import { makeFilePath } from '../utils.js'

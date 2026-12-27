@@ -14,7 +14,7 @@ export const builder = (yargs: Argv) => {
     type: 'boolean',
   })
 
-  yargs.option('install', {
+  return yargs.option('install', {
     alias: 'i',
     default: true,
     description: 'Install packages',

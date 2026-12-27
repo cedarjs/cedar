@@ -19,6 +19,9 @@ export type {
 
 export * from './components/cell/CellCacheContext.js'
 
+export { useCellRefetch } from './components/cell/CellRefetchContext.js'
+export type { UseCellRefetchResult } from './components/cell/CellRefetchContext.js'
+
 export { createCell } from './components/cell/createCell.js'
 export { createFragmentCell } from './components/cell/createFragmentCell.js'
 

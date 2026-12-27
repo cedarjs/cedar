@@ -108,7 +108,7 @@ Much of what the functions it returns do is self explanatory, but the options th
 | `getToken`        | Returns a JWT                                                                                                                                                                |
 | `hasRole`         | Determines if the current user is assigned a role like `"admin"` or assigned to any of the roles in an array                                                                 |
 | `isAuthenticated` | A boolean indicating whether or not the user is authenticated                                                                                                                |
-| `loading`         | If the auth context is loading                                                                                                                                               |
+| `loading`         | `true` until it's known whether the user is authenticated. It isn't a flag for a login in progress; keep that in your form's own state                                       |
 | `logIn`           | Logs a user in                                                                                                                                                               |
 | `logOut`          | Logs a user out                                                                                                                                                              |
 | `reauthenticate`  | Refetch auth data and context. (This one is called internally and shouldn't be something you have to reach for often)                                                        |

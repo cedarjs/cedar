@@ -229,7 +229,7 @@ describe('neon handler', () => {
 
     global.fetch = vi.fn()
 
-    await handler({ force: false })
+    await handler({ force: false, verbose: false })
 
     expect(global.fetch).not.toHaveBeenCalled()
     expect(Listr2Mock.skippedTaskTitles).toContain('Provisioning Neon database')
@@ -290,7 +290,7 @@ describe('neon handler', () => {
     // The stale `file:` entry must be replaced, not left in place alongside
     // the new one — otherwise the next run would match it again and
     // provision yet another database.
-    expect(envContent.match(/^DATABASE_URL=/gm)).toHaveLength(1)
+    expect(envContent.toString().match(/^DATABASE_URL=/gm)).toHaveLength(1)
   })
 
   it('provisions when the existing DATABASE_URL is blank', async () => {
@@ -311,7 +311,7 @@ describe('neon handler', () => {
     expect(envContent).toContain(
       'DATABASE_URL=postgresql://user:pass@ep-abc-pooler.neon.tech/db',
     )
-    expect(envContent.match(/^DATABASE_URL=/gm)).toHaveLength(1)
+    expect(envContent.toString().match(/^DATABASE_URL=/gm)).toHaveLength(1)
   })
 
   it('provisions when the existing DATABASE_URL is protocol-only with no host', async () => {
@@ -338,7 +338,7 @@ describe('neon handler', () => {
     expect(envContent).toContain(
       'DATABASE_URL=postgresql://user:pass@ep-abc-pooler.neon.tech/db',
     )
-    expect(envContent.match(/^DATABASE_URL=/gm)).toHaveLength(1)
+    expect(envContent.toString().match(/^DATABASE_URL=/gm)).toHaveLength(1)
   })
 
   it('skips provisioning when the existing DATABASE_URL is quoted', async () => {
@@ -354,7 +354,7 @@ describe('neon handler', () => {
 
     global.fetch = vi.fn()
 
-    await handler({ force: false })
+    await handler({ force: false, verbose: false })
 
     expect(global.fetch).not.toHaveBeenCalled()
     expect(Listr2Mock.skippedTaskTitles).toContain('Provisioning Neon database')
@@ -402,7 +402,7 @@ describe('neon handler', () => {
     })
     const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
 
-    await expect(handler({ force: false })).rejects.toThrow(
+    await expect(handler({ force: false, verbose: false })).rejects.toThrow(
       'process.exit called',
     )
 
@@ -430,7 +430,7 @@ describe('neon handler', () => {
       throw new Error('process.exit called')
     })
 
-    await handler({ force: false })
+    await handler({ force: false, verbose: false })
 
     expect(exitSpy).not.toHaveBeenCalled()
     expect(logSpy).toHaveBeenCalledWith(

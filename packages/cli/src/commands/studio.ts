@@ -8,7 +8,7 @@ type StudioOptions = {
 }
 
 export function builder(yargs: Argv) {
-  yargs.option('open', {
+  return yargs.option('open', {
     default: true,
     description: 'Open the studio in your browser',
   })

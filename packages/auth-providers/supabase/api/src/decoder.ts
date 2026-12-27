@@ -64,6 +64,51 @@ const getSupabaseAccessTokenFromCookie = async (
 }
 
 /**
+ * Verifies a Supabase access token and returns its claims.
+ *
+ * Supabase signs access tokens with either the project's asymmetric signing
+ * key (ES256 or RS256) or with the legacy shared secret (HS256). The token's
+ * `alg` header is attacker-controlled, so it's only used to pick between two
+ * separate code paths: HS256 tokens are only ever checked against
+ * `SUPABASE_JWT_SECRET`, and public keys are only ever used for ES256 and RS256.
+ */
+const verifyAccessToken = async (
+  token: string,
+  authCookies: AuthorizationCookies,
+): Promise<Decoded> => {
+  const alg = jwt.decode(token, { complete: true })?.header.alg
+
+  if (alg === 'HS256') {
+    const secret = process.env.SUPABASE_JWT_SECRET
+
+    if (!secret) {
+      throw new Error(messageForSupabaseSettingsError('SUPABASE_JWT_SECRET'))
+    }
+
+    return jwt.verify(token, secret, { algorithms: ['HS256'] }) as Decoded
+  }
+
+  if (alg === 'ES256' || alg === 'RS256') {
+    // Verifies the token against the project's JWKS endpoint. The Supabase SDK
+    // shares its key cache between client instances
+    const { data, error } =
+      await createSupabaseServerClient(authCookies).auth.getClaims(token)
+
+    if (error) {
+      throw error
+    }
+
+    if (!data) {
+      throw new Error('Could not verify the Supabase access token')
+    }
+
+    return data.claims
+  }
+
+  throw new Error('Invalid or unsupported Supabase access token')
+}
+
+/**
  * Decodes a Supabase JWT with Bearer token or uses createServerClient verify an authenticated cookie header request
  */
 export const authDecoder: Decoder = async (
@@ -71,11 +116,6 @@ export const authDecoder: Decoder = async (
   type: string,
   { event },
 ) => {
-  if (!process.env.SUPABASE_JWT_SECRET) {
-    throwSupabaseSettingsError('SUPABASE_JWT_SECRET')
-  }
-  const secret = process.env.SUPABASE_JWT_SECRET as string
-
   if (type !== 'supabase') {
     return null
   }
@@ -89,7 +129,7 @@ export const authDecoder: Decoder = async (
   }
 
   try {
-    return jwt.verify(token, secret) as Decoded
+    return await verifyAccessToken(token, authCookies)
   } catch (error) {
     console.error(error)
     throw error

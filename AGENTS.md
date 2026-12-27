@@ -37,7 +37,7 @@ yarn workspace @cedarjs/internal test
 
 To test framework changes against a real Cedar project:
 
-1. **Sync method (recommended):** navigate to your target Cedar project and run `CFW_PATH=/path/to/cedar yarn cfw project:sync` — builds the framework, copies dependencies, watches for changes.
+1. **Tarsync method (recommended):** navigate to your target Cedar project and run `CFW_PATH=/path/to/cedar yarn cfw project:tarsync` — builds and packs the framework packages, and installs the tarballs in the project. Run it again after changing the framework, or pass `--watch` to have it do that on every change.
 2. **CLI dev method:** useful for testing CLI changes without a full sync: `cd packages/cli && yarn dev <command> --cwd /path/to/target/project`
 3. **Test project generation:** create a fresh test project with current framework code: `yarn build:test-project <path-to-new-project>`
 

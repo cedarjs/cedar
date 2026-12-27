@@ -118,7 +118,7 @@ There are several options for creating a local Cedar Project to use during devel
 - New projects always use the latest stable version of the Cedar packages, which will not be up to date with the latest Framework code in the `main` branch.
 - To use the packages corresponding with the latest code in the Framework `main` branch, you can use the canary version published to NPM. All you need to do to install the canary versions is run `yarn cedar upgrade --tag canary` in your Project
 - Using a cloned project or repo? Just know there are likely breaking changes in `main` that haven’t been applied. You can examine merged PRs with the “breaking” label for more info.
-- Just because you are using canary doesn’t mean you are using your local Framework branch code! Make sure you run `yarn cfw project:sync`. And anytime you switch branches or get out of sync, you might need to start over beginning with the `git clean -fxd` command
+- Just because you are using canary doesn’t mean you are using your local Framework branch code! Make sure you run `yarn cfw project:tarsync`. And anytime you switch branches or get out of sync, you might need to start over beginning with the `git clean -fxd` command
 
 With those details out of the way, now is the time to choose an option below that meets your needs based on functionality and codebase version.
 
@@ -149,14 +149,14 @@ So we’ll use the Cedar Framework (cfw) command to connect our local Framework 
 Run this command from the CLI in your test Project:
 
 ```
-CFW_PATH=<framework directory> yarn cfw project:sync
+CFW_PATH=<framework directory> yarn cfw project:tarsync
 ```
 
 For Example:
 
 ```
 cd cedar-project
-CFW_PATH=~/cedar yarn cfw project:sync
+CFW_PATH=~/cedar yarn cfw project:tarsync
 ```
 
 `CFW_PATH` is the path to your local copy of the Cedar Framework. _Once provided to cfw, it'll remember it and you shouldn't have to provide it again unless you move it._
@@ -164,17 +164,22 @@ CFW_PATH=~/cedar yarn cfw project:sync
 > **Heads up for Windows Devs**
 > Depending on your dev setup, Windows might balk at you setting the env var CFW_PATH at the beginning of the command like this. If so, try prepending with `cross-env`, e.g. `yarn cross-env CFW_PATH=~/cedar yarn cfw` ... Or you can add the env var and value directly to your shell before running the command.
 
-As project:sync starts up, it'll start logging to the console. In order, it:
+`project:tarsync` does the following, in order:
 
-1. cleans and builds the framework
-2. copies the framework's dependencies to your project
-3. runs yarn install in your project
-4. copies over the framework's packages to your project
-5. waits for changes
+1. builds the framework and packs every package into a tarball
+2. copies the tarballs to a `tarballs` directory in your project
+3. points your project's dependencies at the tarballs
+4. runs your project's package manager's install command
 
-Step two is the only explicit change you'll see to your project. You'll see that a ton of packages have been added to your project's root package.json.
+That's one sync. Run the command again when you've made more changes to the framework, or keep it running and have it sync on every change by adding `--watch`:
 
-All done? You’re ready to kill the link process with “ctrl + c”. You’ll need to confirm your root package.json no longer has the added dependencies. And, if you want to reset your test-project, you should run `yarn install --force`.
+```
+yarn cfw project:tarsync --watch
+```
+
+Step three changes files in your project. With Yarn it adds a `resolutions` entry for every Cedar package to your project's root `package.json`. With npm it adds `overrides` there and also updates the workspaces' `package.json` files. With pnpm it adds `overrides` to `pnpm-workspace.yaml` and a few dependencies to the `api` and `web` `package.json` files.
+
+All done? To go back to the published packages, undo the changes to your `package.json` files, `pnpm-workspace.yaml` and lockfile, delete the `tarballs` directory, and install again.
 
 #### Step 4: Framework Package(s) Local Testing
 

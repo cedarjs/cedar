@@ -66,7 +66,7 @@ export async function handler({ force }: { force: boolean }) {
     .replace(/'{{DEV_CMD}}'/g, formatCedarCommand(['dev']))
     .replace(/{{CEDAR_CMD}}/g, formatCedarCommand([]))
 
-  const tasks = new Listr<never>(
+  const tasks = new Listr<never, 'default' | 'verbose'>(
     [
       // The yarn workspace-tools plugin only exists for yarn.
       // For pnpm, pnpm install --prod --filter api is built-in. Workspaces are

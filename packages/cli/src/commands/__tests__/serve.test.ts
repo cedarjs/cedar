@@ -6,6 +6,8 @@ import yargs from 'yargs/yargs'
 import * as apiServerCLIConfig from '@cedarjs/api-server/apiCliConfig'
 import * as bothServerCLIConfig from '@cedarjs/api-server/bothCliConfig'
 import { recordTelemetryAttributes } from '@cedarjs/cli-helpers/telemetry'
+import type * as ProjectConfig from '@cedarjs/project-config'
+import type * as WebServer from '@cedarjs/web-server'
 
 import { builder } from '../serve.ts'
 
@@ -13,7 +15,7 @@ globalThis.__dirname = __dirname
 
 // We mock these to skip the check for web/dist and api/dist
 vi.mock('@cedarjs/project-config', async (importOriginal) => {
-  const originalProjectConfig = await importOriginal()
+  const originalProjectConfig = await importOriginal<typeof ProjectConfig>()
   return {
     ...originalProjectConfig,
     getPaths: () => {
@@ -38,7 +40,7 @@ vi.mock('@cedarjs/project-config', async (importOriginal) => {
 })
 
 vi.mock('@cedarjs/api-server/apiCliConfig', async (importOriginal) => {
-  const originalAPICLIConfig = await importOriginal()
+  const originalAPICLIConfig = await importOriginal<typeof apiServerCLIConfig>()
   return {
     description: originalAPICLIConfig.description,
     builder: originalAPICLIConfig.builder,
@@ -47,7 +49,8 @@ vi.mock('@cedarjs/api-server/apiCliConfig', async (importOriginal) => {
 })
 
 vi.mock('@cedarjs/api-server/bothCliConfig', async (importOriginal) => {
-  const originalBothCLIConfig = await importOriginal()
+  const originalBothCLIConfig =
+    await importOriginal<typeof bothServerCLIConfig>()
   return {
     description: originalBothCLIConfig.description,
     builder: originalBothCLIConfig.builder,
@@ -55,7 +58,7 @@ vi.mock('@cedarjs/api-server/bothCliConfig', async (importOriginal) => {
   }
 })
 vi.mock('@cedarjs/web-server', async (importOriginal) => {
-  const originalWebServer = await importOriginal()
+  const originalWebServer = await importOriginal<typeof WebServer>()
   return {
     description: originalWebServer.description,
     builder: originalWebServer.builder,

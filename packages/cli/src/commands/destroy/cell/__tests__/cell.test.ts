@@ -47,7 +47,6 @@ test('destroys cell files', async () => {
     filesFn: files,
     name: 'User',
   })
-  t.options.renderer = 'silent'
 
   await t.run()
 
@@ -63,10 +62,7 @@ test('destroys cell files with stories and tests', async () => {
     componentName: 'cell',
     filesFn: files,
     name: 'User',
-    stories: true,
-    tests: true,
   })
-  t.options.renderer = 'silent'
 
   await t.run()
 

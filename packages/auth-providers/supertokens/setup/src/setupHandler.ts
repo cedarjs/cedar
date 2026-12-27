@@ -6,7 +6,7 @@ import { getPaths } from '@cedarjs/cli-helpers/paths'
 
 import type { Args } from './setup.js'
 
-export async function handler({ force: forceArg }: Args) {
+export async function handler({ force: forceArg, verbose }: Args) {
   const { version } = JSON.parse(
     fs.readFileSync(
       path.resolve(import.meta.dirname, '../package.json'),
@@ -17,6 +17,7 @@ export async function handler({ force: forceArg }: Args) {
   standardAuthHandler({
     basedir: import.meta.dirname,
     forceArg,
+    verbose,
     provider: 'supertokens',
     authDecoderImport:
       "import { authDecoder } from '@cedarjs/auth-supertokens-api'",

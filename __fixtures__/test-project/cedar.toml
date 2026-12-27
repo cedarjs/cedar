@@ -12,6 +12,7 @@
   title = "Cedar App"
   port = "${WEB_DEV_PORT:8910}"
   apiUrl = "/.api/functions"
+  siteUrl = "https://example.com"
   includeEnvironmentVariables = [
     # Add any ENV vars that should be available to the web side to this array
     # See https://cedarjs.com/docs/environment-variables#web

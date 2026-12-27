@@ -9,7 +9,6 @@ import { isTypeScriptProject } from '@cedarjs/cli-helpers/project'
 import { recordTelemetryAttributes } from '@cedarjs/cli-helpers/telemetry'
 import { errorTelemetry } from '@cedarjs/telemetry'
 
-// @ts-expect-error - No types for JS files
 import { printSetupNotes } from '../../../../lib/index.js'
 
 const notes = [

@@ -12,10 +12,11 @@ const { version } = JSON.parse(
   ),
 )
 
-export async function handler({ force: forceArg }: Args) {
+export async function handler({ force: forceArg, verbose }: Args) {
   standardAuthHandler({
     basedir: import.meta.dirname,
     forceArg,
+    verbose,
     provider: 'auth0',
     authDecoderImport: "import { authDecoder } from '@cedarjs/auth-auth0-api'",
     apiPackages: [`@cedarjs/auth-auth0-api@${version}`],

@@ -2,6 +2,8 @@ import { terminalLink } from 'termi-link'
 import type { Argv } from 'yargs'
 import { Parser } from 'yargs/helpers'
 
+import type { RenderHandlerArgs } from './renderHandler.js'
+
 /**
  * Returns true when the CLI arguments are for `cedar deploy render api`.
  *
@@ -33,9 +35,9 @@ export const command = 'render <side>'
 export const description = 'Build, migrate, and serve command for Render deploy'
 
 export const builder = (yargs: Argv) => {
-  yargs
+  return yargs
     .positional('side', {
-      choices: ['api', 'web'],
+      choices: ['api', 'web'] as const,
       description: 'Side to deploy',
       type: 'string',
     })
@@ -58,7 +60,7 @@ export const builder = (yargs: Argv) => {
     )
 }
 
-export async function handler(yargs: Record<string, unknown>) {
+export async function handler(yargs: RenderHandlerArgs) {
   const { handler: importedHandler } = await import('./renderHandler.js')
 
   return importedHandler(yargs)

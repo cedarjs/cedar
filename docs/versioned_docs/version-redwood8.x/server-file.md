@@ -62,7 +62,7 @@ That means you will swap the `CMD` instruction in the api server stage:
 ```
 
 :::important
-If you are using a [Server File](#using-the-server-file) then you must change the command that runs the `api_serve` service to `./api/dist/server.js` as shown above.
+If you are using a [Server File](docker.md#using-the-server-file) then you must change the command that runs the `api_serve` service to `./api/dist/server.js` as shown above.
 
 Not updating the command will not completely configure the GraphQL Server and not setup [Redwood Realtime](./realtime.md), if you are using that.
 :::

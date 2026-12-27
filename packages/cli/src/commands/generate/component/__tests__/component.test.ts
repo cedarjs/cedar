@@ -7,9 +7,7 @@ import yargs from 'yargs/yargs'
 // Shared mocks for paths, etc.
 import '../../../../lib/test'
 
-// @ts-expect-error - importing js
 import * as component from '../component.js'
-// @ts-expect-error - importing js
 import * as componentHandler from '../componentHandler.js'
 
 let singleWordDefaultFiles: Record<string, string>

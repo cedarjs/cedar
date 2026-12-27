@@ -51,7 +51,7 @@ The Baremetal deploy runs several commands in sequence. These can be customized,
 If the `--first-run` flag is specified then step 7 above will execute the following commands instead:
 
 - `pm2 start [service]` - starts the serving process(es)
-- `pm2 save` - saves the running services to the deploy users config file for future startup. See [Starting on Reboot](#starting-on-reboot) for further information
+- `pm2 save` - saves the running services to the deploy users config file for future startup. See [Starting on Reboot](#starting-processes-on-server-restart) for further information
 
 ## Directory Structure
 

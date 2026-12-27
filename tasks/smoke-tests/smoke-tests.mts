@@ -5,7 +5,7 @@
 //
 // - you don't have a test project, or you're running against a different test
 //   project than you expect
-// - `yarn cfw project:sync` isn't running
+// - you haven't synced the framework to it with `yarn cfw project:tarsync`
 //
 // This script checks for them.
 
@@ -15,7 +15,7 @@
 // - [ ] outputs a help message and exits if `--help` or `-h` is passed (`yarn smoke-tests -h`), even if errors would surface later
 // - [ ] errors if the `CEDAR_TEST_PROJECT_PATH` env var isn't set (`unset CEDAR_TEST_PROJECT_PATH`)
 // - [ ] errors if the test project at `CEDAR_TEST_PROJECT_PATH` doesn't exist
-// - [ ] warns if `yarn cfw project:sync` isn't running
+// - [ ] warns if `yarn cfw project:tarsync` hasn't been run in the test project
 // - [ ] errors if passed invalid positional args (`yarn smoke-tests bazinga`) and shows the help message
 // - [ ] errors if passed invalid flags (`yarn smoke-tests --bazinga`) and shows the help message
 // - [ ] prompts for which smoke tests to run if passed no positional args (`yarn smoke-tests`)
@@ -28,9 +28,10 @@ import { fileURLToPath } from 'node:url'
 import util from 'node:util'
 
 import ansis from 'ansis'
-import execa from 'execa'
 import prompts from 'prompts'
 import { cd, path, within, $ } from 'zx'
+
+import { TARBALL_DEST_DIRNAME } from '../framework-tools/tarsync/lib.mts'
 
 async function main() {
   let options
@@ -240,14 +241,15 @@ async function parseArgs() {
     )
   }
 
-  // Check if `yarn cfw project:sync` is running.
-  const { stdout } = await execa.command('ps aux')
-  const isProjectSyncRunning = stdout.includes('frameworkSyncToProject.mjs')
+  // `yarn cfw project:tarsync` leaves the framework's tarballs in the project.
+  const hasFrameworkTarballs = fs.existsSync(
+    path.join(testProjectPath, TARBALL_DEST_DIRNAME),
+  )
 
-  if (!isProjectSyncRunning) {
+  if (!hasFrameworkTarballs) {
     console.warn(
       ansis.yellow(
-        'Warning: If you want to test against the framework, you must have `yarn cfw project:sync` running in your test project.',
+        'Warning: If you want to test against the framework, you must run `yarn cfw project:tarsync` in your test project first.',
       ),
     )
   }

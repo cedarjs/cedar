@@ -44,6 +44,10 @@ jobs:
         shell: bash
         run: bash "$GITHUB_WORKSPACE/.github/scripts/run-nx.sh" yarn test:types
 
+      - name: 🔍 Type-check
+        shell: bash
+        run: bash "$GITHUB_WORKSPACE/.github/scripts/run-nx.sh" yarn typecheck
+
       - name: Get number of CPU cores
         if: always()
         id: cpu-cores

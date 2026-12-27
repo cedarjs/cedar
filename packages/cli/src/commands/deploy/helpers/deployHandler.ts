@@ -11,7 +11,7 @@ export const deployHandler = ({
 }: {
   build: boolean
   prisma: boolean
-  dm: boolean
+  dm?: boolean
 }) => {
   const paths = getPaths()
 

@@ -202,7 +202,7 @@ describe('8.x: Prisma packages the project declares', () => {
     const { scriptDir, scriptPath: packagedScriptPath } =
       createPackagedScript(supportedVersion)
     const projectPath = createProject(
-      { devDependencies: { '@cedarjs/core': '7.1.0' } },
+      { devDependencies: { '@cedarjs/core': '7.2.0' } },
       { dependencies: { '@cedarjs/api': '7.1.0' } },
     )
 
@@ -261,7 +261,7 @@ describe('8.x: Prisma packages the project declares', () => {
 
   test('skips projects without an api side', () => {
     const projectPath = createProject({
-      devDependencies: { '@cedarjs/core': '7.1.0' },
+      devDependencies: { '@cedarjs/core': '7.2.0' },
     })
 
     try {
@@ -455,6 +455,97 @@ describe('8.x: Cedar packages hoisted by pnpm', () => {
   })
 })
 
+describe('8.x: upgrading from before CedarJS 7.2', () => {
+  function run(files: Record<string, string>) {
+    const projectPath = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'cedar-8x-from-version-'),
+    )
+
+    try {
+      fs.writeFileSync(path.join(projectPath, 'cedar.toml'), '')
+
+      for (const [file, content] of Object.entries(files)) {
+        fs.mkdirSync(path.join(projectPath, path.dirname(file)), {
+          recursive: true,
+        })
+        fs.writeFileSync(path.join(projectPath, file), content)
+      }
+
+      return runScriptIn(projectPath)
+    } finally {
+      fs.rmSync(projectPath, { recursive: true, force: true })
+    }
+  }
+
+  function installed(version: string) {
+    return {
+      'node_modules/@cedarjs/core/package.json': JSON.stringify({
+        name: '@cedarjs/core',
+        version,
+      }),
+    }
+  }
+
+  function declared(version: string) {
+    return {
+      'package.json': JSON.stringify({
+        devDependencies: { '@cedarjs/core': version },
+      }),
+    }
+  }
+
+  test('aborts when the installed CedarJS is older than 7.2', () => {
+    const { status, stdout, stderr } = run(installed('7.1.0'))
+
+    assert.equal(stderr, '')
+    assert.equal(status, 1)
+    assert.match(stdout, /Upgrade to CedarJS 7\.2 first/)
+    assert.match(stdout, /Your project is on CedarJS 7\.1\./)
+    assert.match(stdout, /yarn cedar upgrade -t 7\.2\.0/)
+  })
+
+  test('aborts for older majors', () => {
+    const { status, stdout } = run(installed('6.0.2'))
+
+    assert.equal(status, 1)
+    assert.match(stdout, /Your project is on CedarJS 6\.0\./)
+  })
+
+  test('accepts 7.2 and later, including prereleases', () => {
+    for (const version of [
+      '7.2.0',
+      '7.2.0-rc.33',
+      '7.3.1',
+      '8.0.0-canary.3711',
+    ]) {
+      const { status, stdout } = run(installed(version))
+
+      assert.equal(status, 0, version)
+      assert.doesNotMatch(stdout, /Upgrade to CedarJS 7\.2 first/, version)
+    }
+  })
+
+  test('prefers the installed version over the declared one', () => {
+    const { status } = run({ ...declared('7.1.0'), ...installed('7.2.0') })
+
+    assert.equal(status, 0)
+  })
+
+  test('uses the declared version when CedarJS is not installed', () => {
+    const { status, stdout } = run(declared('^7.1.0'))
+
+    assert.equal(status, 1)
+    assert.match(stdout, /Upgrade to CedarJS 7\.2 first/)
+  })
+
+  test('skips the check when the version is unknown', () => {
+    const { status, stdout } = run(declared('latest'))
+
+    assert.equal(status, 0)
+    assert.doesNotMatch(stdout, /Upgrade to CedarJS 7\.2 first/)
+  })
+})
+
 describe('8.x: CommonJS ecosystem.config.js', () => {
   function run(files: Record<string, string>) {
     const projectPath = fs.mkdtempSync(
@@ -506,5 +597,268 @@ describe('8.x: CommonJS ecosystem.config.js', () => {
     })
 
     assert.doesNotMatch(stdout, /Rename ecosystem\.config\.js/)
+  })
+})
+
+describe('8.x: @clerk/clerk-react', () => {
+  function run(files: Record<string, string>) {
+    const projectPath = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'cedar-8x-clerk-'),
+    )
+
+    fs.writeFileSync(path.join(projectPath, 'cedar.toml'), '')
+
+    for (const [file, content] of Object.entries(files)) {
+      const filePath = path.join(projectPath, file)
+      fs.mkdirSync(path.dirname(filePath), { recursive: true })
+      fs.writeFileSync(filePath, content)
+    }
+
+    try {
+      return runScriptIn(projectPath)
+    } finally {
+      fs.rmSync(projectPath, { recursive: true, force: true })
+    }
+  }
+
+  test('lists the files that import it, without aborting', () => {
+    const { status, stdout, stderr } = run({
+      'web/package.json': '{ "dependencies": { "@clerk/clerk-react": "^5" } }',
+      'web/src/auth.tsx':
+        "import { ClerkProvider, useUser } from '@clerk/clerk-react'\n",
+      'web/src/pages/HomePage/HomePage.tsx':
+        "import { SignedIn } from '@clerk/clerk-react'\n",
+      'web/src/pages/AboutPage/AboutPage.tsx':
+        "import { useAuth } from 'src/auth'\n",
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.match(stdout, /Replace @clerk\/clerk-react with @clerk\/react/)
+    assert.match(
+      stdout,
+      / {4}web\/src\/auth\.tsx\n {4}web\/src\/pages\/HomePage\/HomePage\.tsx\n/,
+    )
+    assert.doesNotMatch(stdout, /AboutPage/)
+  })
+
+  test('warns when only package.json has it', () => {
+    const { stdout } = run({
+      'web/package.json': '{ "dependencies": { "@clerk/clerk-react": "^5" } }',
+    })
+
+    assert.match(stdout, /Replace @clerk\/clerk-react with @clerk\/react/)
+  })
+
+  test('ignores projects that use @clerk/react', () => {
+    const { stdout } = run({
+      'web/package.json': '{ "dependencies": { "@clerk/react": "^6" } }',
+      'web/src/auth.tsx':
+        "import { ClerkProvider, useUser } from '@clerk/react'\n",
+    })
+
+    assert.doesNotMatch(stdout, /@clerk\/clerk-react/)
+  })
+})
+
+describe('8.x: @cedarjs/web/ssr-middleware imports', () => {
+  function run(files: Record<string, string>) {
+    const projectPath = fs.mkdtempSync(
+      path.join(os.tmpdir(), 'cedar-8x-ssr-middleware-'),
+    )
+
+    fs.writeFileSync(path.join(projectPath, 'cedar.toml'), '')
+
+    for (const [file, content] of Object.entries(files)) {
+      fs.mkdirSync(path.dirname(path.join(projectPath, file)), {
+        recursive: true,
+      })
+      fs.writeFileSync(path.join(projectPath, file), content)
+    }
+
+    try {
+      return {
+        ...runScriptIn(projectPath),
+        files: Object.fromEntries(
+          Object.keys(files).map((file) => [
+            file,
+            fs.readFileSync(path.join(projectPath, file), 'utf8'),
+          ]),
+        ),
+      }
+    } finally {
+      fs.rmSync(projectPath, { recursive: true, force: true })
+    }
+  }
+
+  test('lists the files to update without aborting or changing them', () => {
+    const projectFiles = {
+      'web/src/entry.server.tsx':
+        "import type { TagDescriptor } from '@cedarjs/web/htmlTags'\n" +
+        "import type { Middleware } from '@cedarjs/web/middleware'\n" +
+        'import { MiddlewareResponse } from "@cedarjs/web/middleware"\n',
+      'web/src/middleware/self.mts':
+        'import type {\n' +
+        '  MiddlewareRequest,\n' +
+        "} from '@cedarjs/web/dist/server/middleware'\n",
+      'web/src/middleware/lazy.js':
+        'const mod = await import(`@cedarjs/web/middleware`)\n',
+      'api/src/lib/middleware.test.ts':
+        "vi.mock('@cedarjs/web/middleware')\n" +
+        "const { MiddlewareRequest } = require('@cedarjs/web/middleware')\n",
+      'web/src/App.tsx': "import { FatalErrorBoundary } from '@cedarjs/web'\n",
+    }
+
+    const { status, stdout, stderr, files } = run(projectFiles)
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.deepEqual(files, projectFiles)
+    assert.match(stdout, /New import path: @cedarjs\/web\/ssr-middleware/)
+    assert.match(
+      stdout,
+      /change the import path in those files to\n`@cedarjs\/web\/ssr-middleware`/,
+    )
+
+    const reported = stdout.split('\n').filter((line) => /^ {2}\S/.test(line))
+
+    assert.deepEqual(reported, [
+      '  api/src/lib/middleware.test.ts',
+      '  web/src/entry.server.tsx',
+      '  web/src/middleware/lazy.js',
+      '  web/src/middleware/self.mts',
+    ])
+  })
+
+  test('reports nothing when no file imports the old paths', () => {
+    const { status, stdout } = run({
+      'web/src/entry.server.tsx':
+        "import { MiddlewareResponse } from '@cedarjs/web/ssr-middleware'\n" +
+        "import OgImageMiddleware from '@cedarjs/ogimage-gen/middleware'\n" +
+        "import { helper } from '@cedarjs/web/middleware-helpers'\n" +
+        "import { local } from 'src/web/middleware'\n",
+    })
+
+    assert.equal(status, 0)
+    assert.doesNotMatch(stdout, /New import path/)
+  })
+
+  test('reports the files when another check aborts the upgrade', () => {
+    const { status, stdout } = run({
+      'web/src/Routes.tsx':
+        "import { Router, Route, Set } from '@cedarjs/router'\n\n" +
+        'const Routes = () => (\n' +
+        '  <Router>\n' +
+        '    <Set wrap={MainLayout} title="Posts">\n' +
+        '      <Route path="/" page={HomePage} name="home" />\n' +
+        '    </Set>\n' +
+        '  </Router>\n' +
+        ')\n\n' +
+        'export default Routes\n',
+      'web/src/middleware/self.ts':
+        "import type { Middleware } from '@cedarjs/web/middleware'\n",
+    })
+
+    assert.equal(status, 1)
+    assert.match(stdout, /New import path: @cedarjs\/web\/ssr-middleware/)
+    assert.match(stdout, /^ {2}web\/src\/middleware\/self\.ts$/m)
+  })
+})
+
+// Runs the script in a project that only has these files
+function runWithFiles(files: Record<string, string>) {
+  const projectPath = fs.mkdtempSync(path.join(os.tmpdir(), 'cedar-8x-dbauth-'))
+
+  fs.writeFileSync(path.join(projectPath, 'cedar.toml'), '')
+
+  for (const [file, content] of Object.entries(files)) {
+    fs.mkdirSync(path.dirname(path.join(projectPath, file)), {
+      recursive: true,
+    })
+    fs.writeFileSync(path.join(projectPath, file), content)
+  }
+
+  try {
+    return runScriptIn(projectPath)
+  } finally {
+    fs.rmSync(projectPath, { recursive: true, force: true })
+  }
+}
+
+describe('8.x: the dbAuth webAuthn cookie', () => {
+  const authFunction = (webAuthn: string, login = 'expires: 60') =>
+    'export const handler = async (event, context) => {\n' +
+    '  const authHandler = new DbAuthHandler(event, context, {\n' +
+    '    changePassword: { enabled: false },\n' +
+    `    login: { ${login} },\n` +
+    `    webAuthn: { ${webAuthn} },\n` +
+    '  })\n\n' +
+    '  return await authHandler.invoke()\n' +
+    '}\n'
+
+  test('reports isEnabled() and webAuthn.expires without aborting', () => {
+    const { status, stdout, stderr } = runWithFiles({
+      'web/src/pages/LoginPage/LoginPage.tsx':
+        "import { useAuth } from 'src/auth'\n\n" +
+        'const LoginPage = () => {\n' +
+        '  const { client: webAuthn } = useAuth()\n' +
+        '  return <p>{String(webAuthn?.isEnabled())}</p>\n' +
+        '}\n',
+      'api/src/functions/auth.ts': authFunction(
+        'enabled: true, expires: 60 * 60',
+      ),
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.match(stdout, /Removed from the dbAuth WebAuthn client: isEnabled/)
+    assert.match(stdout, /^ {2}web\/src\/pages\/LoginPage\/LoginPage\.tsx$/m)
+    assert.match(
+      stdout,
+      /Found `webAuthn\.expires` in: api\/src\/functions\/auth\.ts/,
+    )
+  })
+
+  test('reports nothing for other expires options and isEnabled functions', () => {
+    const { status, stdout } = runWithFiles({
+      'web/src/lib/flags.ts':
+        'export const showBeta = () => flags.isEnabled("beta")\n',
+      'api/src/functions/auth.ts': authFunction('enabled: true'),
+      'api/src/lib/other.ts':
+        'export const options = { webAuthn: { expires: 1 } }\n',
+    })
+
+    assert.equal(status, 0)
+    assert.doesNotMatch(stdout, /isEnabled/)
+    assert.doesNotMatch(stdout, /webAuthn\.expires/)
+  })
+})
+
+describe('8.x: confirming who the user is for dbAuth', () => {
+  const TITLE = /dbAuth users have to confirm who they are to add a passkey/
+
+  test('reports code that adds passkeys', () => {
+    const { status, stdout, stderr } = runWithFiles({
+      'web/src/pages/PasskeysPage/PasskeysPage.tsx':
+        'const add = async () => {\n  await client?.register()\n}\n',
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.match(stdout, TITLE)
+    assert.match(
+      stdout,
+      /^ {2}web\/src\/pages\/PasskeysPage\/PasskeysPage\.tsx$/m,
+    )
+  })
+
+  test('reports nothing for other register functions', () => {
+    const { status, stdout } = runWithFiles({
+      'web/src/components/Field/Field.tsx':
+        "const field = formMethods.register('name')\n",
+    })
+
+    assert.equal(status, 0)
+    assert.doesNotMatch(stdout, TITLE)
   })
 })

@@ -3,12 +3,12 @@ import { useEffect, useRef } from 'react'
 import {
   Form,
   Label,
-  TextField,
+  ${usernameFieldComponent},
   PasswordField,
   FieldError,
   Submit,
 } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
@@ -17,19 +17,13 @@ import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on ${usernameLowerCase} box on page load
   const ${usernameCamelCase}Ref = useRef<HTMLInputElement>(null)
   useEffect(() => {
     ${usernameCamelCase}Ref.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data: Record<string, string>) => {
     const response = await signUp({ username: data.${usernameCamelCase}, password: data.${passwordCamelCase} })
@@ -42,6 +36,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (
@@ -66,10 +68,11 @@ const SignupPage = () => {
                   >
                     ${usernameTitleCase}
                   </Label>
-                  <TextField
+                  <${usernameFieldComponent}
                     name="${usernameCamelCase}"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
                     ref={${usernameCamelCase}Ref}
                     validation={{
                       required: {
@@ -91,7 +94,7 @@ const SignupPage = () => {
                     name="${passwordCamelCase}"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="current-password"
+                    autoComplete="new-password"
                     validation={{
                       required: {
                         value: true,

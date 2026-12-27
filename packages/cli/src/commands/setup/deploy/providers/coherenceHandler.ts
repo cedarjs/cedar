@@ -25,25 +25,22 @@ import { addFilesTask } from '../helpers/index.js'
 const { getConfig } = prismaInternals
 const cedarPaths = getPaths()
 
-const EXTENSION = isTypeScriptProject ? 'ts' : 'js'
+const EXTENSION = isTypeScriptProject() ? 'ts' : 'js'
 
 export async function handler({ force }: { force: boolean }) {
   try {
     const addCoherenceFilesTask = await getAddCoherenceFilesTask(force)
 
-    const tasks = new Listr(
-      [
-        addCoherenceFilesTask,
-        updateConfigTomlTask(),
-        printSetupNotes([
-          "You're ready to deploy to Coherence! ✨\n",
-          'Go to https://app.withcoherence.com to create your account and setup your cloud or GitHub connections.',
-          'Check out the deployment docs at https://docs.withcoherence.com for detailed instructions and more information.\n',
-          "Reach out to cedar@withcoherence.com with any questions! We're here to support you.",
-        ]),
-      ],
-      { rendererOptions: { collapse: false } },
-    )
+    const tasks = new Listr([
+      addCoherenceFilesTask,
+      updateConfigTomlTask(),
+      printSetupNotes([
+        "You're ready to deploy to Coherence! ✨\n",
+        'Go to https://app.withcoherence.com to create your account and setup your cloud or GitHub connections.',
+        'Check out the deployment docs at https://docs.withcoherence.com for detailed instructions and more information.\n',
+        "Reach out to cedar@withcoherence.com with any questions! We're here to support you.",
+      ]),
+    ])
 
     await tasks.run()
   } catch (e: unknown) {
@@ -93,7 +90,7 @@ async function getCoherenceConfigFileContent(): Promise<string> {
   const result = await getPrismaSchemas()
   const prismaConfig = await getConfig({ datamodel: result.schemas })
 
-  let db = prismaConfig.datasources[0].activeProvider
+  let db: string = prismaConfig.datasources[0].activeProvider
 
   if (!SUPPORTED_DATABASES.includes(db)) {
     throw new Error(

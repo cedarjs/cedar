@@ -4,8 +4,6 @@ import { describe, it, expect, beforeEach } from 'vitest'
 import { decryptSession, getSession } from '@cedarjs/auth-dbauth-api'
 
 import { OAuthHandler } from '../OAuthHandler'
-import { createTransactionCookieString } from '../transactionCookie'
-import type { OAuthTransactionData } from '../transactionCookie'
 import type {
   OAuthCallbackContext,
   OAuthHandlerOptions,
@@ -13,6 +11,12 @@ import type {
 } from '../types'
 
 import { DbMock } from './mockDb'
+import {
+  lambdaContext,
+  locationOf,
+  setCookiesOf,
+  transactionCookieHeader,
+} from './testUtils'
 
 const SESSION_SECRET = '540d03ebb00b441f8f7442cbc39958ad'
 
@@ -47,22 +51,6 @@ function formOnlyStrategy(): OAuthStrategy {
   }
 }
 
-function transactionCookieHeader(
-  data: Partial<OAuthTransactionData> &
-    Pick<OAuthTransactionData, 'provider' | 'flow'>,
-): string {
-  const full: OAuthTransactionData = {
-    state: 'test-state',
-    codeVerifier: 'test-verifier',
-    createdAt: Date.now(),
-    ...data,
-  }
-  return createTransactionCookieString({
-    data: full,
-    expiresSeconds: 600,
-  }).split(';')[0]
-}
-
 function formPostCallbackEvent({
   provider,
   cookie,
@@ -85,19 +73,6 @@ function formPostCallbackEvent({
   } as unknown as APIGatewayProxyEvent
 }
 
-function locationOf(response: any): string {
-  return response.headers.location ?? response.headers.Location
-}
-
-function setCookiesOf(response: any): string[] {
-  const value =
-    response.headers['set-cookie'] ?? response.multiValueHeaders?.['Set-Cookie']
-  if (!value) {
-    return []
-  }
-  return Array.isArray(value) ? value : [value]
-}
-
 function baseOptions(db: DbMock): OAuthHandlerOptions<any> {
   return {
     db,
@@ -118,6 +93,7 @@ function baseOptions(db: DbMock): OAuthHandlerOptions<any> {
       handler: ({ profile }) =>
         db.user.create({ data: { email: profile.email } }),
     },
+    login: { handler: (user) => user },
     sessionExpires: 60 * 60,
   }
 }
@@ -141,7 +117,7 @@ describe('OAuthHandler callback: form_post', () => {
           providerUserId: 'known-id',
         },
       }),
-      {} as any,
+      lambdaContext,
       baseOptions(db),
     )
 
@@ -171,7 +147,7 @@ describe('OAuthHandler callback: form_post', () => {
           email: 'new-via-form-post@example.com',
         },
       }),
-      {} as any,
+      lambdaContext,
       baseOptions(db),
     )
 
@@ -197,7 +173,7 @@ describe('OAuthHandler callback: form_post', () => {
         cookie,
         form: { code: 'the-code', state: 'wrong-state' },
       }),
-      {} as any,
+      lambdaContext,
       baseOptions(db),
     )
 
@@ -228,7 +204,7 @@ describe('OAuthHandler transaction cookie: independent cookie config for cross-s
         body: null,
         isBase64Encoded: false,
       },
-      {} as any,
+      lambdaContext,
       optionsWithSplitCookieConfig(db),
     )
 
@@ -259,7 +235,7 @@ describe('OAuthHandler transaction cookie: independent cookie config for cross-s
           providerUserId: 'known-id',
         },
       }),
-      {} as any,
+      lambdaContext,
       optionsWithSplitCookieConfig(db),
     )
 

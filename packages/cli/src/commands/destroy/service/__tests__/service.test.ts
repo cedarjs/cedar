@@ -67,7 +67,6 @@ describe('rw destroy service', () => {
         filesFn: files,
         name: 'User',
       })
-      t.options.renderer = 'silent'
 
       return t.run().then(async () => {
         const generatedFiles = Object.keys(
@@ -97,7 +96,6 @@ describe('rw destroy service', () => {
         filesFn: files,
         name: 'User',
       })
-      t.options.renderer = 'silent'
 
       return t.run().then(async () => {
         const generatedFiles = Object.keys(

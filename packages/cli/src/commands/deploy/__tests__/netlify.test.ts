@@ -1,7 +1,7 @@
 import execa from 'execa'
 import { vi, it, expect, afterAll } from 'vitest'
+import createYargs from 'yargs/yargs'
 
-// @ts-expect-error JS file import
 import * as deployNetlify from '../netlify.js'
 
 vi.mock('path')
@@ -33,7 +33,7 @@ vi.mock('@cedarjs/cli-helpers/colors', async () => ({
       'important',
       'caution',
       'link',
-    ].map((k) => [k, (s) => s]),
+    ].map((k) => [k, (s: string) => s]),
   ),
 }))
 
@@ -56,27 +56,27 @@ it('should export a description', async () => {
 })
 
 it('should export a builder function', async () => {
-  const yargs = {
-    option: vi.fn().mockImplementation(() => yargs),
-    epilogue: vi.fn().mockImplementation(() => yargs),
-  }
+  const yargs = createYargs([])
+  vi.spyOn(yargs, 'option')
 
   deployNetlify.builder(yargs)
 
   expect(yargs.option).toHaveBeenCalledWith('build', {
     description: 'Build for production',
     type: 'boolean',
-    default: 'true',
+    default: true,
   })
   expect(yargs.option).toHaveBeenCalledWith('prisma', {
     description: 'Apply database migrations',
     type: 'boolean',
-    default: 'true',
+    default: true,
   })
 })
 
 it('should export a handler function', async () => {
-  await deployNetlify.handler({ build: true, prisma: false, dm: true })
+  // yargs sets both the option and its alias, and deployHandler reads `dm`
+  const argv = { build: true, prisma: false, dataMigrate: true, dm: true }
+  await deployNetlify.handler(argv)
 
   expect(execa).toHaveBeenCalledWith(
     'yarn cedar build --verbose && yarn cedar data-migrate up',

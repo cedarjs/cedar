@@ -27,6 +27,7 @@ import {
   useCedarError,
   useCedarGlobalContextSetter,
   useCedarOpenTelemetry,
+  useCedarOriginCheck,
   useCedarLogger,
   useCedarPopulateContext,
   useCedarTrustedDocuments,
@@ -35,6 +36,7 @@ import type {
   UseCedarDirectiveReturn,
   DirectivePluginOptions,
 } from './plugins/useRedwoodDirective.js'
+import { assertSchemaHasDirectives } from './rootFieldDirectives.js'
 import { resolveServerAuthState } from './serverAuthState.js'
 import { makeSubscriptions } from './subscriptions/makeSubscriptions.js'
 import type { CedarSubscription } from './subscriptions/makeSubscriptions.js'
@@ -67,6 +69,14 @@ export interface CedarGraphQLServer {
   buildRequestContext: (request: Request) => Promise<CedarRequestContext>
 }
 
+interface SchemaErrorOptions {
+  /**
+   * Exit the process if the schema can't be created. The dev server turns this
+   * off, so that it can keep running until the schema is fixed.
+   */
+  exitOnSchemaError?: boolean
+}
+
 export const createGraphQLServer = async ({
   healthCheckId = 'yoga',
   loggerConfig,
@@ -77,6 +87,7 @@ export const createGraphQLServer = async ({
   extraPlugins,
   authDecoder,
   cors,
+  trustedOrigins,
   services,
   sdls,
   directives = [],
@@ -91,7 +102,8 @@ export const createGraphQLServer = async ({
   trustedDocuments,
   openTelemetryOptions,
   includeScalars,
-}: GraphQLYogaOptions): Promise<CedarGraphQLServer> => {
+  exitOnSchemaError = true,
+}: GraphQLYogaOptions & SchemaErrorOptions): Promise<CedarGraphQLServer> => {
   let schema: GraphQLSchema
   let cedarDirectivePlugins: Plugin[] = []
   const logger = loggerConfig.logger
@@ -126,11 +138,17 @@ export const createGraphQLServer = async ({
       schemaOptions,
       includeScalars,
     })
+
+    assertSchemaHasDirectives(schema)
   } catch (e) {
     logger.fatal(e, '\n ⚠️ GraphQL server crashed \n')
 
     if (onException) {
       onException()
+    }
+
+    if (!exitOnSchemaError) {
+      throw e
     }
 
     // Forcefully crash the graphql server
@@ -142,6 +160,11 @@ export const createGraphQLServer = async ({
     // Important: Plugins are executed in order of their usage, and inject functionality serially,
     // so the order here matters
     const plugins: Plugin<any>[] = []
+
+    // First, so that nothing else runs for a request that's rejected
+    plugins.push(
+      useCedarOriginCheck(logger, { trustedOrigins, corsOrigin: cors?.origin }),
+    )
 
     if (realtime) {
       // Add Cedar Realtime plugin for live queries and subscriptions support

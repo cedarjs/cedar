@@ -23,12 +23,15 @@ export const builder = (yargs: Argv) => {
     .filter((dir) => dir.isDirectory() && !dir.name.match(/__/))
     .map((dir) => dir.name)
 
-  yargs
+  return yargs
     .positional('name', {
       description: 'Name of the generator to copy templates from',
       choices: availableGenerators.filter(
         (dir) => !EXCLUDE_GENERATORS.includes(dir),
       ),
+      // `<name>` in `command` already makes yargs require this positional.
+      // `demandOption` tells the yargs types about it
+      demandOption: true,
     })
     .option('force', {
       alias: 'f',

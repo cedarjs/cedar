@@ -7,7 +7,6 @@ import path from 'node:path'
 
 import { getConfig, getPrismaSchemas } from '@cedarjs/project-config'
 
-// @ts-expect-error - No types for JS files
 import { runCommandTask, getPaths } from './index.js'
 
 type GeneratePrismaClientOptions = {

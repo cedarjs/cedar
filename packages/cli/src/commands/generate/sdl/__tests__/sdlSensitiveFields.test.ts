@@ -56,6 +56,7 @@ const SENSITIVE_ACCOUNT_FIELDS = [
   'resetToken',
   'resetTokenExpiresAt',
   'webAuthnChallenge',
+  'webAuthnUserHandle',
 ]
 
 const accountFiles = async () => {
@@ -116,6 +117,7 @@ describe('sensitive fields', () => {
       'Account.resetToken',
       'Account.resetTokenExpiresAt',
       'Account.webAuthnChallenge',
+      'Account.webAuthnUserHandle',
     ])
 
     expect(await sdlHandler.redactedSensitiveFields(['Post'])).toEqual([])

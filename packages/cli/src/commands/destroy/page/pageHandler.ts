@@ -16,7 +16,7 @@ import {
 
 interface PageHandlerArgs {
   name: string
-  path: string
+  path?: string
 }
 
 export const tasks = ({ name, path }: PageHandlerArgs) =>

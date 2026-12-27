@@ -4,15 +4,10 @@ import type { Argv } from 'yargs'
 import { detectCedarVersion } from '../middleware/detectProjectCedarVersion.js'
 
 import * as experimentalLiveQueries from './experimental/live-queries/liveQueries.js'
-// @ts-expect-error - Types not available for JS files
 import * as experimentalInngest from './experimental/setupInngest.js'
-// @ts-expect-error - Types not available for JS files
 import * as experimentalOpenTelemetry from './experimental/setupOpentelemetry.js'
-// @ts-expect-error - Types not available for JS files
 import * as experimentalReactCompiler from './experimental/setupReactCompiler.js'
-// @ts-expect-error - Types not available for JS files
 import * as experimentalRsc from './experimental/setupRsc.js'
-// @ts-expect-error - Types not available for JS files
 import * as experimentalStreamingSsr from './experimental/setupStreamingSsr.js'
 
 export const command = 'experimental <command>'
@@ -36,3 +31,8 @@ export const builder = (yargs: Argv) =>
         'https://cedarjs.com/docs/cli-commands#experimental',
       )}`,
     )
+
+// The yargs types require every command module to export a handler. The
+// subcommands registered in `builder` do the work, so this handler does
+// nothing.
+export const handler = () => {}

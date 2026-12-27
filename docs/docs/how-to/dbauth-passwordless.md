@@ -28,7 +28,7 @@ If you followed the tutorial you'll have a `User` model. Here's is what it looks
 
 ```jsx {4-6}
 model User {
-  id                  Int       @id @default(autoincrement())
+  id                  String    @id @default(uuid())
   name                String?
   email               String    @unique
   loginToken          String
@@ -110,7 +110,7 @@ In addition to the new function, we need to add it to the sdl file. While we're 
 ```javascript title="/api/src/graphql/users.sdl.js"
 export const schema = gql`
   type User {
-    id: Int!
+    id: String!
     name: String
     email: String!
   }
@@ -133,8 +133,8 @@ export const schema = gql`
 
   type Mutation {
     createUser(input: CreateUserInput!): User! @requireAuth
-    updateUser(id: Int!, input: UpdateUserInput!): User! @requireAuth
-    deleteUser(id: Int!): User! @requireAuth
+    updateUser(id: String!, input: UpdateUserInput!): User! @requireAuth
+    deleteUser(id: String!): User! @requireAuth
     // highlight-next-line
     generateLoginToken(email: String!): UserTokenResponse! @skipAuth
   }
@@ -515,7 +515,7 @@ We need to update the signup page to just take the email.
 import { useEffect, useRef } from 'react'
 
 import { Form, Label, TextField, FieldError, Submit } from '@cedarjs/forms'
-import { Link, navigate, routes } from '@cedarjs/router'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
@@ -537,19 +537,13 @@ function randomString(length) {
 }
 
 const SignupPage = () => {
-  const { isAuthenticated, signUp } = useAuth()
-
-  useEffect(() => {
-    if (isAuthenticated) {
-      navigate(routes.home())
-    }
-  }, [isAuthenticated])
+  const { isAuthenticated, loading, signUp } = useAuth()
 
   // focus on username box on page load
   const emailRef = useRef(null)
   useEffect(() => {
     emailRef.current?.focus()
-  }, [])
+  }, [loading])
 
   const onSubmit = async (data) => {
     const response = await signUp({
@@ -565,6 +559,14 @@ const SignupPage = () => {
       // user is signed in automatically
       toast.success('Welcome!')
     }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
   }
 
   return (

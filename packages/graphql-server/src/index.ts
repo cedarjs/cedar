@@ -70,5 +70,12 @@ export type {
 
 export * as rootSchema from './rootSchema.js'
 
+export {
+  DIRECTIVE_REQUIRED_ERROR_MESSAGE,
+  assertRootFieldsHaveDirectives,
+  isExemptRootField,
+} from './rootFieldDirectives.js'
+export type { RootField } from './rootFieldDirectives.js'
+
 // Note: We re-export here for convenience and backwards compatibility
 export { context, setContext } from '@cedarjs/context'

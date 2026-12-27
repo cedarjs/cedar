@@ -3,6 +3,7 @@ globalThis.__dirname = __dirname
 import fs from 'node:fs'
 import type * as NodeFS from 'node:fs'
 
+import { Listr } from 'listr2'
 import { vol } from 'memfs'
 import { vi, beforeEach, afterEach, test, expect, describe } from 'vitest'
 
@@ -14,6 +15,15 @@ import type * as SchemaHelpers from '../../../../lib/schemaHelpers.js'
 import { getDefaultOptions } from '../../../generate/sdl/sdl.js'
 import { files } from '../../../generate/sdl/sdlHandler.js'
 import { tasks } from '../sdlHandler.js'
+
+/**
+ * Runs one task of a task list on its own, with the silent renderer.
+ */
+function runTask(taskList: Listr, index: number) {
+  return new Listr([taskList.tasks[index].task], {
+    silentRendererCondition: true,
+  }).run()
+}
 
 vi.mock('node:fs')
 
@@ -57,9 +67,8 @@ describe('rw destroy sdl', () => {
     test('destroys sdl files', async () => {
       const unlinkSpy = vi.spyOn(fs, 'unlinkSync')
       const t = tasks({ model: 'Post' })
-      t.options.renderer = 'silent'
 
-      return t.tasks[0].run().then(async () => {
+      return runTask(t, 0).then(async () => {
         const generatedFiles = Object.keys(
           await files({ ...getDefaultArgs(getDefaultOptions()), name: 'Post' }),
         )
@@ -83,9 +92,8 @@ describe('rw destroy sdl', () => {
     test('destroys sdl files', async () => {
       const unlinkSpy = vi.spyOn(fs, 'unlinkSync')
       const t = tasks({ model: 'Post' })
-      t.options.renderer = 'silent'
 
-      return t.tasks[0].run().then(async () => {
+      return runTask(t, 0).then(async () => {
         const generatedFiles = Object.keys(
           await files({
             ...getDefaultArgs(getDefaultOptions()),

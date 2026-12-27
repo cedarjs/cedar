@@ -17,7 +17,6 @@ import {
   addToGitIgnoreTask,
   addToDotEnvTask,
   addFilesTask,
-  // @ts-expect-error - No types for JS file
 } from '../helpers/index.js'
 import { SERVERLESS_API_YML } from '../templates/serverless/api.js'
 import { SERVERLESS_WEB_YML } from '../templates/serverless/web.js'

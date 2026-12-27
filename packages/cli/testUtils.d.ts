@@ -66,11 +66,13 @@ declare global {
   var matchTransformSnapshot: MatchTransformSnapshotFunction
   var matchInlineTransformSnapshot: MatchInlineTransformSnapshotFunction
   var matchFolderTransform: MatchFolderTransformFunction
+  // Set by src/lib/test.ts
+  var __prettierPath: string
 
   namespace NodeJS {
     interface ProcessEnv {
-      CEDAR_DISABLE_TELEMETRY: string
-      REDWOOD_DISABLE_TELEMETRY: string
+      CEDAR_DISABLE_TELEMETRY?: string
+      REDWOOD_DISABLE_TELEMETRY?: string
     }
   }
 }

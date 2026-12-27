@@ -6,6 +6,7 @@ import { getPaths } from '@cedarjs/project-config'
 import { getEntriesFromDist } from '../lib/entries.js'
 import { StatusError } from '../lib/StatusError.js'
 
+import { resolveServerAction } from './rscServerActions.js'
 import { importRscReact, importRsdwServer } from './utils.js'
 
 export type RenderInput = {
@@ -183,9 +184,7 @@ async function executeRsa(input: RenderInput): Promise<ReadableStream> {
     throw new Error('Unexpected input')
   }
 
-  const [fileName, actionName] = input.rsaId.split('#')
-  console.log('Server Action fileName', fileName, 'actionName', actionName)
-  const module = await loadServerFile(fileName)
+  const action = await resolveServerAction(input.rsaId)
 
   if (isSerializedFormData(input.args[0])) {
     const formData = new FormData()
@@ -203,11 +202,9 @@ async function executeRsa(input: RenderInput): Promise<ReadableStream> {
     input.args[0] = formData
   }
 
-  const method = module[actionName] || module
-  console.log('rscRenderer.ts method', method)
   console.log('rscRenderer.ts args', ...input.args)
 
-  const data = await method(...input.args)
+  const data = await action(...input.args)
   console.log('rscRenderer.ts rsa return data', data)
 
   // TODO (RSC): This is currently duplicated in renderRsc. See further

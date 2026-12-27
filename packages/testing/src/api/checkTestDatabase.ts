@@ -1,6 +1,6 @@
 import path from 'node:path'
 
-import { getPrismaDatasourceProvider } from '@cedarjs/project-config'
+import { getPaths, getPrismaDatasourceProvider } from '@cedarjs/project-config'
 
 // Maps a Prisma datasource provider to the URL scheme(s) it expects.
 const PROVIDER_URL_SCHEMES: Record<string, string[]> = {
@@ -262,5 +262,22 @@ export function checkTestDatabaseIdentity(
         `your app's main database.\n\nSet TEST_DATABASE_URL to a ` +
         `dedicated test database.`,
     )
+  }
+}
+
+/**
+ * Resolves the database the api tests run against: `TEST_DATABASE_URL`, or a
+ * sqlite database in the project's generated directory when it isn't set.
+ *
+ * `env` is the environment the api tests run with. It defaults to this
+ * process's own, which is the right one inside a Vitest worker.
+ */
+export function resolveTestDatabaseUrl(env: NodeJS.ProcessEnv = process.env) {
+  const usedFallback = !env.TEST_DATABASE_URL
+  const defaultDb = `file:${path.join(getPaths().generated.base, 'test.db')}`
+
+  return {
+    url: env.TEST_DATABASE_URL || defaultDb,
+    usedFallback,
   }
 }

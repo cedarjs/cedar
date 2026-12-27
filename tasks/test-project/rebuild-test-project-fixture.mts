@@ -17,6 +17,7 @@ import { webTasks } from './tui-tasks.mts'
 import { isAwaitable, isTuiError } from './typing.mts'
 import type { PackageManager, TuiTaskDef } from './typing.mts'
 import {
+  addSiteUrl,
   getExecaOptions as utilGetExecaOptions,
   ExecaError,
   exec,
@@ -464,7 +465,7 @@ async function rebuildTestProject() {
 
   await tuiTask({
     step: 3,
-    title: 'Updating ports in cedar.toml (or redwood.toml)...',
+    title: 'Updating ports and site URL in cedar.toml (or redwood.toml)...',
     task: () => {
       // We do this, to make it easier to run multiple test projects in parallel
       // But on different ports. If API_DEV_PORT or WEB_DEV_PORT aren't supplied,
@@ -487,6 +488,8 @@ async function rebuildTestProject() {
       )
 
       fs.writeFileSync(tomlPath, newConfigToml)
+
+      addSiteUrl(OUTPUT_PROJECT_PATH)
     },
   })
 

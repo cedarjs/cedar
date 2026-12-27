@@ -6,7 +6,6 @@ import { describe, test, it, expect } from 'vitest'
 // Load shared mocks
 import '../../../../lib/test'
 
-// @ts-expect-error - importing js
 import * as layoutHandler from '../layoutHandler.js'
 
 describe('Single Word default files', async () => {

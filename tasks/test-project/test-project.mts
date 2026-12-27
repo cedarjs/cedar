@@ -13,6 +13,7 @@ import yargs from 'yargs/yargs'
 import { streamingTasks } from './streaming-tasks.mts'
 import { apiTasks, webTasks } from './tasks.mts'
 import {
+  addSiteUrl,
   confirmNoFixtureNoLink,
   getExecaOptions,
   getCfwBin,
@@ -148,6 +149,11 @@ const globalTasks = () =>
             return createProject()
           }
         },
+      },
+      {
+        title: 'Setting siteUrl in cedar.toml',
+        task: () => addSiteUrl(OUTPUT_PROJECT_PATH),
+        enabled: () => !copyFromFixture,
       },
       {
         title: 'Installing node_modules',

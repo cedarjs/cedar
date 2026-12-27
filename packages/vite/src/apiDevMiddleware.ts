@@ -1,4 +1,3 @@
-import fs from 'node:fs'
 import { glob } from 'node:fs/promises'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -20,7 +19,13 @@ const tsconfigPaths =
   // interop
   tsPathsMod.default?.default || tsPathsMod.default || tsPathsMod
 
-import { buildCedarContext, wrapLegacyHandler } from '@cedarjs/api/runtime'
+import { createLogger, redactQueryString } from '@cedarjs/api/logger'
+import {
+  buildCedarContext,
+  catchHandlerErrors,
+  logRequest,
+  wrapLegacyHandler,
+} from '@cedarjs/api/runtime'
 import type { CedarHandler, LegacyHandler } from '@cedarjs/api/runtime'
 import {
   getApiSideBabelConfigPath,
@@ -36,35 +41,23 @@ import {
   createPrismaClientFileMatcher,
   getConfig,
   getPaths,
+  resolveImportPath,
 } from '@cedarjs/project-config'
 
+import { describeThrown } from './lib/describeThrown.js'
 import { generateDiffSourceMap } from './lib/generateDiffSourceMap.js'
+import { applyLazyGraphqlHandler } from './lib/lazyGraphqlHandler.js'
 import { getWorkspacePackageAliases } from './lib/workspacePackageAliases.js'
 import { cedarAutoImportsPlugin } from './plugins/vite-plugin-cedar-auto-import.js'
 import { cedarDirectoryNamedImportPlugin } from './plugins/vite-plugin-cedar-directory-named-import.js'
 import { applyGraphqlOptionsExtract } from './plugins/vite-plugin-cedar-graphql-options-extract.js'
 import { cedarImportDirPlugin } from './plugins/vite-plugin-cedar-import-dir.js'
-import { cedarApiLogFormatterDevPlugin } from './plugins/vite-plugin-cedar-log-formatter-dev.js'
+import {
+  cedarApiLogFormatterDevPlugin,
+  createFormattingDestination,
+} from './plugins/vite-plugin-cedar-log-formatter-dev.js'
 import { applyOtelWrapping } from './plugins/vite-plugin-cedar-otel-wrapping.js'
 import { cedarjsJobPathInjectorPlugin } from './plugins/vite-plugin-cedarjs-job-path-injector.js'
-
-function resolveWithExtensions(id: string): string {
-  // A bare `fs.existsSync(id)` also returns true for directories (e.g. a
-  // directory-named-import target). Since this plugin's resolveId return
-  // short-circuits Vite's resolveId chain, that would incorrectly claim the
-  // bare directory path as fully resolved instead of letting a later plugin
-  // (e.g. one resolving directory-named imports) handle it.
-  if (fs.existsSync(id) && fs.statSync(id).isFile()) {
-    return id
-  }
-  for (const ext of ['.js', '.ts', '.jsx', '.tsx', '.mjs', '.mts']) {
-    const withExt = id + ext
-    if (fs.existsSync(withExt)) {
-      return withExt
-    }
-  }
-  return id
-}
 
 const LAMBDA_FUNCTIONS: Record<string, CedarHandler> = {}
 
@@ -73,6 +66,10 @@ const LAMBDA_FUNCTIONS: Record<string, CedarHandler> = {}
 // instance's options, so a reload (HMR) replaces both at once and the handler
 // reads them as one value
 let loadedGraphqlServer: CedarGraphQLServer | null = null
+
+// Why there is no `loadedGraphqlServer`, if that's because of an error in the
+// app's code. Requests to the GraphQL endpoint get this message
+let graphqlLoadError: string | null = null
 
 let loadApiFunctionsInFlight: Promise<void> | null = null
 let needsReloadAfterInFlight = false
@@ -124,6 +121,8 @@ async function internalLoadApiFunctions(viteServer: ViteDevServer) {
   const tsImport = Date.now()
 
   let extractedGraphqlOptions: GraphQLYogaOptions | null = null
+  let newGraphqlServer: CedarGraphQLServer | null = null
+  let newGraphqlLoadError: string | null = null
 
   const imports = srcFunctions.map(async (fnPath) => {
     const ts = Date.now()
@@ -180,24 +179,47 @@ async function internalLoadApiFunctions(viteServer: ViteDevServer) {
       }
     } catch (err) {
       if (err instanceof Error) {
-        viteServer.ssrFixStacktrace(err)
+        try {
+          viteServer.ssrFixStacktrace(err)
+        } catch {
+          // Vite throws when it can't map a position in the stack trace, like
+          // the first line of an SDL file, where `gql` syntax errors come from.
+          // The error is logged with the stack trace it has
+        }
       }
       console.error(
         `[apiDevMiddleware] Failed to load function "${routeName}" from ${fnPath}:`,
         err,
       )
+
+      if (routeName === 'graphql') {
+        newGraphqlLoadError = err instanceof Error ? err.message : String(err)
+      }
     }
   })
 
   await Promise.all(imports)
 
   if (extractedGraphqlOptions) {
-    loadedGraphqlServer = await createGraphQLServer(extractedGraphqlOptions)
-  } else {
-    // Reset so deleted/missing graphql.ts is reflected immediately (i.e. during
-    // a dev session)
-    loadedGraphqlServer = null
+    try {
+      newGraphqlServer = await createGraphQLServer({
+        ...(extractedGraphqlOptions as GraphQLYogaOptions),
+        exitOnSchemaError: false,
+      })
+    } catch (err) {
+      newGraphqlLoadError = err instanceof Error ? err.message : String(err)
+      console.error(
+        ansis.red(
+          `[apiDevMiddleware] GraphQL won't work until this is fixed: ${newGraphqlLoadError}`,
+        ),
+      )
+    }
   }
+
+  // Without a new server, for example because graphql.ts is deleted or has an
+  // error, the one from the previous load must not keep serving requests
+  loadedGraphqlServer = newGraphqlServer
+  graphqlLoadError = newGraphqlLoadError
 
   console.log(
     ansis.dim.italic('...Done importing in ' + (Date.now() - tsImport) + ' ms'),
@@ -260,9 +282,8 @@ export async function createApiViteServer(): Promise<ViteDevServer> {
           }
 
           if (id.startsWith('src/')) {
-            return resolveWithExtensions(
-              path.join(cedarPaths.api.src, id.slice(4)),
-            )
+            const importPath = path.join(cedarPaths.api.src, id.slice(4))
+            return resolveImportPath(importPath) ?? importPath
           }
 
           return null
@@ -333,6 +354,12 @@ export async function createApiViteServer(): Promise<ViteDevServer> {
               sourceCode = injected
               sourceMap = null
             }
+
+            const lazy = applyLazyGraphqlHandler(sourceCode)
+            if (lazy) {
+              sourceCode = lazy
+              sourceMap = null
+            }
           }
 
           try {
@@ -354,8 +381,8 @@ export async function createApiViteServer(): Promise<ViteDevServer> {
             // Without a user Babel config there is nothing left for Babel to
             // do — Vite's own pipeline strips TypeScript — so only return the
             // string-transformed code (if it changed at all). When no exact
-            // map is available (gqlorm injection or OTel wrapping changed the
-            // code), derive one by diffing input and output so that line
+            // map is available (another transform than the options extract
+            // changed the code), derive one by diffing input and output so that line
             // insertions still map every unchanged line — and therefore
             // ssrFixStacktrace positions — correctly.
             if (!babelPlugins) {
@@ -410,7 +437,16 @@ export async function createApiViteServer(): Promise<ViteDevServer> {
               `[cedar-api-babel-transform] Failed to transform ${id}: ${String(err)}`,
             )
 
-            return null
+            if (sourceCode === code) {
+              return null
+            }
+
+            // Keep the transforms that worked. Without them, graphql.ts would
+            // create a GraphQL server that exits the process on schema errors
+            return {
+              code: sourceCode,
+              map: sourceMap ?? generateDiffSourceMap(code, sourceCode),
+            }
           }
         },
       },
@@ -521,12 +557,26 @@ export function setupHmrHandlers(viteServer: ViteDevServer): void {
 /**
  * Creates a fetch-native handler for API requests.
  * Routes GraphQL to Yoga and Lambda functions to their handlers.
+ *
+ * Every request is logged with `logRequest`, and an error nothing else catches
+ * goes through `catchHandlerErrors`, like in a `--ud` build. Development shows
+ * the same `request completed` lines.
  */
 export function createApiFetchHandler() {
   const cedarConfig = getConfig()
   const apiUrlPrefix = cedarConfig.web.apiUrl.replace(/\/$/, '')
 
-  return async (request: Request): Promise<Response> => {
+  // Writes through the same formatter plain `cedar dev` pipes the api's
+  // output through
+  const logger = createLogger({ destination: createFormattingDestination() })
+
+  return (request: Request): Promise<Response> => {
+    return logRequest(logger, request, () =>
+      catchHandlerErrors(logger, request, () => handleApiRequest(request)),
+    )
+  }
+
+  async function handleApiRequest(request: Request): Promise<Response> {
     const url = new URL(request.url)
     let pathname = url.pathname
 
@@ -546,10 +596,16 @@ export function createApiFetchHandler() {
       const graphqlServer = loadedGraphqlServer
 
       if (!graphqlServer) {
-        return new Response(
-          JSON.stringify({ error: 'GraphQL Yoga instance not initialized' }),
-          { status: 503, headers: { 'Content-Type': 'application/json' } },
-        )
+        const message = graphqlLoadError
+          ? `The GraphQL server could not start: ${graphqlLoadError}`
+          : 'There is no GraphQL server. Is there an api/src/functions/graphql file?'
+
+        // With this content type, GraphQL clients read the errors in the body
+        // even though the status isn't 200
+        return new Response(JSON.stringify({ errors: [{ message }] }), {
+          status: 503,
+          headers: { 'Content-Type': 'application/graphql-response+json' },
+        })
       }
 
       return getAsyncStoreInstance().run(new Map(), async () => {
@@ -611,9 +667,18 @@ export function createApiFetchHandler() {
       // handleRequest or already-wrapped legacy handlers).
       return await handler(request, ctx)
     } catch (err) {
-      console.error(
-        `[apiDevMiddleware] Error handling function "${routeName}":`,
-        err,
+      // Logged in the same shape as Fastify's error line in plain `cedar dev`,
+      // so the formatter shows its method, status, URL and stack
+      logger.error(
+        {
+          err,
+          req: {
+            method: request.method,
+            url: redactQueryString(url.pathname + url.search),
+          },
+          res: { statusCode: 500 },
+        },
+        describeThrown(err, routeName),
       )
       return new Response(
         JSON.stringify({

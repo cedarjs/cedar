@@ -1,5 +1,5 @@
 import { terminalLink } from 'termi-link'
-import type { Argv } from 'yargs'
+import type { Argv, Options } from 'yargs'
 
 import {
   createCommand,
@@ -8,7 +8,7 @@ import {
   getYargsDefaults,
 } from '../yargsCommandHelpers.js'
 
-export const getDefaultOptions = () => {
+export const getDefaultOptions = (): Record<string, Options> => {
   return {
     ...getYargsDefaults(),
     tests: {

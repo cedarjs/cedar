@@ -133,10 +133,12 @@ export async function handler({
   const flags = [`--config-dir "${storybookConfigPath}"`]
 
   if (build) {
-    command = `yarn storybook build ${[
-      ...flags,
-      `--output-dir "${buildDirectory}"`,
-    ]
+    // Yarn runs the `storybook` bin of `@cedarjs/web`, which changes the working
+    // directory to the root of the project. A relative path would be resolved
+    // from there, and not from `web/`
+    const outputDir = path.resolve(cwd, buildDirectory)
+
+    command = `yarn storybook build ${[...flags, `--output-dir "${outputDir}"`]
       .filter(Boolean)
       .join(' ')}`
   } else if (smokeTest) {

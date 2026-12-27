@@ -1,4 +1,3 @@
-import { PrismaClient } from '@prisma/client'
 import { describe, afterEach, it, vi, expect } from 'vitest'
 
 import { InMemoryClient } from '../clients/InMemoryClient.js'
@@ -7,14 +6,11 @@ import { createCache } from '../index.js'
 const mockFindFirst = vi.fn()
 const mockFindMany = vi.fn()
 
-vi.mock('@prisma/client', () => ({
-  PrismaClient: vi.fn(() => ({
-    user: {
-      findFirst: mockFindFirst,
-      findMany: mockFindMany,
-    },
-  })),
-}))
+// Stands in for a Prisma model delegate, like `db.user`
+const userModel = {
+  findFirst: mockFindFirst,
+  findMany: mockFindMany,
+}
 
 describe('cacheFindMany', () => {
   afterEach(() => {
@@ -36,7 +32,7 @@ describe('cacheFindMany', () => {
     const { cacheFindMany } = createCache(client)
     const spy = vi.spyOn(client, 'set')
 
-    await cacheFindMany('test', PrismaClient().user)
+    await cacheFindMany('test', userModel)
 
     expect(spy).toHaveBeenCalled()
     expect(client.storage[`test-1-${now.getTime()}`].value).toEqual(
@@ -69,7 +65,7 @@ describe('cacheFindMany', () => {
     const { cacheFindMany } = createCache(client)
     const spy = vi.spyOn(client, 'set')
 
-    await cacheFindMany('test', PrismaClient().user)
+    await cacheFindMany('test', userModel)
 
     expect(spy).toHaveBeenCalled()
     // the `now` cache still exists
@@ -90,7 +86,7 @@ describe('cacheFindMany', () => {
     const getSpy = vi.spyOn(client, 'get')
     const setSpy = vi.spyOn(client, 'set')
 
-    const result = await cacheFindMany('test', PrismaClient().user)
+    const result = await cacheFindMany('test', userModel)
 
     expect(result).toEqual([])
     expect(getSpy).not.toHaveBeenCalled()
@@ -109,7 +105,7 @@ describe('cacheFindMany', () => {
     mockFindFirst.mockRejectedValue(error)
     mockFindMany.mockResolvedValue([{ id: 1, updatedAt: new Date() }])
 
-    const result = await cacheFindMany('test', PrismaClient().user)
+    const result = await cacheFindMany('test', userModel)
 
     expect(result).toEqual([{ id: 1, updatedAt: expect.any(String) }])
     expect(logger.error).toHaveBeenCalledWith(
@@ -127,7 +123,7 @@ describe('cacheFindMany', () => {
     mockFindFirst.mockRejectedValue(error)
     mockFindMany.mockResolvedValue([{ id: 2, updatedAt: new Date() }])
 
-    const result = await cacheFindMany('test', PrismaClient().user)
+    const result = await cacheFindMany('test', userModel)
 
     expect(result).toEqual([{ id: 2, updatedAt: expect.any(String) }])
     expect(logger.error).toHaveBeenCalledWith(
@@ -153,7 +149,7 @@ describe('cacheFindMany', () => {
     })
     const spy = vi.spyOn(client, 'set')
 
-    await cacheFindMany('test', PrismaClient().user)
+    await cacheFindMany('test', userModel)
 
     expect(spy).toHaveBeenCalled()
     // Expect the cache key to include the `uuid` value (not `id`)

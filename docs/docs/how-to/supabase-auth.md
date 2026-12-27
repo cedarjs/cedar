@@ -93,7 +93,8 @@ const supabaseClient = createClient(
 export const { AuthProvider, useAuth } = createAuth(supabaseClient)
 ```
 
-Now it's time to add the Supabase URL, public API KEY, and JWT SECRET (`SUPABASE_URL`, `SUPABASE_KEY`, and `SUPABASE_JWT_SECRET`) to your `.env` file.
+Now it's time to add the Supabase URL and public API KEY (`SUPABASE_URL` and `SUPABASE_KEY`) to your `.env` file.
+If your project signs access tokens with the legacy JWT secret, you also need to add `SUPABASE_JWT_SECRET`. See [Projects using the legacy JWT secret](../auth/supabase.md#projects-using-the-legacy-jwt-secret).
 You can find these items in your Supabase management console, under **Settings > API**:
 
 ![Supabase console screen shot](https://user-images.githubusercontent.com/43206213/146407575-71ad2c94-8fa6-48d2-a403-d249f75569ea.png)
@@ -105,6 +106,7 @@ Here's a `.env` example:
 
 SUPABASE_URL=https://replacewithyoursupabaseurl.supabase.co
 SUPABASE_KEY=eyJhb_replace_VCJ9.eyJy_with_your_wfQ.0Abb_anon_key_teLJs
+# Only for projects using the legacy JWT secret
 SUPABASE_JWT_SECRET=eyJh_replace_CJ9.eyJy_with_your_NTQwOTB9.MGNZN_JWT_secret_JgErqxj4
 ```
 

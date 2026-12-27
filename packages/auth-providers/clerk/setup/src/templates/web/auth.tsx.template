@@ -1,6 +1,6 @@
 import React, { useEffect } from 'react'
 
-import { ClerkProvider, useUser } from '@clerk/clerk-react'
+import { ClerkProvider, useUser } from '@clerk/react'
 
 import { createAuth } from '@cedarjs/auth-clerk-web'
 import { navigate } from '@cedarjs/router'

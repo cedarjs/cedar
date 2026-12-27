@@ -6,6 +6,8 @@ declare global {
     RWJS_API_GRAPHQL_URL: string
     /** URL or absolute path to serverless functions */
     RWJS_API_URL: string
+    /** The public URL of the app, from `siteUrl` in cedar.toml */
+    CEDAR_SITE_URL?: string
 
     __REDWOOD__APP_TITLE: string
   }

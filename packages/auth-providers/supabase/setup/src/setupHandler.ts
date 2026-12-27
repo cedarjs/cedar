@@ -12,10 +12,11 @@ const { version } = JSON.parse(
   ),
 )
 
-export const handler = async ({ force: forceArg }: Args) => {
+export const handler = async ({ force: forceArg, verbose }: Args) => {
   standardAuthHandler({
     basedir: import.meta.dirname,
     forceArg,
+    verbose,
     provider: 'supabase',
     authDecoderImport: `import { authDecoder } from '@cedarjs/auth-supabase-api'`,
     apiPackages: [`@cedarjs/auth-supabase-api@${version}`],
@@ -29,11 +30,14 @@ export const handler = async ({ force: forceArg }: Args) => {
       '```bash title=".env"',
       'SUPABASE_URL="..."',
       'SUPABASE_KEY="..."',
-      'SUPABASE_JWT_SECRET="..."',
       '```',
       '',
+      'If your Supabase project signs access tokens with the legacy JWT secret',
+      '(HS256), you also need to add `SUPABASE_JWT_SECRET="..."`. New projects',
+      "use asymmetric signing keys and don't need it.",
+      '',
       "You can find their values on your Supabase app's dashboard.",
-      'Be sure to include them in the `includeEnvironmentVariables` array in cedar.toml:',
+      'Be sure to include `SUPABASE_URL` and `SUPABASE_KEY` in the `includeEnvironmentVariables` array in cedar.toml:',
       '',
       '```toml title="cedar.toml"',
       'includeEnvironmentVariables = [',

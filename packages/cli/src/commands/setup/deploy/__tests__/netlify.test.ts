@@ -9,7 +9,7 @@ vi.mock('node:fs', async () => {
 })
 
 vi.mock('@cedarjs/project-config', async (importOriginal) => {
-  const actual = await importOriginal()
+  const actual = await importOriginal<typeof ProjectConfig>()
   return {
     ...actual,
     getConfigPath: vi.fn(() => '/cedar-app/cedar.toml'),
@@ -37,6 +37,8 @@ import path from 'node:path'
 import type * as Listr2Module from 'listr2'
 import { vol } from 'memfs'
 import { vi, describe, it, expect, beforeEach } from 'vitest'
+
+import type * as ProjectConfig from '@cedarjs/project-config'
 
 // Mock telemetry and other things
 import '../../../../lib/test'
@@ -85,10 +87,12 @@ const mockConfigPath = '/cedar-app/cedar.toml'
 beforeEach(() => {
   process.env.CEDAR_CWD = '/cedar-app'
 
+  // The handler only reads `base` and `web.base`, so the other paths are left
+  // out of the mocked return value
   vi.mocked(getPaths).mockReturnValue({
     base: '/cedar-app',
     web: { base: '/cedar-app/web' },
-  })
+  } as ReturnType<typeof getPaths>)
 
   vol.fromJSON({
     [mockConfigPath]: `[web]
@@ -111,7 +115,7 @@ describe('netlify', () => {
   it('should call the handler without error', async () => {
     let error: unknown = undefined
     try {
-      await handler({ force: true })
+      await handler({ force: true, ud: false })
     } catch (err) {
       error = err
     }

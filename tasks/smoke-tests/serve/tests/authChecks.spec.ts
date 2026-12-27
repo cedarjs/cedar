@@ -49,6 +49,63 @@ test('useAuth hook, auth redirects checks', async ({ page }) => {
   await expect(page.getByText('Log In')).toBeVisible()
 })
 
+// The pages that `cedar generate dbAuth` creates for signed-out users
+const signedOutPages = [
+  { path: '/login', field: 'Username' },
+  { path: '/signup', field: 'Username' },
+  { path: '/forgot-password', field: 'Username' },
+  { path: '/reset-password?resetToken=abc', field: 'New Password' },
+]
+
+for (const { path, field } of signedOutPages) {
+  test(`${path} sends a signed-in user home without showing the form`, async ({
+    page,
+  }) => {
+    await loginAsTestUser({ page, ...testUser })
+
+    // Without a delay the session is known before React shows the page, so
+    // there would be no time for a form to appear in
+    await page.route(/method=getToken/, async (route) => {
+      await new Promise((resolve) => setTimeout(resolve, 1000))
+      await route.continue()
+    })
+
+    // Notices a form that's only in the document for a moment. The redirect
+    // happens in the browser, so what's recorded here is still there after it
+    await page.addInitScript(() => {
+      new MutationObserver(() => {
+        if (document.querySelector('form')) {
+          document.documentElement.dataset.formSeen = 'true'
+        }
+      }).observe(document, { childList: true, subtree: true })
+    })
+
+    await page.goto(path)
+    await page.waitForURL('/')
+
+    await expect(page.getByText('Log Out')).toBeVisible()
+    await expect(page.locator('html')).not.toHaveAttribute('data-form-seen')
+  })
+
+  test(`${path} focuses the form's first field for a signed-out user`, async ({
+    page,
+  }) => {
+    // The reset password page disables its field if the token isn't valid, and
+    // a disabled field can't have focus
+    await page.route(/\/auth$/, async (route) => {
+      if (route.request().postDataJSON()?.method === 'validateResetToken') {
+        await route.fulfill({ json: {} })
+      } else {
+        await route.continue()
+      }
+    })
+
+    await page.goto(path)
+
+    await expect(page.getByLabel(field)).toBeFocused()
+  })
+}
+
 const unauthenticatedFunctions = [
   { name: 'hello', route: '/.api/functions/hello', data: 'hello from cedar' },
   {

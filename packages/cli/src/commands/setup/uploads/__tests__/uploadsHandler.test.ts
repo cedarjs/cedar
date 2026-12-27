@@ -42,7 +42,7 @@ vi.mock('@cedarjs/cli-helpers/colors', () => ({
       'important',
       'caution',
       'link',
-    ].map((k) => [k, (s) => s]),
+    ].map((k) => [k, (s: string) => s]),
   ),
 }))
 
@@ -286,7 +286,10 @@ describe('uploadsHandler', () => {
         input: expect.stringContaining(servicePath),
       }),
     )
-    expect(vi.mocked(execa).mock.calls[0][2]).toEqual(
+    expect(execa).toHaveBeenNthCalledWith(
+      1,
+      'git',
+      ['check-ignore', '-z', '--stdin'],
       expect.objectContaining({
         input: expect.stringContaining(
           path.join(BASE_PATH, 'api/src/server.ts'),

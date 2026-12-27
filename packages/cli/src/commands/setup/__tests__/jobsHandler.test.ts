@@ -16,7 +16,6 @@ import {
 import type * as ProjectConfig from '@cedarjs/project-config'
 
 import { Listr2Mock } from '../../../__tests__/Listr2Mock.js'
-// @ts-expect-error - This is a JS file
 import * as jobsHandler from '../jobs/jobsHandler.js'
 
 vi.mock('node:fs', async () => ({ ...memfsFs, default: { ...memfsFs } }))
@@ -50,7 +49,7 @@ vi.mock('@cedarjs/cli-helpers/colors', () => ({
       'important',
       'caution',
       'link',
-    ].map((k) => [k, (s) => s]),
+    ].map((k) => [k, (s: string) => s]),
   ),
 }))
 

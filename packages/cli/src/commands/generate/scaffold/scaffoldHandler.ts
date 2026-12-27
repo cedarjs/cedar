@@ -23,9 +23,8 @@ import {
   generateTemplate,
   readFile,
   writeFile,
-  getDefaultArgs,
   getPaths,
-  addRoutesToRouterTask,
+  addRoutesToRoutesContent,
   addScaffoldImport,
   transformTSToJS,
   nameVariants,
@@ -41,7 +40,6 @@ import {
   intForeignKeysForModel,
   mapPrismaScalarToPagePropTsType,
 } from '../helpers.js'
-import { builder as sdlBuilder } from '../sdl/sdl.js'
 import {
   files as sdlFiles,
   stubFiles as sdlStubFiles,
@@ -52,7 +50,6 @@ import {
   missingRelatedModels,
   writeFilesWithStubsTask,
 } from '../sdl/stubFiles.js'
-import { builder as serviceBuilder } from '../service/service.js'
 import { files as serviceFiles } from '../service/serviceHandler.js'
 import { customOrDefaultTemplatePath } from '../yargsHandlerHelpers.js'
 
@@ -226,7 +223,7 @@ export const shouldUseTailwindCSS = (flag: boolean | undefined) => {
 }
 
 interface FilesOptions {
-  docs: boolean
+  docs?: boolean
   model: string
   path?: string
   tests?: boolean
@@ -272,13 +269,11 @@ export const files = async ({
       templateStrings,
     )),
     ...(await sdlFiles({
-      ...getDefaultArgs(sdlBuilder),
       docs,
       name,
       typescript,
     })),
     ...(await serviceFiles({
-      ...getDefaultArgs(serviceBuilder),
       name,
       crud: true,
       relations: relationsForModel(model),
@@ -825,7 +820,10 @@ export const routes = async ({
   const paramScaffoldPath =
     scaffoldPath === ''
       ? scaffoldPath
-      : scaffoldPath.split('/').map(paramCase).join('/') + '/'
+      : scaffoldPath
+          .split('/')
+          .map((segment) => paramCase(segment))
+          .join('/') + '/'
   const pascalScaffoldPath = pascalcase(scaffoldPath)
 
   const pageRoot =
@@ -844,27 +842,30 @@ export const routes = async ({
   ]
 }
 
-const addLayoutImport = (model: string, scaffoldPath: string) => {
+const addLayoutImport = (
+  routesContent: string,
+  model: string,
+  scaffoldPath: string,
+) => {
   const { importName, importPath } = getScaffoldLayoutNames(model, scaffoldPath)
   const importLayout = `import ${importName} from '${importPath}'`
-  const routesPath = getPaths().web.routes
-  const routesContent = readFile(routesPath).toString()
 
-  if (!routesContent.match(importLayout)) {
-    const newRoutesContent = routesContent.replace(
-      /['"]@cedarjs\/router['"](\s*)/,
-      `'@cedarjs/router'\n\n${importLayout}$1`,
-    )
-    writeFile(routesPath, newRoutesContent, { overwriteExisting: true })
-
-    return 'Added layout import to Routes.{jsx,tsx}'
-  } else {
-    return 'Layout import already exists in Routes.{jsx,tsx}'
+  if (routesContent.match(importLayout)) {
+    return routesContent
   }
+
+  return routesContent.replace(
+    /['"]@cedarjs\/router['"](\s*)/,
+    `'@cedarjs/router'\n\n${importLayout}$1`,
+  )
 }
 
-// ListrTaskWrapper type alias for use in task callbacks
-type AnyListrTask = ListrTaskWrapper<unknown, never, never>
+// The part of a Listr task wrapper that the task helpers below use. Picking
+// `skip` and `output` keeps the helpers independent of the task's renderer types
+type AnyListrTask = Pick<
+  ListrTaskWrapper<unknown, never, never>,
+  'skip' | 'output'
+>
 
 const addHelperPackages = async (task: AnyListrTask) => {
   const packageJsonPath = path.join(getPaths().web.base, 'package.json')
@@ -980,19 +981,16 @@ export const getUnauthenticatedRedirectRoute = (): string | undefined => {
   return findUnprotectedLandingPageRouteName()
 }
 
-const addSetImport = (task: AnyListrTask) => {
-  const routesPath = getPaths().web.routes
-  const routesContent = readFile(routesPath).toString()
+const addSetImport = (routesContent: string, task: AnyListrTask) => {
   const [cedarRouterImport, importStart, spacing, importContent, importEnd] =
     routesContent.match(
       /(import {)(\s*)([^]*)(} from ['"]@cedarjs\/router['"])/,
     ) || []
 
   if (!cedarRouterImport) {
-    task.skip(
-      "Couldn't add Set import from @cedarjs/router to Routes.{jsx,tsx}",
-    )
-    return undefined
+    task.output =
+      "Couldn't add Set import from @cedarjs/router to Routes.{jsx,tsx}"
+    return routesContent
   }
 
   const routerImports = importContent.replace(/\s/g, '').split(',')
@@ -1002,10 +1000,10 @@ const addSetImport = (task: AnyListrTask) => {
   ].filter((name) => !routerImports.includes(name))
 
   if (!namesToImport.length) {
-    return 'Skipping Set import'
+    return routesContent
   }
 
-  const newRoutesContent = routesContent.replace(
+  return routesContent.replace(
     cedarRouterImport,
     importStart +
       spacing +
@@ -1015,22 +1013,43 @@ const addSetImport = (task: AnyListrTask) => {
       importContent +
       importEnd,
   )
-
-  writeFile(routesPath, newRoutesContent, { overwriteExisting: true })
-
-  return `Added ${namesToImport.join(', ')} import to Routes.{jsx,tsx}`
 }
 
-const addScaffoldSetToRouter = async (model: string, scaffoldPath: string) => {
+/**
+ * Adds the layout import, the Set import and the routes to the routes file.
+ *
+ * All of it goes into a single write. Vite's file watcher ignores changes to a
+ * file for 50 ms after it has reported one. So if a dev server is running, and
+ * the file is written again within that time, Vite can read the file before the
+ * last write, and keep serving what it read until the file changes again.
+ *
+ * The routes are looked up before the file is read, so that nothing is awaited
+ * between the read and the write. Edits saved during the lookup are kept.
+ */
+const addScaffoldRoutes = async (
+  model: string,
+  scaffoldPath: string,
+  task: AnyListrTask,
+) => {
+  const scaffoldRoutes = await routes({ model, path: scaffoldPath })
+  const routesPath = getPaths().web.routes
+  const routesContent = readFile(routesPath)
   const unauthenticatedRoute = getUnauthenticatedRedirectRoute()
 
-  return addRoutesToRouterTask(
-    await routes({ model, path: scaffoldPath }),
+  let newRoutesContent = addLayoutImport(routesContent, model, scaffoldPath)
+  newRoutesContent = addSetImport(newRoutesContent, task)
+  newRoutesContent = addRoutesToRoutesContent(
+    newRoutesContent,
+    scaffoldRoutes,
     getScaffoldLayoutNames(model, scaffoldPath).importName,
     unauthenticatedRoute
       ? { unauthenticated: unauthenticatedRoute }
       : undefined,
   )
+
+  if (newRoutesContent !== routesContent) {
+    writeFile(routesPath, newRoutesContent, { overwriteExisting: true })
+  }
 }
 
 interface TasksOptions {
@@ -1081,16 +1100,9 @@ export const tasks = ({
         task: (_, task) => addHelperPackages(task),
       },
       {
-        title: 'Adding layout import...',
-        task: async () => addLayoutImport(model, path),
-      },
-      {
-        title: 'Adding set import...',
-        task: async (_, task) => addSetImport(task),
-      },
-      {
         title: 'Adding scaffold routes...',
-        task: async () => addScaffoldSetToRouter(model, path),
+        task: async (_, task) => addScaffoldRoutes(model, path, task),
+        rendererOptions: { persistentOutput: true },
       },
       {
         title: 'Adding scaffold asset imports...',
@@ -1222,7 +1234,9 @@ export const splitPathAndModel = (pathSlashModel: string) => {
   // This code will work whether or not there's a path in model
   // E.g. if model is just 'post',
   // path.split('/') will return ['post'].
-  const model = pathSlashModel.split('/').pop()
+  // `split()` always returns at least one element, so `pop()` always returns
+  // a string
+  const model = pathSlashModel.split('/').pop() ?? ''
 
   return { model, path }
 }

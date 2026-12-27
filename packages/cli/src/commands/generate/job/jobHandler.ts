@@ -27,7 +27,7 @@ const normalizeName = (name: string): string => {
 export const files = async ({
   name,
   queueName,
-  typescript,
+  typescript = false,
   tests: generateTests = true,
   ...rest
 }: {
@@ -100,6 +100,7 @@ export const handler = async ({
 }: {
   name: string
   force: boolean
+  rollback?: boolean
   [key: string]: unknown
 }) => {
   recordTelemetryAttributes({
@@ -115,8 +116,11 @@ export const handler = async ({
   // Attempt to read the first queue in the user's job config file
   try {
     const jobsManagerFile = getPaths().api.distJobsConfig
-    const jobManager = await import(pathToFileURL(jobsManagerFile).href)
-    queueName = jobManager.jobs?.queues[0] ?? 'default'
+
+    if (jobsManagerFile) {
+      const jobManager = await import(pathToFileURL(jobsManagerFile).href)
+      queueName = jobManager.jobs?.queues[0] ?? 'default'
+    }
   } catch {
     // We don't care if this fails because we'll fall back to 'default'
   }

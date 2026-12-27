@@ -11,8 +11,8 @@ import { installPackages } from '@cedarjs/cli-helpers/packageManager/packages'
 import { recordTelemetryAttributes } from '@cedarjs/cli-helpers/telemetry'
 import { getPaths } from '@cedarjs/project-config'
 
-interface RenderHandlerArgs {
-  side: 'api' | 'web'
+export interface RenderHandlerArgs {
+  side?: 'api' | 'web'
   prisma: boolean
   dataMigrate: boolean
 }

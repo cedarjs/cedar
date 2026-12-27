@@ -39,14 +39,22 @@ import type * as ProjectConfig from '@cedarjs/project-config'
 
 import { getSchema, verifyModelName } from '../schemaHelpers.js'
 
+async function getModelSchema(name: string) {
+  const schema = await getSchema(name)
+  if (!schema || !('fields' in schema)) {
+    throw new Error(`Expected a model schema for ${name}`)
+  }
+  return schema
+}
+
 test('getSchema returns a parsed schema.prisma', async () => {
-  let schema = await getSchema('Post')
+  let schema = await getModelSchema('Post')
   expect(schema.fields[0].name).toEqual('id')
   expect(schema.fields[1].name).toEqual('title')
   expect(schema.fields[2].name).toEqual('slug')
 
   // can get a different model
-  schema = await getSchema('User')
+  schema = await getModelSchema('User')
   expect(schema.fields[0].name).toEqual('id')
   expect(schema.fields[1].name).toEqual('name')
   expect(schema.fields[2].name).toEqual('email')
@@ -80,41 +88,41 @@ describe('verifyModelName', () => {
   })
 
   it('Uses the plural form of the model if that model exists (PascalCase)', async () => {
-    prompts.inject('CustomDatas')
+    prompts.inject(['CustomDatas'])
     const modelName = await verifyModelName({ name: 'CustomData' })
     expect(modelName).toEqual({ name: 'CustomData' })
   })
 
   it('Uses the plural form of the model if that model exists (camelCase)', async () => {
-    prompts.inject('CustomDatas')
+    prompts.inject(['CustomDatas'])
     const modelName = await verifyModelName({ name: 'customData' })
     expect(modelName).toEqual({ name: 'CustomData' })
   })
 
   it('Uses the plural form of the model if that model exists (camelCase)', async () => {
-    prompts.inject('CustomDatas')
+    prompts.inject(['CustomDatas'])
     const modelName = await verifyModelName({ name: 'customData' })
     expect(modelName).toEqual({ name: 'CustomData' })
   })
 
   describe('case insensitivity', () => {
     test('CustomData', async () => {
-      prompts.inject('CustomDatas')
+      prompts.inject(['CustomDatas'])
       const modelName = await verifyModelName({ name: 'CustomData' })
       expect(modelName).toEqual({ name: 'CustomData' })
     })
     test('customData', async () => {
-      prompts.inject('CustomDatas')
+      prompts.inject(['CustomDatas'])
       const modelName = await verifyModelName({ name: 'customData' })
       expect(modelName).toEqual({ name: 'CustomData' })
     })
     test('customdata', async () => {
-      prompts.inject('CustomDatas')
+      prompts.inject(['CustomDatas'])
       const modelName = await verifyModelName({ name: 'customdata' })
       expect(modelName).toEqual({ name: 'CustomData' })
     })
     test('CUstOMdaTA', async () => {
-      prompts.inject('CustomDatas')
+      prompts.inject(['CustomDatas'])
       const modelName = await verifyModelName({ name: 'CUstOMdaTA' })
       expect(modelName).toEqual({ name: 'CustomData' })
     })
@@ -127,13 +135,13 @@ describe('verifyModelName', () => {
 
   describe('Uses the plural form of the model even if a singular form also exists', () => {
     test('Pascalcase', async () => {
-      prompts.inject('PostsList')
+      prompts.inject(['PostsList'])
       const modelName = await verifyModelName({ name: 'Posts' })
       expect(modelName).toEqual({ name: 'Posts' })
     })
 
     test('camelCase', async () => {
-      prompts.inject('PostsList')
+      prompts.inject(['PostsList'])
       const modelName = await verifyModelName({ name: 'posts' })
       expect(modelName).toEqual({ name: 'Posts' })
     })

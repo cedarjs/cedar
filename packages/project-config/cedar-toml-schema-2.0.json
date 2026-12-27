@@ -34,6 +34,10 @@
           "type": "string",
           "description": "Optional: FQDN or absolute path to the GraphQL serverless function. Overrides apiUrl for graphql."
         },
+        "siteUrl": {
+          "type": "string",
+          "description": "Optional: The public URL of the app. An origin without a path, like https://example.com. <Metadata> uses it to turn relative URLs in Open Graph tags into absolute ones, and for the default og:url tag."
+        },
         "fastRefresh": { "type": "boolean" },
         "a11y": { "type": "boolean" },
         "sourceMap": { "type": "boolean" }

@@ -314,11 +314,11 @@ export function insertPluginsBeforeCedar({
 export const addToGitIgnoreTask = ({ paths }: { paths: string[] }) => {
   return {
     title: 'Updating .gitignore...',
-    skip: (): string | undefined => {
+    skip: (): string | false => {
       if (!fs.existsSync(path.resolve(getPaths().base, '.gitignore'))) {
         return 'No gitignore present, skipping.'
       }
-      return undefined
+      return false
     },
     task: async (_ctx: unknown, task: { skip: (message: string) => void }) => {
       const gitIgnore = path.resolve(getPaths().base, '.gitignore')
@@ -336,11 +336,11 @@ export const addToGitIgnoreTask = ({ paths }: { paths: string[] }) => {
 export const addToDotEnvTask = ({ lines }: { lines: string[] }) => {
   return {
     title: 'Updating .env...',
-    skip: (): string | undefined => {
+    skip: (): string | false => {
       if (!fs.existsSync(path.resolve(getPaths().base, '.env'))) {
         return 'No .env present, skipping.'
       }
-      return undefined
+      return false
     },
     task: async (_ctx: unknown, task: { skip: (message: string) => void }) => {
       const env = path.resolve(getPaths().base, '.env')

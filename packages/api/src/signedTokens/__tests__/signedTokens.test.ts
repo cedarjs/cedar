@@ -99,7 +99,7 @@ describe('signed tokens', () => {
           createSignedToken({
             payload,
             purpose,
-            // @ts-expect-error - deliberately passing an invalid duration
+            // Deliberately an invalid duration
             expiresIn: 'soon-ish',
           }),
         'SIGN_FAILED',

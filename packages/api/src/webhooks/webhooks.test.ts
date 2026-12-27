@@ -21,8 +21,13 @@ const buildEvent = ({
   signature = '',
   signatureHeader = '',
   isBase64Encoded = false,
+}: {
+  payload: string
+  signature?: string
+  signatureHeader?: string
+  isBase64Encoded?: boolean
 }): APIGatewayProxyEvent => {
-  const headers = {}
+  const headers: Record<string, string> = {}
   headers[signatureHeader.toLocaleLowerCase()] = signature
   const body = isBase64Encoded
     ? Buffer.from(payload || '').toString('base64')
@@ -38,8 +43,10 @@ const buildEvent = ({
     stageVariables: null,
     httpMethod: 'GET',
     queryStringParameters: null,
-    requestContext: null,
-    resource: null,
+    // The webhook verifiers only read the body and headers, so an empty
+    // request context is enough here
+    requestContext: {} as APIGatewayProxyEvent['requestContext'],
+    resource: '',
     multiValueQueryStringParameters: null,
   }
 }
@@ -300,7 +307,7 @@ describe('webhooks', () => {
         })
 
         const event = buildEvent({
-          payload: { body: payload },
+          payload: JSON.stringify({ body: payload }),
           signature,
           signatureHeader: DEFAULT_WEBHOOK_SIGNATURE_HEADER,
         })

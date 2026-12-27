@@ -58,7 +58,6 @@ import {
 } from 'vitest'
 
 import { Listr2Mock } from '../../../../__tests__/Listr2Mock.js'
-// @ts-expect-error - no types
 import { handler } from '../libraries/tailwindcssHandler.js'
 
 // Set up CEDAR_CWD
@@ -93,7 +92,7 @@ describe('tasks that should be skipped', () => {
   it('should skip installing if called with `install: false`', async () => {
     setupDefaultProjectStructure()
 
-    await handler({ install: false })
+    await handler({ force: false, install: false })
 
     expect(Listr2Mock.skippedTaskTitles[0]).toEqual(
       'Installing project-wide packages...',
@@ -108,7 +107,7 @@ describe('tasks that should be skipped', () => {
       'web/src/index.css': '@import "tailwindcss";\n',
     })
 
-    await handler({})
+    await handler({ force: false, install: false })
 
     expect(Listr2Mock.skippedTaskTitles).toContain(
       'Tailwind CSS import already exists in index.css',
@@ -121,7 +120,7 @@ describe('tasks that should be skipped', () => {
 
     Listr2Mock.mockPrompt = vi.fn()
 
-    await handler({})
+    await handler({ force: false, install: false })
 
     expect(Listr2Mock.skippedTaskTitles).toContain(
       "No 'scaffold.css' file to update",
@@ -142,7 +141,7 @@ describe('tasks that should be skipped', () => {
 
     Listr2Mock.mockPrompt = vi.fn().mockReturnValue({ default: false })
 
-    await handler({})
+    await handler({ force: false, install: false })
 
     expect(Listr2Mock.skippedTaskTitles).toContain(
       "Skipping 'scaffold.css' update",
@@ -162,7 +161,7 @@ describe('tasks that should be skipped', () => {
     // Delete the .vscode directory to simulate not using VS Code
     memfsFs.rmSync(path.join(APP_PATH, '.vscode'), { recursive: true })
 
-    await handler({})
+    await handler({ force: false, install: false })
 
     expect(Listr2Mock.skippedTaskTitles).toContain(
       "Looks like you're not using VS Code",
@@ -173,7 +172,7 @@ describe('tasks that should be skipped', () => {
     setupDefaultProjectStructure()
     memfsFs.rmSync(path.join(APP_PATH, '.vscode'), { recursive: true })
 
-    await handler({})
+    await handler({ force: false, install: false })
 
     expect(Listr2Mock.skippedTaskTitles).toMatchInlineSnapshot(`
       [
@@ -193,7 +192,7 @@ describe('index.css', () => {
       'web/src/index.css': 'body {\n  margin: 0;\n}\n',
     })
 
-    await handler({})
+    await handler({ force: false, install: false })
 
     const indexCss = readAppFile('web/src/index.css')
     expect(indexCss.startsWith('/**')).toBe(true)
@@ -210,7 +209,7 @@ describe('prettier config', () => {
   it('adds the tailwind stylesheet and plugin', async () => {
     setupDefaultProjectStructure({ 'prettier.config.cjs': prettierConfig })
 
-    await handler({})
+    await handler({ force: false, install: false })
 
     expect(readAppFile('prettier.config.cjs')).toEqual(
       [
@@ -234,7 +233,7 @@ describe('prettier config', () => {
       ].join('\n'),
     })
 
-    await handler({ force: true })
+    await handler({ force: true, install: false })
 
     expect(readAppFile('prettier.config.cjs')).toEqual(
       [
@@ -263,7 +262,7 @@ describe('prettier config', () => {
       .spyOn(process, 'exit')
       .mockImplementation(() => undefined as never)
 
-    await handler({ force: true })
+    await handler({ force: true, install: false })
 
     expect(exitSpy).toHaveBeenCalledWith(1)
     expect(consoleErrorSpy).toHaveBeenCalledWith(
@@ -280,7 +279,7 @@ describe('vite config', () => {
   it('adds the Tailwind CSS plugin and its import', async () => {
     setupDefaultProjectStructure()
 
-    await handler({})
+    await handler({ force: false, install: false })
 
     expect(readAppFile('web/vite.config.ts')).toEqual(
       [
@@ -316,7 +315,7 @@ describe('vite config', () => {
     ].join('\n')
     setupDefaultProjectStructure({ 'web/vite.config.ts': viteConfig })
 
-    await handler({})
+    await handler({ force: false, install: false })
 
     expect(Listr2Mock.skippedTaskTitles).toContain(
       'The Tailwind CSS Vite plugin is already configured',
@@ -333,7 +332,7 @@ describe('tailwindcss intellisense settings', () => {
       }),
     })
 
-    await handler({})
+    await handler({ force: false, install: false })
 
     expect(JSON.parse(readVsCodeSettings())['files.associations']).toEqual({
       '*.mdx': 'markdown',
@@ -346,7 +345,7 @@ describe('tailwindcss intellisense settings', () => {
       '.vscode/': null, // empty directory
     })
 
-    await handler({})
+    await handler({ force: false, install: false })
 
     const settingsJson = JSON.parse(readVsCodeSettings())
     const twClassAttributes = settingsJson['tailwindCSS.classAttributes']
@@ -364,7 +363,7 @@ describe('tailwindcss intellisense settings', () => {
       '.vscode/settings.json': '',
     })
 
-    await handler({})
+    await handler({ force: false, install: false })
 
     const settingsJson = JSON.parse(readVsCodeSettings())
     const twClassAttributes = settingsJson['tailwindCSS.classAttributes']
@@ -390,7 +389,7 @@ describe('tailwindcss intellisense settings', () => {
       ].join('\n'),
     })
 
-    await handler({})
+    await handler({ force: false, install: false })
 
     const settingsJson = JSON.parse(readVsCodeSettings())
     const twClassAttributes = settingsJson['tailwindCSS.classAttributes']
@@ -417,7 +416,7 @@ describe('tailwindcss intellisense settings', () => {
       ].join('\n'),
     })
 
-    await handler({})
+    await handler({ force: false, install: false })
 
     const settingsJson = JSON.parse(readVsCodeSettings())
     const twClassAttributes = settingsJson['tailwindCSS.classAttributes']
@@ -452,7 +451,7 @@ describe('tailwindcss intellisense settings', () => {
       ].join('\n'),
     })
 
-    await handler({})
+    await handler({ force: false, install: false })
 
     const settingsJson = JSON.parse(readVsCodeSettings())
     const twClassAttributes = settingsJson['tailwindCSS.classAttributes']

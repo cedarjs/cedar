@@ -173,7 +173,9 @@ export const getSchemaConfig = async () => {
   })
 }
 
-interface VerifyModelNameOptions {
+// A type alias rather than an interface, so it's assignable to
+// `Record<string, unknown>`
+type VerifyModelNameOptions = {
   name: string
   isDestroyer?: boolean
 }

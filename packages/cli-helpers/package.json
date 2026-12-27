@@ -1,6 +1,6 @@
 {
   "name": "@cedarjs/cli-helpers",
-  "version": "7.2.0",
+  "version": "7.3.1",
   "repository": {
     "type": "git",
     "url": "git+https://github.com/cedarjs/cedar.git",
@@ -118,7 +118,7 @@
   "scripts": {
     "build": "node ./build.ts",
     "build:pack": "yarn pack -o cedarjs-cli-helpers.tgz",
-    "build:types": "tsc --build --verbose ./tsconfig.build.json",
+    "build:types": "tsc -p ./tsconfig.build.json",
     "build:watch": "nodemon --watch src --ext \"js,jsx,ts,tsx\" --ignore dist --exec \"yarn build\"",
     "test": "vitest run",
     "test:watch": "vitest watch"
@@ -141,6 +141,7 @@
     "sucrase": "3.35.1",
     "termi-link": "catalog:",
     "verkit": "catalog:",
+    "yargs": "catalog:",
     "yargs-parser": "catalog:"
   },
   "devDependencies": {

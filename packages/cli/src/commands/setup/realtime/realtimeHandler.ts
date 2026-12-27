@@ -433,7 +433,7 @@ export async function handler(args: {
       },
     ],
     {
-      rendererOptions: { collapseSubtasks: false, persistentOutput: true },
+      rendererOptions: { collapseSubtasks: false },
       renderer: verbose ? 'verbose' : 'default',
     },
   )

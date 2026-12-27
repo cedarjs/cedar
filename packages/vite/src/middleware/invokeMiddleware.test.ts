@@ -4,8 +4,8 @@ import { afterAll, beforeAll, describe, expect, test, vi } from 'vitest'
 import { middlewareDefaultAuthProviderState } from '@cedarjs/auth'
 import type { ServerAuthState } from '@cedarjs/auth/ServerAuthProvider'
 import { createServerStorage } from '@cedarjs/server-store'
-import type { Middleware, MiddlewareRequest } from '@cedarjs/web/middleware'
-import { MiddlewareResponse } from '@cedarjs/web/middleware'
+import type { Middleware, MiddlewareRequest } from '@cedarjs/web/ssr-middleware'
+import { MiddlewareResponse } from '@cedarjs/web/ssr-middleware'
 
 import { invoke } from './invokeMiddleware.js'
 

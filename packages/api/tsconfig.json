@@ -7,5 +7,6 @@
     "moduleResolution": "node16",
     "tsBuildInfoFile": "./tsconfig.tsbuildinfo"
   },
-  "include": ["src/**/*"]
+  "include": ["src/**/*"],
+  "exclude": ["dist", "node_modules", "**/__fixtures__"]
 }

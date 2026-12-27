@@ -19,7 +19,6 @@ import {
   insertPluginsBeforeCedar,
   updateApiURLTask,
   verifyUDSetupTask,
-  // @ts-expect-error - No types for JS files
 } from '../helpers/index.js'
 import { NETLIFY_TOML } from '../templates/netlify.js'
 import { NETLIFY_UD_TOML } from '../templates/netlifyUD.js'

@@ -1,0 +1,34 @@
+name: 📦 Dependency review
+
+# Fails when a PR adds a dependency version that has a known vulnerability.
+# Only the dependency versions the PR itself adds are checked (in every
+# package.json and lockfile it touches), so vulnerabilities in dependencies
+# the PR leaves alone do not fail it.
+on:
+  pull_request:
+
+# Cancel in-progress runs of this workflow.
+# See https://docs.github.com/en/actions/using-workflows/workflow-syntax-for-github-actions#example-only-cancel-in-progress-jobs-or-runs-for-the-current-workflow.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+# No top level permissions are required for this workflow
+permissions: {}
+
+jobs:
+  dependency-review:
+    name: 📦 Dependency review
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+
+      - name: 📦 Review dependency changes
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          # The action's default is to check runtime dependencies only
+          fail-on-scopes: runtime, development, unknown

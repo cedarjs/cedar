@@ -544,6 +544,7 @@ describe('yarn cedar dev', () => {
         dist: '/mocked/project/web/dist',
       },
       packages: '/mocked/project/packages',
+      // @ts-expect-error - only declaring what the test needs
       generated: {
         base: '/mocked/project/.cedar',
       },
@@ -584,6 +585,7 @@ describe('yarn cedar dev', () => {
         dist: '/mocked/project/web/dist',
       },
       packages: '/mocked/project/packages',
+      // @ts-expect-error - only declaring what the test needs
       generated: {
         base: '/mocked/project/.cedar',
       },
@@ -615,6 +617,7 @@ describe('yarn cedar dev', () => {
         dist: '/mocked/project/web/dist',
       },
       packages: '/mocked/project/packages',
+      // @ts-expect-error - only declaring what the test needs
       generated: {
         base: '/mocked/project/.cedar',
       },
@@ -651,6 +654,7 @@ describe('yarn cedar dev', () => {
         dist: '/mocked/project/web/dist',
       },
       packages: '/mocked/project/packages',
+      // @ts-expect-error - only declaring what the test needs
       generated: {
         base: '/mocked/project/.cedar',
       },
@@ -683,6 +687,7 @@ describe('yarn cedar dev', () => {
         dist: '/mocked/project/web/dist',
       },
       packages: '/mocked/project/packages',
+      // @ts-expect-error - only declaring what the test needs
       generated: {
         base: '/mocked/project/.cedar',
       },
@@ -732,6 +737,7 @@ describe('yarn cedar dev', () => {
         dist: '/mocked/project/web/dist',
       },
       packages: '/mocked/project/packages',
+      // @ts-expect-error - only declaring what the test needs
       generated: {
         base: '/mocked/project/.cedar',
       },
@@ -764,6 +770,7 @@ describe('yarn cedar dev', () => {
         dist: '/mocked/project/web/dist',
       },
       packages: '/mocked/project/packages',
+      // @ts-expect-error - only declaring what the test needs
       generated: {
         base: '/mocked/project/.cedar',
       },
@@ -794,6 +801,7 @@ describe('yarn cedar dev', () => {
         dist: '/mocked/project/web/dist',
       },
       packages: '/mocked/project/packages',
+      // @ts-expect-error - only declaring what the test needs
       generated: {
         base: '/mocked/project/.cedar',
       },
@@ -824,6 +832,7 @@ describe('yarn cedar dev', () => {
         dist: '/mocked/project/web/dist',
       },
       packages: '/mocked/project/packages',
+      // @ts-expect-error - only declaring what the test needs
       generated: {
         base: '/mocked/project/.cedar',
       },
@@ -854,6 +863,7 @@ describe('yarn cedar dev', () => {
         dist: '/mocked/project/web/dist',
       },
       packages: '/mocked/project/packages',
+      // @ts-expect-error - only declaring what the test needs
       generated: {
         base: '/mocked/project/.cedar',
       },

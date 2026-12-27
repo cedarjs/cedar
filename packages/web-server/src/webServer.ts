@@ -4,7 +4,8 @@ import path from 'node:path'
 import ansis from 'ansis'
 import Fastify from 'fastify'
 
-import { redwoodFastifyWeb, serializeRequest } from '@cedarjs/fastify-web'
+import { serializeRequest } from '@cedarjs/api/logger'
+import { redwoodFastifyWeb } from '@cedarjs/fastify-web'
 import {
   getConfig,
   getPaths,

@@ -89,7 +89,7 @@ export const resolvers: Resolvers = {
   JSONObject: JSONObjectResolver,
   Query: {
     // TODO: Remove this in the next major release. Don't forget to also update
-    // `validateSchema.ts`
+    // `rootFieldDirectives.ts`
     redwood: () => ({
       version: cedarVersion,
       prismaVersion: prismaVersion,

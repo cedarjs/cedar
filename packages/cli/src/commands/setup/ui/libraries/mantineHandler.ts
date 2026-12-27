@@ -52,7 +52,6 @@ export async function handler({
     command: 'setup ui mantine',
     force,
     install,
-    packages,
   })
 
   const cedarPaths = getPaths()

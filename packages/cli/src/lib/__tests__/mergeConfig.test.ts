@@ -11,11 +11,11 @@ import {
   keepBothStatementParents,
 } from '../merge/strategy.js'
 
-import { unindented } from './fixtures/unindented.js'
+import { unindented } from './unindented.js'
 
 // A particular merge strategy for combining JS-config-style files.
 // This is the only strategy tested in this file.
-async function mergeConfig(base, ext) {
+async function mergeConfig(base: string, ext: string) {
   return merge(base, ext, {
     ImportDeclaration: interleave,
     ArrayExpression: concatUnique,
@@ -25,7 +25,7 @@ async function mergeConfig(base, ext) {
   })
 }
 
-const expectMerged = async (base, ext, merged) => {
+const expectMerged = async (base: string, ext: string, merged: string) => {
   expect(await mergeConfig(unindented(base), unindented(ext))).toBe(
     unindented(merged),
   )

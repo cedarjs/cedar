@@ -10,6 +10,13 @@
     "rootDir": "."
   },
   "include": [".", "package.json"],
+  "exclude": [
+    "dist",
+    "node_modules",
+    "**/__fixtures__",
+    "**/__testfixtures__",
+    "**/__tests__/fixtures"
+  ],
   "references": [
     { "path": "../api-server/tsconfig.build.json" },
     { "path": "../cli-helpers" },
