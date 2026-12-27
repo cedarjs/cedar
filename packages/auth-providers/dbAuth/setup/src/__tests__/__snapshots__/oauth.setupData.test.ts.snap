@@ -42,6 +42,45 @@ export const handler = async (
   event: APIGatewayProxyEvent,
   context: Context
 ) => {
+  const loginOptions: DbAuthHandlerOptions['login'] = {
+    // beforeLookup() is called before looking for the user. Throw an error in it to
+    // stop the login, for example when there have been too many attempts.
+    // dbAuth doesn't limit the number of attempts by itself. It isn't called for
+    // OAuth logins. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
+    // handler() is called when an existing user logs in with a username/password
+    // or an OAuth provider, after checking that the credentials are valid, but
+    // before actually considering them logged in. The \`user\` argument will be the
+    // user in the database that the credentials belong to.
+    //
+    // If you want to allow this user to log in simply return the user.
+    //
+    // If you want to prevent someone logging in for another reason (maybe they
+    // didn't validate their email yet), throw an error and it will be returned
+    // by the \`logIn()\` function from \`useAuth()\` in the form of:
+    // \`{ error: 'Error message' }\`
+    //
+    // For an OAuth login, the browser is redirected to \`redirects.error\` with
+    // \`?error=login_rejected\`, and the message is only logged on the server.
+    handler: (user) => {
+      return user
+    },
+
+    errors: {
+      usernameOrPasswordMissing: 'Both username and password are required',
+      usernameNotFound: 'Username \${username} not found',
+      // For security reasons you may want to make this the same as the
+      // usernameNotFound error so that a malicious user can't use the error
+      // to narrow down if it's the username or password that's incorrect
+      incorrectPassword: 'Incorrect password for \${username}',
+    },
+
+    // How long a user will remain logged in, in seconds
+    expires: 60 * 60 * 24 * 365 * 10,
+  }
+
   if (event.path?.includes(OAUTH_BASE_PATH)) {
     const oauthHandler = new OAuthHandler(event, context, {
       // Provide prisma db client
@@ -83,6 +122,9 @@ export const handler = async (
         afterLogin: '/',
         error: '/login',
       },
+
+      // Uses the same \`login.handler()\` as the other ways to log in
+      login: loginOptions,
 
       signup: {
         // handler() is invoked the first time a user signs in with a
@@ -133,6 +175,12 @@ export const handler = async (
   }
 
   const forgotPasswordOptions: DbAuthHandlerOptions['forgotPassword'] = {
+    // beforeLookup() is called before looking for the user. Throw an error in it to
+    // stop the request, for example when there have been too many attempts.
+    // dbAuth doesn't limit the number of attempts by itself. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
     // handler() is invoked after verifying that a user was found with the given
     // username. This is where you can send the user an email with a link to
     // reset their password.
@@ -169,35 +217,6 @@ export const handler = async (
       // if the user somehow gets around client validation
       usernameRequired: 'Username is required',
     },
-  }
-
-  const loginOptions: DbAuthHandlerOptions['login'] = {
-    // handler() is called after finding the user that matches the
-    // username/password provided at login, but before actually considering them
-    // logged in. The \`user\` argument will be the user in the database that
-    // matched the username/password.
-    //
-    // If you want to allow this user to log in simply return the user.
-    //
-    // If you want to prevent someone logging in for another reason (maybe they
-    // didn't validate their email yet), throw an error and it will be returned
-    // by the \`logIn()\` function from \`useAuth()\` in the form of:
-    // \`{ message: 'Error message' }\`
-    handler: (user) => {
-      return user
-    },
-
-    errors: {
-      usernameOrPasswordMissing: 'Both username and password are required',
-      usernameNotFound: 'Username \${username} not found',
-      // For security reasons you may want to make this the same as the
-      // usernameNotFound error so that a malicious user can't use the error
-      // to narrow down if it's the username or password that's incorrect
-      incorrectPassword: 'Incorrect password for \${username}',
-    },
-
-    // How long a user will remain logged in, in seconds
-    expires: 60 * 60 * 24 * 365 * 10,
   }
 
   const resetPasswordOptions: DbAuthHandlerOptions['resetPassword'] = {
@@ -268,6 +287,12 @@ export const handler = async (
     UserType,
     UserAttributes
   >['signup'] = {
+    // beforeLookup() is called before checking if the username is taken. Throw an
+    // error in it to stop the signup, for example when there have been too many
+    // attempts. dbAuth doesn't limit the number of attempts by itself. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
     // Whatever you want to happen to your data on new user signup. Cedar will
     // check for duplicate usernames before calling this handler. At a minimum
     // you need to save the \`username\`, \`hashedPassword\` and \`salt\` to your
@@ -400,6 +425,45 @@ export const handler = async (
   event: APIGatewayProxyEvent,
   context: Context
 ) => {
+  const loginOptions: DbAuthHandlerOptions['login'] = {
+    // beforeLookup() is called before looking for the user. Throw an error in it to
+    // stop the login, for example when there have been too many attempts.
+    // dbAuth doesn't limit the number of attempts by itself. It isn't called for
+    // OAuth logins. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
+    // handler() is called when an existing user logs in with a username/password
+    // or an OAuth provider, after checking that the credentials are valid, but
+    // before actually considering them logged in. The \`user\` argument will be the
+    // user in the database that the credentials belong to.
+    //
+    // If you want to allow this user to log in simply return the user.
+    //
+    // If you want to prevent someone logging in for another reason (maybe they
+    // didn't validate their email yet), throw an error and it will be returned
+    // by the \`logIn()\` function from \`useAuth()\` in the form of:
+    // \`{ error: 'Error message' }\`
+    //
+    // For an OAuth login, the browser is redirected to \`redirects.error\` with
+    // \`?error=login_rejected\`, and the message is only logged on the server.
+    handler: (user) => {
+      return user
+    },
+
+    errors: {
+      usernameOrPasswordMissing: 'Both username and password are required',
+      usernameNotFound: 'Username \${username} not found',
+      // For security reasons you may want to make this the same as the
+      // usernameNotFound error so that a malicious user can't use the error
+      // to narrow down if it's the username or password that's incorrect
+      incorrectPassword: 'Incorrect password for \${username}',
+    },
+
+    // How long a user will remain logged in, in seconds
+    expires: 60 * 60 * 24 * 365 * 10,
+  }
+
   if (event.path?.includes(OAUTH_BASE_PATH)) {
     const oauthHandler = new OAuthHandler(event, context, {
       // Provide prisma db client
@@ -441,6 +505,9 @@ export const handler = async (
         afterLogin: '/',
         error: '/login',
       },
+
+      // Uses the same \`login.handler()\` as the other ways to log in
+      login: loginOptions,
 
       signup: {
         // handler() is invoked the first time a user signs in with a
@@ -491,6 +558,12 @@ export const handler = async (
   }
 
   const forgotPasswordOptions: DbAuthHandlerOptions['forgotPassword'] = {
+    // beforeLookup() is called before looking for the user. Throw an error in it to
+    // stop the request, for example when there have been too many attempts.
+    // dbAuth doesn't limit the number of attempts by itself. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
     // handler() is invoked after verifying that a user was found with the given
     // username. This is where you can send the user an email with a link to
     // reset their password.
@@ -527,35 +600,6 @@ export const handler = async (
       // if the user somehow gets around client validation
       usernameRequired: 'Username is required',
     },
-  }
-
-  const loginOptions: DbAuthHandlerOptions['login'] = {
-    // handler() is called after finding the user that matches the
-    // username/password provided at login, but before actually considering them
-    // logged in. The \`user\` argument will be the user in the database that
-    // matched the username/password.
-    //
-    // If you want to allow this user to log in simply return the user.
-    //
-    // If you want to prevent someone logging in for another reason (maybe they
-    // didn't validate their email yet), throw an error and it will be returned
-    // by the \`logIn()\` function from \`useAuth()\` in the form of:
-    // \`{ message: 'Error message' }\`
-    handler: (user) => {
-      return user
-    },
-
-    errors: {
-      usernameOrPasswordMissing: 'Both username and password are required',
-      usernameNotFound: 'Username \${username} not found',
-      // For security reasons you may want to make this the same as the
-      // usernameNotFound error so that a malicious user can't use the error
-      // to narrow down if it's the username or password that's incorrect
-      incorrectPassword: 'Incorrect password for \${username}',
-    },
-
-    // How long a user will remain logged in, in seconds
-    expires: 60 * 60 * 24 * 365 * 10,
   }
 
   const resetPasswordOptions: DbAuthHandlerOptions['resetPassword'] = {
@@ -626,6 +670,12 @@ export const handler = async (
     UserType,
     UserAttributes
   >['signup'] = {
+    // beforeLookup() is called before checking if the username is taken. Throw an
+    // error in it to stop the signup, for example when there have been too many
+    // attempts. dbAuth doesn't limit the number of attempts by itself. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
     // Whatever you want to happen to your data on new user signup. Cedar will
     // check for duplicate usernames before calling this handler. At a minimum
     // you need to save the \`username\`, \`hashedPassword\` and \`salt\` to your
@@ -759,6 +809,45 @@ export const handler = async (
   event: APIGatewayProxyEvent,
   context: Context
 ) => {
+  const loginOptions: DbAuthHandlerOptions['login'] = {
+    // beforeLookup() is called before looking for the user. Throw an error in it to
+    // stop the login, for example when there have been too many attempts.
+    // dbAuth doesn't limit the number of attempts by itself. It isn't called for
+    // OAuth logins. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
+    // handler() is called when an existing user logs in with a username/password
+    // or an OAuth provider, after checking that the credentials are valid, but
+    // before actually considering them logged in. The \`user\` argument will be the
+    // user in the database that the credentials belong to.
+    //
+    // If you want to allow this user to log in simply return the user.
+    //
+    // If you want to prevent someone logging in for another reason (maybe they
+    // didn't validate their email yet), throw an error and it will be returned
+    // by the \`logIn()\` function from \`useAuth()\` in the form of:
+    // \`{ error: 'Error message' }\`
+    //
+    // For an OAuth login, the browser is redirected to \`redirects.error\` with
+    // \`?error=login_rejected\`, and the message is only logged on the server.
+    handler: (user) => {
+      return user
+    },
+
+    errors: {
+      usernameOrPasswordMissing: 'Both username and password are required',
+      usernameNotFound: 'Username \${username} not found',
+      // For security reasons you may want to make this the same as the
+      // usernameNotFound error so that a malicious user can't use the error
+      // to narrow down if it's the username or password that's incorrect
+      incorrectPassword: 'Incorrect password for \${username}',
+    },
+
+    // How long a user will remain logged in, in seconds
+    expires: 60 * 60 * 24 * 365 * 10,
+  }
+
   if (event.path?.includes(OAUTH_BASE_PATH)) {
     const oauthHandler = new OAuthHandler(event, context, {
       // Provide prisma db client
@@ -805,6 +894,9 @@ export const handler = async (
         afterLogin: '/',
         error: '/login',
       },
+
+      // Uses the same \`login.handler()\` as the other ways to log in
+      login: loginOptions,
 
       signup: {
         // handler() is invoked the first time a user signs in with a
@@ -855,6 +947,12 @@ export const handler = async (
   }
 
   const forgotPasswordOptions: DbAuthHandlerOptions['forgotPassword'] = {
+    // beforeLookup() is called before looking for the user. Throw an error in it to
+    // stop the request, for example when there have been too many attempts.
+    // dbAuth doesn't limit the number of attempts by itself. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
     // handler() is invoked after verifying that a user was found with the given
     // username. This is where you can send the user an email with a link to
     // reset their password.
@@ -891,35 +989,6 @@ export const handler = async (
       // if the user somehow gets around client validation
       usernameRequired: 'Username is required',
     },
-  }
-
-  const loginOptions: DbAuthHandlerOptions['login'] = {
-    // handler() is called after finding the user that matches the
-    // username/password provided at login, but before actually considering them
-    // logged in. The \`user\` argument will be the user in the database that
-    // matched the username/password.
-    //
-    // If you want to allow this user to log in simply return the user.
-    //
-    // If you want to prevent someone logging in for another reason (maybe they
-    // didn't validate their email yet), throw an error and it will be returned
-    // by the \`logIn()\` function from \`useAuth()\` in the form of:
-    // \`{ message: 'Error message' }\`
-    handler: (user) => {
-      return user
-    },
-
-    errors: {
-      usernameOrPasswordMissing: 'Both username and password are required',
-      usernameNotFound: 'Username \${username} not found',
-      // For security reasons you may want to make this the same as the
-      // usernameNotFound error so that a malicious user can't use the error
-      // to narrow down if it's the username or password that's incorrect
-      incorrectPassword: 'Incorrect password for \${username}',
-    },
-
-    // How long a user will remain logged in, in seconds
-    expires: 60 * 60 * 24 * 365 * 10,
   }
 
   const resetPasswordOptions: DbAuthHandlerOptions['resetPassword'] = {
@@ -990,6 +1059,12 @@ export const handler = async (
     UserType,
     UserAttributes
   >['signup'] = {
+    // beforeLookup() is called before checking if the username is taken. Throw an
+    // error in it to stop the signup, for example when there have been too many
+    // attempts. dbAuth doesn't limit the number of attempts by itself. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
     // Whatever you want to happen to your data on new user signup. Cedar will
     // check for duplicate usernames before calling this handler. At a minimum
     // you need to save the \`username\`, \`hashedPassword\` and \`salt\` to your
@@ -1123,6 +1198,47 @@ export const handler = async (
   event: APIGatewayProxyEvent,
   context: Context
 ) => {
+  const loginOptions: DbAuthHandlerOptions['login'] = {
+    // beforeLookup() is called before looking for the user. Throw an error in it to
+    // stop the login, for example when there have been too many attempts.
+    // dbAuth doesn't limit the number of attempts by itself. It isn't called for
+    // OAuth logins. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
+    // handler() is called when an existing user logs in with a username/password, a
+    // passkey, or an OAuth provider, after checking that the credentials are
+    // valid, but before actually considering them logged in. The \`user\` argument
+    // will be the user in the database that the credentials belong to.
+    //
+    // If you want to allow this user to log in simply return the user.
+    //
+    // If you want to prevent someone logging in for another reason (maybe they
+    // didn't validate their email yet), throw an error and it will be returned
+    // by the \`logIn()\` function from \`useAuth()\` in the form of:
+    // \`{ error: 'Error message' }\`
+    //
+    // For a passkey login, \`authenticate()\` throws an error that includes the
+    // message.
+    // For an OAuth login, the browser is redirected to \`redirects.error\` with
+    // \`?error=login_rejected\`, and the message is only logged on the server.
+    handler: (user) => {
+      return user
+    },
+
+    errors: {
+      usernameOrPasswordMissing: 'Both username and password are required',
+      usernameNotFound: 'Username \${username} not found',
+      // For security reasons you may want to make this the same as the
+      // usernameNotFound error so that a malicious user can't use the error
+      // to narrow down if it's the username or password that's incorrect
+      incorrectPassword: 'Incorrect password for \${username}',
+    },
+
+    // How long a user will remain logged in, in seconds
+    expires: 60 * 60 * 24 * 365 * 10,
+  }
+
   if (event.path?.includes(OAUTH_BASE_PATH)) {
     const oauthHandler = new OAuthHandler(event, context, {
       // Provide prisma db client
@@ -1169,6 +1285,9 @@ export const handler = async (
         afterLogin: '/',
         error: '/login',
       },
+
+      // Uses the same \`login.handler()\` as the other ways to log in
+      login: loginOptions,
 
       signup: {
         // handler() is invoked the first time a user signs in with a
@@ -1219,6 +1338,12 @@ export const handler = async (
   }
 
   const forgotPasswordOptions: DbAuthHandlerOptions['forgotPassword'] = {
+    // beforeLookup() is called before looking for the user. Throw an error in it to
+    // stop the request, for example when there have been too many attempts.
+    // dbAuth doesn't limit the number of attempts by itself. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
     // handler() is invoked after verifying that a user was found with the given
     // username. This is where you can send the user an email with a link to
     // reset their password. With the default dbAuth routes and field names, the
@@ -1246,35 +1371,6 @@ export const handler = async (
       // if the user somehow gets around client validation
       usernameRequired: 'Username is required',
     },
-  }
-
-  const loginOptions: DbAuthHandlerOptions['login'] = {
-    // handler() is called after finding the user that matches the
-    // username/password provided at login, but before actually considering them
-    // logged in. The \`user\` argument will be the user in the database that
-    // matched the username/password.
-    //
-    // If you want to allow this user to log in simply return the user.
-    //
-    // If you want to prevent someone logging in for another reason (maybe they
-    // didn't validate their email yet), throw an error and it will be returned
-    // by the \`logIn()\` function from \`useAuth()\` in the form of:
-    // \`{ message: 'Error message' }\`
-    handler: (user) => {
-      return user
-    },
-
-    errors: {
-      usernameOrPasswordMissing: 'Both username and password are required',
-      usernameNotFound: 'Username \${username} not found',
-      // For security reasons you may want to make this the same as the
-      // usernameNotFound error so that a malicious user can't use the error
-      // to narrow down if it's the username or password that's incorrect
-      incorrectPassword: 'Incorrect password for \${username}',
-    },
-
-    // How long a user will remain logged in, in seconds
-    expires: 60 * 60 * 24 * 365 * 10,
   }
 
   const resetPasswordOptions: DbAuthHandlerOptions['resetPassword'] = {
@@ -1345,12 +1441,22 @@ export const handler = async (
     UserType,
     UserAttributes
   >['signup'] = {
+    // beforeLookup() is called before checking if the username is taken. Throw an
+    // error in it to stop the signup, for example when there have been too many
+    // attempts. dbAuth doesn't limit the number of attempts by itself. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
     // Whatever you want to happen to your data on new user signup. Cedar will
     // check for duplicate usernames before calling this handler. At a minimum
     // you need to save the \`username\`, \`hashedPassword\` and \`salt\` to your
     // user table. \`userAttributes\` contains any additional object members that
     // were included in the object given to the \`signUp()\` function you got
     // from \`useAuth()\`.
+    //
+    // \`passkey\` is only set for users who sign up with a passkey. Save it together
+    // with the user, or they won't be able to log in. \`hashedPassword\` is an empty
+    // string for them. Save it and \`salt\` for them too.
     //
     // If you want the user to be immediately logged in, return the user that
     // was created.
@@ -1364,6 +1470,7 @@ export const handler = async (
       username,
       hashedPassword,
       salt,
+      passkey,
       userAttributes: _userAttributes,
     }) => {
       return db.user.create({
@@ -1371,6 +1478,8 @@ export const handler = async (
           email: username,
           hashedPassword: hashedPassword,
           salt: salt,
+          webAuthnUserHandle: passkey?.userHandle,
+          credentials: { create: passkey?.credential },
           // name: userAttributes.name
         },
       })
@@ -1413,6 +1522,7 @@ export const handler = async (
       resetToken: 'resetToken',
       resetTokenExpiresAt: 'resetTokenExpiresAt',
       challenge: 'webAuthnChallenge',
+      userHandle: 'webAuthnUserHandle',
     },
 
     // Specifies attributes on the cookie that dbAuth sets in order to remember
@@ -1431,13 +1541,6 @@ export const handler = async (
     // See https://cedarjs.com/docs/auth/dbauth#webauthn for options
     webAuthn: {
       enabled: true,
-      // How long to allow re-auth via WebAuthn in seconds (default is 10 years).
-      // The \`login.expires\` time denotes how many seconds before a user will be
-      // logged out, and this value is how long they'll be to continue to use a
-      // fingerprint/face scan to log in again. When this one expires they
-      // *must* re-enter username and password to authenticate (WebAuthn will
-      // then be re-enabled for this amount of time).
-      expires: 60 * 60 * 24 * 365 * 10,
       name: 'Cedar Application',
       domain:
         process.env.NODE_ENV === 'development' ? 'localhost' : 'server.com',
@@ -1453,6 +1556,16 @@ export const handler = async (
         publicKey: 'publicKey',
         transports: 'transports',
         counter: 'counter',
+        aaguid: 'aaguid',
+      },
+      // The Passkeys page shows when each passkey was added. The AAGUID tells
+      // which password manager or type of security key a passkey is in
+      allowedCredentialFields: ['createdAt', 'aaguid'],
+      // Users without a password can't delete their last passkey, unless this
+      // returns \`true\` because they can log in some other way
+      hasOtherLoginMethod: async (user) => {
+        const identity = await db.oAuth.findFirst({ where: { userId: user.id } })
+        return Boolean(identity)
       },
     },
   })

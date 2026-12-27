@@ -5,34 +5,7 @@ import type { Plugin } from 'vite'
 import { normalizePath } from 'vite'
 
 import type { Paths } from '@cedarjs/project-config'
-import { getPaths, resolveFile } from '@cedarjs/project-config'
-
-function resolveFromAbsolutePath(absolutePath: string) {
-  const ext = path.extname(absolutePath)
-  const pathToResolve = ext ? absolutePath.slice(0, -ext.length) : absolutePath
-
-  const direct = resolveFile(pathToResolve)
-
-  if (direct) {
-    return direct
-  }
-
-  const indexFile = resolveFile(path.join(pathToResolve, 'index'))
-
-  if (indexFile) {
-    return indexFile
-  }
-
-  const dirNamedFile = resolveFile(
-    path.join(pathToResolve, path.basename(pathToResolve)),
-  )
-
-  if (dirNamedFile) {
-    return dirNamedFile
-  }
-
-  return null
-}
+import { getPaths, resolveImportPath } from '@cedarjs/project-config'
 
 export function cedarjsResolveCedarStyleImportsPlugin(): Plugin {
   let cedarPaths: Paths | undefined
@@ -68,7 +41,7 @@ export function cedarjsResolveCedarStyleImportsPlugin(): Plugin {
         }
 
         if (srcDir) {
-          const resolved = resolveFromAbsolutePath(
+          const resolved = resolveImportPath(
             path.join(srcDir, id.slice('src/'.length)),
           )
 
@@ -94,7 +67,7 @@ export function cedarjsResolveCedarStyleImportsPlugin(): Plugin {
         id.startsWith('$api/') &&
         this.environment?.name !== 'client'
       ) {
-        const resolved = resolveFromAbsolutePath(
+        const resolved = resolveImportPath(
           path.join(cedarPaths.api.base, id.slice('$api/'.length)),
         )
 
@@ -110,7 +83,7 @@ export function cedarjsResolveCedarStyleImportsPlugin(): Plugin {
       // no such link. Only resolves ids that match a file under the api side,
       // so an actual `api` npm package would still resolve normally.
       if (cedarPaths && id.startsWith('api/')) {
-        const resolved = resolveFromAbsolutePath(path.join(cedarPaths.base, id))
+        const resolved = resolveImportPath(path.join(cedarPaths.base, id))
 
         if (resolved) {
           return normalizePath(resolved)
@@ -128,7 +101,7 @@ export function cedarjsResolveCedarStyleImportsPlugin(): Plugin {
         }
       }
 
-      const newPath = resolveFromAbsolutePath(resolvedPath)
+      const newPath = resolveImportPath(resolvedPath)
 
       if (!newPath) {
         return null

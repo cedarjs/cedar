@@ -8,6 +8,7 @@ import {
   flattenSearchParams,
   replaceParams,
   pathParamsText,
+  getRouteRegexAndParams,
 } from '../util.js'
 
 describe('paramsForRoute', () => {
@@ -240,6 +241,102 @@ describe('matchPath', () => {
       params: { id: 44, version: 1.8, edit: false, path: 'path/to/file' },
     })
   })
+
+  it.each([
+    ['/sitemap.xml', '/sitemap.xml'],
+    ['/c++', '/c++'],
+    ['/a+b', '/a+b'],
+    ['/what?', '/what?'],
+    ['/a*b', '/a*b'],
+    ['/$price^', '/$price^'],
+    ['/a|b', '/a|b'],
+    ['/[draft]', '/[draft]'],
+    ['/files(old)', '/files(old)'],
+    ['/back\\slash', '/back\\slash'],
+    ['/open{brace', '/open{brace'],
+  ])('matches the literal text of "%s"', (route, pathname) => {
+    expect(matchPath(route, pathname)).toEqual({ match: true })
+  })
+
+  it.each([
+    ['/sitemap.xml', '/sitemapXxml'],
+    ['/v1.0/{x}', '/v1-0/abc'],
+    ['/files(old)/{id:Int}', '/filesold/5'],
+    ['/(en|sv)/about', '/sv/about'],
+    ['/a|b', '/a'],
+    ['/about/?', '/about'],
+  ])('does not treat "%s" as a regexp', (route, pathname) => {
+    expect(matchPath(route, pathname)).toEqual({ match: false })
+  })
+
+  it('extracts params next to text with special regexp characters', () => {
+    expect(matchPath('/c++/{x}', '/c++/a')).toEqual({
+      match: true,
+      params: { x: 'a' },
+    })
+    expect(matchPath('/files(old)/{id:Int}', '/files(old)/5')).toEqual({
+      match: true,
+      params: { id: 5 },
+    })
+    expect(matchPath('/{name}.{ext}', '/logo.png')).toEqual({
+      match: true,
+      params: { name: 'logo', ext: 'png' },
+    })
+  })
+
+  it('matches sub paths of a route with special regexp characters', () => {
+    expect(
+      matchPath('/v1.0/{x}', '/v1.0/a/b', { matchSubPaths: true }),
+    ).toEqual({ match: true, params: { x: 'a' } })
+    expect(
+      matchPath('/v1.0/{x}', '/v1-0/a/b', { matchSubPaths: true }),
+    ).toEqual({ match: false })
+  })
+
+  it('supports param names that are not valid identifiers', () => {
+    expect(matchPath('/user/{user-id:Int}', '/user/7')).toEqual({
+      match: true,
+      params: { 'user-id': 7 },
+    })
+  })
+
+  it('handles custom param types with capture groups', () => {
+    const userParamTypes = {
+      date: {
+        match: /(\d{4})-(\d{2})-(\d{2})/,
+        parse: (value: string) => value.split('-').map(Number),
+      },
+      version: { match: /v(?<major>\d+)(?:\.(\d+))?/ },
+    }
+
+    expect(
+      matchPath('/d/{d:date}', '/d/2024-01-02', { userParamTypes }),
+    ).toEqual({ match: true, params: { d: [2024, 1, 2] } })
+    expect(
+      matchPath(
+        '/{id:Int}/{from:date}/{v:version}/{to:date}/{slug}',
+        '/7/2024-01-02/v3/2025-03-04/hello',
+        { userParamTypes },
+      ),
+    ).toEqual({
+      match: true,
+      params: {
+        id: 7,
+        from: [2024, 1, 2],
+        v: 'v3',
+        to: [2025, 3, 4],
+        slug: 'hello',
+      },
+    })
+  })
+})
+
+describe('getRouteRegexAndParams', () => {
+  it('escapes literal text in the regexp string', () => {
+    const { matchRegexString } = getRouteRegexAndParams('/v1.0/{id:Int}')
+
+    expect(matchRegexString).toEqual('^/v1\\.0/(\\d+)$')
+  })
 })
 
 describe('validatePath', () => {
@@ -384,6 +481,14 @@ describe('pathParamsText', () => {
     expect(
       pathParamsText('/post/{name:slug}', '/post/cedar-router', { slug }),
     ).toEqual({ name: 'cedar-router' })
+  })
+
+  it('handles custom param types with capture groups', () => {
+    const date = { match: /(\d{4})-(\d{2})-(\d{2})/ }
+
+    expect(
+      pathParamsText('/d/{d:date}/{slug}', '/d/2024-01-02/hello', { date }),
+    ).toEqual({ d: '2024-01-02', slug: 'hello' })
   })
 
   it("returns no params for a path that doesn't match", () => {

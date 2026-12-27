@@ -1046,6 +1046,7 @@ async function addDbAuth(
   )?.[0]
   const fullNameFields = usernameFields
     ?.replace(/\s*ref=\{usernameRef}/, '')
+    ?.replace('autoComplete="username"', 'autoComplete="name"')
     ?.replaceAll('username', 'full-name')
     ?.replaceAll('Username', 'Full Name')
 

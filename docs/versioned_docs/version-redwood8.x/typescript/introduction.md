@@ -75,7 +75,7 @@ That's where the `type-check` command comes in:
 yarn rw type-check
 ```
 
-This runs `tsc` on your project and ensures that all the necessary generated types are generated first. Checkout the [CLI reference for type-check](cli-commands.md#type-check)
+This runs `tsc` on your project and ensures that all the necessary generated types are generated first. Checkout the [CLI reference for type-check](../cli-commands.md#type-check-alias-tsc-or-tc)
 
 ### Using Alias Paths
 

@@ -8,8 +8,10 @@ import type { CedarGraphQLContext } from '../types.js'
 const sdls = {
   greet: {
     schema: `
+      directive @skipAuth on FIELD_DEFINITION
+
       type Query {
-        greet(name: String!): String!
+        greet(name: String!): String! @skipAuth
       }
     `,
   },

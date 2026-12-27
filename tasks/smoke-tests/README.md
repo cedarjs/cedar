@@ -49,8 +49,9 @@ cd ./tasks/smoke-tests/dev
 npx playwright test
 ```
 
-Just remember to set `CEDAR_TEST_PROJECT_PATH` and have `yarn cfw project:sync`
-running in your test project if you want to test against framework changes.
+Just remember to set `CEDAR_TEST_PROJECT_PATH`, and to run
+`yarn cfw project:tarsync` in your test project if you want to test against
+framework changes.
 
 ### Live smoke tests
 
@@ -78,14 +79,17 @@ There's a few gotchas to be aware of:
   were written or undo file changes. (For this reason, you may find it helpful
   to initialize a git repo in the test project before running smoke tests.)
 
-- `yarn cfw project:sync` needs to be running in the test project to test
-  framework changes
+- `yarn cfw project:tarsync` needs to be run in the test project after every
+  framework change you want to test
 
-  If you created the test project with `--link`, it should already be running.
-  If not, just run it in the test project.
+  Creating the test project with `--link` does this for the framework code you
+  have at that point. Use `yarn cfw project:tarsync --watch` to sync on every
+  change.
 
 - Some smoke tests, like prerender or serve, need the test project to be built
   (`yarn cedar build`)
 
-The CLI tries to warn you about all of these (except the first; that'll have to
-be fixed by refactoring the tests).
+The CLI tries to warn you about these. The exceptions are the first one, which
+has to be fixed by refactoring the tests, and framework changes made after the
+last `project:tarsync`. It only checks that the framework has been synced at
+least once.

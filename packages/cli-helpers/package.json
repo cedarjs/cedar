@@ -141,6 +141,7 @@
     "sucrase": "3.35.1",
     "termi-link": "catalog:",
     "verkit": "catalog:",
+    "yargs": "catalog:",
     "yargs-parser": "catalog:"
   },
   "devDependencies": {

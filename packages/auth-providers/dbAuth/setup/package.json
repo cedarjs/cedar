@@ -36,7 +36,8 @@
     "ts-dedent": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
-    "vitest": "catalog:"
+    "vitest": "catalog:",
+    "yargs": "catalog:"
   },
   "engines": {
     "node": ">=24"

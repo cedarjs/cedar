@@ -31,11 +31,19 @@ function routesFor({
   skipChange,
   skipForgot,
   skipLogin,
+  skipPasskeys,
   skipReset,
   skipSignup,
+  webauthn,
 }: Pick<
   DbAuthFilesOptions,
-  'skipChange' | 'skipForgot' | 'skipLogin' | 'skipReset' | 'skipSignup'
+  | 'skipChange'
+  | 'skipForgot'
+  | 'skipLogin'
+  | 'skipPasskeys'
+  | 'skipReset'
+  | 'skipSignup'
+  | 'webauthn'
 >) {
   return [
     !skipLogin && `<Route path="/login" page={LoginPage} name="login" />`,
@@ -46,6 +54,9 @@ function routesFor({
       `<Route path="/reset-password" page={ResetPasswordPage} name="resetPassword" />`,
     !skipChange &&
       `<Route path="/change-password" page={ChangePasswordPage} name="changePassword" />`,
+    webauthn &&
+      !skipPasskeys &&
+      `<Route path="/passkeys" page={PasskeysPage} name="passkeys" />`,
   ].filter((route): route is string => typeof route === 'string')
 }
 
@@ -55,11 +66,24 @@ function pascalCase(str: string) {
   return camelCased.charAt(0).toUpperCase() + camelCased.slice(1)
 }
 
+/**
+ * Matches labels that mean "email" and nothing else, like "Email", "E-mail" and
+ * "Email address". Browsers don't submit an `<EmailField>` that isn't a valid
+ * email address, so a label like "Username or email" must not match
+ */
+function isEmailLabel(label: string) {
+  const letters = label.toLowerCase().replace(/[^a-z]/g, '')
+
+  return letters === 'email' || letters === 'emailaddress'
+}
+
 export interface DbAuthFilesOptions {
   typescript?: boolean
   skipChange?: boolean
   skipForgot?: boolean
   skipLogin?: boolean
+  /** The Passkeys page is only generated when `webauthn` is `true` */
+  skipPasskeys?: boolean
   skipReset?: boolean
   skipSignup?: boolean
   webauthn?: boolean | null
@@ -76,17 +100,23 @@ interface DbAuthTasksOptions extends DbAuthFilesOptions {
 
 interface DbAuthCtx {
   enquirer?: Enquirer
-  webauthn?: boolean
+  hasPasskeysPage?: boolean
 }
 
-function getPostInstallMessage(isDbAuthSetup: boolean) {
+function getPostInstallMessage({
+  isDbAuthSetup,
+  hasPasskeysPage,
+}: {
+  isDbAuthSetup: boolean
+  hasPasskeysPage: boolean
+}) {
   return [
     `   ${c.warning("Pages created! But you're not done yet:")}\n`,
     "   You'll need to tell your pages where to redirect after a user has logged in,",
     '   signed up, or reset their password. Look in LoginPage, SignupPage,',
     '   ForgotPasswordPage and ResetPasswordPage for these lines: \n',
     '     if (isAuthenticated) {',
-    '       navigate(routes.home())',
+    '       return <Redirect to={routes.home()} options={{ replace: true }} />',
     '     }\n',
     '   and change the route to where you want them to go if the user is already',
     '   logged in. Also take a look in the onSubmit() functions in ForgotPasswordPage,',
@@ -94,32 +124,9 @@ function getPostInstallMessage(isDbAuthSetup: boolean) {
     '   to after submitting those forms.\n',
     '   ChangePasswordPage is for users who are already logged in. Link to it from',
     '   wherever your app lets users manage their account.\n',
-    !isDbAuthSetup &&
-      "   Oh, and if you haven't already, add the necessary dbAuth functions and\n" +
-        '   app setup by running:\n\n' +
-        `     ${formatCedarCommand(['setup', 'auth', 'dbAuth'])}\n`,
-    '   Happy authenticating!',
-  ]
-    .filter(Boolean)
-    .join('\n')
-}
-
-function getPostInstallWebauthnMessage(isDbAuthSetup: boolean) {
-  return [
-    `   ${c.warning("Pages created! But you're not done yet:")}\n`,
-    "   You'll need to tell your pages where to redirect after a user has logged in,",
-    '   signed up, or reset their password. In LoginPage, look for the `REDIRECT`',
-    "   constant and change the route if it's something other than home().",
-    '   In SignupPage, ForgotPasswordPage and ResetPasswordPage look for these lines:\n',
-    '     if (isAuthenticated) {',
-    '       navigate(routes.home())',
-    '     }\n',
-    '   and change the route to where you want them to go if the user is already',
-    '   logged in. Also take a look in the onSubmit() functions in ForgotPasswordPage,',
-    '   ResetPasswordPage and ChangePasswordPage to change where the user redirects',
-    '   to after submitting those forms.\n',
-    '   ChangePasswordPage is for users who are already logged in. Link to it from',
-    '   wherever your app lets users manage their account.\n',
+    hasPasskeysPage &&
+      '   PasskeysPage is where logged in users add and delete their passkeys. Link to\n' +
+        "   it too, because it's the only way for existing users to get a passkey.\n",
     !isDbAuthSetup &&
       "   Oh, and if you haven't already, add the necessary dbAuth functions and\n" +
         '   app setup by running:\n\n' +
@@ -135,6 +142,7 @@ export const files = async ({
   skipChange,
   skipForgot,
   skipLogin,
+  skipPasskeys,
   skipReset,
   skipSignup,
   webauthn,
@@ -153,6 +161,9 @@ export const files = async ({
     usernameLowerCase: usernameLabel.toLowerCase(),
     usernameCamelCase: camelCase(usernameLabel),
     usernameTitleCase: titleCase(usernameLabel),
+    usernameFieldComponent: isEmailLabel(usernameLabel)
+      ? 'EmailField'
+      : 'TextField',
     passwordLowerCase: passwordLabel.toLowerCase(),
     passwordCamelCase: camelCase(passwordLabel),
     passwordTitleCase: titleCase(passwordLabel),
@@ -215,6 +226,22 @@ export const files = async ({
     )
   }
 
+  if (webauthn && !skipPasskeys) {
+    filesList.push(
+      await templateForComponentFile({
+        name: 'Passkeys',
+        suffix: 'Page',
+        extension: typescript ? '.tsx' : '.jsx',
+        webPathSection: 'pages',
+        generator: 'dbAuth',
+        templatePath: oauthEnabled
+          ? 'passkeys.oauth.tsx.template'
+          : 'passkeys.tsx.template',
+        templateVars,
+      }),
+    )
+  }
+
   if (!skipSignup) {
     filesList.push(
       await templateForComponentFile({
@@ -223,9 +250,7 @@ export const files = async ({
         extension: typescript ? '.tsx' : '.jsx',
         webPathSection: 'pages',
         generator: 'dbAuth',
-        templatePath: oauthEnabled
-          ? 'signup.oauth.tsx.template'
-          : 'signup.tsx.template',
+        templatePath: signupTemplatePath(webauthn, oauthEnabled),
         templateVars,
       }),
     )
@@ -280,6 +305,7 @@ const tasks = ({
   skipChange,
   skipForgot,
   skipLogin,
+  skipPasskeys,
   skipReset,
   skipSignup,
   webauthn,
@@ -353,9 +379,6 @@ const tasks = ({
           if (webauthn != null) {
             // We enter here if the user passed the `--webauthn` flag. The flag
             // always takes precedence.
-
-            ctx.webauthn = webauthn
-
             task.skip(
               `Querying WebAuthn addition: argument webauthn passed, WebAuthn${
                 webauthn ? '' : ' not'
@@ -366,14 +389,14 @@ const tasks = ({
 
           if (isDbAuthSetup()) {
             if (isWebAuthnEnabled()) {
-              ctx.webauthn = webauthn = true
+              webauthn = true
 
               task.skip(
                 'Querying WebAuthn addition: WebAuthn setup detected - ' +
                   'support will be included in pages',
               )
             } else {
-              ctx.webauthn = webauthn = false
+              webauthn = false
 
               task.skip(
                 'Querying WebAuthn addition: No WebAuthn setup detected - ' +
@@ -397,7 +420,7 @@ const tasks = ({
             { enquirer: ctx.enquirer },
           )
 
-          ctx.webauthn = webauthn = response
+          webauthn = response
 
           task.title = `Querying WebAuthn addition: WebAuthn addition${
             webauthn ? '' : ' not'
@@ -406,12 +429,15 @@ const tasks = ({
       },
       {
         title: 'Creating pages...',
-        task: async () => {
+        task: async (ctx) => {
+          ctx.hasPasskeysPage = Boolean(webauthn && !skipPasskeys)
+
           const filesObj = await files({
             typescript,
             skipChange,
             skipForgot,
             skipLogin,
+            skipPasskeys,
             skipReset,
             skipSignup,
             webauthn,
@@ -432,8 +458,10 @@ const tasks = ({
               skipChange,
               skipForgot,
               skipLogin,
+              skipPasskeys,
               skipReset,
               skipSignup,
+              webauthn,
             }),
           )
         },
@@ -453,7 +481,7 @@ const tasks = ({
         task: () => {
           // This doesn't preserve formatting, so it's been moved to regular
           // console.log()s after the tasks have all finished running
-          // task.title = webauthn ? WEBAUTHN_POST_INSTALL : POST_INSTALL
+          // task.title = POST_INSTALL
         },
       },
     ],
@@ -474,6 +502,7 @@ export const handler = async (
     skipChange: yargs.skipChange,
     skipForgot: yargs.skipForgot,
     skipLogin: yargs.skipLogin,
+    skipPasskeys: yargs.skipPasskeys,
     skipReset: yargs.skipReset,
     skipSignup: yargs.skipSignup,
     webauthn: yargs.webauthn ?? undefined,
@@ -490,9 +519,10 @@ export const handler = async (
 
     console.log('')
     console.log(
-      yargs.webauthn || t.ctx?.webauthn
-        ? getPostInstallWebauthnMessage(isDbAuthSetup())
-        : getPostInstallMessage(isDbAuthSetup()),
+      getPostInstallMessage({
+        isDbAuthSetup: isDbAuthSetup(),
+        hasPasskeysPage: Boolean(t.ctx?.hasPasskeysPage),
+      }),
     )
   } catch (e: unknown) {
     const msg = e instanceof Error ? e.message : String(e)
@@ -548,20 +578,22 @@ function isOAuthEnabled() {
   return apiPackageJson.includes('"@cedarjs/auth-dbauth-oauth": ')
 }
 
-/**
- * Picks the LoginPage template variant. WebAuthn's login variant replaces
- * the password form with fingerprint/face/PIN prompts, so it takes
- * precedence over the OAuth-only variant when both are enabled: each
- * variant is a standalone template, and only one renders at a time.
- */
 function loginTemplatePath(webauthn?: boolean | null, oauth?: boolean) {
   if (webauthn) {
-    return 'login.webAuthn.tsx.template'
+    return oauth
+      ? 'login.webAuthn.oauth.tsx.template'
+      : 'login.webAuthn.tsx.template'
   }
 
-  if (oauth) {
-    return 'login.oauth.tsx.template'
+  return oauth ? 'login.oauth.tsx.template' : 'login.tsx.template'
+}
+
+function signupTemplatePath(webauthn?: boolean | null, oauth?: boolean) {
+  if (webauthn) {
+    return oauth
+      ? 'signup.webAuthn.oauth.tsx.template'
+      : 'signup.webAuthn.tsx.template'
   }
 
-  return 'login.tsx.template'
+  return oauth ? 'signup.oauth.tsx.template' : 'signup.tsx.template'
 }

@@ -94,7 +94,7 @@ type UnknownAuthContextInterface = AuthContextInterface<
 
 interface AuthState {
   isAuthenticated: boolean
-  currentUser: { id: string; memberships: OrgMembership[] } | null
+  currentUser: { id: string | number; memberships: OrgMembership[] } | null
 }
 
 /**
@@ -168,6 +168,7 @@ describe('createTenancy', () => {
   afterEach(async () => {
     cleanup()
     vi.unstubAllGlobals()
+    vi.restoreAllMocks()
     // The client map is module-level, shared across tests.
     await clearOrgClients()
   })
@@ -269,6 +270,24 @@ describe('createTenancy', () => {
 
     const queries = fetchMock.mock.calls.map(([, init]) => String(init?.body))
     expect(queries.filter((body) => body.includes('ProjectsQuery'))).toEqual([])
+  })
+
+  test('a numeric currentUser.id throws, rather than rendering notAMember for a member', () => {
+    setupFetchMock()
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+    const useAuth = createUseAuth({
+      isAuthenticated: true,
+      currentUser: {
+        id: 1,
+        memberships: [membership('org_a', 'org-a', 'Org A', 'owner')],
+      },
+    })
+
+    window.history.pushState({}, '', '/org/org-a')
+
+    expect(() => renderApp({ useAuth })).toThrow(
+      'Tenancy needs string user ids, but `currentUser.id` is a number',
+    )
   })
 
   test('a query issued above the provider carries no cedar-org header', async () => {

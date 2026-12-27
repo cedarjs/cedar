@@ -126,6 +126,7 @@ model Account {
   resetToken          String?
   resetTokenExpiresAt DateTime?
   webAuthnChallenge   String?   @unique
+  webAuthnUserHandle  String?
 }
 
 // A junction table with a compound `@@id`, used to test that generating SDL

@@ -1,4 +1,4 @@
-import type { CorsConfig } from '@cedarjs/api'
+import type { CorsConfig } from './cors.js'
 
 /**
  * Minimal, transport-agnostic shape of an incoming request needed to decide
@@ -103,11 +103,10 @@ function firstForwardedValue(headerValue: string): string {
  * browser actually targeted. `X-Forwarded-Host` carries the origin-facing
  * host instead.
  *
- * Trusting `X-Forwarded-Host` here is safe for CSRF purposes: a cross-site
- * HTML form can't set arbitrary request headers, and a cross-origin
- * `fetch()` that sets a custom header triggers a CORS preflight, so an
- * attacker can't forge it without already having crossed the browser's
- * CORS checks.
+ * A page on another site can only set `X-Forwarded-Host` if the CORS config
+ * lets any origin send any header. {@link isRequestOriginTrusted} doesn't use
+ * the host for requests that the browser marks as coming from another origin,
+ * so a forged one doesn't help there either.
  *
  * @param url - The request's own URL (Fetch API requests only), used as a
  * fallback when neither `X-Forwarded-Host` nor `Host` is present.
@@ -235,9 +234,11 @@ function isSameOrigin(
  * (server-to-server calls, CLIs, mobile apps) don't send one and don't carry
  * ambient browser cookies, so they aren't CSRF vectors.
  *
- * When an `Origin` header is present, it's trusted when it matches the
- * request's own host, is listed in `trustedOrigins`, or is listed in
- * `corsOrigin`. Everything else is untrusted.
+ * When an `Origin` header is present, it's trusted when the browser says the
+ * request is same-origin, or when it's listed in `trustedOrigins` or
+ * `corsOrigin`. It's also trusted when it matches the request's own host, unless
+ * the browser says the request comes from another origin. Everything else is
+ * untrusted.
  */
 export function isRequestOriginTrusted(
   request: OriginValidationRequest,
@@ -249,7 +250,22 @@ export function isRequestOriginTrusted(
     return true
   }
 
+  // The browser compares the page's origin with the URL it sends the request
+  // to, so this holds even when a proxy in front of the api side changes the
+  // `Host` header. Pages can't set or change `Sec-` headers. Browsers leave it
+  // out for plain http requests to anything but localhost
+  const fetchSite = request.headers.get('sec-fetch-site')
+  if (fetchSite === 'same-origin') {
+    return true
+  }
+
+  // The host can come from `X-Forwarded-Host`, which a page on another site can
+  // set if the CORS config lets any origin send any header. So when the browser
+  // says that the request comes from another origin, the host isn't used
+  const isCrossOrigin = fetchSite === 'cross-site' || fetchSite === 'same-site'
+
   if (
+    !isCrossOrigin &&
     request.host &&
     isSameOrigin(origin, request.host, request.protocol, request.proxied)
   ) {

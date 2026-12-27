@@ -37,6 +37,7 @@ const SENSITIVE_ACCOUNT_FIELDS = [
   'resetToken',
   'resetTokenExpiresAt',
   'webAuthnChallenge',
+  'webAuthnUserHandle',
 ]
 
 describe('scaffolding a model with sensitive fields', () => {

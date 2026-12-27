@@ -12,10 +12,11 @@ const { version } = JSON.parse(
   ),
 )
 
-export async function handler({ force: forceArg }: Args) {
+export async function handler({ force: forceArg, verbose }: Args) {
   standardAuthHandler({
     basedir: import.meta.dirname,
     forceArg,
+    verbose,
     provider: 'azureActiveDirectory',
     authDecoderImport:
       "import { authDecoder } from '@cedarjs/auth-azure-active-directory-api'",

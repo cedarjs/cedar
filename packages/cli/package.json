@@ -32,6 +32,7 @@
   },
   "dependencies": {
     "@babel/core": "catalog:",
+    "@babel/generator": "catalog:",
     "@babel/parser": "catalog:",
     "@babel/preset-typescript": "catalog:",
     "@babel/traverse": "catalog:",

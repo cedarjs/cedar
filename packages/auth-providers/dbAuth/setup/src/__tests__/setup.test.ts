@@ -14,6 +14,7 @@ import {
   assert,
 } from 'vitest'
 
+import { standardAuthHandler } from '@cedarjs/cli-helpers/auth/setupHelpers'
 import type { AuthHandlerArgs } from '@cedarjs/cli-helpers/auth/setupHelpers'
 vi.mock('node:fs', async () => ({ ...memfs, default: memfs }))
 
@@ -96,11 +97,11 @@ vi.mock('@cedarjs/cli-helpers/auth/setupHelpers', () => {
     // I wish I could have used something like
     // vi.requireActual(@cedarjs/cli-helpers) here, but I couldn't because
     // jest doesn't support ESM
-    standardAuthHandler: async (args: AuthHandlerArgs) => {
+    standardAuthHandler: vi.fn(async (args: AuthHandlerArgs) => {
       if (args.notes) {
         console.log(`\n   ${args.notes.join('\n   ')}\n`)
       }
-    },
+    }),
   }
 })
 
@@ -119,6 +120,7 @@ beforeEach(() => {
 afterEach(() => {
   vi.mocked(console).log.mockRestore?.()
   vi.mocked(prompts).mockClear?.()
+  vi.mocked(standardAuthHandler).mockClear()
 })
 
 describe('dbAuth setup command', () => {
@@ -220,6 +222,33 @@ export const handler = createGraphQLHandler({
 
     expect(vi.mocked(prompts)).not.toHaveBeenCalled()
   })
+
+  it.each([true, false, undefined])(
+    'passes verbose: %s to standardAuthHandler',
+    async (verbose) => {
+      const packageJsonPath = path.resolve(__dirname, '../../package.json')
+
+      vol.fromJSON(
+        {
+          [packageJsonPath]: '{ "version": "0.0.0" }',
+        },
+        cedarProjectPath,
+      )
+
+      await handler({
+        webauthn: false,
+        oauth: null,
+        createUserModel: false,
+        generateAuthPages: false,
+        force: false,
+        verbose,
+      })
+
+      expect(standardAuthHandler).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({ provider: 'dbAuth', verbose }),
+      )
+    },
+  )
 
   describe('One More Thing... message', () => {
     describe('page generation hint', () => {

@@ -198,7 +198,7 @@ export const AuthProvider = ({ children }: Props) => {
       )
     })
 
-    it('is different for when WebAuthn is setup', async () => {
+    it('is the same when WebAuthn is setup', async () => {
       vol.reset()
       vol.fromJSON({
         [path.join(getPaths().web.src, 'auth.js')]: `
@@ -215,7 +215,7 @@ export const { AuthProvider, useAuth } = createAuth(dbAuthClient)
       })
 
       expect(vi.mocked(console).log.mock.calls.at(-1)?.[0]).toMatch(
-        /look for the `REDIRECT`/,
+        /Look in LoginPage, Sign/,
       )
       expect(vi.mocked(console).log.mock.calls.at(-1)?.[0]).not.toMatch(
         /yarn cedar setup auth dbAuth/,

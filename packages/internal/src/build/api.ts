@@ -26,6 +26,7 @@ import {
   getConfig,
   getPaths,
   createPrismaClientFileMatcher,
+  resolveDirectoryModule,
   resolveFile,
 } from '@cedarjs/project-config'
 
@@ -293,20 +294,9 @@ function createDirectoryNamedImportVitePlugin(): Plugin {
         return null
       }
 
-      const indexPath = path.join(absolutePath, 'index')
-      const resolvedIndex = resolveFile(indexPath)
-      if (resolvedIndex) {
-        return normalizePath(resolvedIndex)
-      }
+      const resolved = resolveDirectoryModule(absolutePath)
 
-      const basename = path.basename(absolutePath)
-      const dirNamedPath = path.join(absolutePath, basename)
-      const resolvedDirNamed = resolveFile(dirNamedPath)
-      if (resolvedDirNamed) {
-        return normalizePath(resolvedDirNamed)
-      }
-
-      return null
+      return resolved ? normalizePath(resolved) : null
     },
   }
 }

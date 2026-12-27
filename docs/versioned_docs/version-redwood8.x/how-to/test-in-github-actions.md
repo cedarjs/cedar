@@ -26,7 +26,7 @@ GitHub Secrets is a way to store sensitive information like API keys or password
 
 All right, let's get to the code. In this how to, we'll focus on how to run your tests in GitHub Actions, but not how to write your tests (see the [Testing](../testing.md) doc for that).
 
-If you already have a project, you can skip to [4. Set up GitHub Actions](#4-set-up-GitHub-actions).
+If you already have a project, you can skip to [4. Set up GitHub Actions](#4-set-up-github-actions).
 
 ### 1. Create a Redwood app
 

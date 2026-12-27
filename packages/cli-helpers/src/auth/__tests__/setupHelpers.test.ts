@@ -137,4 +137,25 @@ describe('Auth generator tests', () => {
     //   })
     // )
   })
+
+  it.each([
+    { verbose: true, renderer: 'verbose' },
+    { verbose: false, renderer: 'default' },
+    { verbose: undefined, renderer: 'default' },
+  ])(
+    'uses the $renderer renderer when verbose is $verbose',
+    async ({ verbose, renderer }) => {
+      await standardAuthHandler({
+        basedir: path.join(__dirname, 'fixtures/dbAuthSetup'),
+        provider: 'dbAuth',
+        forceArg: false,
+        verbose,
+      })
+
+      expect(Listr).toHaveBeenLastCalledWith(
+        expect.any(Array),
+        expect.objectContaining({ renderer }),
+      )
+    },
+  )
 })

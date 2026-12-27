@@ -12,7 +12,7 @@ We've got a User model so let's add a `roles` property to that:
 
 ```javascript title="api/db/schema.prisma"
 model User {
-  id                  Int @id @default(autoincrement())
+  id                  String @id @default(uuid())
   name                String?
   email               String @unique
   hashedPassword      String
@@ -23,6 +23,8 @@ model User {
   roles               String
 }
 ```
+
+If the `id` of your `User` model is an `Int` (for example because you started from the [Cedar Tutorial repo](https://github.com/cedarjs/cedar-tutorial)), change it to `String @id @default(uuid())` as above, so that the ids of new users can't be guessed or counted. Once the migration below has been applied, log in again, since your current session holds the numeric id.
 
 Next we'll (try) to migrate the database:
 
@@ -42,7 +44,7 @@ For now let's have two roles, `admin` and `moderator`. `admin` can create/edit/d
 
 ```javascript title="api/db/schema.prisma"
 model User {
-  id                  Int @id @default(autoincrement())
+  id                  String @id @default(uuid())
   name                String?
   email               String @unique
   hashedPassword      String
@@ -71,7 +73,7 @@ Before we do that, we'll need to make sure that the web side has access to the r
 
 ```javascript title="api/src/lib/auth.js"
 export const getCurrentUser = async (session) => {
-  if (!session || typeof session.id !== 'number') {
+  if (!session || typeof session.id !== 'string') {
     throw new Error('Invalid session')
   }
 
@@ -203,30 +205,24 @@ Now if you browse to [http://localhost:8910/admin/posts](http://localhost:8910/a
 Let's use the Cedar console again to quickly update our admin user to actually have the `admin` role:
 
 ```bash
-yarn cedar c
+yarn dlx @cedarjs/console
 ```
 
-:::tip
-
-You can use the `c` shortcut instead of `console`
-
-:::
-
-Now we can update our user with a single command:
+Now we can update our user with a single command (use the email address you signed up with):
 
 ```bash
-> db.user.update({ where: { id: 1 } , data: { roles: 'admin' } })
+> db.user.update({ where: { email: 'admin@admin.com' }, data: { roles: 'admin' } })
 ```
 
 Which should return the new content of the user:
 
 ```bash
 {
-  id: 1,
+  id: '0b0b3b0e-6e0c-4b57-9d0f-3f0c5a7f1c52',
   name: null,
   email: 'admin@admin.com',
-  hashedPassword: 'a12f3975a3722953fd8e326dd108d5645ad9563042fe9f154419361eeeb775d8',
-  salt: '9abf4665293211adce1c99de412b219e',
+  hashedPassword: '0607e62cbbd843ddf33dac8c6c52b4351e4e33cdf3b113f0e74f8c7083830e0c|16384|8|1',
+  salt: '1a5b806dc9c0a4f731a3cb6ee438f00b8570a1d05a6779c5a70eee963a0ea9cc',
   resetToken: null,
   resetTokenExpiresAt: null,
   roles: 'admin'
@@ -235,7 +231,7 @@ Which should return the new content of the user:
 
 :::warning
 
-If you re-used the same console session from the previous section, you'll need to quit it and start it again for it to know about the new Prisma data structure. If you still can't get the update to work, maybe your user doesn't have an `id` of `1`! Run `db.user.findMany()` first and then get the `id` of the user you want to update.
+If you re-used the same console session from the previous section, you'll need to quit it and start it again for it to know about the new Prisma data structure. If you still can't get the update to work, maybe your user has a different `email`! Run `db.user.findMany()` first and then get the `email` of the user you want to update.
 
 :::
 
@@ -262,14 +258,11 @@ In our case we're not sending emails anywhere, and don't require them to be veri
 
 :::info
 
-If you disabled the new user signup as suggested at the end of the first part of the tutorial then you'll have a slightly harder time creating a new user (the Signup page is still enabled in the example repo for convenience). You could create one with the Cedar console, but you'll need to be clever—remember that we don't store the original password, just the hashed result when combined with a salt. Here's the commands to enter at the console for creating a new user (replace 'password' with your password of choice):
+If you disabled the new user signup as suggested at the end of the first part of the tutorial then you'll have a slightly harder time creating a new user (the Signup page is still enabled in the example repo for convenience). You could create one with the Cedar console, but remember that we don't store the original password, just the hashed result when combined with a salt. dbAuth exports the function it uses to hash passwords, so you can use that. Here's the commands to enter at the console for creating a new user (replace 'password' with your password of choice):
 
 ```javascript
-const CryptoJS = require('crypto-js')
-const salt = CryptoJS.lib.WordArray.random(128 / 8).toString()
-const hashedPassword = CryptoJS.PBKDF2('password', salt, {
-  keySize: 256 / 32,
-}).toString()
+const { hashPassword } = await import('@cedarjs/auth-dbauth-api')
+const [hashedPassword, salt] = hashPassword('password')
 db.user.create({
   data: { email: 'moderator@moderator.com', hashedPassword, salt },
 })
@@ -722,7 +715,7 @@ The **moderatorView** story needs to have a user available that has the moderato
 export const moderatorView = () => {
   // highlight-start
   mockCurrentUser({
-    id: 1,
+    id: 'moderator-1',
     email: 'moderator@moderator.com',
     roles: 'moderator',
   })
@@ -749,7 +742,7 @@ export const moderatorView = () => {
 export const moderatorView = () => {
   // highlight-start
   mockCurrentUser({
-    id: 1,
+    id: 'moderator-1',
     email: 'moderator@moderator.com',
     roles: 'moderator',
   })
@@ -832,7 +825,7 @@ describe('Comment', () => {
 
   it('renders a delete button if the user is a moderator', async () => {
     mockCurrentUser({
-      id: 1,
+      id: 'moderator-1',
       email: 'moderator@moderator.com',
       roles: 'moderator',
     })
@@ -890,7 +883,7 @@ describe('Comment', () => {
 
   it('renders a delete button if the user is a moderator', async () => {
     mockCurrentUser({
-      id: 1,
+      id: 'moderator-1',
       email: 'moderator@moderator.com',
       roles: 'moderator',
     })
@@ -1267,7 +1260,7 @@ describe('comments', () => {
     async (scenario: StandardScenario) => {
       mockCurrentUser({
         roles: 'moderator',
-        id: 1,
+        id: 'moderator-1',
         email: 'moderator@moderator.com',
       })
 
@@ -1284,7 +1277,7 @@ describe('comments', () => {
   scenario(
     'does not allow a non-moderator to delete a comment',
     async (scenario: StandardScenario) => {
-      mockCurrentUser({ roles: 'user', id: 1, email: 'user@user.com' })
+      mockCurrentUser({ roles: 'user', id: 'user-1', email: 'user@user.com' })
 
       expect(() =>
         deleteComment({
