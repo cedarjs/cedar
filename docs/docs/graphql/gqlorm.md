@@ -279,6 +279,8 @@ This generates `createSavedFilter`, `updateSavedFilter` and `deleteSavedFilter`.
 The model needs an `@id` field, and a `userId` or `organizationId` field that
 says who its records belong to. If the `organizationId` field is hidden there's no
 create mutation, because users can't say which organization the record is for.
+If there are no other visible fields for users to set, only the delete mutation is
+generated.
 
 :::warning
 

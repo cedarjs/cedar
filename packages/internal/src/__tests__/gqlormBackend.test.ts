@@ -63,6 +63,13 @@ const MODELS = `
     text   String
   }
 
+  /// @gqlorm mutations
+  model Bookmark {
+    id        Int      @id @default(autoincrement())
+    userId    Int
+    updatedAt DateTime @updatedAt
+  }
+
   /// @gqlorm public
   /// @gqlorm mutations
   model Announcement {
@@ -135,6 +142,7 @@ const db = Object.fromEntries(
     'project',
     'invoice',
     'note',
+    'bookmark',
     'announcement',
     'userRole',
     'oAuth',
@@ -237,6 +245,7 @@ beforeEach(() => {
     project: [{ id: 1, organizationId: 10, title: 'Rocket' }],
     invoice: [{ id: 1, organizationId: 10, amount: 500 }],
     note: [{ id: 1, userId: ALICE, text: 'Hello' }],
+    bookmark: [{ id: 1, userId: ALICE, updatedAt: new Date(0) }],
     announcement: [{ id: 1, userId: ALICE, text: 'Launch day' }],
     userRole: [{ id: 1, userId: ALICE, name: 'editor' }],
     oAuth: [
@@ -336,6 +345,20 @@ describe('generated gqlorm backend', () => {
       invoices: [],
       notes: [],
       memberships: [{ id: 2 }],
+    })
+  })
+
+  it('only generates a delete mutation when there are no fields to set', async () => {
+    const create = 'mutation { createBookmark { id } }'
+    const update = 'mutation { updateBookmark(id: 1) { id } }'
+    const remove = 'mutation { deleteBookmark(id: 1) { id } }'
+
+    expect((await send(create, ALICE)).error).toMatch(NO_SUCH_FIELD)
+    expect((await send(update, ALICE)).error).toMatch(NO_SUCH_FIELD)
+    expect((await send(remove)).error).toBe(NOT_LOGGED_IN)
+    expect((await send(remove, BOB)).error).toBe(NOT_AUTHORIZED)
+    expect((await send(remove, ALICE)).data).toEqual({
+      deleteBookmark: { id: 1 },
     })
   })
 

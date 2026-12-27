@@ -608,7 +608,10 @@ export interface ModelAccess {
   /** Records belong to the organization in the configured organization field */
   useOrgScoping: boolean
   canCreate: boolean
-  canUpdateAndDelete: boolean
+  canUpdate: boolean
+  canDelete: boolean
+  /** Fields that clients can set in create and update mutations */
+  writableFields: BackendFieldInfo[]
   /** Hidden fields that resolvers have to select to be able to scope records */
   hiddenScopingFields: BackendFieldInfo[]
 }
@@ -663,16 +666,28 @@ export function getModelAccess(
     !isMembershipModel &&
     !isMissingMembershipModel
 
+  const writableFields = model.fields.filter(
+    (field) =>
+      !field.isId &&
+      !field.isUpdatedAt &&
+      field.name !== config.membershipUserField,
+  )
+
+  // GraphQL input types need at least one field
+  const canSetFields = canWrite && writableFields.length > 0
+
   return {
     read,
     hasUserField,
     useOrgScoping,
     // Creating a record in an organization requires the client to say which one
     canCreate:
-      canWrite &&
+      canSetFields &&
       (!useOrgScoping ||
         hasField(model.fields, config.membershipOrganizationField)),
-    canUpdateAndDelete: canWrite,
+    canUpdate: canSetFields,
+    canDelete: canWrite,
+    writableFields,
     hiddenScopingFields: model.hiddenFields.filter(
       (f) =>
         f.name === config.membershipUserField ||
@@ -739,7 +754,7 @@ export function getAccessWarnings(
   }
 
   const withoutMutations = names(
-    (access, model) => model.allowMutations && !access.canUpdateAndDelete,
+    (access, model) => model.allowMutations && !access.canDelete,
   )
   if (withoutMutations.length > 0) {
     warnings.push(
@@ -906,7 +921,7 @@ export function generateGqlormBackendContent(
       lines.push('    }>')
     }
 
-    if (model.idField && model.access.canUpdateAndDelete) {
+    if (model.idField && model.access.canUpdate) {
       const idTsType = graphqlTypeToTsType(model.idField.graphqlType)
       lines.push('    update(args: {')
       lines.push(`      where: { ${model.idField.name}: ${idTsType} }`)
@@ -921,7 +936,10 @@ export function generateGqlormBackendContent(
         lines.push(`      ${field.name}: ${tsType}`)
       }
       lines.push('    }>')
+    }
 
+    if (model.idField && model.access.canDelete) {
+      const idTsType = graphqlTypeToTsType(model.idField.graphqlType)
       lines.push('    delete(args: {')
       lines.push(`      where: { ${model.idField.name}: ${idTsType} }`)
       lines.push(`      select: { ${selectType} }`)
@@ -975,16 +993,9 @@ export function generateGqlormBackendContent(
     lines.push('  }')
     lines.push('')
 
-    const writableFields = model.fields.filter(
-      (field) =>
-        !field.isId &&
-        !field.isUpdatedAt &&
-        field.name !== config.membershipUserField,
-    )
-
     if (model.access.canCreate) {
       lines.push(`  input Create${model.modelName}Input {`)
-      for (const field of writableFields) {
+      for (const field of model.access.writableFields) {
         const isClientRequired = field.isRequired && !field.hasDefaultValue
         const nullMark = isClientRequired ? '!' : ''
         lines.push(`    ${field.name}: ${field.graphqlType}${nullMark}`)
@@ -993,9 +1004,9 @@ export function generateGqlormBackendContent(
       lines.push('')
     }
 
-    if (model.access.canUpdateAndDelete) {
+    if (model.access.canUpdate) {
       lines.push(`  input Update${model.modelName}Input {`)
-      for (const field of writableFields) {
+      for (const field of model.access.writableFields) {
         lines.push(`    ${field.name}: ${field.graphqlType}`)
       }
       lines.push('  }')
@@ -1020,7 +1031,7 @@ export function generateGqlormBackendContent(
   lines.push('  }')
 
   const anyModelHasMutations = models.some(
-    (m) => m.access.canCreate || m.access.canUpdateAndDelete,
+    (m) => m.access.canCreate || m.access.canUpdate || m.access.canDelete,
   )
 
   if (anyModelHasMutations) {
@@ -1033,11 +1044,15 @@ export function generateGqlormBackendContent(
         )
       }
 
-      if (model.idField && model.access.canUpdateAndDelete) {
+      if (model.idField && model.access.canUpdate) {
         const idNullMark = model.idField.isRequired ? '!' : ''
         lines.push(
           `    update${model.modelName}(${model.idField.name}: ${model.idField.graphqlType}${idNullMark}, input: Update${model.modelName}Input!): ${model.modelName}! @requireAuth`,
         )
+      }
+
+      if (model.idField && model.access.canDelete) {
+        const idNullMark = model.idField.isRequired ? '!' : ''
         lines.push(
           `    delete${model.modelName}(${model.idField.name}: ${model.idField.graphqlType}${idNullMark}): ${model.modelName}! @requireAuth`,
         )
@@ -1200,7 +1215,7 @@ export function generateGqlormBackendContent(
   }
 
   for (const model of models) {
-    const { hasUserField, useOrgScoping, canCreate, canUpdateAndDelete } =
+    const { hasUserField, useOrgScoping, canCreate, canUpdate, canDelete } =
       model.access
 
     const selectObj = model.selectFields
@@ -1257,87 +1272,89 @@ export function generateGqlormBackendContent(
     }
 
     // Mutations are only generated for models with a unique ID field.
-    if (!model.idField || !canUpdateAndDelete) {
+    if (!model.idField || !canDelete) {
       continue
     }
 
     const idFieldName = model.idField.name
     const idTsType = graphqlTypeToTsType(model.idField.graphqlType)
 
-    lines.push(
-      `      update${model.modelName}: async (_root: unknown, { ${idFieldName}, input }: { ${idFieldName}: ${idTsType}; input: Record<string, unknown> }, context: GqlormContext) => {`,
-    )
+    if (canUpdate) {
+      lines.push(
+        `      update${model.modelName}: async (_root: unknown, { ${idFieldName}, input }: { ${idFieldName}: ${idTsType}; input: Record<string, unknown> }, context: GqlormContext) => {`,
+      )
 
-    pushAuthCheck(lines, { needsUserId: true })
-    lines.push(
-      `        const existingRecord = await db.${model.camelName}.findUnique({`,
-    )
-    lines.push(`          where: { ${idFieldName} },`)
-    lines.push(`          select: { ${selectObj} },`)
-    lines.push('        })')
-    lines.push('        if (!existingRecord) {')
-    lines.push(
-      `          throw new ForbiddenError('Not authorized to access this resource')`,
-    )
-    lines.push('        }')
-    lines.push('        const data: Record<string, unknown> = { ...input }')
-
-    if (hasUserField) {
+      pushAuthCheck(lines, { needsUserId: true })
       lines.push(
-        `        if (existingRecord.${config.membershipUserField} !== currentUserId) {`,
+        `        const existingRecord = await db.${model.camelName}.findUnique({`,
       )
-      lines.push(
-        `          throw new ForbiddenError('Not authorized to access this resource')`,
-      )
-      lines.push('        }')
-      lines.push(`        delete data['${config.membershipUserField}']`)
-    }
-
-    if (useOrgScoping) {
-      lines.push(
-        `        const currentOrganizationId = existingRecord.${config.membershipOrganizationField}`,
-      )
-      lines.push(
-        `        const currentOrganizationMembership = await db.${config.membershipModelCamel}.findFirst({`,
-      )
-      lines.push('          where: {')
-      lines.push(`            ${config.membershipUserField}: currentUserId,`)
-      lines.push(
-        `            ${config.membershipOrganizationField}: currentOrganizationId,`,
-      )
-      lines.push('          },')
+      lines.push(`          where: { ${idFieldName} },`)
+      lines.push(`          select: { ${selectObj} },`)
       lines.push('        })')
-      lines.push('        if (!currentOrganizationMembership) {')
+      lines.push('        if (!existingRecord) {')
       lines.push(
         `          throw new ForbiddenError('Not authorized to access this resource')`,
       )
       lines.push('        }')
-      lines.push(
-        `        const requestedOrganizationId = input['${config.membershipOrganizationField}'] ?? currentOrganizationId`,
-      )
-      lines.push(
-        `        const requestedOrganizationMembership = await db.${config.membershipModelCamel}.findFirst({`,
-      )
-      lines.push('          where: {')
-      lines.push(`            ${config.membershipUserField}: currentUserId,`)
-      lines.push(
-        `            ${config.membershipOrganizationField}: requestedOrganizationId,`,
-      )
-      lines.push('          },')
-      lines.push('        })')
-      lines.push('        if (!requestedOrganizationMembership) {')
-      lines.push(
-        `          throw new ForbiddenError('Not authorized to access this resource')`,
-      )
-      lines.push('        }')
-    }
+      lines.push('        const data: Record<string, unknown> = { ...input }')
 
-    lines.push(`        return db.${model.camelName}.update({`)
-    lines.push(`          where: { ${idFieldName} },`)
-    lines.push('          data,')
-    lines.push(`          select: { ${selectObj} },`)
-    lines.push('        })')
-    lines.push('      },')
+      if (hasUserField) {
+        lines.push(
+          `        if (existingRecord.${config.membershipUserField} !== currentUserId) {`,
+        )
+        lines.push(
+          `          throw new ForbiddenError('Not authorized to access this resource')`,
+        )
+        lines.push('        }')
+        lines.push(`        delete data['${config.membershipUserField}']`)
+      }
+
+      if (useOrgScoping) {
+        lines.push(
+          `        const currentOrganizationId = existingRecord.${config.membershipOrganizationField}`,
+        )
+        lines.push(
+          `        const currentOrganizationMembership = await db.${config.membershipModelCamel}.findFirst({`,
+        )
+        lines.push('          where: {')
+        lines.push(`            ${config.membershipUserField}: currentUserId,`)
+        lines.push(
+          `            ${config.membershipOrganizationField}: currentOrganizationId,`,
+        )
+        lines.push('          },')
+        lines.push('        })')
+        lines.push('        if (!currentOrganizationMembership) {')
+        lines.push(
+          `          throw new ForbiddenError('Not authorized to access this resource')`,
+        )
+        lines.push('        }')
+        lines.push(
+          `        const requestedOrganizationId = input['${config.membershipOrganizationField}'] ?? currentOrganizationId`,
+        )
+        lines.push(
+          `        const requestedOrganizationMembership = await db.${config.membershipModelCamel}.findFirst({`,
+        )
+        lines.push('          where: {')
+        lines.push(`            ${config.membershipUserField}: currentUserId,`)
+        lines.push(
+          `            ${config.membershipOrganizationField}: requestedOrganizationId,`,
+        )
+        lines.push('          },')
+        lines.push('        })')
+        lines.push('        if (!requestedOrganizationMembership) {')
+        lines.push(
+          `          throw new ForbiddenError('Not authorized to access this resource')`,
+        )
+        lines.push('        }')
+      }
+
+      lines.push(`        return db.${model.camelName}.update({`)
+      lines.push(`          where: { ${idFieldName} },`)
+      lines.push('          data,')
+      lines.push(`          select: { ${selectObj} },`)
+      lines.push('        })')
+      lines.push('      },')
+    }
 
     lines.push(
       `      delete${model.modelName}: async (_root: unknown, { ${idFieldName} }: { ${idFieldName}: ${idTsType} }, context: GqlormContext) => {`,

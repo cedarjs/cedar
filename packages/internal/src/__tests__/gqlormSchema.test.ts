@@ -1243,6 +1243,7 @@ describe('generateGqlormBackendContent', () => {
         fields: [
           backendField('id', 'Int', true, true),
           backendField('userId', 'Int', true),
+          backendField('title', 'String', true),
         ],
         idField: backendField('id', 'Int', true, true),
       },
@@ -1272,7 +1273,10 @@ describe('generateGqlormBackendContent', () => {
           ],
           isPublic: false,
           allowMutations: true,
-          fields: [backendField('id', 'Int', true, true)],
+          fields: [
+            backendField('id', 'Int', true, true),
+            backendField('title', 'String', true),
+          ],
           idField: backendField('id', 'Int', true, true),
         },
       ],
@@ -1282,7 +1286,9 @@ describe('generateGqlormBackendContent', () => {
     expect(content).toContain(
       "where['organizationId'] = { in: organizationIds }",
     )
-    expect(content).toContain('select: { id: true, organizationId: true }')
+    expect(content).toContain(
+      'select: { id: true, title: true, organizationId: true }',
+    )
     // Not part of the GraphQL schema
     expect(content).not.toMatch(/organizationId: Int/)
     expect(content).not.toContain('internalNote')
