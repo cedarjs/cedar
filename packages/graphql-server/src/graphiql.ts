@@ -1,8 +1,8 @@
 import type { GraphiQLOptions } from './types.js'
 // import { isDevEnv } from './util'
 
-const DEFAULT_QUERY = `query Redwood {
-  redwood {
+const DEFAULT_QUERY = `query Cedar {
+  cedar {
     version
   }
 }`

@@ -46,22 +46,8 @@ type Query {
   """Fetches the Cedar root schema."""
   cedar: Cedar
   currentUser: JSON
-
-  """Fetches the Cedar root schema."""
-  redwood: Redwood @deprecated(reason: "Use 'cedar' instead.")
   todos: [Todo]
   todosCount: Int!
-}
-
-type Redwood {
-  """The current user."""
-  currentUser: JSON @deprecated(reason: "Use the Cedar type instead.")
-
-  """The version of Prisma."""
-  prismaVersion: String @deprecated(reason: "Use the Cedar type instead.")
-
-  """The version of CedarJS."""
-  version: String @deprecated(reason: "Use the Cedar type instead.")
 }
 
 scalar Time
@@ -118,22 +104,8 @@ type Mutation {
 type Query {
   """Fetches the Cedar root schema."""
   cedar: Cedar
-
-  """Fetches the Cedar root schema."""
-  redwood: Redwood @deprecated(reason: "Use 'cedar' instead.")
   todo(id: Int!): Todo
   todos: [Todo!]!
-}
-
-type Redwood {
-  """The current user."""
-  currentUser: JSON @deprecated(reason: "Use the Cedar type instead.")
-
-  """The version of Prisma."""
-  prismaVersion: String @deprecated(reason: "Use the Cedar type instead.")
-
-  """The version of CedarJS."""
-  version: String @deprecated(reason: "Use the Cedar type instead.")
 }
 
 type Subscription {
@@ -209,22 +181,8 @@ type Query {
   """Fetches the Cedar root schema."""
   cedar: Cedar
   currentUser: JSON
-
-  """Fetches the Cedar root schema."""
-  redwood: Redwood @deprecated(reason: "Use 'cedar' instead.")
   todos: [Todo]
   todosCount: Int!
-}
-
-type Redwood {
-  """The current user."""
-  currentUser: JSON @deprecated(reason: "Use the Cedar type instead.")
-
-  """The version of Prisma."""
-  prismaVersion: String @deprecated(reason: "Use the Cedar type instead.")
-
-  """The version of CedarJS."""
-  version: String @deprecated(reason: "Use the Cedar type instead.")
 }
 
 scalar Time

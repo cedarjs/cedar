@@ -380,9 +380,9 @@ wget http://localhost:8910
 If you don't see the content of your `web/index.html` file then something isn't working. You'll need to fix those issues before you can deploy. Verify the api side is responding:
 
 ```bash
-curl http://localhost:8910/.api/functions/graphql?query={redwood{version}}
+curl http://localhost:8910/.api/functions/graphql?query={cedar{version}}
 # or
-wget http://localhost:8910/.api/functions/graphql?query={redwood{version}}
+wget http://localhost:8910/.api/functions/graphql?query={cedar{version}}
 ```
 
 You should see something like:
