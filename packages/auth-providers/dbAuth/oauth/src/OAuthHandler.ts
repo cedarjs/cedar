@@ -51,12 +51,7 @@ import {
   isTransactionExpired,
 } from './transactionCookie.js'
 import type { OAuthTransactionData } from './transactionCookie.js'
-import type {
-  OAuthHandlerOptions,
-  OAuthLoginOptions,
-  OAuthUserInfo,
-  UserType,
-} from './types.js'
+import type { OAuthHandlerOptions, OAuthUserInfo, UserType } from './types.js'
 
 type HandlerResult = {
   body?: string
@@ -80,12 +75,6 @@ function appendQueryParams(
   const separator = base.includes('?') ? '&' : '?'
 
   return `${base}${separator}${new URLSearchParams(params).toString()}${hash}`
-}
-
-function getLoginHandler<TUser extends UserType>(
-  login: OAuthLoginOptions<TUser> | undefined,
-) {
-  return login && 'handler' in login ? login.handler : undefined
 }
 
 /**
@@ -116,9 +105,23 @@ export class OAuthHandler<
     _context: LambdaContext,
     options: OAuthHandlerOptions<TDb, TUser>,
   ) {
+    // The types don't allow this, but it has to be the same as in `DbAuthHandler`.
+    // Otherwise users could unlink their last provider
+    if (
+      options.login &&
+      'enabled' in options.login &&
+      options.login.enabled === false
+    ) {
+      throw new Error(
+        'OAuthHandler has no `login.enabled` option. If your app does not use ' +
+          'passwords, pass `passwords: { enabled: false }` to both ' +
+          'DbAuthHandler and OAuthHandler',
+      )
+    }
+
     // The types require this too, but JavaScript apps don't have those. Without
     // this check their users could get around `login.handler()`
-    if (options.login?.enabled !== false && !getLoginHandler(options.login)) {
+    if (!options.login?.handler) {
       throw new Error(
         'OAuthHandler requires a login handler in order to log in a user. ' +
           'Pass it the same `login` options as DbAuthHandler',
@@ -583,22 +586,19 @@ export class OAuthHandler<
    * keeps the user out, and the returned user is the one who is logged in.
    */
   private async _loginExistingUser(user: TUser): Promise<HandlerResult> {
-    const handler = getLoginHandler(this.options.login)
-    let handlerUser: UserType | null | undefined = user
+    let handlerUser: UserType | null | undefined
 
-    if (handler) {
-      try {
-        handlerUser = await handler(user)
-      } catch (e) {
-        // Only the code is sent to the browser, so without this there would be
-        // no way to tell a user who is kept out from a bug in the handler
-        const message = e instanceof Error ? e.message : String(e)
-        console.error(
-          '[@cedarjs/auth-dbauth-oauth] login.handler() threw:',
-          message,
-        )
-        throw new LoginRejectedError()
-      }
+    try {
+      handlerUser = await this.options.login.handler(user)
+    } catch (e) {
+      // Only the code is sent to the browser, so without this there would be no
+      // way to tell a user who is kept out from a bug in the handler
+      const message = e instanceof Error ? e.message : String(e)
+      console.error(
+        '[@cedarjs/auth-dbauth-oauth] login.handler() threw:',
+        message,
+      )
+      throw new LoginRejectedError()
     }
 
     if (handlerUser?.[this.options.authFields.id] == null) {
@@ -687,7 +687,7 @@ export class OAuthHandler<
 
       const user = await this._findUserById(userId)
       const canLogInWithPassword =
-        this.options.login.enabled !== false &&
+        this.options.passwords?.enabled !== false &&
         Boolean(user?.[this.options.authFields.hashedPassword])
 
       if (!canLogInWithPassword) {

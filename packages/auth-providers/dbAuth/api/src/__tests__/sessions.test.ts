@@ -652,7 +652,13 @@ describe('DbAuthHandler with sessions', () => {
 
   it('requires an expiration time', async () => {
     await expect(
-      send('getToken', requestWith(), {}, { login: { enabled: false } }),
+      send(
+        'getToken',
+        requestWith(),
+        {},
+        // @ts-expect-error - JavaScript apps can leave out `expires`
+        { login: { handler: (user) => user } },
+      ),
     ).rejects.toThrow('expiration time')
   })
 })

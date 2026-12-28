@@ -154,6 +154,28 @@ To offer it, pass the full options instead (see the
 generate the page with
 `yarn cedar g dbAuth --skip-forgot --skip-login --skip-reset --skip-signup`.
 
+## dbAuth can turn off everything that uses a password
+
+If your users only log in with passkeys or OAuth, pass this to `DbAuthHandler`,
+and to `OAuthHandler` if you use it:
+
+```ts
+passwords: { enabled: false },
+```
+
+It turns off login and signup with a password, forgot, reset and change password,
+and confirming who you are with a password. You can leave out the
+`forgotPassword`, `resetPassword` and `changePassword` options.
+
+This replaces `login.enabled`, which only turned off logging in with a password.
+dbAuth throws an error if `login.enabled` is `false`. If you have it, use
+`passwords` instead, and make sure that `login` has a `handler()` and `expires`.
+They are used for the other ways to log in, and are always required. The upgrade
+script lists the files that need this.
+
+See [`passwords.enabled`](https://cedarjs.com/docs/auth/dbauth#passwordsenabled)
+in the dbAuth docs.
+
 ## dbAuth hashes passwords with stronger settings
 
 dbAuth hashes passwords with scrypt, using settings that
