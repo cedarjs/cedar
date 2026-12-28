@@ -1,3 +1,5 @@
+import { useEffect } from 'react'
+
 import type {
   EndOtherUserSessionsMutation,
   EndOtherUserSessionsMutationVariables,
@@ -72,7 +74,13 @@ const describeDevice = (userAgent?: string | null) => {
 }
 
 const DevicesPage = () => {
-  const { isAuthenticated, loading } = useAuth()
+  const { isAuthenticated, loading, reauthenticate } = useAuth()
+
+  // Another device can have logged this one out while the app was open here. This
+  // makes `isAuthenticated` up to date, so that the user gets to the login page
+  useEffect(() => {
+    reauthenticate()
+  }, [reauthenticate])
 
   const { data, error, refetch } = useQuery(QUERY, {
     skip: !isAuthenticated,
@@ -121,7 +129,11 @@ const DevicesPage = () => {
             </header>
 
             <div className="rw-segment-main">
-              {error && <div className="rw-cell-error">{error.message}</div>}
+              {error && (
+                <div role="alert" className="rw-cell-error">
+                  {error.message}
+                </div>
+              )}
               {data && (
                 <>
                   <p>
