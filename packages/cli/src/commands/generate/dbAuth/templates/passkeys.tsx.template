@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 
-import type { Passkey } from '@cedarjs/auth-dbauth-web/webAuthn'
+import type { Passkey } from '@cedarjs/auth-dbauth-web/webAuthn'<% if (passwords) { %>
 import {
   Form,
   Label,
   PasswordField,
   Submit,
   FieldError,
-} from '@cedarjs/forms'
+} from '@cedarjs/forms'<% } %>
 import { Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
@@ -30,8 +30,8 @@ const showError = (error: unknown) => {
 }
 
 const PasskeysPage = () => {
-  const {
-    currentUser,
+  const {<% if (passwords) { %>
+    currentUser,<% } %>
     isAuthenticated,
     client: webAuthn,
     loading,
@@ -82,13 +82,14 @@ const PasskeysPage = () => {
       setPending(false)
     }
   }
-
+<% if (passwords) { %>
   // without a password, the user confirms with one of their passkeys
-  const confirmAndRun = async (action: Action, password?: string) => {
+  const confirmAndRun = async (action: Action, password?: string) => {<% } else { %>
+  const confirmAndRun = async (action: Action) => {<% } %>
     setPending(true)
 
     try {
-      await webAuthn?.confirmIdentity(password ? { password } : undefined)
+      await webAuthn?.confirmIdentity(<% if (passwords) { %>password ? { password } : undefined<% } %>)
     } catch (error) {
       showError(error)
       setPending(false)
@@ -118,14 +119,14 @@ const PasskeysPage = () => {
       setPending(false)
     }
   }
-
+<% if (passwords) { %>
   // Tells password managers which account the password is for. It's only there if
   // `getCurrentUser()` in api/src/lib/auth.js returns `email`. If your users log
   // in with something else, use that field here
   const email =
     currentUser && 'email' in currentUser ? currentUser.email : undefined
   const username = typeof email === 'string' ? email : undefined
-
+<% } %>
   if (loading) {
     return null
   }
@@ -167,7 +168,7 @@ const PasskeysPage = () => {
                       Confirm with a passkey
                     </button>
                   </div>
-                )}
+                )}<% if (passwords) { %>
                 <Form
                   onSubmit={(data: Record<string, string>) =>
                     confirmAndRun(unconfirmedAction, data.${passwordCamelCase})
@@ -222,7 +223,17 @@ const PasskeysPage = () => {
                       Confirm with ${passwordLowerCase}
                     </Submit>
                   </div>
-                </Form>
+                </Form><% } else { %>
+                <div className="rw-button-group">
+                  <button
+                    type="button"
+                    className="rw-button"
+                    onClick={() => setUnconfirmedAction(undefined)}
+                    disabled={pending}
+                  >
+                    Cancel
+                  </button>
+                </div><% } %>
               </div>
             ) : (
               <div className="rw-segment-main">

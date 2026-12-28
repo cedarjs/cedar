@@ -173,6 +173,9 @@ dbAuth throws an error if `login.enabled` is `false`. If you have it, use
 They are used for the other ways to log in, and are always required. The upgrade
 script lists the files that need this.
 
+`yarn cedar g dbAuth` generates pages without password fields for apps that have
+turned off passwords.
+
 See [`passwords.enabled`](https://cedarjs.com/docs/auth/dbauth#passwordsenabled)
 in the dbAuth docs.
 

@@ -638,6 +638,10 @@ at /passkeys, where they manage their passkeys. Check the post-install
 instructions for one change you need to make to those pages: where to redirect the
 user to once their log in/sign up is successful.
 
+If you have [turned off passwords](./auth/dbauth.md#passwordsenabled), the pages have
+no password fields, and the forgot password, password reset and change password pages
+aren't generated.
+
 With a username label that means "email", like "Email", "E-mail" or "Email
 address", the username field is an `<EmailField>`, and browsers only submit the
 form when the value is a valid email address. With any other label it's a

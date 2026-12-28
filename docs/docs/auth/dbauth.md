@@ -181,7 +181,9 @@ dbAuth then refuses everything that uses a password: logging in, signing up with
 
 If you use OAuth, pass the same `passwords` object to `OAuthHandler`. A password then doesn't count as a way to log in, so users can't unlink their last provider.
 
-Users can't get back into their account with the forgot password flow, so give them some other way if they lose their passkey. The generated login and signup pages have password fields that you have to remove.
+Users can't get back into their account with the forgot password flow, so give them some other way if they lose their passkey.
+
+[`yarn cedar g dbAuth`](#scaffolding-loginsignupforgot-password-pages) looks for this option in `api/src/functions/auth`. When passwords are turned off, the login, signup and passkeys pages have no password fields, and the pages for forgot, reset and change password aren't generated. If you already have pages with password fields, generate them again with `--force`, which overwrites the changes you've made to them. Then delete the forgot, reset and change password pages and their routes.
 
 ### login.beforeLookup()
 

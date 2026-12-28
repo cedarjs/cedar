@@ -34,6 +34,7 @@ const dbAuthTemplateFiles = [
   'login.webAuthn.tsx.template',
   'login.oauth.tsx.template',
   'login.webAuthn.oauth.tsx.template',
+  'login.withoutPasswords.tsx.template',
   'passkeys.tsx.template',
   'passkeys.oauth.tsx.template',
   'resetPassword.tsx.template',
@@ -41,6 +42,7 @@ const dbAuthTemplateFiles = [
   'signup.oauth.tsx.template',
   'signup.webAuthn.tsx.template',
   'signup.webAuthn.oauth.tsx.template',
+  'signup.withoutPasswords.tsx.template',
   'userSessions.sdl.ts.template',
   'userSessions.ts.template',
 ]
@@ -269,6 +271,92 @@ describe('dbAuth', () => {
         expect(message.includes('PasskeysPage')).toBe(hasPage)
       },
     )
+  })
+
+  describe('when passwords are turned off', () => {
+    const authFunctionPath = path.join(getPaths().api.functions, 'auth.ts')
+    const webPackageJsonPath = path.join(getPaths().web.base, 'package.json')
+    const apiPackageJsonPath = path.join(getPaths().base, 'api', 'package.json')
+
+    const generate = async ({ webauthn = false, oauth = false }) => {
+      vol.fromJSON({
+        [authFunctionPath]:
+          'const authHandler = new DbAuthHandler(event, context, {\n' +
+          '  passwords: { enabled: false },\n' +
+          '})\n',
+        [webPackageJsonPath]: '{}',
+        [apiPackageJsonPath]: oauth
+          ? '{ "dependencies": { "@cedarjs/auth-dbauth-oauth": "1.0.0" } }'
+          : '{}',
+      })
+
+      await dbAuth.handler({
+        typescript: true,
+        usernameLabel: 'email',
+        webauthn,
+        listr2: { silentRendererCondition: true },
+      })
+    }
+
+    const readPage = (name: string) => {
+      const file = path.join(getPaths().web.pages, `${name}/${name}.tsx`)
+      return fs.existsSync(file) ? fs.readFileSync(file, 'utf-8') : undefined
+    }
+
+    const readPages = () =>
+      ['LoginPage', 'SignupPage', 'PasskeysPage'].map(readPage)
+
+    const lastMessage = () =>
+      String(vi.mocked(console).log.mock.calls.at(-1)?.[0])
+
+    it.each([
+      { webauthn: true, oauth: false },
+      { webauthn: false, oauth: true },
+      { webauthn: true, oauth: true },
+    ])('creates pages without password fields for %j', async (options) => {
+      await generate(options)
+
+      const pages = readPages()
+      expect(pages).toMatchSnapshot()
+      expect(pages.join('')).not.toMatch(/PasswordField|routes.forgotPassword/)
+
+      const routes = fs.readFileSync(getPaths().web.routes, 'utf-8')
+      expect(routes).toContain('LoginPage')
+      expect(routes).toContain('SignupPage')
+
+      for (const name of ['Forgot', 'Reset', 'Change']) {
+        expect(readPage(`${name}PasswordPage`)).toBeUndefined()
+        expect(routes).not.toContain(`${name}PasswordPage`)
+        expect(lastMessage()).not.toContain(`${name}PasswordPage`)
+      }
+    })
+
+    it('creates no pages when there is no other way to log in', async () => {
+      await generate({})
+
+      expect(lastMessage()).toMatch('no other way to log in')
+      expect(readPages()).toEqual([undefined, undefined, undefined])
+    })
+
+    it('ignores other options that are turned off, and comments', async () => {
+      vol.fromJSON({
+        [authFunctionPath]:
+          '// passwords: { enabled: false },\n' +
+          'passwords: { enabled: true },\n' +
+          'signup: { enabled: false },\n',
+      })
+
+      await dbAuth.handler({
+        typescript: true,
+        usernameLabel: 'email',
+        passwordLabel: 'password',
+        webauthn: false,
+        listr2: { silentRendererCondition: true },
+      })
+
+      expect(readPage('LoginPage')).toContain('PasswordField')
+      expect(readPage('ForgotPasswordPage')).toBeDefined()
+    })
   })
 
   describe('username and password fields', () => {
