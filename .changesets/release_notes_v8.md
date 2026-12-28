@@ -1006,8 +1006,10 @@ before its cookie expires:
   When they reset it, they are logged out everywhere.
 - Subscriptions and live queries stop sending data to a user whose session has
   ended.
-- Your services can list and end the sessions of a user, for a page where users
-  log out their other devices, or when you block someone:
+- `yarn cedar g dbAuth` generates a page at `/devices`, where users see where they
+  are logged in and log out their other devices.
+- Your services can list and end the sessions of a user, for example when you block
+  someone:
 
 ```ts
 import { sessions } from 'src/lib/auth'
@@ -1032,6 +1034,7 @@ it, and we recommend that you add it. You need a `UserSession` model and to pass
 in `@requireAuth` if you use subscriptions or live queries. All users have to log in
 again once. See
 [Adding It to an Existing App](https://cedarjs.com/docs/auth/dbauth#adding-it-to-an-existing-app).
+It also shows how to generate the devices page without the other pages.
 
 A custom auth decoder can return `false` to say that nobody is logged in.
 `getCurrentUser()` isn't called for that request.

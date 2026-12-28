@@ -114,9 +114,9 @@ yarn cedar g dbAuth
 
 Once again you will be asked if you want to create a WebAuthn-enabled version of the LoginPage. If so, enter `y` and follow the setup instructions.
 
-If you include WebAuthn you also get a page where logged in users [manage their passkeys](#managing-passkeys).
+You also get a page where logged in users see [where they are logged in](#listing-and-ending-sessions), if your app saves sessions, and one where they [manage their passkeys](#managing-passkeys), if you include WebAuthn.
 
-The default routes will make them available at `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/change-password` and `/passkeys` but that's easy enough to change. Again, check the post-install instructions for one change you need to make to those pages: where to redirect the user to once their login/signup is successful.
+The default routes will make them available at `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/change-password`, `/devices` and `/passkeys` but that's easy enough to change. Again, check the post-install instructions for one change you need to make to those pages: where to redirect the user to once their login/signup is successful.
 
 If you'd rather create your own, you might want to start from the generated pages anyway as they'll contain the other code you need to actually submit the login credentials or signup fields to the server for processing.
 
@@ -396,7 +396,7 @@ When the user is logged in and `currentPassword` matches their stored password, 
 `yarn cedar g dbAuth` generates a `ChangePasswordPage` at `/change-password`. The page sends users who aren't logged in to the login page. The api side refuses the request without a logged in session regardless, so you can also move the route inside a `<PrivateSet>` if you prefer. To generate only the Change Password page in an app that already has the other dbAuth pages, skip the rest:
 
 ```bash
-yarn cedar g dbAuth --skip-forgot --skip-login --skip-reset --skip-signup
+yarn cedar g dbAuth --skip-devices --skip-forgot --skip-login --skip-reset --skip-signup
 ```
 
 Accounts can exist without a password: users who signed up through [OAuth](#oauth), for example. For those, `changePassword()` returns the `passwordNotSet` error. They can set a password with the forgot password flow, and then log in with either.
@@ -753,7 +753,13 @@ If you forget it somewhere, that part of your app doesn't let anyone in who shou
 
 ### Listing and Ending Sessions
 
-Use `sessions` in your services, for example for a page where users see where they are logged in, and can log out their other devices:
+`yarn cedar g dbAuth` generates a `DevicesPage` at `/devices`, where users see where they are logged in, and log out their other devices. Link to it from wherever your app lets users manage their account. If you already have the other pages, generate only this one:
+
+```bash
+yarn cedar g dbAuth --skip-change --skip-forgot --skip-login --skip-passkeys --skip-reset --skip-signup
+```
+
+The page is only generated if `api/src/lib/auth.ts` exports `sessions`. It comes with an SDL and a service that are yours to change. The service uses `sessions`, and you can do the same in your other services:
 
 ```ts title="api/src/services/userSessions/userSessions.ts"
 import { sessions } from 'src/lib/auth'
@@ -853,6 +859,7 @@ To add it:
 3. Export `sessions` from `api/src/lib/auth.ts`, and pass it to everything that reads or creates a session, as [above](#how-its-set-up).
 4. If you use subscriptions or live queries, make `@requireAuth` [check the session](#subscriptions-and-live-queries).
 5. Make sure that `login.expires` is set in `api/src/functions/auth.ts`. It's in there if you haven't removed it.
+6. Generate the [page where users see their devices](#listing-and-ending-sessions), if you want one.
 
 When you deploy this, everyone has to log in again once, because their cookies don't belong to a saved session.
 
@@ -1411,7 +1418,7 @@ Logged in users can list, add and delete their passkeys. `yarn cedar g dbAuth --
 To get only that page, for example in an app that already has the others, run:
 
 ```bash
-yarn cedar g dbAuth --webauthn --skip-change --skip-forgot --skip-login --skip-reset --skip-signup
+yarn cedar g dbAuth --webauthn --skip-change --skip-devices --skip-forgot --skip-login --skip-reset --skip-signup
 ```
 
 The page sends users who aren't logged in to the login page. When a user adds or deletes a passkey, it asks them to [confirm who they are](#confirming-who-the-user-is) with a passkey or their password. In apps that use dbAuth's [OAuth](#oauth), they can also confirm with their provider. Delete the buttons for providers you don't use.

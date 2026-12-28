@@ -25,6 +25,7 @@ const Routes = () => {
       <Route path="/forgot-password" page={ForgotPasswordPage} name="forgotPassword" />
       <Route path="/reset-password" page={ResetPasswordPage} name="resetPassword" />
       <Route path="/change-password" page={ChangePasswordPage} name="changePassword" />
+      <Route path="/devices" page={DevicesPage} name="devices" />
       <Set wrap={ContactsScaffoldLayout}>
         <Route path="/contacts/new" page={ContactNewContactPage} name="newContact" prerender />
         <Route path="/contacts/{id:Int}/edit" page={ContactEditContactPage} name="editContact" />
