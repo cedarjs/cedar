@@ -670,10 +670,8 @@ describe('dbAuthMiddleware', () => {
               challenge: 'webAuthnChallenge',
             },
             cookie: { attributes: { HttpOnly: true, Path: '/' } },
-            changePassword: disabled,
-            forgotPassword: disabled,
-            login: disabled,
-            resetPassword: disabled,
+            passwords: disabled,
+            login: { handler: (user) => user, expires: 60 },
             signup: disabled,
             webAuthn: {
               enabled: true,

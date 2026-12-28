@@ -172,7 +172,12 @@ describe('beforeLookup()', () => {
         statusCode: 400,
       })
 
-      options[method] = { ...options[method], enabled: false }
+      if (method === 'login') {
+        options.passwords = { enabled: false }
+      } else {
+        options[method] = { ...options[method], enabled: false }
+      }
+
       expect(await send(method, { username })).toMatchObject({
         errorCode: 'flow_not_enabled',
       })

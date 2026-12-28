@@ -150,12 +150,6 @@ interface ForgotPasswordFlowOptions<TUser = UserType> {
 
 interface LoginFlowOptions<TUser = UserType> {
   /**
-   * Allow users to login with a username and password. Defaults to true.
-   * Needs to be explicitly set to false to disable the flow. Passkey logins are
-   * controlled by `webAuthn.enabled`
-   */
-  enabled?: boolean
-  /**
    * Called before dbAuth looks for the user. Throw an error to stop the login, for
    * example when there have been too many attempts. `logIn()` returns the message.
    *
@@ -181,7 +175,6 @@ interface LoginFlowOptions<TUser = UserType> {
     usernameOrPasswordMissing?: string
     usernameNotFound?: string
     incorrectPassword?: string
-    flowNotEnabled?: string
   }
   /**
    * How long a user will remain logged in, in seconds
@@ -364,7 +357,15 @@ export interface DbAuthHandlerOptions<
   /**
    * Object containing login options
    */
-  login: LoginFlowOptions<TUser> | { enabled: false }
+  login: LoginFlowOptions<TUser>
+  /**
+   * Set `enabled` to `false` to turn off everything that uses a password: login,
+   * signup with a password, forgot, reset and change password, and confirming who
+   * you are with a password. Passkeys and OAuth still work. Defaults to `true`.
+   *
+   * Pass the same object to `OAuthHandler`
+   */
+  passwords?: { enabled?: boolean }
   /**
    * Object containing reset password options
    */
@@ -402,6 +403,21 @@ export interface DbAuthHandlerOptions<
    * so that combination requires listing trusted origins here explicitly.
    */
   trustedOrigins?: string | string[]
+}
+
+/**
+ * The options for an app that doesn't use passwords. The ones that are only about
+ * passwords can be left out
+ */
+export interface DbAuthHandlerOptionsWithoutPasswords<
+  TUser = UserType,
+  TUserAttributes = Record<string, unknown>,
+  TDb extends object = Record<string, unknown>,
+> extends Omit<
+  DbAuthHandlerOptions<TUser, TUserAttributes, TDb>,
+  'passwords' | 'forgotPassword' | 'resetPassword' | 'changePassword'
+> {
+  passwords: { enabled: false }
 }
 
 export interface SignupHandlerOptions<TUserAttributes> {
@@ -453,6 +469,18 @@ export type AuthMethodNames =
   | 'webAuthnSignup'
   | 'webAuthnSignupOptions'
   | 'validateResetToken'
+
+// The methods that are refused when passwords are turned off. `signup` is only for
+// signups with a password. `webAuthnSignup` is for the ones with a passkey
+const PASSWORD_METHODS: AuthMethodNames[] = [
+  'changePassword',
+  'confirmPassword',
+  'forgotPassword',
+  'login',
+  'resetPassword',
+  'signup',
+  'validateResetToken',
+]
 
 type Params = AuthenticationResponseJSON &
   RegistrationResponseJSON & {
@@ -621,9 +649,13 @@ export class DbAuthHandler<
   constructor(
     event: APIGatewayProxyEvent | Request,
     _context: LambdaContext, // @TODO:
-    options: DbAuthHandlerOptions<TUser, TUserAttributes, TDb>,
+    options:
+      | DbAuthHandlerOptions<TUser, TUserAttributes, TDb>
+      | DbAuthHandlerOptionsWithoutPasswords<TUser, TUserAttributes, TDb>,
   ) {
-    this.options = options
+    // The options that can be missing are only read by `PASSWORD_METHODS`, and
+    // `invoke()` refuses those when passwords are turned off
+    this.options = options as DbAuthHandlerOptions<TUser, TUserAttributes, TDb>
     this.event = event
     this.httpMethod = isFetchApiRequest(event) ? event.method : event.httpMethod
 
@@ -642,9 +674,7 @@ export class DbAuthHandler<
     this.allowedUserFields =
       this.options.allowedUserFields || DEFAULT_ALLOWED_USER_FIELDS
 
-    this.sessionExpiresDate = createExpiresAtDate(
-      (this.options.login as LoginFlowOptions).expires,
-    )
+    this.sessionExpiresDate = createExpiresAtDate(this.options.login.expires)
 
     // Note that we handle these headers differently in functions/graphql.ts
     // because it's handled by graphql-yoga, so we map the cors config to yoga config
@@ -754,6 +784,10 @@ export class DbAuthHandler<
         )
       ) {
         throw new DbAuthError.UntrustedOriginError()
+      }
+
+      if (!this._passwordsEnabled() && PASSWORD_METHODS.includes(method)) {
+        throw new DbAuthError.FlowNotEnabledError('Passwords are not enabled')
       }
 
       // call whatever auth method was requested and return the body and headers
@@ -1035,15 +1069,6 @@ export class DbAuthHandler<
   }
 
   async login(): Promise<AuthMethodOutput> {
-    const { enabled = true } = this.options.login
-
-    if (!enabled) {
-      throw new DbAuthError.FlowNotEnabledError(
-        (this.options.login as LoginFlowOptions)?.errors?.flowNotEnabled ||
-          `Login flow is not enabled`,
-      )
-    }
-
     const { username, password } = this.normalizedRequest.jsonBody || {}
     const dbUser = await this._verifyUser(username, password)
     const handlerUser = await this._callLoginHandler(dbUser)
@@ -1059,10 +1084,8 @@ export class DbAuthHandler<
   // Lets the app stop a login before the user is looked up. Passkey logins don't
   // have a username
   async _callLoginBeforeLookup(username?: string) {
-    const { beforeLookup } = this.options.login as Partial<LoginFlowOptions>
-
     try {
-      await beforeLookup?.({ username })
+      await this.options.login.beforeLookup?.({ username })
     } catch (e) {
       throw new DbAuthError.LoginRejectedError(
         e instanceof Error ? e.message : String(e),
@@ -1075,13 +1098,7 @@ export class DbAuthHandler<
   async _callLoginHandler(
     user: Record<string, any>,
   ): Promise<Record<string, any>> {
-    const { handler } = this.options.login as Partial<LoginFlowOptions>
-
-    // `_validateOptions` makes sure there is a handler, unless username/password
-    // logins are turned off. Then it's optional, and passkey logins still work
-    if (!handler) {
-      return user
-    }
+    const { handler } = this.options.login as LoginFlowOptions
 
     let handlerUser: Awaited<ReturnType<typeof handler>>
 
@@ -1591,13 +1608,6 @@ export class DbAuthHandler<
   // Verifies the password of the logged in user. Does the same as
   // `webAuthnConfirm` for users who have a password
   async confirmPassword(): Promise<AuthMethodOutput> {
-    const loginOptions = this.options.login
-
-    // Someone who can't log in with a password can't confirm with it either
-    if (loginOptions.enabled === false) {
-      throw new DbAuthError.FlowNotEnabledError('Login flow is not enabled')
-    }
-
     const { password } = this.normalizedRequest.jsonBody || {}
 
     if (typeof password !== 'string' || password.trim() === '') {
@@ -2063,13 +2073,13 @@ export class DbAuthHandler<
   }
 
   async _canLogInWithoutPasskey(currentUser: Record<string, any>) {
-    const { authFields, login } = this.options
+    const { authFields } = this.options
     // The caller has already checked that WebAuthn is enabled
     const webAuthnOptions = this.options.webAuthn as WebAuthnFlowOptions<TUser>
 
     const user = await this._findFullUser(currentUser)
 
-    if (login.enabled !== false && user?.[authFields.hashedPassword]) {
+    if (this._passwordsEnabled() && user?.[authFields.hashedPassword]) {
       return true
     }
 
@@ -2265,28 +2275,23 @@ export class DbAuthHandler<
       throw new DbAuthError.NoSessionSecretError()
     }
 
-    // must have an expiration time set for the session cookie
+    // The types don't allow `enabled`, but ignoring it would let users log in with
+    // a password in an app that is meant to refuse it
     if (
-      this.options?.login?.enabled !== false &&
-      !this.options?.login?.expires
+      this.options?.login &&
+      'enabled' in this.options.login &&
+      this.options.login.enabled === false
     ) {
-      throw new DbAuthError.NoSessionExpirationError()
+      throw new DbAuthError.LoginEnabledOptionError()
     }
 
-    // sessions in the database always have an expiration time, and there are other
-    // ways to log in than with a username and password
-    if (
-      this.options?.sessions &&
-      !(this.options.login as Partial<LoginFlowOptions>)?.expires
-    ) {
+    // must have an expiration time set for the session cookie
+    if (!this.options?.login?.expires) {
       throw new DbAuthError.NoSessionExpirationError()
     }
 
     // must have a login handler to actually log a user in
-    if (
-      this.options?.login?.enabled !== false &&
-      !this.options?.login?.handler
-    ) {
+    if (!this.options.login.handler) {
       throw new DbAuthError.NoLoginHandlerError()
     }
 
@@ -2300,6 +2305,7 @@ export class DbAuthHandler<
 
     // must have a forgot password handler to define how to notify user of reset token
     if (
+      this._passwordsEnabled() &&
       this.options?.forgotPassword?.enabled !== false &&
       !this.options?.forgotPassword?.handler
     ) {
@@ -2308,6 +2314,7 @@ export class DbAuthHandler<
 
     // must have a reset password handler to define what to do with user once password changed
     if (
+      this._passwordsEnabled() &&
       this.options?.resetPassword?.enabled !== false &&
       !this.options?.resetPassword?.handler
     ) {
@@ -2317,6 +2324,7 @@ export class DbAuthHandler<
     // must have a change password handler to define what to do with user once
     // password changed
     if (
+      this._passwordsEnabled() &&
       this.options?.changePassword &&
       this.options.changePassword.enabled !== false &&
       !this.options.changePassword.handler
@@ -2341,6 +2349,10 @@ export class DbAuthHandler<
     ) {
       throw new DbAuthError.MissingWebAuthnConfigError()
     }
+  }
+
+  _passwordsEnabled() {
+    return this.options.passwords?.enabled !== false
   }
 
   // Save challenge string for WebAuthn
@@ -2532,15 +2544,13 @@ export class DbAuthHandler<
       password.trim() === ''
     ) {
       throw new DbAuthError.UsernameAndPasswordRequiredError(
-        (this.options.login as LoginFlowOptions)?.errors
-          ?.usernameOrPasswordMissing,
+        this.options.login.errors?.usernameOrPasswordMissing,
       )
     }
 
     await this._callLoginBeforeLookup(username)
 
-    const usernameMatchFlowOption = (this.options.login as LoginFlowOptions)
-      ?.usernameMatch
+    const usernameMatchFlowOption = this.options.login.usernameMatch
     const findUniqueUserMatchCriteriaOptions =
       this._getUserMatchCriteriaOptions(username, usernameMatchFlowOption)
     let user
@@ -2557,7 +2567,7 @@ export class DbAuthHandler<
     if (!user) {
       throw new DbAuthError.UserNotFoundError(
         username,
-        (this.options.login as LoginFlowOptions)?.errors?.usernameNotFound,
+        this.options.login.errors?.usernameNotFound,
       )
     }
 
@@ -2612,7 +2622,7 @@ export class DbAuthHandler<
 
     throw new DbAuthError.IncorrectPasswordError(
       user[this.options.authFields.username] as string,
-      (this.options.login as LoginFlowOptions)?.errors?.incorrectPassword,
+      this.options.login.errors?.incorrectPassword,
     )
   }
 
@@ -2869,7 +2879,7 @@ export class DbAuthHandler<
 
         throw new DbAuthError.IncorrectPasswordError(
           passwordUser[this.options.authFields.username],
-          (this.options.login as LoginFlowOptions)?.errors?.incorrectPassword,
+          this.options.login.errors?.incorrectPassword,
         )
       },
     })

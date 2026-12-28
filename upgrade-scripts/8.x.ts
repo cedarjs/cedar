@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import util from 'node:util'
 
 import { parseSync, Visitor } from 'oxc-parser'
+import type { ObjectExpression } from 'oxc-parser'
 
 import { getPaths } from '@cedarjs/project-config'
 
@@ -664,6 +665,80 @@ function hasWebAuthnExpires(filePath: string, code: string) {
   return found
 }
 
+/** Finds dbAuth functions that have the `login.enabled` option */
+async function findLoginEnabledOptions() {
+  const files: string[] = []
+
+  if (!fs.existsSync(projectPaths.api.src)) {
+    return files
+  }
+
+  for await (const file of fs.promises.glob(apiFunctionPatterns, {
+    cwd: projectPaths.api.src,
+    exclude,
+  })) {
+    const filePath = path.join(projectPaths.api.src, file)
+    const code = await fs.promises.readFile(filePath, 'utf8')
+
+    if (
+      /\b(DbAuth|OAuth)Handler\b/.test(code) &&
+      hasLoginEnabled(filePath, code)
+    ) {
+      files.push(
+        path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
+      )
+    }
+  }
+
+  return files.sort()
+}
+
+/**
+ * Tells if `code` has an object like `login: { enabled: false }`, or like
+ * `login: loginOptions`, where `loginOptions` is a variable in the same file that
+ * has `enabled` in it
+ */
+function hasLoginEnabled(filePath: string, code: string) {
+  const loginVariables = new Set<string>()
+  const variablesWithEnabled = new Set<string>()
+  let found = false
+
+  const hasEnabled = (properties: ObjectExpression['properties']) =>
+    properties.some(
+      (property) =>
+        property.type === 'Property' &&
+        property.key.type === 'Identifier' &&
+        property.key.name === 'enabled',
+    )
+
+  const visitor = new Visitor({
+    VariableDeclarator(node) {
+      if (
+        node.id.type === 'Identifier' &&
+        node.init?.type === 'ObjectExpression' &&
+        hasEnabled(node.init.properties)
+      ) {
+        variablesWithEnabled.add(node.id.name)
+      }
+    },
+    Property(node) {
+      if (node.key.type !== 'Identifier' || node.key.name !== 'login') {
+        return
+      }
+
+      if (node.value.type === 'ObjectExpression') {
+        found ||= hasEnabled(node.value.properties)
+      } else if (node.value.type === 'Identifier') {
+        loginVariables.add(node.value.name)
+      }
+    },
+  })
+
+  visitor.visit(parseSync(filePath, code).program)
+
+  return found || !loginVariables.isDisjointFrom(variablesWithEnabled)
+}
+
 /**
  * Finds the live query listener `setup-live-queries` generated, if the keys it
  * invalidates for single records don't start with the name of the GraphQL type.
@@ -1018,6 +1093,24 @@ async function main() {
         'cookie, which dbAuth does not use. Your auth function fails\n' +
         'type-check until it is removed. Keep `login.expires`, which sets how\n' +
         'long users stay logged in.',
+    ])
+  }
+
+  const loginEnabledFiles = await findLoginEnabledOptions()
+
+  if (loginEnabledFiles.length > 0) {
+    warn('Removed dbAuth option: login.enabled', [
+      'Found `login.enabled` in: ' + loginEnabledFiles.join(', '),
+      'If it is `false`, dbAuth throws an error, and nobody can log in.\n' +
+        'Replace it with this option for `DbAuthHandler`, and for\n' +
+        '`OAuthHandler` if you use it:\n\n' +
+        '    passwords: { enabled: false },',
+      'It turns off everything that uses a password, also signup, forgot,\n' +
+        'reset and change password. `login` always needs `handler()` and\n' +
+        '`expires`, for the other ways to log in.',
+      'If it is `true`, remove it. Your auth function fails type-check until\n' +
+        'you do.',
+      'See https://cedarjs.com/docs/auth/dbauth#passwordsenabled',
     ])
   }
 

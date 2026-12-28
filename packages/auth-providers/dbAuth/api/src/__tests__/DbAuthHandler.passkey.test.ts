@@ -858,17 +858,12 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       expectLoggedIn(await logInWith(passkey), 1)
     })
 
-    it('is optional when username/password logins are turned off', async () => {
+    it('is called when passwords are turned off', async () => {
       const passkey = await registerPasskey()
-      setLogin({ enabled: false })
-
+      options.passwords = { enabled: false }
       expectLoggedIn(await logInWith(passkey), 1)
-    })
 
-    it('is called when username/password logins are turned off', async () => {
-      const passkey = await registerPasskey()
       setLogin({
-        enabled: false,
         handler: () => {
           throw new Error('You are banned')
         },
@@ -1173,7 +1168,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       })
 
       it('is kept when the password can not be used to log in', async () => {
-        options.login = { enabled: false }
+        options.passwords = { enabled: false }
         const passkey = await registerPasskey()
         db.user.records[0].hashedPassword = 'hash'
 
@@ -1718,10 +1713,10 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       expect(noPassword.body.error).toMatch('does not have a password')
       expect(noPassword.body.errorCode).toBe('password_not_set')
 
-      options.login = { enabled: false }
-      const noLogin = await confirmPassword(logInAs(1), PASSWORD)
-      expect(noLogin.body.error).toBe('Login flow is not enabled')
-      expect(noLogin.setCookies).toEqual([])
+      options.passwords = { enabled: false }
+      const noPasswords = await confirmPassword(logInAs(1), PASSWORD)
+      expect(noPasswords.body.error).toBe('Passwords are not enabled')
+      expect(noPasswords.setCookies).toEqual([])
     })
 
     describe('with isConfirmed()', () => {
@@ -1912,6 +1907,14 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         ),
       ])
     }
+
+    it('works when passwords are turned off', async () => {
+      options.passwords = { enabled: false }
+      const passkey = new SoftwarePasskey()
+
+      expect((await signUpWith(passkey)).statusCode).toBe(201)
+      expect((await logInWith(passkey)).statusCode).toBe(200)
+    })
 
     it('calls signup.beforeLookup() each time the username is checked', async () => {
       const beforeLookup = vi.fn()

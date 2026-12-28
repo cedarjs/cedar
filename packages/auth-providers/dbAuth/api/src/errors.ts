@@ -64,6 +64,18 @@ export class NoLoginHandlerError extends Error {
   }
 }
 
+export class LoginEnabledOptionError extends Error {
+  constructor() {
+    super(
+      'dbAuth has no `login.enabled` option. To turn off everything that uses a ' +
+        'password, set `passwords: { enabled: false }`. `login.handler()` and ' +
+        '`login.expires` are still required, for passkeys and OAuth. See ' +
+        'https://cedarjs.com/docs/auth/dbauth#passwordsenabled',
+    )
+    this.name = 'LoginEnabledOptionError'
+  }
+}
+
 export class NoSignupHandlerError extends Error {
   constructor() {
     super('dbAuth requires a signup handler in order to create new users')

@@ -493,24 +493,12 @@ describe('dbAuth', () => {
       ).toThrow(dbAuthError.NoLoginHandlerError)
     })
 
-    it('does not throw an error if no login.handler option but login.enabled set to false', () => {
-      expect(
-        () =>
-          new DbAuthHandler(event, context, {
-            login: {
-              enabled: false,
-            },
-            resetPassword: {
-              handler: () => {},
-            },
-            signup: {
-              handler: () => {},
-            },
-            forgotPassword: {
-              handler: () => {},
-            },
-          }),
-      ).not.toThrow(dbAuthError.NoLoginHandlerError)
+    it('throws an error if login.enabled is set to false', () => {
+      options.login.enabled = false
+
+      expect(() => new DbAuthHandler(event, context, options)).toThrow(
+        'passwords: { enabled: false }',
+      )
     })
 
     it('throws an error if changePassword is set without a handler', () => {
@@ -1550,45 +1538,6 @@ describe('dbAuth', () => {
   })
 
   describe('login', () => {
-    it('throws default error when not enabled', async () => {
-      event.body = JSON.stringify({
-        username: 'rob@cedarjs.com',
-        password: 'password',
-        name: 'Rob',
-      })
-      options.login.enabled = false
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-
-      try {
-        await dbAuth.login()
-      } catch (e) {
-        expect(e.message).toEqual('Login flow is not enabled')
-      }
-      expect.assertions(1)
-    })
-
-    it('throws custom error when not enabled and message provided', async () => {
-      event.body = JSON.stringify({
-        username: 'rob@cedarjs.com',
-        password: 'password',
-        name: 'Rob',
-      })
-      options.login.enabled = false
-      options.login.errors = {
-        ...options.signup.errors,
-        flowNotEnabled: 'Custom flow not enabled error',
-      }
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-
-      try {
-        await dbAuth.login()
-      } catch (e) {
-        expect(e.message).toEqual('Custom flow not enabled error')
-      }
-      expect.assertions(1)
-    })
     it('throws an error if username is not found', async () => {
       delete options.signup.usernameMatch
       delete options.login.usernameMatch

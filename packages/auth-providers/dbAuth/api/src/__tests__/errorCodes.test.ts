@@ -180,7 +180,7 @@ describe('the error code in the response', () => {
     options.login = { expires: 60, handler: () => ({}) }
     expect(await send(login)).toMatchObject({ errorCode: 'failed' })
 
-    options.login = { enabled: false }
+    options.passwords = { enabled: false }
     expect(await send(login)).toMatchObject({ errorCode: 'flow_not_enabled' })
   })
 

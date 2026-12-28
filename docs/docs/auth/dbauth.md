@@ -157,17 +157,31 @@ The `signup` and `forgotPassword` handlers return to the client whatever data is
 
 `allowedUserFields` is defaulted to `id` and `email` but you can add any property on `user` to that list.
 
-### login.enabled
+### passwords.enabled
 
-Allow users to log in with a username and password. Defaults to true. Needs to be explicitly set to false to disable the flow.
+Set this to `false` if your users only log in with passkeys or [OAuth](#oauth). Defaults to `true`.
 
 ```javascript
-login: {
+passwords: {
   enabled: false
+},
+// Used for passkeys and OAuth
+login: {
+  handler: (user) => user,
+  expires: 60 * 60 * 24 * 365,
+},
+signup: {
+  handler: ({ username, hashedPassword, salt, passkey }) => {
+    // ...
+  },
 }
 ```
 
-Passkey and [OAuth](#oauth) logins still work when this is `false`. You can still pass a [`login.handler()`](#loginhandler), and it's then called for those logins.
+dbAuth then refuses everything that uses a password: logging in, signing up with a password, forgot, reset and change password, and [confirming who you are](#confirming-who-the-user-is) with a password. Leave out the `forgotPassword`, `resetPassword` and `changePassword` options. In TypeScript, the type for these options is `DbAuthHandlerOptionsWithoutPasswords`.
+
+If you use OAuth, pass the same `passwords` object to `OAuthHandler`. A password then doesn't count as a way to log in, so users can't unlink their last provider.
+
+Users can't get back into their account with the forgot password flow, so give them some other way if they lose their passkey. The generated login and signup pages have password fields that you have to remove.
 
 ### login.beforeLookup()
 
@@ -1732,6 +1746,7 @@ return await oauthHandler.invoke()
 | `basePath?`             | Defaults to `/auth/oauth`.                                                                                                                                                                                                                                                                      |
 | `redirects`             | `{ afterLogin, afterSignup?, afterLink?, error }`. `afterSignup`/`afterLink` default to `afterLogin`. The error redirect gets `?error=<code>&provider=<name>` appended.                                                                                                                         |
 | `login`                 | The same `login` options that you pass to `DbAuthHandler`. [`login.handler()`](#loginhandler) is called when an existing user logs in. The other options are ignored.                                                                                                                           |
+| `passwords?`            | The same `passwords` that you pass to `DbAuthHandler`. See [`passwords.enabled`](#passwordsenabled).                                                                                                                                                                                            |
 | `signup`                | `{ enabled?, handler }` or `{ enabled: false }` to disable the signup flow entirely.                                                                                                                                                                                                            |
 | `sessionExpires`        | How long the minted session lasts, in seconds. Mirrors `DbAuthHandlerOptions['login'].expires`.                                                                                                                                                                                                 |
 | `identityConfirmation?` | When users have to confirm who they are before they link or unlink an account. Pass the same object as to `DbAuthHandler`. See [Changing When Users Have to Confirm](#changing-when-users-have-to-confirm).                                                                                     |

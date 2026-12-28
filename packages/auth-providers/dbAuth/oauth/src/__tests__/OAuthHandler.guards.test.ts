@@ -21,6 +21,7 @@ import type {
   OAuthHandlerOptions,
   OAuthStrategy,
   OAuthUserInfo,
+  UserType,
 } from '../types'
 
 import { DbMock } from './mockDb'
@@ -576,28 +577,6 @@ describe('OAuthHandler guards', () => {
 
           expect(decryptedSessionFrom(response)?.id).toBe(otherUser.id)
         })
-
-        it('is optional when username/password logins are turned off', async () => {
-          const user = createLinkedUser()
-
-          const response = await callback(flow, { enabled: false })
-
-          expect(decryptedSessionFrom(response)?.id).toBe(user.id)
-        })
-
-        it('is called when username/password logins are turned off', async () => {
-          createLinkedUser()
-
-          expectNotLoggedIn(
-            await callback(flow, {
-              enabled: false,
-              handler: () => {
-                throw new Error('You are banned')
-              },
-            }),
-            'login_rejected',
-          )
-        })
       },
     )
 
@@ -639,6 +618,18 @@ describe('OAuthHandler guards', () => {
             ),
         ).toThrow('OAuthHandler requires a login handler')
       }
+    })
+
+    it('throws an error if login.enabled is set to false', () => {
+      const login = { enabled: false, handler: (user: UserType) => user }
+
+      expect(
+        () =>
+          new OAuthHandler(callbackEvent({ provider: 'mock' }), lambdaContext, {
+            ...baseOptions,
+            login,
+          }),
+      ).toThrow('passwords: { enabled: false }')
     })
   })
 
@@ -1025,7 +1016,7 @@ describe('OAuthHandler guards', () => {
       expect(db.oAuth.records).toHaveLength(0)
     })
 
-    it('refuses to unlink the last identity when password logins are disabled', async () => {
+    it('refuses to unlink the last identity when passwords are turned off', async () => {
       const user = db.user.create({
         data: { email: 'me@example.com', hashedPassword: 'hashed' },
       })
@@ -1041,7 +1032,7 @@ describe('OAuthHandler guards', () => {
         lambdaContext,
         {
           ...baseOptions,
-          login: { enabled: false },
+          passwords: { enabled: false },
           providers: { mock: mockStrategy() },
         },
       )

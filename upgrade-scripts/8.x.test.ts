@@ -834,6 +834,53 @@ describe('8.x: the dbAuth webAuthn cookie', () => {
   })
 })
 
+describe('8.x: the dbAuth login.enabled option', () => {
+  const TITLE = /Removed dbAuth option: login\.enabled/
+
+  const authFunction = (login: string, before = '') =>
+    'export const handler = async (event, context) => {\n' +
+    `  ${before}\n` +
+    '  const authHandler = new DbAuthHandler(event, context, {\n' +
+    '    changePassword: { enabled: false },\n' +
+    `    login: ${login},\n` +
+    '  })\n\n' +
+    '  return await authHandler.invoke()\n' +
+    '}\n'
+
+  test('reports it in the options and in a variable', () => {
+    const { status, stdout, stderr } = runWithFiles({
+      'api/src/functions/auth.ts': authFunction('{ enabled: false }'),
+      'api/src/functions/auth2.ts': authFunction(
+        'loginOptions',
+        "const loginOptions: DbAuthHandlerOptions['login'] = { enabled: false }",
+      ),
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.match(stdout, TITLE)
+    assert.match(
+      stdout,
+      /in: api\/src\/functions\/auth\.ts, api\/src\/functions\/auth2\.ts/,
+    )
+  })
+
+  test('reports nothing for the other options that have enabled', () => {
+    const { status, stdout } = runWithFiles({
+      'api/src/functions/auth.ts': authFunction(
+        'loginOptions',
+        'const loginOptions = { expires: 60 }\n' +
+          '  const signupOptions = { enabled: false }',
+      ),
+      'api/src/lib/other.ts':
+        'export const options = { login: { enabled: false } }\n',
+    })
+
+    assert.equal(status, 0)
+    assert.doesNotMatch(stdout, TITLE)
+  })
+})
+
 describe('8.x: confirming who the user is for dbAuth', () => {
   const TITLE = /dbAuth users have to confirm who they are to add a passkey/
 
