@@ -1106,8 +1106,8 @@ async function main() {
         '`OAuthHandler` if you use it:\n\n' +
         '    passwords: { enabled: false },',
       'It turns off everything that uses a password, also signup, forgot,\n' +
-        'reset and change password. `login` always needs `handler()` and\n' +
-        '`expires`, for the other ways to log in.',
+        'reset and change password. `login` always needs `handler()`, and for\n' +
+        '`DbAuthHandler` also `expires`, for the other ways to log in.',
       'If it is `true`, remove it. Your auth function fails type-check until\n' +
         'you do.',
       'See https://cedarjs.com/docs/auth/dbauth#passwordsenabled',
