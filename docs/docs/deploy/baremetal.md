@@ -390,7 +390,7 @@ You should see something like:
 ```json
 {
   "data": {
-    "redwood": {
+    "cedar": {
       "version": "1.0.0"
     }
   }
