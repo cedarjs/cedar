@@ -1,3 +1,7 @@
+import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 
 const { getPrismaDatasourceProvider } = vi.hoisted(() => ({
@@ -228,6 +232,109 @@ describe('checkTestDatabaseIdentity', () => {
     expect(() =>
       checkTestDatabaseIdentity('file:./db/test.db', 'file:./db/dev.db', false),
     ).not.toThrow()
+  })
+
+  describe('SQLite file identity', () => {
+    let directory: string
+    let main: string
+    let test: string
+
+    beforeEach(() => {
+      directory = fs.mkdtempSync(path.join(os.tmpdir(), 'cedar-sqlite-'))
+      main = path.join(directory, 'dev.db')
+      test = path.join(directory, 'test.db')
+      return () => fs.rmSync(directory, { recursive: true, force: true })
+    })
+
+    it('rejects a hard link to the app database', () => {
+      fs.writeFileSync(main, '')
+      fs.linkSync(main, test)
+
+      expect(() =>
+        checkTestDatabaseIdentity(`file:${test}`, `file:${main}`, false),
+      ).toThrow(/same database as DATABASE_URL/)
+    })
+
+    it('protects the filename trimmed by the SQLite adapter', () => {
+      fs.writeFileSync(main, '')
+      expect(() =>
+        checkTestDatabaseIdentity(`file:${main}`, `file:${main} `, false),
+      ).toThrow(/same database as DATABASE_URL/)
+    })
+
+    it('refuses whitespace around the test filename', () => {
+      expect(() =>
+        checkTestDatabaseIdentity(`file:${test} `, `file:${main}`, false),
+      ).toThrow(/whitespace/)
+    })
+
+    it.skipIf(process.platform === 'win32')(
+      'protects a literal query suffix in the SQLite adapter filename',
+      () => {
+        const filename = main + '?connection_limit=1'
+        fs.writeFileSync(filename, '')
+        fs.linkSync(filename, test)
+        expect(() =>
+          checkTestDatabaseIdentity(`file:${test}`, `file:${filename}`, false),
+        ).toThrow(/same database as DATABASE_URL/)
+      },
+    )
+
+    it.each([
+      ['existing file', 'dev.db'],
+      ['missing file', 'dev.db'],
+      ['missing directory', 'nested/dev.db'],
+    ])(
+      'rejects a linked directory pointing to the same database (%s)',
+      (state, filename) => {
+        const real = path.join(directory, 'real')
+        const alias = path.join(directory, 'alias')
+        fs.mkdirSync(real)
+        fs.symlinkSync(real, alias, 'junction')
+        const database = path.join(real, filename)
+        if (state === 'existing file') {
+          fs.writeFileSync(database, '')
+        }
+        const url = `file:${path.join(alias, filename)}`
+
+        expect(() =>
+          checkTestDatabaseIdentity(url, `file:${database}`, false),
+        ).toThrow(/same database as DATABASE_URL/)
+      },
+    )
+
+    it('rejects a case alias on a case-insensitive filesystem', ({ skip }) => {
+      fs.writeFileSync(main, '')
+      const alias = path.join(directory, 'DEV.db')
+      if (!fs.existsSync(alias)) {
+        skip()
+      }
+
+      expect(() =>
+        checkTestDatabaseIdentity(`file:${alias}`, `file:${main}`, false),
+      ).toThrow(/same database as DATABASE_URL/)
+    })
+
+    it('allows a separate test file before and after creation', () => {
+      fs.writeFileSync(main, '')
+      const check = () =>
+        checkTestDatabaseIdentity(`file:${test}`, `file:${main}`, false)
+
+      expect(check).not.toThrow()
+      fs.writeFileSync(test, '')
+      expect(check).not.toThrow()
+    })
+
+    it('allows separate files in a directory yet to be created', () => {
+      const folder = path.join(directory, 'nested')
+      expect(() =>
+        checkTestDatabaseIdentity(
+          `file:${path.join(folder, 'test.db')}`,
+          `file:${path.join(folder, 'dev.db')}`,
+          false,
+        ),
+      ).not.toThrow()
+    })
   })
 
   it('redacts credentials in the thrown error message', () => {

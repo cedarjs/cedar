@@ -42,6 +42,45 @@ it('keeps schema and migrations relative to the project config', async () => {
   })
 })
 
+it.each([
+  { rootSchema: 'missing', schemaDir: 'prisma' },
+  { rootSchema: 'file', schemaDir: '.' },
+  { rootSchema: 'directory', schemaDir: 'prisma' },
+])(
+  'finds Prisma defaults with a $rootSchema root schema',
+  async ({ rootSchema, schemaDir }) => {
+    fs.writeFileSync(
+      configPath,
+      'export default { datasource: { url: process.env.DATABASE_URL } }',
+    )
+    fs.mkdirSync(path.join(directory, 'prisma'))
+    fs.writeFileSync(path.join(directory, 'prisma/schema.prisma'), '')
+    const rootPath = path.join(directory, 'schema.prisma')
+    if (rootSchema === 'file') {
+      fs.writeFileSync(rootPath, '')
+    } else if (rootSchema === 'directory') {
+      fs.mkdirSync(rootPath)
+    }
+
+    const { default: config } = await import('../testDatabaseConfig.js')
+
+    expect(config.schema).toBe(path.join(directory, schemaDir, 'schema.prisma'))
+    expect(config.migrations.path).toBe(
+      path.join(directory, schemaDir, 'migrations'),
+    )
+  },
+)
+
+it('requires an explicit schema for a schema directory', async () => {
+  fs.writeFileSync(
+    configPath,
+    'export default { datasource: { url: process.env.DATABASE_URL } }',
+  )
+  fs.mkdirSync(path.join(directory, 'schema.prisma'))
+
+  await expect(import('../testDatabaseConfig.js')).rejects.toThrow(/schema/)
+})
+
 it('refuses a config that changes the URL in the reset process', async () => {
   fs.writeFileSync(
     configPath,

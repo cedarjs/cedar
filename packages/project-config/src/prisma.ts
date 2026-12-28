@@ -51,8 +51,7 @@ export async function loadPrismaConfig(prismaConfigPath: string) {
 
 /**
  * Gets the schema path from Prisma config.
- * Defaults to 'schema.prisma' in the same directory as the config file if not
- * specified.
+ * Prisma looks for schema.prisma beside the config, then in its prisma folder.
  *
  * @param prismaConfigPath - Absolute path to the Prisma configuration file
  * @returns Absolute path to the schema file or directory
@@ -67,8 +66,23 @@ export async function getSchemaPath(prismaConfigPath: string) {
       : path.resolve(configDir, config.schema)
   }
 
-  // Default to schema.prisma in the same directory as the config
-  return path.join(configDir, 'schema.prisma')
+  // Only an explicit schema path can point to a directory.
+  const rootSchema = path.join(configDir, 'schema.prisma')
+  const nestedSchema = path.join(configDir, 'prisma', 'schema.prisma')
+  const root = fs.statSync(rootSchema, { throwIfNoEntry: false })
+  if (root?.isFile()) {
+    return rootSchema
+  }
+  if (fs.statSync(nestedSchema, { throwIfNoEntry: false })?.isFile()) {
+    return nestedSchema
+  }
+  if (root) {
+    throw new Error(
+      `Expected a schema file at ${rootSchema} or ${nestedSchema}`,
+    )
+  }
+
+  return rootSchema
 }
 
 /**
