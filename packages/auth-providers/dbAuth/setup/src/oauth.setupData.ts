@@ -160,6 +160,7 @@ model UserCredential {
   transports String?
   counter    BigInt
   aaguid     String?
+  name       String?
   createdAt  DateTime @default(now())
 }
 ${OAUTH_MODEL}${USER_SESSION_MODEL}`)
@@ -302,6 +303,7 @@ export function webAuthnOauthNotes() {
     '    transports String?',
     '    counter    BigInt',
     '    aaguid     String?',
+    '    name       String?',
     '    createdAt  DateTime @default(now())',
     '  }',
     ...schemaNotes(),

@@ -418,6 +418,7 @@ export const handler = async (
         transports: 'transports',
         counter: 'counter',
         aaguid: 'aaguid',
+        name: 'name',
       },
       // The Passkeys page shows when each passkey was added. The AAGUID tells
       // which password manager or type of security key a passkey is in

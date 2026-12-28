@@ -49,6 +49,7 @@ model UserCredential {
   transports String?
   counter    BigInt
   aaguid     String?
+  name       String?
   createdAt  DateTime @default(now())
 }
 ${USER_SESSION_MODEL}`)
@@ -83,6 +84,7 @@ export const notes = [
   '    transports String?',
   '    counter    BigInt',
   '    aaguid     String?',
+  '    name       String?',
   '    createdAt  DateTime @default(now())',
   '  }',
   ...userSessionNotes,

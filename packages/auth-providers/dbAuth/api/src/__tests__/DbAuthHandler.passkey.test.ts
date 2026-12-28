@@ -999,6 +999,84 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       ])
     })
 
+    describe('naming a passkey', () => {
+      const rename = (browser: Browser, id: unknown, name: unknown) => {
+        return browser.send({
+          method: 'POST',
+          body: { method: 'webAuthnRenameCredential', id, name },
+        })
+      }
+
+      beforeEach(() => {
+        const webAuthn = options.webAuthn as WebAuthnOptions
+        webAuthn.credentialFields.name = 'label'
+      })
+
+      it('saves the name, and removes it when it is empty', async () => {
+        const passkey = await registerPasskey()
+        const browser = logInAs(1)
+
+        const response = await rename(browser, passkey.id, ' Pixel ')
+
+        expect(response.body).toBe(true)
+        expect(response.statusCode).toBe(200)
+        expect(db.userCredential.records[0].label).toBe('Pixel')
+        expect((await list(browser)).body).toMatchObject([
+          { id: passkey.id, name: 'Pixel' },
+        ])
+
+        await rename(browser, passkey.id, ' ')
+
+        expect(db.userCredential.records[0].label).toBeNull()
+      })
+
+      it("does not rename another user's passkey", async () => {
+        const passkey = await registerPasskey(2)
+        await registerPasskey(1)
+
+        const response = await rename(logInAs(1), passkey.id, 'Pixel')
+
+        expect(response.statusCode).toBe(400)
+        expect(response.body.errorCode).toBe('passkey_not_found')
+        expect(db.userCredential.records[0].label).toBeUndefined()
+      })
+
+      it.each([
+        [{ not: '' }, 'Pixel', 'Missing Id in request'],
+        ['id', undefined, 'at most 100 characters'],
+        ['id', { set: 'Pixel' }, 'at most 100 characters'],
+        ['id', 'x'.repeat(101), 'at most 100 characters'],
+      ])('rejects the id %j with the name %j', async (id, name, error) => {
+        await registerPasskey()
+
+        const response = await rename(logInAs(1), id, name)
+
+        expect(response.statusCode).toBe(400)
+        expect(response.body.error).toMatch(error)
+        expect(db.userCredential.records[0].label).toBeUndefined()
+      })
+
+      it('requires a logged in user', async () => {
+        const passkey = await registerPasskey()
+
+        const response = await rename(new Browser(), passkey.id, 'Pixel')
+
+        expect(response.statusCode).toBe(400)
+        expect(response.body.error).toMatch('without being logged in')
+      })
+
+      it('says what to do when the app has no field for the name', async () => {
+        const webAuthn = options.webAuthn as WebAuthnOptions
+        delete webAuthn.credentialFields.name
+        const passkey = await registerPasskey()
+
+        const response = await rename(logInAs(1), passkey.id, 'Pixel')
+
+        expect(response.statusCode).toBe(400)
+        expect(response.body.error).toMatch('webAuthn.credentialFields')
+      })
+    })
+
     it('requires a logged in user', async () => {
       const passkey = await registerPasskey()
 
