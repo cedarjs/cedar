@@ -57,18 +57,22 @@ const template = fs.readFileSync(
 const baseTemplate = renderAuthTemplate(template, {
   webAuthn: false,
   oauth: false,
+  emailLinks: false,
 })
 const webAuthnTemplate = renderAuthTemplate(template, {
   webAuthn: true,
   oauth: false,
+  emailLinks: false,
 })
 const oauthTemplate = renderAuthTemplate(template, {
   webAuthn: false,
   oauth: true,
+  emailLinks: false,
 })
 const webAuthnOauthTemplate = renderAuthTemplate(template, {
   webAuthn: true,
   oauth: true,
+  emailLinks: false,
 })
 
 function render(template: string, providers: OAuthProviderName[]) {

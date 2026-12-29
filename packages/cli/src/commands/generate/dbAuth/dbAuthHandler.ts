@@ -31,8 +31,10 @@ import {
  * route, since a route to a page that doesn't exist breaks the build
  */
 function routesFor({
+  emailLinks,
   skipChange,
   skipDevices,
+  skipEmailLink,
   skipForgot,
   skipLogin,
   skipPasskeys,
@@ -41,8 +43,10 @@ function routesFor({
   webauthn,
 }: Pick<
   DbAuthFilesOptions,
+  | 'emailLinks'
   | 'skipChange'
   | 'skipDevices'
+  | 'skipEmailLink'
   | 'skipForgot'
   | 'skipLogin'
   | 'skipPasskeys'
@@ -59,6 +63,9 @@ function routesFor({
       `<Route path="/reset-password" page={ResetPasswordPage} name="resetPassword" />`,
     !skipChange &&
       `<Route path="/change-password" page={ChangePasswordPage} name="changePassword" />`,
+    emailLinks &&
+      !skipEmailLink &&
+      `<Route path="/email-link" page={EmailLinkPage} name="emailLink" />`,
     shouldAddDevicesPage(skipDevices) &&
       `<Route path="/devices" page={DevicesPage} name="devices" />`,
     webauthn &&
@@ -89,6 +96,8 @@ export interface DbAuthFilesOptions {
   skipChange?: boolean
   /** The Devices page is only generated when the app saves sessions */
   skipDevices?: boolean
+  /** The Email Link page is only generated when `emailLinks` is `true` */
+  skipEmailLink?: boolean
   skipForgot?: boolean
   skipLogin?: boolean
   /** The Passkeys page is only generated when `webauthn` is `true` */
@@ -97,6 +106,8 @@ export interface DbAuthFilesOptions {
   skipSignup?: boolean
   webauthn?: boolean | null
   oauth?: boolean
+  /** Whether users can log in and sign up with a link in an email */
+  emailLinks?: boolean
   /** Whether users can log in with a password. Defaults to `true` */
   passwords?: boolean
   usernameLabel?: string
@@ -117,11 +128,13 @@ interface DbAuthCtx {
 function getPostInstallMessage({
   isDbAuthSetup,
   hasDevicesPage,
+  hasEmailLinkPage,
   hasPasskeysPage,
   hasPasswords,
 }: {
   isDbAuthSetup: boolean
   hasDevicesPage: boolean
+  hasEmailLinkPage: boolean
   hasPasskeysPage: boolean
   hasPasswords: boolean
 }) {
@@ -144,12 +157,16 @@ function getPostInstallMessage({
         '   ChangePasswordPage is for users who are already logged in. Link to it from\n' +
         '   wherever your app lets users manage their account.\n'
       : '   logged in.\n',
+    hasEmailLinkPage &&
+      '   EmailLinkPage is where users end up when they open a login link. Change\n' +
+        '   routes.home() there too. The link is sent by emailLinkOptions.handler() in\n' +
+        '   your auth function.\n',
     hasDevicesPage &&
       '   DevicesPage is where logged in users see where they are logged in, and log\n' +
         '   out their other devices. Link to it too.\n',
     hasPasskeysPage &&
       '   PasskeysPage is where logged in users add and delete their passkeys. Link to\n' +
-        "   it too, because it's the only way for existing users to get a passkey.\n",
+        '   it too, so that users who already have an account can get a passkey.\n',
     !isDbAuthSetup &&
       "   Oh, and if you haven't already, add the necessary dbAuth functions and\n" +
         '   app setup by running:\n\n' +
@@ -164,6 +181,7 @@ export const files = async ({
   typescript,
   skipChange,
   skipDevices,
+  skipEmailLink,
   skipForgot,
   skipLogin,
   skipPasskeys,
@@ -171,6 +189,7 @@ export const files = async ({
   skipSignup,
   webauthn,
   oauth,
+  emailLinks = false,
   passwords = true,
   usernameLabel,
   passwordLabel,
@@ -182,10 +201,16 @@ export const files = async ({
 
   const oauthEnabled = oauth ?? isOAuthEnabled()
 
-  if (!passwords && !webauthn && !oauthEnabled && !(skipLogin && skipSignup)) {
+  if (
+    !passwords &&
+    !webauthn &&
+    !oauthEnabled &&
+    !emailLinks &&
+    !(skipLogin && skipSignup)
+  ) {
     throw new Error(
       'Passwords are turned off in your auth function, and your app has no other ' +
-        'way to log in. Set up passkeys or OAuth first. See ' +
+        'way to log in. Set up passkeys, OAuth or email links first. See ' +
         'https://cedarjs.com/docs/auth/dbauth#passwordsenabled',
     )
   }
@@ -193,13 +218,14 @@ export const files = async ({
   const templateVars = {
     webauthn,
     oauth: oauthEnabled,
+    emailLinks,
     passwords,
     usernameLowerCase: usernameLabel.toLowerCase(),
     usernameCamelCase: camelCase(usernameLabel),
     usernameTitleCase: titleCase(usernameLabel),
-    usernameFieldComponent: isEmailLabel(usernameLabel)
-      ? 'EmailField'
-      : 'TextField',
+    // Email links are sent to the username
+    usernameFieldComponent:
+      emailLinks || isEmailLabel(usernameLabel) ? 'EmailField' : 'TextField',
     passwordLowerCase: passwordLabel.toLowerCase(),
     passwordCamelCase: camelCase(passwordLabel),
     passwordTitleCase: titleCase(passwordLabel),
@@ -293,6 +319,20 @@ export const files = async ({
     )
   }
 
+  if (emailLinks && !skipEmailLink) {
+    filesList.push(
+      await templateForComponentFile({
+        name: 'EmailLink',
+        suffix: 'Page',
+        extension: typescript ? '.tsx' : '.jsx',
+        webPathSection: 'pages',
+        generator: 'dbAuth',
+        templatePath: 'emailLink.tsx.template',
+        templateVars,
+      }),
+    )
+  }
+
   if (webauthn && !skipPasskeys) {
     filesList.push(
       await templateForComponentFile({
@@ -316,7 +356,11 @@ export const files = async ({
         webPathSection: 'pages',
         generator: 'dbAuth',
         templatePath: 'signup.tsx.template',
-        templateVars,
+        // With email links, users choose a password or add a passkey on the page
+        // that the link goes to
+        templateVars: emailLinks
+          ? { ...templateVars, passwords: false, webauthn: false }
+          : templateVars,
       }),
     )
   }
@@ -369,6 +413,7 @@ const tasks = ({
   typescript,
   skipChange,
   skipDevices,
+  skipEmailLink,
   skipForgot,
   skipLogin,
   skipPasskeys,
@@ -379,6 +424,7 @@ const tasks = ({
   passwordLabel,
 }: DbAuthTasksOptions) => {
   const passwords = arePasswordsEnabled()
+  const emailLinks = areEmailLinksEnabled()
 
   if (!passwords) {
     skipChange = true
@@ -412,7 +458,7 @@ const tasks = ({
                       type: 'input',
                       name: 'username',
                       message: 'What would you like the username label to be:',
-                      default: 'Username',
+                      default: emailLinks ? 'Email' : 'Username',
                     },
                     { enquirer: subCtx.enquirer || ctx.enquirer },
                   )
@@ -511,12 +557,14 @@ const tasks = ({
             typescript,
             skipChange,
             skipDevices,
+            skipEmailLink,
             skipForgot,
             skipLogin,
             skipPasskeys,
             skipReset,
             skipSignup,
             webauthn,
+            emailLinks,
             passwords,
             usernameLabel,
             passwordLabel,
@@ -532,8 +580,10 @@ const tasks = ({
         task: async () => {
           addRoutesToRouterTask(
             routesFor({
+              emailLinks,
               skipChange,
               skipDevices,
+              skipEmailLink,
               skipForgot,
               skipLogin,
               skipPasskeys,
@@ -579,6 +629,7 @@ export const handler = async (
     command: 'generate dbAuth',
     skipChange: yargs.skipChange,
     skipDevices: yargs.skipDevices,
+    skipEmailLink: yargs.skipEmailLink,
     skipForgot: yargs.skipForgot,
     skipLogin: yargs.skipLogin,
     skipPasskeys: yargs.skipPasskeys,
@@ -601,6 +652,7 @@ export const handler = async (
       getPostInstallMessage({
         isDbAuthSetup: isDbAuthSetup(),
         hasDevicesPage: shouldAddDevicesPage(yargs.skipDevices),
+        hasEmailLinkPage: areEmailLinksEnabled() && !yargs.skipEmailLink,
         hasPasskeysPage: Boolean(t.ctx?.hasPasskeysPage),
         hasPasswords: arePasswordsEnabled(),
       }),
@@ -655,14 +707,22 @@ function shouldAddDevicesPage(skipDevices?: boolean) {
  * options for `DbAuthHandler`
  */
 function arePasswordsEnabled() {
-  return !['auth.ts', 'auth.js']
+  return !authFunctionMatches(
+    /^\s*(const\s+)?passwords\s*[:=]\s*\{\s*enabled:\s*false\b/m,
+  )
+}
+
+/** Apps that use email links have an `emailLink` option for `DbAuthHandler` */
+function areEmailLinksEnabled() {
+  return authFunctionMatches(/^\s*emailLink\s*[:,]/m)
+}
+
+function authFunctionMatches(pattern: RegExp) {
+  return ['auth.ts', 'auth.js']
     .map((file) => path.join(getPaths().api.functions, file))
     .some(
       (file) =>
-        fs.existsSync(file) &&
-        /^\s*(const\s+)?passwords\s*[:=]\s*\{\s*enabled:\s*false\b/m.test(
-          fs.readFileSync(file, 'utf-8'),
-        ),
+        fs.existsSync(file) && pattern.test(fs.readFileSync(file, 'utf-8')),
     )
 }
 

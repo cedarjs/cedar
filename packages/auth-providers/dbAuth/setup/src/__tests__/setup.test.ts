@@ -407,6 +407,46 @@ export const handler = createGraphQLHandler({
     },
   )
 
+  describe('email links', () => {
+    const isTTY = process.stdin.isTTY
+
+    afterEach(() => {
+      process.stdin.isTTY = isTTY
+    })
+
+    it.each([
+      { option: true, tty: true, answer: false, asks: false, expected: true },
+      { option: false, tty: true, answer: true, asks: false, expected: false },
+      { option: null, tty: true, answer: true, asks: true, expected: true },
+      { option: null, tty: true, answer: false, asks: true, expected: false },
+      { option: null, tty: false, answer: true, asks: false, expected: false },
+    ])(
+      'only asks when the option is left out and there is a terminal (%j)',
+      async ({ option, tty, answer, asks, expected }) => {
+        process.stdin.isTTY = tty
+        vi.mocked(prompts).mockResolvedValueOnce({ answer })
+        vol.fromJSON({
+          [path.resolve(__dirname, '../../package.json')]:
+            '{ "version": "0.0.0" }',
+        })
+
+        await handler({
+          webauthn: false,
+          emailLinks: option,
+          createUserModel: false,
+          generateAuthPages: false,
+          force: false,
+        })
+
+        expect(prompts).toHaveBeenCalledTimes(asks ? 1 : 0)
+        expect(standardAuthHandler).toHaveBeenCalledExactlyOnceWith(
+          expect.objectContaining({ emailLinks: expected }),
+        )
+        vi.mocked(prompts).mockReset()
+      },
+    )
+  })
+
   describe('One More Thing... message', () => {
     describe('page generation hint', () => {
       it('is not included if page generation was already done as part of the setup process', async () => {

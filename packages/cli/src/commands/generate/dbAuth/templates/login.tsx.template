@@ -1,12 +1,14 @@
-import { useEffect<% if (passwords) { %>, useRef<% } %><% if (webauthn) { %>, useState<% } %> } from 'react'
-<% if (passwords) { %>
+<% const hasForm = passwords || emailLinks %>import { useEffect<% if (hasForm) { %>, useRef<% } %><% if (webauthn || emailLinks) { %>, useState<% } %> } from 'react'
+<% if (emailLinks) { %>
+import { sendEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'<% } %><% if (hasForm) { %>
 import {
   Form,
   Label,
-  ${usernameFieldComponent},
-  PasswordField,
+  ${usernameFieldComponent},<% if (passwords) { %>
+  PasswordField,<% } %>
   Submit,
-  FieldError,
+  FieldError,<% if (passwords && emailLinks) { %>
+  useForm,<% } %>
 } from '@cedarjs/forms'<% } %>
 import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
@@ -19,7 +21,10 @@ import { useAuth } from 'src/auth'
 const WELCOME_MESSAGE = 'Welcome back!'
 <% } %>
 const LoginPage = () => {
-  const { isAuthenticated, <% if (webauthn) { %>client: webAuthn, <% } %>loading<% if (passwords || webauthn) { %>, logIn<% } %> } = useAuth()<% if (webauthn) { %><% if (passwords) { %>
+  const { isAuthenticated, <% if (webauthn) { %>client: webAuthn, <% } %>loading<% if (passwords || webauthn) { %>, logIn<% } %> } = useAuth()<% if (passwords && emailLinks) { %>
+  const formMethods = useForm<Record<string, string>>()<% } %><% if (emailLinks) { %>
+  const [linkPending, setLinkPending] = useState(false)
+  const [linkSentTo, setLinkSentTo] = useState<string>()<% } %><% if (webauthn) { %><% if (hasForm) { %>
   const [passkeyFailures, setPasskeyFailures] = useState(0)
   const [passkeysSupported, setPasskeysSupported] = useState(false)<% } else { %>
   // `undefined` until the browser has answered
@@ -39,7 +44,7 @@ const LoginPage = () => {
   useEffect(() => {
     webAuthn?.isSupported().then(setPasskeysSupported)
   }, [webAuthn])
-<% } %><% if (passwords && webauthn) { %>
+<% } %><% if (hasForm && webauthn) { %>
   // offer the user's passkeys in the browser's autofill, and again after a
   // passkey login that failed
   useEffect(() => {
@@ -59,12 +64,12 @@ const LoginPage = () => {
 
     return () => controller.abort()
   }, [loading, isAuthenticated, passkeyFailures])
-<% } %><% if (passwords) { %>
+<% } %><% if (hasForm) { %>
   const ${usernameCamelCase}Ref = useRef<HTMLInputElement>(null)
   useEffect(() => {
     ${usernameCamelCase}Ref.current?.focus()
   }, [loading])
-
+<% } %><% if (passwords) { %>
   const onSubmit = async (data: Record<string, string>) => {
     const response = await logIn({ username: data.${usernameCamelCase}, password: data.${passwordCamelCase} })
 
@@ -76,7 +81,30 @@ const LoginPage = () => {
       toast.success(<% if (webauthn) { %>WELCOME_MESSAGE<% } else { %>'Welcome back!'<% } %>)
     }
   }
-<% } %><% if (webauthn) { %>
+<% } %><% if (emailLinks) { %>
+  const sendLink = async (email: string) => {
+    setLinkPending(true)
+    const { error } = await sendEmailLink(email)
+    setLinkPending(false)
+
+    if (error) {
+      toast.error(error)
+    } else {
+      setLinkSentTo(email)
+    }
+  }
+<% if (passwords) { %>
+  const onSendLink = async () => {
+    // this doesn't submit the form, so the ${usernameLowerCase} has to be validated here, both
+    // by the form and by the browser
+    if (
+      (await formMethods.trigger('${usernameCamelCase}')) &&
+      ${usernameCamelCase}Ref.current?.reportValidity()
+    ) {
+      await sendLink(formMethods.getValues('${usernameCamelCase}'))
+    }
+  }
+<% } %><% } %><% if (webauthn) { %>
   const onPasskeyLogIn = async () => {
     setPasskeyPending(true)
 
@@ -95,7 +123,7 @@ const LoginPage = () => {
       // users who close the passkey prompt know that they did
       if (response.errorCode !== 'canceled') {
         toast.error(response.error)
-      }<% if (passwords) { %>
+      }<% if (hasForm) { %>
 
       setPasskeyFailures((failures) => failures + 1)<% } %>
     } else {
@@ -124,8 +152,14 @@ const LoginPage = () => {
             </header>
 
             <div className="rw-segment-main">
-              <div className="rw-form-wrapper"><% if (passwords) { %>
-                <Form onSubmit={onSubmit} className="rw-form-wrapper">
+              <div className="rw-form-wrapper"><% if (hasForm) { %>
+                <Form<% if (passwords && emailLinks) { %>
+                  formMethods={formMethods}<% } %>
+                  onSubmit={<% if (passwords) { %>onSubmit<% } else { %>(data: Record<string, string>) =>
+                    sendLink(data.${usernameCamelCase})
+                  <% } %>}
+                  className="rw-form-wrapper"
+                >
                   <Label
                     name="${usernameCamelCase}"
                     className="rw-label"
@@ -148,7 +182,7 @@ const LoginPage = () => {
                   />
 
                   <FieldError name="${usernameCamelCase}" className="rw-field-error" />
-
+<% if (passwords) { %>
                   <Label
                     name="${passwordCamelCase}"
                     className="rw-label"
@@ -182,20 +216,49 @@ const LoginPage = () => {
 
                   <div className="rw-button-group">
                     <Submit className="rw-button rw-button-blue">Login</Submit>
-                  </div>
-                </Form><% } %><% if (webauthn) { %>
+                  </div><% } else { %>
+                  <div className="rw-button-group">
+                    <Submit
+                      className="rw-button rw-button-blue"
+                      disabled={linkPending}
+                    >
+                      Email me a login link
+                    </Submit>
+                  </div><% } %>
+                </Form><% } %><% if (passwords && emailLinks) { %>
+                <div className="rw-button-group">
+                  <button
+                    type="button"
+                    className="rw-button"
+                    onClick={onSendLink}
+                    disabled={linkPending}
+                  >
+                    Email me a login link
+                  </button>
+                </div><% } %><% if (emailLinks) { %>
+                {linkSentTo && (
+                  <p role="status">
+                    We have sent a link to {linkSentTo}. Open it to log in.
+                  </p>
+                )}<% } %><% if (emailLinks && webauthn) { %>
+                {passkeyFailures > 0 && !linkSentTo && (
+                  <p>
+                    No passkey on this device? Get a login link by email
+                    instead.
+                  </p>
+                )}<% } %><% if (webauthn) { %>
                 {passkeysSupported && (
                   <div className="rw-button-group">
                     <button
                       type="button"
-                      className="rw-button<% if (!passwords) { %> rw-button-blue<% } %>"
+                      className="rw-button<% if (!hasForm) { %> rw-button-blue<% } %>"
                       onClick={onPasskeyLogIn}
                       disabled={passkeyPending}
                     >
                       Sign in with a passkey
                     </button>
                   </div>
-                )}<% if (!passwords) { %>
+                )}<% if (!hasForm) { %>
                 {passkeysSupported === false && (
                   <p>This browser doesn&apos;t support passkeys.</p>
                 )}<% } %>

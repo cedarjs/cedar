@@ -29,6 +29,7 @@ const mockFiles: Record<string, string> = {}
 const dbAuthTemplateFiles = [
   'changePassword.tsx.template',
   'devices.tsx.template',
+  'emailLink.tsx.template',
   'forgotPassword.tsx.template',
   'login.tsx.template',
   'passkeys.tsx.template',
@@ -347,6 +348,104 @@ describe('dbAuth', () => {
 
       expect(readPage('LoginPage')).toContain('PasswordField')
       expect(readPage('ForgotPasswordPage')).toBeDefined()
+    })
+  })
+
+  describe('when the app uses email links', () => {
+    const pages = ['LoginPage', 'SignupPage', 'EmailLinkPage', 'PasskeysPage']
+
+    const readPage = (name: string) => {
+      const file = path.join(getPaths().web.pages, `${name}/${name}.tsx`)
+      return fs.existsSync(file) ? fs.readFileSync(file, 'utf-8') : ''
+    }
+
+    const generate = async (options: {
+      passwords: boolean
+      webauthn: boolean
+      emailLink?: string
+      skipEmailLink?: boolean
+    }) => {
+      const { passwords, emailLink = 'emailLink: emailLinkOptions,' } = options
+
+      vol.fromJSON({
+        [path.join(getPaths().api.functions, 'auth.ts')]:
+          `  ${emailLink}\n  passwords: { enabled: ${passwords} },\n`,
+      })
+
+      await dbAuth.handler({
+        typescript: true,
+        usernameLabel: 'epostadress',
+        passwordLabel: 'password',
+        webauthn: options.webauthn,
+        skipEmailLink: options.skipEmailLink,
+        listr2: { silentRendererCondition: true },
+      })
+    }
+
+    it.each([
+      { passwords: true, webauthn: true },
+      { passwords: false, webauthn: false },
+    ])('creates pages that use them for %j', async (options) => {
+      await generate(options)
+
+      expect(pages.map(readPage)).toMatchSnapshot()
+      expect(fs.readFileSync(getPaths().web.routes, 'utf-8')).toContain(
+        '<Route path="/email-link" page={EmailLinkPage} name="emailLink" />',
+      )
+      expect(vi.mocked(console).log.mock.calls.at(-1)?.[0]).toContain(
+        'EmailLinkPage',
+      )
+    })
+
+    it.each([
+      { passwords: true, webauthn: true },
+      { passwords: true, webauthn: false },
+      { passwords: false, webauthn: true },
+      { passwords: false, webauthn: false },
+    ])('only has the fields and buttons that work for %j', async (options) => {
+      const { passwords, webauthn } = options
+      await generate(options)
+
+      const [login, signup, emailLink, passkeys] = pages.map(readPage)
+
+      // The links are sent to the username, whatever its label is
+      expect(login).toContain('<EmailField')
+      expect(login).toContain('sendEmailLink(email)')
+      expect(login.includes('<PasswordField')).toBe(passwords)
+      expect(login.includes('Sign in with a passkey')).toBe(webauthn)
+
+      // The api refuses other signups
+      expect(signup).toContain('sendEmailLink(email)')
+      expect(signup).not.toMatch(/signUp|PasswordField|passkey/)
+
+      // Users who don't want a password have to be able to use a passkey instead
+      expect(emailLink.includes('<PasswordField')).toBe(passwords)
+      expect(emailLink.includes('Sign up with a passkey instead')).toBe(
+        passwords && webauthn,
+      )
+      expect(emailLink.includes('Add a passkey')).toBe(webauthn)
+
+      expect(passkeys.includes('sendEmailLink(email)')).toBe(webauthn)
+    })
+
+    it('skips the page for the link with skipEmailLink', async () => {
+      await generate({ passwords: true, webauthn: false, skipEmailLink: true })
+
+      expect(readPage('EmailLinkPage')).toBe('')
+      expect(fs.readFileSync(getPaths().web.routes, 'utf-8')).not.toContain(
+        'EmailLinkPage',
+      )
+    })
+
+    it('does not use them when the option is commented out', async () => {
+      await generate({
+        passwords: true,
+        webauthn: false,
+        emailLink: '// emailLink: emailLinkOptions,',
+      })
+
+      expect(readPage('EmailLinkPage')).toBe('')
+      expect(readPage('LoginPage')).not.toContain('sendEmailLink')
     })
   })
 

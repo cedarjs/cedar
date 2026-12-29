@@ -8,4 +8,7 @@ export const loginMethods = [
   <% if (oauth) { %>
   'oauth',
   <% } %>
+  <% if (emailLinks) { %>
+  'emailLink',
+  <% } %>
 ]

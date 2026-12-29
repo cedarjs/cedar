@@ -37,6 +37,11 @@ export function builder(yargs: Argv) {
       requiresArg: true,
       type: 'string',
     })
+    .option('email-links', {
+      default: null,
+      description: 'Let users log in and sign up with a link in an email',
+      type: 'boolean',
+    })
     .option('createUserModel', {
       alias: 'u',
       default: null,
@@ -60,6 +65,7 @@ export function builder(yargs: Argv) {
 export interface Args {
   webauthn: boolean | null
   oauth?: OAuthArg
+  emailLinks?: boolean | null
   createUserModel: boolean | null
   generateAuthPages: boolean | null
   force: boolean

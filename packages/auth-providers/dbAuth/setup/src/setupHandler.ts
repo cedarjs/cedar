@@ -7,6 +7,7 @@ import { standardAuthHandler } from '@cedarjs/cli-helpers/auth/setupHelpers'
 import { getGraphqlPath } from '@cedarjs/cli-helpers/project'
 import { requireTTYOrExit } from '@cedarjs/cli-helpers/tty'
 
+import { createEmailLinkModelTask } from './emailLinks.setupData.js'
 import {
   apiPackages as oauthApiPackages,
   configureOAuthProvidersTask,
@@ -49,6 +50,7 @@ import {
 export async function handler({
   webauthn,
   oauth,
+  emailLinks: emailLinksArg,
   createUserModel,
   generateAuthPages,
   force: forceArg,
@@ -64,6 +66,7 @@ export async function handler({
   const webAuthn = await shouldIncludeWebAuthn(webauthn)
   const oauthProviders = parseOAuthProviders(oauth)
   const includeOAuth = oauthProviders.length > 0
+  const emailLinks = await shouldIncludeEmailLinks(emailLinksArg)
   const createDbUserModel = await shouldCreateUserModel(createUserModel)
   const generateDbAuthPages = await shouldGenerateDbAuthPages(generateAuthPages)
 
@@ -138,6 +141,7 @@ export async function handler({
       "import { createAuthDecoder } from '@cedarjs/auth-dbauth-api'",
     webAuthn,
     oauth: includeOAuth,
+    emailLinks,
     webPackages: [
       `@cedarjs/auth-dbauth-web@${version}`,
       ...(webAuthn ? webAuthnWebPackages : []),
@@ -152,6 +156,7 @@ export async function handler({
     extraTasks: [
       webAuthn ? webAuthnExtraTask : extraTask,
       createDbUserModelTask,
+      emailLinks ? createEmailLinkModelTask(oneMoreThing) : undefined,
       createAuthDecoderFunction,
       requireAuthDirectiveTask,
       // `false` is `--no-oauth`
@@ -159,7 +164,7 @@ export async function handler({
         ? configureOAuthProvidersTask(oauthProviders, oneMoreThing)
         : undefined,
       generateDbAuthPages
-        ? generateAuthPagesTask(createDbUserModel)
+        ? generateAuthPagesTask(createDbUserModel, emailLinks)
         : undefined,
     ],
     notes: oneMoreThing,
@@ -185,6 +190,28 @@ async function shouldIncludeWebAuthn(webauthn: boolean | null) {
   }
 
   return webauthn
+}
+
+/**
+ * Prompt the user (unless already specified on the command line) if they want
+ * email links. The answer is no when there's nobody to ask, so that scripts only
+ * have to pass the option if they want them
+ */
+async function shouldIncludeEmailLinks(emailLinks: boolean | null | undefined) {
+  if (emailLinks === null && process.stdin.isTTY) {
+    const emailLinksResponse = await prompts({
+      type: 'confirm',
+      name: 'answer',
+      message:
+        'Let users log in and sign up with a link in an email? Your app has to ' +
+        'be able to send emails. See https://cedarjs.com/docs/auth/dbauth#email-links',
+      initial: false,
+    })
+
+    return Boolean(emailLinksResponse.answer)
+  }
+
+  return Boolean(emailLinks)
 }
 
 /**

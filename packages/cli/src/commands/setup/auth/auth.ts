@@ -115,6 +115,11 @@ export async function builder(yargs: Argv) {
             requiresArg: true,
             type: 'string',
           })
+          .option('email-links', {
+            default: null,
+            description: 'Let users log in and sign up with a link in an email',
+            type: 'boolean',
+          })
           .option('createUserModel', {
             alias: 'u',
             default: null,
@@ -138,6 +143,7 @@ export async function builder(yargs: Argv) {
           // Only records that OAuth is used. The value is free-form text. It's
           // `null` without the option, and `false` for `--no-oauth`
           oauth: args.oauth ? true : undefined,
+          emailLinks: args.emailLinks ?? undefined,
         })
         const handler = await getAuthSetupHandler('@cedarjs/auth-dbauth-setup')
         console.log()

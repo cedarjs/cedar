@@ -954,7 +954,7 @@ async function addDbAuth(
   }
 
   await exec(
-    `${cedarBin} cedar setup auth dbAuth --force --no-webauthn --no-createUserModel --no-generateAuthPages`,
+    `${cedarBin} cedar setup auth dbAuth --force --no-webauthn --no-email-links --no-createUserModel --no-generateAuthPages`,
     [],
     execaOptions,
   )
