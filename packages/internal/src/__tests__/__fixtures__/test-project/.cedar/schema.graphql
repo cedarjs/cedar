@@ -32,20 +32,6 @@ scalar JSONObject
 type Query {
   """Fetches the Cedar root schema."""
   cedar: Cedar
-
-  """Fetches the Cedar root schema."""
-  redwood: Redwood @deprecated(reason: "Use 'cedar' instead.")
-}
-
-type Redwood {
-  """The current user."""
-  currentUser: JSON @deprecated(reason: "Use the Cedar type instead.")
-
-  """The version of Prisma."""
-  prismaVersion: String @deprecated(reason: "Use the Cedar type instead.")
-
-  """The version of CedarJS."""
-  version: String @deprecated(reason: "Use the Cedar type instead.")
 }
 
 scalar Time

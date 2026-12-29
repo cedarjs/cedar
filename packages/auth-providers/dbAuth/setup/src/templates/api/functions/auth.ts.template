@@ -1,11 +1,48 @@
 import type { APIGatewayProxyEvent, Context } from 'aws-lambda'
 
-import { DbAuthHandler } from '@cedarjs/auth-dbauth-api'
+import {
+  DbAuthHandler,
+  PasswordValidationError,
+} from '@cedarjs/auth-dbauth-api'
 import type { DbAuthHandlerOptions, UserType } from '@cedarjs/auth-dbauth-api'
+<% if (oauth) { %>
+import {
+  OAuthHandler,
+  googleProvider,
+  githubProvider,
+} from '@cedarjs/auth-dbauth-oauth'
+<% } %>
 
-import { cookieName } from 'src/lib/auth'
+import { cookieName, sessions } from 'src/lib/auth'
 import { db } from 'src/lib/db'
 
+<% if (oauth) { %>
+// Any request whose path falls under this prefix is routed to the OAuth
+// handler instead of the regular username/password dbAuth handler. This
+// must match the callback URLs registered with each provider below (e.g.
+// `${apiUrl}/auth/oauth/google/callback`).
+const OAUTH_BASE_PATH = '/auth/oauth'
+
+// The base URL of your deployed api side. Used to build the OAuth callback
+// URLs registered with each provider's developer console. Update the
+// production value once you know your deployed URL.
+const apiUrl =
+  process.env.NODE_ENV === 'development'
+    ? 'http://localhost:8911'
+    : 'https://server.com'
+
+const cookieAttributes = {
+  HttpOnly: true,
+  Path: '/',
+  SameSite: 'Lax' as const,
+  Secure: process.env.NODE_ENV !== 'development',
+
+  // If you need to allow other domains (besides the api side) access to
+  // the dbAuth session cookie:
+  // Domain: 'example.com',
+}
+
+<% } %>
 export const handler = async (
   event: APIGatewayProxyEvent,
   context: Context
@@ -17,55 +54,82 @@ export const handler = async (
     // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
     // beforeLookup: async ({ username }) => {},
 
-    // handler() is invoked after verifying that a user was found with the given
-    // username. This is where you can send the user an email with a link to
-    // reset their password.
+    // handler() is only called if there is a user with the given username. This is
+    // where you send them a link to reset their password.
     //
-    // Whatever is returned from this function will be returned from
-    // the `forgotPassword()` function that is destructured from `useAuth()`.
-    // You could use this return value to, for example, show the email
-    // address in a toast message so the user will know it worked and where
-    // to look for the email.
-    //
-    // Note that this return value is sent to the client in *plain text*
-    // so don't include anything you wouldn't want prying eyes to see. The
-    // `user` here has been sanitized to only include the fields listed in
-    // `allowedUserFields` so it should be safe to return as-is.
-    handler: (user, _resetToken) => {
-      // TODO: Send an email/message to the user
-      // The message should include a link to reset their password with the
-      // `resetToken`. The URL should look something like:
-      // `http://localhost:8910/reset-password?resetToken=${resetToken}`
-      // When you implement this, change `_resetToken` to `resetToken` in the
-      // function arguments above.
+    // The browser gets the same answer whether the user exists or not. That's why
+    // errors are only logged on the server, and what you return isn't used. The
+    // `user` only has the fields listed in `allowedUserFields`.
+    handler: (user, resetToken) => {
+      const link = `http://localhost:8910/reset-password?resetToken=${resetToken}`
 
-      return user
+      // TODO: Send the link to the user, for example in an email
+      if (process.env.NODE_ENV !== 'development') {
+        throw new Error('forgotPassword.handler() has to send the reset link')
+      }
+
+      console.log(`Password reset link for user ${user.id}: ${link}`)
     },
 
     // How long the resetToken is valid for, in seconds (default is 24 hours)
     expires: 60 * 60 * 24,
 
     errors: {
-      // for security reasons you may want to be vague here rather than expose
-      // the fact that the email address wasn't found (prevents fishing for
-      // valid email addresses)
-      usernameNotFound: 'Username not found',
       // if the user somehow gets around client validation
       usernameRequired: 'Username is required',
     },
   }
 
+  <% if (emailLinks) { %>
+  const emailLinkOptions: DbAuthHandlerOptions['emailLink'] = {
+    // beforeSend() is called before a link is created. Throw an error in it to stop
+    // it, for example when a visitor has asked for too many links. An address can
+    // only have three unused links, but dbAuth doesn't have any other limits. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeSend: async ({ email }) => {},
+
+    // handler() is where you send the link. It's called for every address, also
+    // those that don't have an account, because using the link creates one.
+    // `token` is only undefined if the address has no account and signup is turned
+    // off. Send an email that says so. Don't throw an error, because that would
+    // tell the visitor who has an account.
+    handler: ({ email, token }) => {
+      const message = token
+        ? `http://localhost:8910/email-link?token=${token}`
+        : 'There is no account with this address'
+
+      // TODO: Send the message to the user in an email
+      if (process.env.NODE_ENV !== 'development') {
+        throw new Error('emailLink.handler() has to send the link')
+      }
+
+      console.log(`Email link for ${email}: ${message}`)
+    },
+
+    // How long a link can be used, in seconds
+    expires: 60 * 15,
+  }
+
+  <% } %>
   const loginOptions: DbAuthHandlerOptions['login'] = {
     // beforeLookup() is called before looking for the user. Throw an error in it to
     // stop the login, for example when there have been too many attempts.
-    // dbAuth doesn't limit the number of attempts by itself. See
+    // dbAuth doesn't limit the number of attempts by itself. <% if (oauth) { %>It isn't called for
+    // OAuth logins. <% } %>See
     // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
     // beforeLookup: async ({ username }) => {},
 
+    <% if (webAuthn || oauth || emailLinks) { %>
+    // handler() is called when an existing user logs in with any of the login
+    // methods in this file, after checking that the credentials are valid, but
+    // before actually considering them logged in. The `user` argument will be the
+    // user in the database that the credentials belong to.
+    <% } else { %>
     // handler() is called after finding the user that matches the
     // username/password provided at login, but before actually considering them
     // logged in. The `user` argument will be the user in the database that
     // matched the username/password.
+    <% } %>
     //
     // If you want to allow this user to log in simply return the user.
     //
@@ -73,23 +137,138 @@ export const handler = async (
     // didn't validate their email yet), throw an error and it will be returned
     // by the `logIn()` function from `useAuth()` in the form of:
     // `{ error: 'Error message' }`
+    <% if (webAuthn) { %>
+    //
+    // For a passkey login, `authenticate()` throws an error that includes the
+    // message.
+    <% } %>
+    <% if (oauth) { %>
+    //
+    // For an OAuth login, the browser is redirected to `redirects.error` with
+    // `?error=login_rejected`, and the message is only logged on the server.
+    <% } %>
     handler: (user) => {
       return user
     },
 
     errors: {
       usernameOrPasswordMissing: 'Both username and password are required',
-      usernameNotFound: 'Username ${username} not found',
-      // For security reasons you may want to make this the same as the
-      // usernameNotFound error so that a malicious user can't use the error
-      // to narrow down if it's the username or password that's incorrect
-      incorrectPassword: 'Incorrect password for ${username}',
+      // Used for both a wrong username and a wrong password, so that nobody can use
+      // it to find out which usernames exist
+      invalidCredentials: 'Incorrect username or password',
     },
 
     // How long a user will remain logged in, in seconds
     expires: 60 * 60 * 24 * 365 * 10,
   }
 
+  <% if (oauth) { %>
+  if (event.path?.includes(OAUTH_BASE_PATH)) {
+    const oauthHandler = new OAuthHandler(event, context, {
+      // Provide prisma db client
+      db: db,
+
+      // The name of the property you'd call on `db` to access your user
+      // table. i.e. if your Prisma model is named `User` this value would
+      // be `user`, as in `db.user`
+      authModelAccessor: 'user',
+
+      // The name of the property you'd call on `db` to access your OAuth
+      // identity table. i.e. if your Prisma model is named `OAuth` this
+      // value would be `oAuth`, as in `db.oAuth`
+      oauthModelAccessor: 'oAuth',
+
+      // A map of what dbAuth calls a field to what your database calls it,
+      // matching the same fields used by `DbAuthHandler` below
+      authFields: {
+        id: 'id',
+        username: 'email',
+        hashedPassword: 'hashedPassword',
+      },
+
+      basePath: OAUTH_BASE_PATH,
+
+      // The configured OAuth providers, keyed by the path segment used in
+      // `/auth/oauth/{key}/...`. Get client id/secret values from each
+      // provider's developer console and set them in your `.env` file.
+      providers: {
+        // @oauth-provider:google
+        google: googleProvider({
+          clientId: process.env.GOOGLE_CLIENT_ID as string,
+          clientSecret: process.env.GOOGLE_CLIENT_SECRET as string,
+          redirectUri: `${apiUrl}/auth/oauth/google/callback`,
+        }),
+        // @oauth-provider:google:end
+        // @oauth-provider:github
+        github: githubProvider({
+          clientId: process.env.GITHUB_CLIENT_ID as string,
+          clientSecret: process.env.GITHUB_CLIENT_SECRET as string,
+          redirectUri: `${apiUrl}/auth/oauth/github/callback`,
+        }),
+        // @oauth-provider:github:end
+      },
+
+      // Where to send the browser after each flow completes
+      redirects: {
+        afterLogin: '/',
+        error: '/login',
+      },
+
+      // Uses the same `login.handler()` as the other ways to log in
+      login: loginOptions,
+
+      signup: {
+        // handler() is invoked the first time a user signs in with a
+        // configured OAuth provider and no account is linked to that
+        // provider identity yet. `profile` is the canonical profile the
+        // provider returned (`providerUserId`, `email`, `username`, etc).
+        //
+        // At a minimum you need to create and return a user row. There's no
+        // password to store here since this account only ever signs in
+        // through the provider -- if your `User` model requires
+        // `hashedPassword`/`salt`, make sure those fields are optional (or
+        // have a default) so provider-only accounts can be created.
+        handler: ({ profile }) => {
+          // Some providers (e.g. GitHub, when the account keeps its email
+          // private) don't return an email at all. Customize this handler
+          // for any such provider you configure -- ask for an email on a
+          // follow-up screen, or derive a placeholder from a field you know
+          // is always present. Throwing here surfaces to the user as a
+          // `provider_error` redirect instead of silently creating an
+          // account with a fabricated address.
+          if (!profile.email) {
+            throw new Error(
+              `OAuth signup handler needs an email, but ${profile.providerUserId} didn't return one. Customize this handler to handle providers that don't supply an email.`,
+            )
+          }
+
+          return db.user.create({
+            data: {
+              email: profile.email,
+            },
+          })
+        },
+      },
+
+      // How long a user will remain logged in, in seconds
+      sessionExpires: 60 * 60 * 24 * 365 * 10,
+
+      // Specifies attributes on the cookie that dbAuth sets in order to
+      // remember who is logged in. See
+      // https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies#restrict_access_to_cookies
+      cookie: {
+        attributes: cookieAttributes,
+        name: cookieName,
+      },
+
+      // Use the same `sessions` here as for the `DbAuthHandler` below
+      sessions,
+    })
+
+    return await oauthHandler.invoke()
+  }
+
+  <% } %>
   const resetPasswordOptions: DbAuthHandlerOptions['resetPassword'] = {
     // handler() is invoked after the password has been successfully updated in
     // the database. Returning anything truthy will automatically log the user
@@ -171,6 +350,18 @@ export const handler = async (
     // were included in the object given to the `signUp()` function you got
     // from `useAuth()`.
     //
+    <% if (emailLinks) { %>
+    // New users sign up by using an email link, so `username` is an address that is
+    // known to be theirs. `hashedPassword` is an empty string for users who didn't
+    // choose a password.
+    //
+    <% } %>
+    <% if (webAuthn && !emailLinks) { %>
+    // `passkey` is only set for users who sign up with a passkey. Save it together
+    // with the user, or they won't be able to log in. `hashedPassword` is an empty
+    // string for them. Save it and `salt` for them too.
+    //
+    <% } %>
     // If you want the user to be immediately logged in, return the user that
     // was created.
     //
@@ -183,6 +374,9 @@ export const handler = async (
       username,
       hashedPassword,
       salt,
+      <% if (webAuthn && !emailLinks) { %>
+      passkey,
+      <% } %>
       userAttributes: _userAttributes,
     }) => {
       return db.user.create({
@@ -190,6 +384,10 @@ export const handler = async (
           email: username,
           hashedPassword: hashedPassword,
           salt: salt,
+          <% if (webAuthn && !emailLinks) { %>
+          passkeyUserHandle: passkey?.userHandle,
+          credentials: { create: passkey?.credential },
+          <% } %>
           // name: userAttributes.name
         },
       })
@@ -197,8 +395,13 @@ export const handler = async (
 
     // Include any format checks for password here. Return `true` if the
     // password is valid, otherwise throw a `PasswordValidationError`.
-    // Import the error along with `DbAuthHandler` from `@cedarjs/api` above.
-    passwordValidation: (_password) => {
+    passwordValidation: (password) => {
+      if (password.length < 15) {
+        throw new PasswordValidationError(
+          'Password must be at least 15 characters long'
+        )
+      }
+
       return true
     },
 
@@ -217,6 +420,12 @@ export const handler = async (
     // i.e. if your Prisma model is named `User` this value would be `user`, as in `db.user`
     authModelAccessor: 'user',
 
+    <% if (webAuthn) { %>
+    // The name of the property you'd call on `db` to access your user credentials table.
+    // i.e. if your Prisma model is named `UserCredential` this value would be `userCredential`, as in `db.userCredential`
+    credentialModelAccessor: 'userCredential',
+
+    <% } %>
     // A map of what dbAuth calls a field to what your database calls it.
     // `id` is whatever column you use to uniquely identify a user (probably
     // something like `id` or `userId` or even `email`)
@@ -227,6 +436,10 @@ export const handler = async (
       salt: 'salt',
       resetToken: 'resetToken',
       resetTokenExpiresAt: 'resetTokenExpiresAt',
+      <% if (webAuthn) { %>
+      challenge: 'passkeyChallenge',
+      userHandle: 'passkeyUserHandle',
+      <% } %>
     },
 
     // A list of fields on your user object that are safe to return to the
@@ -238,6 +451,9 @@ export const handler = async (
     // Specifies attributes on the cookie that dbAuth sets in order to remember
     // who is logged in. See https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies#restrict_access_to_cookies
     cookie: {
+      <% if (oauth) { %>
+      attributes: cookieAttributes,
+      <% } else { %>
       attributes: {
         HttpOnly: true,
         Path: '/',
@@ -248,14 +464,66 @@ export const handler = async (
         // the dbAuth session cookie:
         // Domain: 'example.com',
       },
+      <% } %>
       name: cookieName,
     },
 
+    // Saves every login in your database, so that it can be ended before it
+    // expires. See https://cedarjs.com/docs/auth/dbauth#ending-sessions
+    sessions,
+
+    <% if (emailLinks) { %>
+    // Lets users log in and sign up with a link in an email. Without a link they
+    // can't sign up with a password or a passkey. See
+    // https://cedarjs.com/docs/auth/dbauth#email-links
+    emailLink: emailLinkOptions,
+
+    // The name of the property you'd call on `db` to access your email links table.
+    // i.e. if your Prisma model is named `EmailLink` this value would be `emailLink`, as in `db.emailLink`
+    emailLinkModelAccessor: 'emailLink',
+
+    <% } %>
     changePassword: changePasswordOptions,
     forgotPassword: forgotPasswordOptions,
     login: loginOptions,
     resetPassword: resetPasswordOptions,
     signup: signupOptions,
+    <% if (webAuthn) { %>
+
+    // See https://cedarjs.com/docs/auth/dbauth#passkeys for options
+    passkeys: {
+      enabled: true,
+      name: 'Cedar Application',
+      domain:
+        process.env.NODE_ENV === 'development' ? 'localhost' : 'server.com',
+      origin:
+        process.env.NODE_ENV === 'development'
+          ? 'http://localhost:8910'
+          : 'https://server.com',
+      type: 'platform',
+      timeout: 60000,
+      credentialFields: {
+        id: 'id',
+        userId: 'userId',
+        publicKey: 'publicKey',
+        transports: 'transports',
+        counter: 'counter',
+        aaguid: 'aaguid',
+        name: 'name',
+      },
+      // The Passkeys page shows when each passkey was added. The AAGUID tells
+      // which password manager or type of security key a passkey is in
+      allowedCredentialFields: ['createdAt', 'aaguid'],
+      <% if (oauth) { %>
+      // Users without a password can't delete their last passkey, unless this
+      // returns `true` because they can log in some other way
+      hasOtherLoginMethod: async (user) => {
+        const identity = await db.oAuth.findFirst({ where: { userId: user.id } })
+        return Boolean(identity)
+      },
+      <% } %>
+    },
+    <% } %>
   })
 
   return await authHandler.invoke()

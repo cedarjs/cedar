@@ -1,5 +1,7 @@
 import { v4 as uuidv4 } from 'uuid'
 
+import { NoUserIdError } from './errors.js'
+import type { DbAuthSessions } from './sessions.js'
 import { encryptSession, generateCookieName } from './shared.js'
 
 /**
@@ -145,21 +147,26 @@ export function createAuthProviderCookieString({
 /**
  * Builds the Set-Cookie header string for the dbAuth session cookie: the
  * `data;csrfToken` payload, encrypted, under the configured cookie name and
- * attributes.
+ * attributes. The payload is `data;csrfToken;sessionId` for a session that's
+ * saved in the database.
  */
 export function createSessionCookieString<TIdType = unknown>({
   data,
   csrfToken,
+  sessionId,
   cookieConfig,
   expiresAt,
 }: {
   data: Record<string, TIdType>
   csrfToken: string
+  sessionId?: string
   cookieConfig?: DbAuthCookieConfig
   expiresAt: string
 }): string {
-  const session = JSON.stringify(data) + ';' + csrfToken
-  const encrypted = encryptSession(session)
+  // The parts are separated by `;`, so it has to be escaped in the data
+  const json = JSON.stringify(data).replaceAll(';', '\\u003b')
+  const parts = [json, csrfToken, ...(sessionId ? [sessionId] : [])]
+  const encrypted = encryptSession(parts.join(';'))
 
   return [
     `${generateCookieName(cookieConfig?.name)}=${encrypted}`,
@@ -192,6 +199,21 @@ export interface CreateLoginResponseOptions {
    * The HTTP status code to return in the response tuple. Defaults to 200.
    */
   statusCode?: number
+  /**
+   * The return value of `createSessions()`. The session is saved in the database
+   * when this is set. Pass it here if you pass it to `DbAuthHandler`
+   */
+  sessions?: DbAuthSessions
+  /**
+   * The request that logs the user in. Only used together with `sessions`, to
+   * save which browser the session is for, and to end the session it replaces
+   */
+  request?: unknown
+  /**
+   * The name of the user's id field, the same as `authFields.id`. Only used
+   * together with `sessions`. Defaults to `id`
+   */
+  userIdField?: string
 }
 
 /**
@@ -205,10 +227,10 @@ export interface CreateLoginResponseOptions {
  * magic link — can issue a session the same way the built-in login flow
  * does.
  */
-export function createLoginResponse(
+export async function createLoginResponse(
   user: Record<string, unknown>,
   options: CreateLoginResponseOptions,
-): [Record<string, unknown>, Headers, { statusCode: number }] {
+): Promise<[Record<string, unknown>, Headers, { statusCode: number }]> {
   const allowedUserFields =
     options.allowedUserFields ?? DEFAULT_ALLOWED_USER_FIELDS
   const sessionData = sanitizeUser(user, allowedUserFields)
@@ -217,6 +239,8 @@ export function createLoginResponse(
   // a new CSRF token and sets it in both the encrypted session and the
   // csrf-token header
   const csrfToken = createCsrfToken()
+
+  const sessionId = await saveSession(user, options)
 
   const headers = new Headers()
 
@@ -233,10 +257,35 @@ export function createLoginResponse(
     createSessionCookieString({
       data: sessionData,
       csrfToken,
+      sessionId,
       cookieConfig: options.cookie,
       expiresAt: options.expiresAt,
     }),
   )
 
   return [sessionData, headers, { statusCode: options.statusCode ?? 200 }]
+}
+
+// Returns the id of the new session, or `undefined` if the app doesn't save
+// sessions in the database
+async function saveSession(
+  user: Record<string, unknown>,
+  {
+    sessions,
+    request,
+    expiresAt,
+    userIdField = 'id',
+  }: CreateLoginResponseOptions,
+) {
+  if (!sessions) {
+    return undefined
+  }
+
+  const userId = user[userIdField]
+
+  if (typeof userId !== 'string' && typeof userId !== 'number') {
+    throw new NoUserIdError()
+  }
+
+  return sessions.create({ userId, request, expiresAt: new Date(expiresAt) })
 }

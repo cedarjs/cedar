@@ -1,5 +1,11 @@
 # Setting up dbAuth to be passwordless
 
+:::tip
+
+dbAuth has built-in support for logging in with a link in an email. See [Email Links](../auth/dbauth.md#email-links). This how-to is for apps that want to build it themselves.
+
+:::
+
 Security is really important. Sometimes you don't want to integrate with a third-party authentication services. Whatever the reason, Cedar has you covered with Cedar's dbAuth to authenticate users. This is a great option.
 
 One thing though is now you're collecting the user's login and password. If you'd like to not collect that, an alternative is to generate a token in place of the password. The only data needed for passwordless is the user's email address.
@@ -80,7 +86,7 @@ export const generateLoginToken = async ({ email }) => {
       .padStart(6, '0')
     console.log('OTP:', randomNumber) // email the user this number
 
-    const [loginToken, salt] = hashPassword(randomNumber)
+    const [loginToken, salt] = await hashPassword(randomNumber)
 
     const loginTokenExpiresAt = new Date()
     loginTokenExpiresAt.setMinutes(loginTokenExpiresAt.getMinutes() + 15)
@@ -170,7 +176,7 @@ const loginOptions = {
   },
   errors: {
     // here I modified the following, feel free to modify the other messages
-    incorrectPassword: 'Incorrect token',
+    invalidCredentials: 'Incorrect token',
   },
 }
 

@@ -69,8 +69,8 @@ afterAll(() => {
   vi.unstubAllEnvs()
 })
 
-beforeEach(() => {
-  const [hashedPassword, salt] = hashPassword(PASSWORD)
+beforeEach(async () => {
+  const [hashedPassword, salt] = await hashPassword(PASSWORD)
   const inOneHour = new Date(Date.now() + 60 * 60 * 1000)
 
   users = [
@@ -180,7 +180,7 @@ describe('the error code in the response', () => {
     options.login = { expires: 60, handler: () => ({}) }
     expect(await send(login)).toMatchObject({ errorCode: 'failed' })
 
-    options.login = { enabled: false }
+    options.passwords = { enabled: false }
     expect(await send(login)).toMatchObject({ errorCode: 'flow_not_enabled' })
   })
 
@@ -195,17 +195,10 @@ describe('the error code in the response', () => {
     })
   })
 
-  // Apps can change the messages to hide which usernames exist, but not the codes
-  it('is the same general one when it would reveal a username', async () => {
+  it('is a general one for a signup with a username that is taken', async () => {
     const taken = { method: 'signup', username: USERNAME, password: 'x' }
     expect(await send(taken)).toMatchObject({
       error: `Username \`${USERNAME}\` already in use`,
-      errorCode: 'failed',
-    })
-
-    const unknown = { method: 'forgotPassword', username: 'eve@example.com' }
-    expect(await send(unknown)).toMatchObject({
-      statusCode: 400,
       errorCode: 'failed',
     })
   })

@@ -74,6 +74,20 @@ describe('setup auth dbAuth', () => {
     },
   )
 
+  it.each([
+    ['--passkeys', true],
+    ['--webauthn', true],
+    ['-w', true],
+    ['--no-passkeys', false],
+    ['--no-webauthn', false],
+  ])('passes %s to the setup handler', async (option, webauthn) => {
+    await run(option)
+
+    expect(setupHandler).toHaveBeenCalledWith(
+      expect.objectContaining({ webauthn }),
+    )
+  })
+
   it('passes `null` for the options that are left out', async () => {
     await run()
 
@@ -83,6 +97,7 @@ describe('setup auth dbAuth', () => {
         force: false,
         webauthn: null,
         oauth: null,
+        emailLinks: null,
         createUserModel: null,
         generateAuthPages: null,
       }),
@@ -94,6 +109,7 @@ describe('setup auth dbAuth', () => {
       '--force',
       '--webauthn',
       '--oauth=github',
+      '--email-links',
       '--createUserModel',
       '--no-generateAuthPages',
     )
@@ -103,6 +119,7 @@ describe('setup auth dbAuth', () => {
         force: true,
         webauthn: true,
         oauth: 'github',
+        emailLinks: true,
         createUserModel: true,
         generateAuthPages: false,
       }),

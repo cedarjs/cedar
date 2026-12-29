@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'path'
 
+import template from 'lodash/template.js'
 import pascalcase from 'pascalcase'
 
 import { transformTSToJS } from '../lib/index.js'
@@ -10,75 +11,27 @@ import { isTypeScriptProject } from '../lib/project.js'
 interface FilesArgs {
   basedir: string
   webAuthn: boolean
-  /**
-   * Selects the `*.oauth.*` template variant, the same way `webAuthn` selects
-   * the `*.webAuthn.*` variant. When both are true, the most specific
-   * template available is preferred (`*.webAuthn.oauth.*`), falling back to
-   * a single-variant or the base template when a more specific one doesn't
-   * exist for a given template file.
-   */
   oauth?: boolean
+  emailLinks?: boolean
 }
 
 /**
- * The recognized variant tags a template file name can carry between its
- * base name and its `<ext>.template` suffix, e.g. `auth.webAuthn.oauth.ts.template`
- * has tags `['webAuthn', 'oauth']`.
+ * Renders the blocks in an api side template that depend on what the user chose,
+ * like `<% if (webAuthn) { %>`. Lines with nothing but a tag are left out of the
+ * result
  */
-const VARIANT_TAGS = ['webAuthn', 'oauth']
+export function renderAuthTemplate(
+  content: string,
+  flags: { webAuthn: boolean; oauth: boolean; emailLinks: boolean },
+) {
+  const render = template(
+    content.replace(/^[ \t]*(<%.*%>)[ \t]*\r?\n/gm, '$1'),
+    // With the default for `interpolate`, lodash would also replace the `${}` in
+    // the code that's generated
+    { interpolate: /<%=([\s\S]+?)%>/g },
+  )
 
-interface TemplateVariant {
-  fileName: string
-  tags: string[]
-}
-
-/**
- * Splits a template file name into its base name, variant tags, and
- * extension, e.g. `auth.webAuthn.oauth.ts.template` becomes
- * `{ baseName: 'auth', tags: ['webAuthn', 'oauth'], ext: 'ts' }`.
- */
-function parseTemplateFileName(fileName: string) {
-  const parts = fileName.split('.')
-  const baseName = parts[0]
-  const ext = parts.at(-2)
-  const tags = parts.slice(1, -2).filter((part) => VARIANT_TAGS.includes(part))
-
-  return { baseName, tags, ext }
-}
-
-/**
- * For every distinct (base name + extension) template in `templateFiles`,
- * picks the most specific variant whose tags are all present in
- * `activeTags`, falling back to the base template (no tags) when no more
- * specific variant applies.
- */
-function pickTemplateVariants(templateFiles: string[], activeTags: string[]) {
-  const candidatesByKey = new Map<string, TemplateVariant[]>()
-
-  for (const fileName of templateFiles) {
-    const { baseName, tags, ext } = parseTemplateFileName(fileName)
-    const key = `${baseName}.${ext}`
-
-    const candidates = candidatesByKey.get(key) ?? []
-    candidates.push({ fileName, tags })
-    candidatesByKey.set(key, candidates)
-  }
-
-  const picked: TemplateVariant[] = []
-
-  for (const candidates of candidatesByKey.values()) {
-    const applicable = candidates.filter((candidate) =>
-      candidate.tags.every((tag) => activeTags.includes(tag)),
-    )
-
-    const mostSpecific = applicable.reduce((best, candidate) =>
-      candidate.tags.length > best.tags.length ? candidate : best,
-    )
-
-    picked.push(mostSpecific)
-  }
-
-  return picked
+  return render(flags)
 }
 
 /**
@@ -97,6 +50,7 @@ export const apiSideFiles = async ({
   basedir,
   webAuthn,
   oauth = false,
+  emailLinks = false,
 }: FilesArgs) => {
   const apiSrcPath = getPaths().api.src
   const apiBaseTemplatePath = path.join(basedir, 'templates', 'api')
@@ -104,20 +58,13 @@ export const apiSideFiles = async ({
 
   let filesRecord: Record<string, string> = {}
 
-  const activeTags = [
-    ...(webAuthn ? ['webAuthn'] : []),
-    ...(oauth ? ['oauth'] : []),
-  ]
-
   for (const dir of templateDirectories) {
     const templateFiles = fs.readdirSync(path.join(apiBaseTemplatePath, dir))
-    const pickedVariants = pickTemplateVariants(templateFiles, activeTags)
 
-    const filePaths = pickedVariants.map(({ fileName }) => {
-      const { baseName, ext } = parseTemplateFileName(fileName)
+    const filePaths = templateFiles.map((fileName) => {
       // remove "template" from the end, and change from {ts,tsx} to
       // {js,jsx} for JavaScript projects
-      let outputFileName = `${baseName}.${ext}`
+      let outputFileName = fileName.replace(/\.template$/, '')
       if (!isTypeScriptProject()) {
         outputFileName = outputFileName.replace(/\.ts(x?)$/, '.js$1')
       }
@@ -129,7 +76,10 @@ export const apiSideFiles = async ({
     })
 
     for (const paths of filePaths) {
-      const content = fs.readFileSync(paths.templateFilePath, 'utf8')
+      const content = renderAuthTemplate(
+        fs.readFileSync(paths.templateFilePath, 'utf8'),
+        { webAuthn, oauth, emailLinks },
+      )
 
       filesRecord = {
         ...filesRecord,

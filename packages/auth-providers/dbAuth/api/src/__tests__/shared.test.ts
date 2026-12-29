@@ -175,40 +175,43 @@ describe('dbAuthSession()', () => {
 })
 
 describe('hashPassword', () => {
-  it('hashes a password with a given salt and returns both', () => {
-    const [hash, salt] = hashPassword('password', {
+  it('hashes a password with a given salt and returns both', async () => {
+    const [hash, salt] = await hashPassword('password', {
       salt: 'ba8b7807c6de6d6a892ef27f4073c603',
     })
 
     expect(hash).toEqual(
-      '230847bea5154b6c7d281d09593ad1be26fa03a93c04a73bcc2b608c073a8213|16384|8|1',
+      'e007a3b3da67947d87775cfcd35802940b07e23c2af2ddc03763bf252746c3fb|16384|8|5',
     )
     expect(salt).toEqual('ba8b7807c6de6d6a892ef27f4073c603')
   })
 
-  it('hashes a password with a generated salt if none provided', () => {
-    const [hash, salt] = hashPassword('password')
+  it('hashes a password with a generated salt if none provided', async () => {
+    const [hash, salt] = await hashPassword('password')
 
-    expect(hash).toMatch(/^[a-f0-9]+|16384|8|1$/)
+    expect(hash).toMatch(/^[a-f0-9]{64}\|16384\|8\|5$/)
     expect(hash.length).toEqual(74)
     expect(salt).toMatch(/^[a-f0-9]+$/)
     expect(salt.length).toEqual(64)
   })
 
-  it('normalizes strings so utf-8 variants hash to the same output', () => {
+  it('normalizes strings so utf-8 variants hash to the same output', async () => {
     const salt = crypto.randomBytes(32).toString('hex')
-    const [hash1] = hashPassword('\u0041\u006d\u00e9\u006c\u0069\u0065', {
+    const [hash1] = await hashPassword('\u0041\u006d\u00e9\u006c\u0069\u0065', {
       salt,
     }) // Amélie
-    const [hash2] = hashPassword('\u0041\u006d\u0065\u0301\u006c\u0069\u0065', {
-      salt,
-    }) // Amélie but separate e and accent codepoints
+    const [hash2] = await hashPassword(
+      '\u0041\u006d\u0065\u0301\u006c\u0069\u0065',
+      {
+        salt,
+      },
+    ) // Amélie but separate e and accent codepoints
 
     expect(hash1).toEqual(hash2)
   })
 
-  it('encodes the scrypt difficulty options into the hash', () => {
-    const [hash] = hashPassword('password', {
+  it('encodes the scrypt difficulty options into the hash', async () => {
+    const [hash] = await hashPassword('password', {
       options: { cost: 8192, blockSize: 16, parallelization: 2 },
     })
     const [_hash, cost, blockSize, parallelization] = hash.split('|')

@@ -4,6 +4,7 @@ import type { AuthGeneratorCtx } from '@cedarjs/cli-helpers/auth/setupHelpers'
 import { colors } from '@cedarjs/cli-helpers/colors'
 import { getPaths } from '@cedarjs/cli-helpers/paths'
 
+import { USER_SESSION_MODEL, userSessionNotes } from './sessions.setupData.js'
 import { addModels, functionsPath, hasModel, libPath } from './shared.js'
 
 // copy some identical values from dbAuth provider
@@ -32,9 +33,10 @@ model User {
   salt                String
   resetToken          String?
   resetTokenExpiresAt DateTime?
-  webAuthnChallenge   String? @unique
-  webAuthnUserHandle  String?
+  passkeyChallenge    String? @unique
+  passkeyUserHandle   String?
   credentials         UserCredential[]
+  sessions            UserSession[]
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 }
@@ -47,9 +49,10 @@ model UserCredential {
   transports String?
   counter    BigInt
   aaguid     String?
+  name       String?
   createdAt  DateTime @default(now())
 }
-`)
+${USER_SESSION_MODEL}`)
   },
 }
 
@@ -59,7 +62,7 @@ export const notes = [
   'You will need to add a couple of fields to your User table in order',
   'to store a hashed password, salt, reset token, and to connect it to',
   'a new UserCredential model to keep track of any devices used with',
-  'WebAuthn authentication:',
+  'passkeys:',
   '',
   '  model User {',
   '    id                  String  @id @default(uuid())',
@@ -68,8 +71,8 @@ export const notes = [
   '    salt                String',
   '    resetToken          String?',
   '    resetTokenExpiresAt DateTime?',
-  '    webAuthnChallenge   String? @unique',
-  '    webAuthnUserHandle  String?',
+  '    passkeyChallenge    String? @unique',
+  '    passkeyUserHandle   String?',
   '    credentials         UserCredential[]',
   '  }',
   '',
@@ -81,8 +84,10 @@ export const notes = [
   '    transports String?',
   '    counter    BigInt',
   '    aaguid     String?',
+  '    name       String?',
   '    createdAt  DateTime @default(now())',
   '  }',
+  ...userSessionNotes,
   '',
   'If you already have existing user records you will need to provide',
   'a default value for `hashedPassword` and `salt` or Prisma complains, so',
@@ -109,8 +114,8 @@ export const notes = [
   "    salt: 'salt',",
   "    resetToken: 'resetToken',",
   "    resetTokenExpiresAt: 'resetTokenExpiresAt',",
-  "    challenge: 'webAuthnChallenge',",
-  "    userHandle: 'webAuthnUserHandle',",
+  "    challenge: 'passkeyChallenge',",
+  "    userHandle: 'passkeyUserHandle',",
   '  },',
   '',
   "To get the actual user that's logged in, take a look at `getCurrentUser()`",
@@ -130,7 +135,7 @@ export const notes = [
 
 export const noteGenerate = [
   '',
-  'Need simple Login, Signup, Forgot Password pages and WebAuthn prompts?',
+  'Need simple Login, Signup, Forgot Password pages with passkeys?',
   "We've got a generator for those as well:",
   '',
   '  yarn cedar generate dbAuth',

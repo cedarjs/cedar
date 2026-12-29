@@ -5,7 +5,7 @@ import { IdentityNotConfirmedError } from './errors.js'
 import { buildCookieAttributes } from './session.js'
 import type { DbAuthCookieConfig } from './session.js'
 import {
-  dbAuthSession,
+  decryptSession,
   extractCookie,
   getSession,
   hashToken,
@@ -156,11 +156,27 @@ export function createIdentityConfirmationCookie({
   cookie: DbAuthCookieConfig | undefined
   identityConfirmation: Pick<IdentityConfirmationOptions, 'expires'> | undefined
 }): string {
-  const encryptedSession = getSession(
-    extractCookie(request),
-    cookieConfig?.name,
-  )
+  return createIdentityConfirmationCookieForSession({
+    encryptedSession: getSession(extractCookie(request), cookieConfig?.name),
+    cookie: cookieConfig,
+    identityConfirmation,
+  })
+}
 
+/**
+ * Like `createIdentityConfirmationCookie()`, but for a session that isn't in the
+ * request, because the user is just being logged in
+ */
+export function createIdentityConfirmationCookieForSession({
+  encryptedSession,
+  cookie: cookieConfig,
+  identityConfirmation,
+}: {
+  /** The value of the session cookie */
+  encryptedSession: string | null
+  cookie: DbAuthCookieConfig | undefined
+  identityConfirmation: Pick<IdentityConfirmationOptions, 'expires'> | undefined
+}): string {
   if (!encryptedSession) {
     throw new IdentityNotConfirmedError()
   }
@@ -209,7 +225,10 @@ export async function requireIdentityConfirmation<TUser>({
   const confirmedAt = getConfirmedAt(request, cookie?.name)
 
   if (identityConfirmation?.isConfirmed) {
-    const session = dbAuthSession(request, cookie?.name)
+    // The callers have already checked that the session hasn't ended
+    const [session] = decryptSession(
+      getSession(extractCookie(request), cookie?.name),
+    )
     const user = await getUser()
 
     if (

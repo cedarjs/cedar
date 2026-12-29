@@ -1,7 +1,9 @@
 import type { CorsConfig } from '@cedarjs/api'
 import type {
   DbAuthCookieConfig,
+  DbAuthSessions,
   IdentityConfirmationOptions,
+  LoginHandlerInfo,
 } from '@cedarjs/auth-dbauth-api'
 
 /**
@@ -211,22 +213,18 @@ export type UserType = Record<string | number, any>
  * The parts of `DbAuthHandlerOptions['login']` that apply to OAuth logins, so
  * the same object can be passed to both `DbAuthHandler` and `OAuthHandler`.
  */
-export type OAuthLoginOptions<TUser extends UserType = UserType> =
-  | {
-      /**
-       * Only controls username/password logins, which `DbAuthHandler` takes
-       * care of. OAuth logins are controlled by which `providers` there are.
-       */
-      enabled?: boolean
-      /**
-       * Called with the user from the database when someone who already has an
-       * account logs in with a provider, before they are logged in. Return the
-       * user to log them in, or throw to keep them out. The browser is then
-       * redirected to `redirects.error` with the `login_rejected` code.
-       */
-      handler: (user: TUser) => any
-    }
-  | { enabled: false }
+export interface OAuthLoginOptions<TUser extends UserType = UserType> {
+  /**
+   * Called with the user from the database when someone who already has an
+   * account logs in with a provider, before they are logged in. Return the
+   * user to log them in, or throw to keep them out. The browser is then
+   * redirected to `redirects.error` with the `login_rejected` code.
+   *
+   * `emailConfirmed` is always `false` for OAuth logins. It's only `true` for
+   * logins with an email link
+   */
+  handler: (user: TUser, info: LoginHandlerInfo) => any
+}
 
 export interface OAuthRedirects {
   /** Path or absolute URL to send the browser to after a successful login. */
@@ -289,6 +287,12 @@ export interface OAuthHandlerOptions<
    * because it wasn't configured here.
    */
   login: OAuthLoginOptions<TUser>
+  /**
+   * The same object that is passed to `DbAuthHandler`. When `enabled` is `false`,
+   * a password doesn't count as a way to log in, so users can't unlink their last
+   * provider.
+   */
+  passwords?: { enabled?: boolean }
   signup:
     | {
         enabled?: boolean
@@ -305,6 +309,11 @@ export interface OAuthHandlerOptions<
   identityConfirmation?: IdentityConfirmationOptions<TUser>
   /** How long the minted session lasts, in seconds. Mirrors `DbAuthHandlerOptions['login'].expires`. */
   sessionExpires: number
+  /**
+   * The return value of `createSessions()`. Pass it here if you pass it to
+   * `DbAuthHandler`.
+   */
+  sessions?: DbAuthSessions
   /** How long the OAuth transaction cookie is valid for, in seconds. Defaults to 600 (10 minutes). */
   transactionExpires?: number
   /** Cookie config applied to both the session cookie (via `createLoginResponse`) and the transaction cookie. */

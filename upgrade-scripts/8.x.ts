@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url'
 import util from 'node:util'
 
 import { parseSync, Visitor } from 'oxc-parser'
+import type { ObjectExpression } from 'oxc-parser'
 
 import { getPaths } from '@cedarjs/project-config'
 
@@ -13,6 +14,8 @@ const projectPaths = getPaths()
 // Auth functions live in api/src/functions, either directly or in a
 // directory of their own
 const apiFunctionPatterns = ['**/*.{js,ts}']
+
+const apiSourcePatterns = ['**/*.{js,jsx,mjs,cjs,ts,tsx,mts,cts}']
 
 const exclude = ['**/node_modules/**', '**/dist/**']
 
@@ -524,11 +527,6 @@ async function findSsrMiddlewareImports() {
   return files.sort()
 }
 
-/**
- * Finds what's left of dbAuth's `webAuthn` cookie: the files in web/src that call
- * the WebAuthn client's `isEnabled()`, and the files in api/src that set
- * `webAuthn.expires`. Returns their paths, relative to the project root
- */
 // Finds code that adds passkeys for logged in users
 async function findPasskeyRegistrations() {
   const files: string[] = []
@@ -555,6 +553,91 @@ async function findPasskeyRegistrations() {
   return files.sort()
 }
 
+/**
+ * Finds code that calls dbAuth's `hashPassword()` without `await`, like seed
+ * scripts and services
+ */
+async function findSyncHashPasswordCalls() {
+  const files: string[] = []
+
+  for (const dir of [projectPaths.api.base, projectPaths.scripts]) {
+    if (!fs.existsSync(dir)) {
+      continue
+    }
+
+    for await (const file of fs.promises.glob(apiSourcePatterns, {
+      cwd: dir,
+      exclude,
+    })) {
+      const filePath = path.join(dir, file)
+      const content = await fs.promises.readFile(filePath, 'utf8')
+      // Generated seed scripts can have a commented out example
+      const code = content.replace(/^\s*\/\/.*$/gm, '')
+
+      if (
+        code.includes('@cedarjs/auth-dbauth-api') &&
+        /(?<!\bawait\s+)\bhashPassword\(/.test(code)
+      ) {
+        files.push(
+          path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
+        )
+      }
+    }
+  }
+
+  return files.sort()
+}
+
+/**
+ * Finds the files that use the names dbAuth's passkey options and client have in
+ * CedarJS 7. Returns their paths, relative to the project root
+ */
+async function findWebAuthnNames() {
+  const files: string[] = []
+
+  const sources = [
+    {
+      dir: projectPaths.api.src,
+      patterns: apiFunctionPatterns,
+      isMatch: (code: string) =>
+        code.includes('DbAuthHandler') && /\bwebAuthn\s*[:,]/.test(code),
+    },
+    {
+      dir: projectPaths.web.src,
+      patterns: webSrcPatterns,
+      isMatch: (code: string) =>
+        code.includes('@cedarjs/auth-dbauth-web/webAuthn') ||
+        /\bWebAuthn\w+Error\b/.test(code),
+    },
+  ]
+
+  for (const { dir, patterns, isMatch } of sources) {
+    if (!fs.existsSync(dir)) {
+      continue
+    }
+
+    for await (const file of fs.promises.glob(patterns, {
+      cwd: dir,
+      exclude,
+    })) {
+      const filePath = path.join(dir, file)
+
+      if (isMatch(await fs.promises.readFile(filePath, 'utf8'))) {
+        files.push(
+          path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
+        )
+      }
+    }
+  }
+
+  return files.sort()
+}
+
+/**
+ * Finds what's left of dbAuth's `webAuthn` cookie: the files in web/src that call
+ * the WebAuthn client's `isEnabled()`, and the files in api/src that set
+ * `webAuthn.expires`. Returns their paths, relative to the project root
+ */
 async function findWebAuthnCookieUse() {
   const isEnabledFiles: string[] = []
   const expiresFiles: string[] = []
@@ -625,6 +708,80 @@ function hasWebAuthnExpires(filePath: string, code: string) {
   visitor.visit(parseSync(filePath, code).program)
 
   return found
+}
+
+/** Finds dbAuth functions that have the `login.enabled` option */
+async function findLoginEnabledOptions() {
+  const files: string[] = []
+
+  if (!fs.existsSync(projectPaths.api.src)) {
+    return files
+  }
+
+  for await (const file of fs.promises.glob(apiFunctionPatterns, {
+    cwd: projectPaths.api.src,
+    exclude,
+  })) {
+    const filePath = path.join(projectPaths.api.src, file)
+    const code = await fs.promises.readFile(filePath, 'utf8')
+
+    if (
+      /\b(DbAuth|OAuth)Handler\b/.test(code) &&
+      hasLoginEnabled(filePath, code)
+    ) {
+      files.push(
+        path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
+      )
+    }
+  }
+
+  return files.sort()
+}
+
+/**
+ * Tells if `code` has an object like `login: { enabled: false }`, or like
+ * `login: loginOptions`, where `loginOptions` is a variable in the same file that
+ * has `enabled` in it
+ */
+function hasLoginEnabled(filePath: string, code: string) {
+  const loginVariables = new Set<string>()
+  const variablesWithEnabled = new Set<string>()
+  let found = false
+
+  const hasEnabled = (properties: ObjectExpression['properties']) =>
+    properties.some(
+      (property) =>
+        property.type === 'Property' &&
+        property.key.type === 'Identifier' &&
+        property.key.name === 'enabled',
+    )
+
+  const visitor = new Visitor({
+    VariableDeclarator(node) {
+      if (
+        node.id.type === 'Identifier' &&
+        node.init?.type === 'ObjectExpression' &&
+        hasEnabled(node.init.properties)
+      ) {
+        variablesWithEnabled.add(node.id.name)
+      }
+    },
+    Property(node) {
+      if (node.key.type !== 'Identifier' || node.key.name !== 'login') {
+        return
+      }
+
+      if (node.value.type === 'ObjectExpression') {
+        found ||= hasEnabled(node.value.properties)
+      } else if (node.value.type === 'Identifier') {
+        loginVariables.add(node.value.name)
+      }
+    },
+  })
+
+  visitor.visit(parseSync(filePath, code).program)
+
+  return found || !loginVariables.isDisjointFrom(variablesWithEnabled)
 }
 
 /**
@@ -874,6 +1031,7 @@ async function main() {
   }
 
   const filesMissingChangePassword: string[] = []
+  const filesWithoutSessions: string[] = []
 
   if (fs.existsSync(projectPaths.api.functions)) {
     for await (const file of fs.promises.glob(apiFunctionPatterns, {
@@ -889,6 +1047,15 @@ async function main() {
       ) {
         filesMissingChangePassword.push(
           path.relative(projectPaths.base, filePath),
+        )
+      }
+
+      if (
+        content.includes('new DbAuthHandler(') &&
+        !/\bsessions\b/.test(content)
+      ) {
+        filesWithoutSessions.push(
+          path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
         )
       }
     }
@@ -924,6 +1091,39 @@ async function main() {
     ])
   }
 
+  if (filesWithoutSessions.length > 0) {
+    info('Recommended for dbAuth: save sessions in your database', [
+      'Found a DbAuthHandler without a `sessions` option in: ' +
+        filesWithoutSessions.join(', '),
+      'With it, logging out ends the session on the server too, and a user who\n' +
+        'changes their password is logged out everywhere else. You can also\n' +
+        'list and end the sessions of a user in your own code.',
+      'Your app works without it. It needs a new database model, and all users\n' +
+        'have to log in again once. New apps have it from the start. See\n' +
+        'https://cedarjs.com/docs/auth/dbauth#adding-it-to-an-existing-app',
+    ])
+  }
+
+  const webAuthnNameFiles = await findWebAuthnNames()
+
+  if (webAuthnNameFiles.length > 0) {
+    warn('Renamed in dbAuth: webAuthn is called passkeys', [
+      'Found the old names in:\n\n' +
+        webAuthnNameFiles.map((file) => `  ${file}`).join('\n'),
+      'In your auth function, rename the `webAuthn` option for `DbAuthHandler`\n' +
+        'to `passkeys`. The options in it have the same names.',
+      'In web/src/auth.ts, use the client like this:\n\n' +
+        "    import PasskeyClient from '@cedarjs/auth-dbauth-web/passkeys'\n\n" +
+        '    const dbAuthClient = createDbAuthClient({\n' +
+        '      passkeys: new PasskeyClient(),\n' +
+        '    })',
+      'The names of the errors that the client throws start with `Passkey`,\n' +
+        'like `PasskeyDeviceNotFoundError`. Update code that checks them.',
+      'Keep the names of your database fields, like `webAuthnChallenge`.\n' +
+        '`authFields` tells dbAuth what they are called.',
+    ])
+  }
+
   const webAuthnCookieUse = await findWebAuthnCookieUse()
 
   if (webAuthnCookieUse.isEnabledFiles.length > 0) {
@@ -935,7 +1135,7 @@ async function main() {
         '`yarn cedar g dbAuth --webauthn` generated with CedarJS 7 or earlier\n' +
         'call it while they render, so they crash after the upgrade.',
       'Generate the login page again after upgrading, with\n' +
-        '`yarn cedar g dbAuth --webauthn --skip-change --skip-forgot\n' +
+        '`yarn cedar g dbAuth --passkeys --skip-change --skip-forgot\n' +
         '--skip-reset --skip-signup --force`, or change it as described in\n' +
         'https://cedarjs.com/docs/auth/dbauth#signing-in-with-a-passkey',
       'The command also generates a page where logged in users add and delete\n' +
@@ -961,6 +1161,24 @@ async function main() {
     ])
   }
 
+  const loginEnabledFiles = await findLoginEnabledOptions()
+
+  if (loginEnabledFiles.length > 0) {
+    warn('Removed dbAuth option: login.enabled', [
+      'Found `login.enabled` in: ' + loginEnabledFiles.join(', '),
+      'If it is `false`, dbAuth throws an error, and nobody can log in.\n' +
+        'Replace it with this option for `DbAuthHandler`, and for\n' +
+        '`OAuthHandler` if you use it:\n\n' +
+        '    passwords: { enabled: false },',
+      'It turns off everything that uses a password, also signup, forgot,\n' +
+        'reset and change password. `login` always needs `handler()`, and for\n' +
+        '`DbAuthHandler` also `expires`, for the other ways to log in.',
+      'If it is `true`, remove it. Your auth function fails type-check until\n' +
+        'you do.',
+      'See https://cedarjs.com/docs/auth/dbauth#passwordsenabled',
+    ])
+  }
+
   const passkeyRegistrationFiles = await findPasskeyRegistrations()
 
   if (passkeyRegistrationFiles.length > 0) {
@@ -972,6 +1190,17 @@ async function main() {
         'Without that, `register()` throws an error.',
       'You do not have to change a login page that you generate again.',
       'See https://cedarjs.com/docs/auth/dbauth#confirming-who-the-user-is',
+    ])
+  }
+
+  const syncHashPasswordFiles = await findSyncHashPasswordCalls()
+
+  if (syncHashPasswordFiles.length > 0) {
+    warn("dbAuth's hashPassword() is async", [
+      'Found calls to `hashPassword()` without `await` in:\n\n' +
+        syncHashPasswordFiles.map((file) => `  ${file}`).join('\n'),
+      'It returns a promise, so add `await` after upgrading:\n\n' +
+        '    const [hashedPassword, salt] = await hashPassword(password)',
     ])
   }
 

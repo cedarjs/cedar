@@ -136,7 +136,7 @@ const createDbUser = async (attributes = {}) => {
       email: 'rob@cedarjs.com',
       // default hashedPassword is from `node:crypto`
       hashedPassword:
-        '230847bea5154b6c7d281d09593ad1be26fa03a93c04a73bcc2b608c073a8213|16384|8|1',
+        'e007a3b3da67947d87775cfcd35802940b07e23c2af2ddc03763bf252746c3fb|16384|8|5',
       salt: 'ba8b7807c6de6d6a892ef27f4073c603',
       ...attributes,
     },
@@ -222,8 +222,7 @@ describe('dbAuth', () => {
         handler: (user) => user,
         errors: {
           usernameOrPasswordMissing: 'Both username and password are required',
-          usernameNotFound: 'Username ${username} not found',
-          incorrectPassword: 'Incorrect password for ${username}',
+          invalidCredentials: 'Incorrect username or password',
         },
         expires: 60 * 60,
       },
@@ -250,9 +249,9 @@ describe('dbAuth', () => {
           usernameTaken: 'Username `${username}` already in use',
         },
       },
-      webAuthn: {
+      passkeys: {
         enabled: true,
-        name: 'Webauthn Test',
+        name: 'Passkey Test',
         domain: 'localhost',
         origin: 'http://localhost:8910',
         type: 'platform',
@@ -486,24 +485,12 @@ describe('dbAuth', () => {
       ).toThrow(dbAuthError.NoLoginHandlerError)
     })
 
-    it('does not throw an error if no login.handler option but login.enabled set to false', () => {
-      expect(
-        () =>
-          new DbAuthHandler(req, context, {
-            login: {
-              enabled: false,
-            },
-            resetPassword: {
-              handler: () => {},
-            },
-            signup: {
-              handler: () => {},
-            },
-            forgotPassword: {
-              handler: () => {},
-            },
-          }),
-      ).not.toThrow(dbAuthError.NoLoginHandlerError)
+    it('throws an error if login.enabled is set to false', () => {
+      options.login.enabled = false
+
+      expect(() => new DbAuthHandler(req, context, options)).toThrow(
+        'passwords: { enabled: false }',
+      )
     })
 
     it('throws an error if no signup.handler option', () => {
@@ -1389,29 +1376,6 @@ describe('dbAuth', () => {
       expect.assertions(2)
     })
 
-    it('throws an error if username is not found', async () => {
-      // missing completely
-      const body = JSON.stringify({
-        username: 'notfound',
-      })
-
-      const req = new Request('http://localhost:8910/_rw_mw', {
-        method: 'POST',
-        body,
-      })
-
-      let dbAuth = new DbAuthHandler(req, context, options)
-      await dbAuth.init()
-
-      try {
-        await dbAuth.forgotPassword()
-      } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.UsernameNotFoundError)
-      }
-
-      expect.assertions(1)
-    })
-
     it('sets the resetToken and resetTokenExpiresAt on the user', async () => {
       const user = await createDbUser()
       const body = JSON.stringify({
@@ -1440,15 +1404,7 @@ describe('dbAuth', () => {
       expect(resetUser.resetToken).toMatch(/^\w{64}$/)
       expect(resetUser.resetTokenExpiresAt instanceof Date).toEqual(true)
 
-      // response contains data returned from the handler
-      expect(responseBody.id).toEqual(resetUser.id)
-      expect(responseBody.email).toEqual(resetUser.email)
-
-      // response data should not include sensitive info
-      expect(responseBody.resetToken).toBeUndefined()
-      expect(responseBody.resetTokenExpiresAt).toBeUndefined()
-      expect(responseBody.hashedPassword).toBeUndefined()
-      expect(responseBody.salt).toBeUndefined()
+      expect(responseBody).toEqual({})
     })
 
     it('returns a logout session cookie', async () => {
@@ -1479,13 +1435,14 @@ describe('dbAuth', () => {
         body,
       })
 
-      options.forgotPassword.handler = (handlerUser) => {
-        expect(handlerUser.id).toEqual(user.id)
-      }
+      const handler = vi.fn()
+      options.forgotPassword.handler = handler
       const dbAuth = new DbAuthHandler(req, context, options)
       await dbAuth.init()
       await dbAuth.forgotPassword()
-      expect.assertions(1)
+
+      const [handlerUser] = handler.mock.calls[0]
+      expect(handlerUser.id).toEqual(user.id)
     })
 
     it('invokes forgotPassword.handler() with the raw resetToken', async () => {
@@ -1499,39 +1456,17 @@ describe('dbAuth', () => {
         body,
       })
 
-      options.forgotPassword.handler = (handlerUser, token) => {
-        // tokens should be the raw resetToken NOT the hash
-        // resetToken consists of 16 base64 characters
-        expect(handlerUser.resetToken).toBeUndefined()
-        expect(token).toMatch(/^[A-Za-z0-9/+]{16}$/)
-      }
+      const handler = vi.fn()
+      options.forgotPassword.handler = handler
       const dbAuth = new DbAuthHandler(req, context, options)
       await dbAuth.init()
       await dbAuth.forgotPassword()
-      expect.assertions(2)
-    })
 
-    it('removes the token from the forgotPassword response', async () => {
-      const user = await createDbUser()
-      const body = JSON.stringify({
-        username: user.email,
-      })
-
-      const req = new Request('http://localhost:8910/_rw_mw', {
-        method: 'POST',
-        body,
-      })
-
-      options.forgotPassword.handler = (handlerUser) => {
-        return handlerUser
-      }
-      const dbAuth = new DbAuthHandler(req, context, options)
-      await dbAuth.init()
-      const response = await dbAuth.forgotPassword()
-      const jsonResponse = JSON.parse(response[0])
-
-      expect(jsonResponse.resetToken).toBeUndefined()
-      expect(jsonResponse.resetTokenExpiresAt).toBeUndefined()
+      const [handlerUser, token] = handler.mock.calls[0]
+      // tokens should be the raw resetToken NOT the hash
+      // resetToken consists of 16 base64 characters
+      expect(handlerUser.resetToken).toBeUndefined()
+      expect(token).toMatch(/^[A-Za-z0-9/+]{16}$/)
     })
 
     it('throws a generic error for an invalid client', async () => {
@@ -1561,57 +1496,6 @@ describe('dbAuth', () => {
   })
 
   describe('login', () => {
-    it('throws default error when not enabled', async () => {
-      const body = JSON.stringify({
-        username: 'rob@cedarjs.com',
-        password: 'password',
-        name: 'Rob',
-      })
-
-      const req = new Request('http://localhost:8910/_rw_mw', {
-        method: 'POST',
-        body,
-      })
-
-      options.login.enabled = false
-      const dbAuth = new DbAuthHandler(req, context, options)
-      await dbAuth.init()
-
-      try {
-        await dbAuth.login()
-      } catch (e) {
-        expect(e.message).toEqual('Login flow is not enabled')
-      }
-      expect.assertions(1)
-    })
-
-    it('throws custom error when not enabled and message provided', async () => {
-      const body = JSON.stringify({
-        username: 'rob@cedarjs.com',
-        password: 'password',
-        name: 'Rob',
-      })
-
-      const req = new Request('http://localhost:8910/_rw_mw', {
-        method: 'POST',
-        body,
-      })
-
-      options.login.enabled = false
-      options.login.errors = {
-        ...options.signup.errors,
-        flowNotEnabled: 'Custom flow not enabled error',
-      }
-      const dbAuth = new DbAuthHandler(req, context, options)
-      await dbAuth.init()
-
-      try {
-        await dbAuth.login()
-      } catch (e) {
-        expect(e.message).toEqual('Custom flow not enabled error')
-      }
-      expect.assertions(1)
-    })
     it('throws an error if username is not found', async () => {
       delete options.signup.usernameMatch
       delete options.login.usernameMatch
@@ -1632,7 +1516,7 @@ describe('dbAuth', () => {
       try {
         await dbAuth.login()
       } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.UserNotFoundError)
+        expect(e).toBeInstanceOf(dbAuthError.InvalidCredentialsError)
       }
 
       expect.assertions(1)
@@ -1654,7 +1538,7 @@ describe('dbAuth', () => {
       try {
         await dbAuth.login()
       } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.IncorrectPasswordError)
+        expect(e).toBeInstanceOf(dbAuthError.InvalidCredentialsError)
       }
 
       expect.assertions(1)
@@ -1847,7 +1731,7 @@ describe('dbAuth', () => {
       try {
         await dbAuth.login()
       } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.UserNotFoundError)
+        expect(e).toBeInstanceOf(dbAuthError.InvalidCredentialsError)
       }
 
       return expect(spy).toHaveBeenCalledWith({
@@ -1892,7 +1776,7 @@ describe('dbAuth', () => {
     it('returns set-cookie header for removing session', async () => {
       const dbAuth = new DbAuthHandler(req, context, options)
       await dbAuth.init()
-      const response = dbAuth.logout()
+      const response = await dbAuth.logout()
 
       expectLoggedOutResponse(response)
     })
@@ -2502,7 +2386,7 @@ describe('dbAuth', () => {
       const dbAuth = new DbAuthHandler(req, context, options)
       await dbAuth.init()
 
-      expect(() => dbAuth.signup()).not.toThrow()
+      await expect(dbAuth.signup()).resolves.toBeDefined()
     })
 
     it('throws no error if passwordValidation function is undefined', async () => {
@@ -2520,7 +2404,7 @@ describe('dbAuth', () => {
       const dbAuth = new DbAuthHandler(req, context, options)
       await dbAuth.init()
 
-      expect(() => dbAuth.signup()).not.toThrow()
+      await expect(dbAuth.signup()).resolves.toBeDefined()
     })
 
     it('creates a new user and logs them in', async () => {
@@ -2740,27 +2624,27 @@ describe('dbAuth', () => {
   })
 
   describe('webAuthnAuthenticate', () => {
-    it('throws an error if WebAuthn options are not defined', async () => {
+    it('throws an error if the passkeys options are not defined', async () => {
       req = {
         headers: {},
       }
-      options.webAuthn = undefined
+      options.passkeys = undefined
 
       try {
         const _dbAuth = new DbAuthHandler(req, context, options)
       } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.NoWebAuthnConfigError)
+        expect(e).toBeInstanceOf(dbAuthError.NoPasskeysConfigError)
       }
       expect.assertions(1)
     })
 
-    it('throws an error if WebAuthn is disabled', async () => {
+    it('throws an error if passkeys are disabled', async () => {
       const req = new Request('http://localhost:8910/_rw_mw', {
         method: 'POST',
         headers: {},
       })
 
-      options.webAuthn.enabled = false
+      options.passkeys.enabled = false
       const dbAuth = new DbAuthHandler(req, context, options)
       await dbAuth.init()
 
@@ -2877,11 +2761,11 @@ describe('dbAuth', () => {
   })
 
   describe('webAuthnAuthOptions', () => {
-    it('throws an error if WebAuthn is disabled', async () => {
+    it('throws an error if passkeys are disabled', async () => {
       req = {
         headers: {},
       }
-      options.webAuthn.enabled = false
+      options.passkeys.enabled = false
       const dbAuth = new DbAuthHandler(req, context, options)
       await dbAuth.init()
 
@@ -2915,13 +2799,13 @@ describe('dbAuth', () => {
       expect.assertions(1)
     })
 
-    it('throws an error if WebAuthn is disabled', async () => {
+    it('throws an error if passkeys are disabled', async () => {
       const req = new Request('http://localhost:8910/_rw_mw', {
         method: 'POST',
         headers: {},
       })
 
-      options.webAuthn.enabled = false
+      options.passkeys.enabled = false
       const dbAuth = new DbAuthHandler(req, context, options)
       await dbAuth.init()
 
@@ -2933,7 +2817,7 @@ describe('dbAuth', () => {
       expect.assertions(1)
     })
 
-    it('returns options needed for webAuthn registration', async () => {
+    it('returns options needed for passkeys registration', async () => {
       const user = await createDbUser()
       const headers = {
         cookie: encryptToCookie(
@@ -2953,16 +2837,16 @@ describe('dbAuth', () => {
 
       expect(regOptions.attestation).toEqual('none')
       expect(regOptions.authenticatorSelection.authenticatorAttachment).toEqual(
-        options.webAuthn.type,
+        options.passkeys.type,
       )
       expect(regOptions.authenticatorSelection.residentKey).toEqual('required')
       expect(regOptions.authenticatorSelection.userVerification).toEqual(
         'required',
       )
       expect(regOptions.excludeCredentials).toEqual([])
-      expect(regOptions.rp.name).toEqual(options.webAuthn.name)
-      expect(regOptions.rp.id).toEqual(options.webAuthn.domain)
-      expect(regOptions.timeout).toEqual(options.webAuthn.timeout)
+      expect(regOptions.rp.name).toEqual(options.passkeys.name)
+      expect(regOptions.rp.id).toEqual(options.passkeys.domain)
+      expect(regOptions.timeout).toEqual(options.passkeys.timeout)
       expect(regOptions.user.id).toEqual(
         Buffer.from(String(user.id)).toString('base64url'),
       )
@@ -2983,7 +2867,7 @@ describe('dbAuth', () => {
         headers,
       })
 
-      options.webAuthn.timeout = null
+      options.passkeys.timeout = null
       const dbAuth = new DbAuthHandler(req, context, options)
       await dbAuth.init()
       const response = await dbAuth.webAuthnRegOptions()
@@ -3079,22 +2963,22 @@ describe('dbAuth', () => {
   })
 
   describe('_validateOptions', () => {
-    it('throws an error if credentialModelAccessor is defined but not webAuthn options', () => {
-      delete options.webAuthn
+    it('throws an error if credentialModelAccessor is defined but not passkeys options', () => {
+      delete options.passkeys
       try {
         const _instance = new DbAuthHandler({ headers: {} }, context, options)
       } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.NoWebAuthnConfigError)
+        expect(e).toBeInstanceOf(dbAuthError.NoPasskeysConfigError)
       }
       expect.assertions(1)
     })
 
-    it('throws an error if credentialModelAccessor is undefined but webAuthn options exist', () => {
+    it('throws an error if credentialModelAccessor is undefined but passkeys options exist', () => {
       delete options.credentialModelAccessor
       try {
         const _instance = new DbAuthHandler({ headers: {} }, context, options)
       } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.NoWebAuthnConfigError)
+        expect(e).toBeInstanceOf(dbAuthError.NoPasskeysConfigError)
       }
       expect.assertions(1)
     })
@@ -3280,66 +3164,26 @@ describe('dbAuth', () => {
       expect.assertions(2)
     })
 
-    it('throws a default error message if user is not found', async () => {
-      delete options.login.errors.usernameNotFound
-      const dbAuth = new DbAuthHandler(req, context, options)
-      await dbAuth.init()
-      try {
-        await dbAuth._verifyUser('username', 'password')
-      } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.UserNotFoundError)
-        expect(e.message).toEqual('Username username not found')
-      }
+    it.each([
+      [undefined, 'Incorrect username or password'],
+      ['Try again', 'Try again'],
+    ])(
+      'throws the same error for a wrong username and a wrong password when the message is %j',
+      async (invalidCredentials, message) => {
+        options.login.errors.invalidCredentials = invalidCredentials
+        const dbUser = await createDbUser()
+        const dbAuth = new DbAuthHandler(req, context, options)
+        await dbAuth.init()
+        const error = new dbAuthError.InvalidCredentialsError(message)
 
-      expect.assertions(2)
-    })
-
-    it('throws a custom error message if user is not found', async () => {
-      options.login.errors.usernameNotFound = 'Cannot find ${username}'
-      const dbAuth = new DbAuthHandler(req, context, options)
-      await dbAuth.init()
-
-      try {
-        await dbAuth._verifyUser('Alice', 'password')
-      } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.UserNotFoundError)
-        expect(e.message).toEqual('Cannot find Alice')
-      }
-
-      expect.assertions(2)
-    })
-
-    it('throws a default error if password is incorrect', async () => {
-      delete options.login.errors.incorrectPassword
-      const dbUser = await createDbUser()
-      const dbAuth = new DbAuthHandler(req, context, options)
-      await dbAuth.init()
-
-      try {
-        await dbAuth._verifyUser(dbUser.email, 'incorrect')
-      } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.IncorrectPasswordError)
-        expect(e.message).toEqual(`Incorrect password for ${dbUser.email}`)
-      }
-
-      expect.assertions(2)
-    })
-
-    it('throws a custom error if password is incorrect', async () => {
-      options.login.errors.incorrectPassword = 'Wrong password for ${username}'
-      const dbUser = await createDbUser()
-      const dbAuth = new DbAuthHandler(req, context, options)
-      await dbAuth.init()
-
-      try {
-        await dbAuth._verifyUser(dbUser.email, 'incorrect')
-      } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.IncorrectPasswordError)
-        expect(e.message).toEqual(`Wrong password for ${dbUser.email}`)
-      }
-
-      expect.assertions(2)
-    })
+        await expect(
+          dbAuth._verifyUser(dbUser.email, 'incorrect'),
+        ).rejects.toStrictEqual(error)
+        await expect(
+          dbAuth._verifyUser('missing@cedarjs.com', 'password'),
+        ).rejects.toStrictEqual(error)
+      },
+    )
 
     it('throws a generic error for an invalid client', async () => {
       const dbUser = await createDbUser()
@@ -3394,7 +3238,7 @@ describe('dbAuth', () => {
 
       // password now hashed by node:crypto
       expect(user.hashedPassword).toEqual(
-        'f20d69d478fa1afc85057384e21bd457a76b23b23e2a94f5bd982976f700a552|16384|8|1',
+        'f4ea554174a50e357743a8a8d09dc82cc7bfd7bf047d0b9195965fcfadcf3999|16384|8|5',
       )
       // salt should remain the same
       expect(user.salt).toEqual('2ef27f4073c603ba8b7807c6de6d6a89')

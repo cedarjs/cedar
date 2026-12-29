@@ -12,7 +12,7 @@ import { loginAsTestUser, signUpTestUser } from '../../shared/common.js'
 // Then makes them admin with an rw exec script
 // Then checks if they have admin privileges
 const adminEmail = 'admin@bazinga.com'
-const password = 'test123'
+const password = 'test-password-123'
 
 const messageDate = new Date().toISOString()
 

@@ -49,7 +49,7 @@ const initSupabaseAuthMiddleware = ({
       })
 
       const currentUser = await getCurrentUser(
-        decoded,
+        decoded || null,
         { type: type, token: cookieHeader, schema: 'cookie' },
         { event: req, request: req },
       )

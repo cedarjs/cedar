@@ -131,7 +131,7 @@ export const modelFieldToSDL = ({
 }
 
 const modelRedactedFields = (model: ModelSchema) => {
-  return redactedModelFields(model.fields.map((field) => field.name))
+  return redactedModelFields(model.fields)
 }
 
 const querySDL = (model: ModelSchema, docs = false) => {

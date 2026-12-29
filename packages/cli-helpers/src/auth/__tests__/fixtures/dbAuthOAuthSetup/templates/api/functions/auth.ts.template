@@ -1,1 +1,14 @@
-export const handler = async () => 'base'
+export const getUrl = (port: number) => `http://localhost:${port}`
+
+export const loginMethods = [
+  'password',
+  <% if (webAuthn) { %>
+  'webAuthn',
+  <% } %>
+  <% if (oauth) { %>
+  'oauth',
+  <% } %>
+  <% if (emailLinks) { %>
+  'emailLink',
+  <% } %>
+]

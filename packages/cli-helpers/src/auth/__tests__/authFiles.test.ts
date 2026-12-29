@@ -71,77 +71,45 @@ it('generates a record of JS files', async () => {
   ])
 })
 
-it('generates a record of webAuthn files', async () => {
-  const filesRecord = await apiSideFiles({
-    basedir: path.join(__dirname, 'fixtures/dbAuthSetup'),
+it.each([
+  { webAuthn: false, oauth: false, loginMethods: ['password'] },
+  { webAuthn: true, oauth: false, loginMethods: ['password', 'webAuthn'] },
+  { webAuthn: false, oauth: true, loginMethods: ['password', 'oauth'] },
+  {
     webAuthn: true,
-  })
-
-  expect(Object.keys(filesRecord)).toHaveLength(2)
-  expect(
-    Object.values(filesRecord).some((content) =>
-      content.toLowerCase().includes('webauthn'),
-    ),
-  ).toBeTruthy()
-  expect(
-    Object.values(filesRecord).some(
-      (content) => !content.toLowerCase().includes('webauthn'),
-    ),
-  ).toBeTruthy()
-})
-
-it('generates a record of oauth files', async () => {
-  const filesRecord = await apiSideFiles({
-    basedir: path.join(__dirname, 'fixtures/dbAuthOAuthSetup'),
+    oauth: true,
+    loginMethods: ['password', 'webAuthn', 'oauth'],
+  },
+  {
     webAuthn: false,
-    oauth: true,
-  })
-
-  // Exact match, not `.toContain('oauth')` -- that substring also matches
-  // the combined `webAuthn+oauth` variant's content, so it wouldn't catch a
-  // regression that picked the wrong template.
-  expect(
-    filesRecord[path.join(getPaths().api.functions, 'auth.ts')].trim(),
-  ).toBe("export const handler = async () => 'oauth'")
-})
-
-it('prefers the combined webAuthn+oauth variant when both are enabled', async () => {
-  const filesRecord = await apiSideFiles({
-    basedir: path.join(__dirname, 'fixtures/dbAuthOAuthSetup'),
-    webAuthn: true,
-    oauth: true,
-  })
-
-  expect(
-    filesRecord[path.join(getPaths().api.functions, 'auth.ts')].trim(),
-  ).toBe("export const handler = async () => 'webAuthn+oauth'")
-})
-
-it('selects the webAuthn-only variant when oauth is disabled', async () => {
-  const filesRecord = await apiSideFiles({
-    basedir: path.join(__dirname, 'fixtures/dbAuthOAuthSetup'),
-    webAuthn: true,
     oauth: false,
-  })
+    emailLinks: true,
+    loginMethods: ['password', 'emailLink'],
+  },
+])(
+  'renders the blocks for webAuthn: $webAuthn, oauth: $oauth, emailLinks: $emailLinks',
+  async ({ webAuthn, oauth, emailLinks, loginMethods }) => {
+    const filesRecord = await apiSideFiles({
+      basedir: path.join(__dirname, 'fixtures/dbAuthOAuthSetup'),
+      webAuthn,
+      oauth,
+      emailLinks,
+    })
 
-  expect(
-    filesRecord[path.join(getPaths().api.functions, 'auth.ts')].trim(),
-  ).toBe("export const handler = async () => 'webAuthn'")
-})
-
-it('falls back to the base template for a file with no variant of its own, even with webAuthn and oauth both enabled', async () => {
-  // lib/auth.ts.template has no webAuthn or oauth variant, so it should
-  // always fall back to the base template regardless of active flags
-  const filesRecord = await apiSideFiles({
-    basedir: path.join(__dirname, 'fixtures/dbAuthOAuthSetup'),
-    webAuthn: true,
-    oauth: true,
-  })
-
-  expect(filesRecord[path.join(getPaths().api.lib, 'auth.ts')].trim()).toBe(
-    "export const cookieName = 'session'",
-  )
-})
+    // The `${port}` is code in the generated file, and the tags don't leave empty
+    // lines behind
+    expect(filesRecord[path.join(getPaths().api.functions, 'auth.ts')]).toBe(
+      [
+        'export const getUrl = (port: number) => `http://localhost:${port}`',
+        '',
+        'export const loginMethods = [',
+        ...loginMethods.map((loginMethod) => `  '${loginMethod}',`),
+        ']',
+        '',
+      ].join('\n'),
+    )
+  },
+)
 
 it('generates new filenames to avoid overwriting existing files', () => {
   mockBasePath = path.join(__dirname, 'fixtures', 'app')

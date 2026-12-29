@@ -176,11 +176,11 @@ import { randomBytes } from 'node:crypto'
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 
 import { createSignedToken } from '@cedarjs/api'
-import { authDecoder } from '@cedarjs/auth-dbauth-api'
+import { createAuthDecoder } from '@cedarjs/auth-dbauth-api'
 import { context } from '@cedarjs/context'
 import { useRequireAuth } from '@cedarjs/graphql-server'
 
-import { getCurrentUser, requireAuth } from 'src/lib/auth'
+import { cookieName, getCurrentUser, requireAuth, sessions } from 'src/lib/auth'
 
 const calendarConnect = async (_event: APIGatewayProxyEvent) => {
   // `useRequireAuth` below populates `context.currentUser` for this function
@@ -225,7 +225,9 @@ const calendarConnect = async (_event: APIGatewayProxyEvent) => {
 export const handler = useRequireAuth({
   handlerFn: calendarConnect,
   getCurrentUser,
-  authDecoder,
+  // If your app doesn't save sessions in the database, leave out `sessions` here
+  // and in the import
+  authDecoder: createAuthDecoder(cookieName, { sessions }),
 })
 ```
 

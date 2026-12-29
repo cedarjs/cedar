@@ -21,6 +21,7 @@ import type {
   OAuthHandlerOptions,
   OAuthStrategy,
   OAuthUserInfo,
+  UserType,
 } from '../types'
 
 import { DbMock } from './mockDb'
@@ -54,8 +55,10 @@ function mockStrategy(
   }
 }
 
-function sessionCookieHeaderFor(user: Record<string, unknown>): string {
-  const [, headers] = createLoginResponse(user, {
+async function sessionCookieHeaderFor(
+  user: Record<string, unknown>,
+): Promise<string> {
+  const [, headers] = await createLoginResponse(user, {
     expiresAt: createExpiresAtDate(3600),
   })
   const setCookie = headers.getSetCookie().find((c) => c.startsWith('session='))
@@ -68,8 +71,10 @@ function sessionCookieHeaderFor(user: Record<string, unknown>): string {
 /**
  * Like `sessionCookieHeaderFor`, for a user who has also confirmed who they are.
  */
-function confirmedCookieHeaderFor(user: Record<string, unknown>): string {
-  const session = sessionCookieHeaderFor(user)
+async function confirmedCookieHeaderFor(
+  user: Record<string, unknown>,
+): Promise<string> {
+  const session = await sessionCookieHeaderFor(user)
   const setCookie = createIdentityConfirmationCookie({
     request: new Request('https://example.com', {
       headers: { cookie: session },
@@ -517,7 +522,9 @@ describe('OAuthHandler guards', () => {
 
           const response = await callback(flow, { handler })
 
-          expect(handler.mock.calls).toEqual([[user]])
+          expect(handler.mock.calls).toEqual([
+            [user, { emailConfirmed: false }],
+          ])
           expect(locationOf(response)).toBe('/dashboard')
           expect(decryptedSessionFrom(response)?.id).toBe(user.id)
         })
@@ -572,28 +579,6 @@ describe('OAuthHandler guards', () => {
 
           expect(decryptedSessionFrom(response)?.id).toBe(otherUser.id)
         })
-
-        it('is optional when username/password logins are turned off', async () => {
-          const user = createLinkedUser()
-
-          const response = await callback(flow, { enabled: false })
-
-          expect(decryptedSessionFrom(response)?.id).toBe(user.id)
-        })
-
-        it('is called when username/password logins are turned off', async () => {
-          createLinkedUser()
-
-          expectNotLoggedIn(
-            await callback(flow, {
-              enabled: false,
-              handler: () => {
-                throw new Error('You are banned')
-              },
-            }),
-            'login_rejected',
-          )
-        })
       },
     )
 
@@ -614,7 +599,7 @@ describe('OAuthHandler guards', () => {
       const response = await callback(
         'link',
         { handler },
-        { cookie: sessionCookieHeaderFor(user), sessionUserId: user.id },
+        { cookie: await sessionCookieHeaderFor(user), sessionUserId: user.id },
       )
 
       expect(locationOf(response)).toBe('/account')
@@ -635,6 +620,18 @@ describe('OAuthHandler guards', () => {
             ),
         ).toThrow('OAuthHandler requires a login handler')
       }
+    })
+
+    it('throws an error if login.enabled is set to false', () => {
+      const login = { enabled: false, handler: (user: UserType) => user }
+
+      expect(
+        () =>
+          new OAuthHandler(callbackEvent({ provider: 'mock' }), lambdaContext, {
+            ...baseOptions,
+            login,
+          }),
+      ).toThrow('passwords: { enabled: false }')
     })
   })
 
@@ -677,7 +674,7 @@ describe('OAuthHandler guards', () => {
         flow: 'link',
         sessionUserId: other.id,
       })
-      const sessionCookie = sessionCookieHeaderFor(other)
+      const sessionCookie = await sessionCookieHeaderFor(other)
       const handler = new OAuthHandler(
         callbackEvent({
           provider: 'mock',
@@ -706,7 +703,7 @@ describe('OAuthHandler guards', () => {
         flow: 'link',
         sessionUserId: user.id,
       })
-      const sessionCookie = sessionCookieHeaderFor(user)
+      const sessionCookie = await sessionCookieHeaderFor(user)
       const handler = new OAuthHandler(
         callbackEvent({
           provider: 'mock',
@@ -743,7 +740,7 @@ describe('OAuthHandler guards', () => {
         authorizeEvent({
           provider: 'mock',
           flow: 'link',
-          cookie: confirmedCookieHeaderFor(user),
+          cookie: await confirmedCookieHeaderFor(user),
         }),
         lambdaContext,
         options,
@@ -787,7 +784,10 @@ describe('OAuthHandler guards', () => {
           callbackEvent({
             provider: 'mock',
             query: { code: 'abc', state },
-            cookie: cookieHeader(txnCookie, sessionCookieHeaderFor(userA)),
+            cookie: cookieHeader(
+              txnCookie,
+              await sessionCookieHeaderFor(userA),
+            ),
           }),
           lambdaContext,
           options,
@@ -808,7 +808,10 @@ describe('OAuthHandler guards', () => {
           callbackEvent({
             provider: 'mock',
             query: { code: 'abc', state },
-            cookie: cookieHeader(txnCookie, sessionCookieHeaderFor(userB)),
+            cookie: cookieHeader(
+              txnCookie,
+              await sessionCookieHeaderFor(userB),
+            ),
           }),
           lambdaContext,
           options,
@@ -836,7 +839,7 @@ describe('OAuthHandler guards', () => {
             query: { code: 'abc', state: 'test-state' },
             cookie: cookieHeader(
               transactionCookieHeader({ provider: 'mock', flow: 'link' }),
-              sessionCookieHeaderFor(user),
+              await sessionCookieHeaderFor(user),
             ),
           }),
           lambdaContext,
@@ -861,7 +864,7 @@ describe('OAuthHandler guards', () => {
       const handler = new OAuthHandler(
         unlinkEvent({
           provider: 'mock',
-          cookie: confirmedCookieHeaderFor(user),
+          cookie: await confirmedCookieHeaderFor(user),
           origin: 'https://example.com',
           host: 'example.com',
         }),
@@ -885,7 +888,7 @@ describe('OAuthHandler guards', () => {
       const handler = new OAuthHandler(
         unlinkEvent({
           provider: 'mock',
-          cookie: confirmedCookieHeaderFor(user),
+          cookie: await confirmedCookieHeaderFor(user),
           origin: 'https://evil.example',
           host: 'example.com',
         }),
@@ -911,7 +914,7 @@ describe('OAuthHandler guards', () => {
       const handler = new OAuthHandler(
         unlinkEvent({
           provider: 'mock',
-          cookie: confirmedCookieHeaderFor(user),
+          cookie: await confirmedCookieHeaderFor(user),
           origin: 'https://admin.example.com',
           host: 'example.com',
         }),
@@ -941,7 +944,7 @@ describe('OAuthHandler guards', () => {
       const handler = new OAuthHandler(
         unlinkEvent({
           provider: 'mock',
-          cookie: confirmedCookieHeaderFor(user),
+          cookie: await confirmedCookieHeaderFor(user),
         }),
         lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
@@ -976,7 +979,7 @@ describe('OAuthHandler guards', () => {
       const handler = new OAuthHandler(
         unlinkEvent({
           provider: 'mock',
-          cookie: confirmedCookieHeaderFor(user),
+          cookie: await confirmedCookieHeaderFor(user),
         }),
         lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
@@ -1002,7 +1005,7 @@ describe('OAuthHandler guards', () => {
       const handler = new OAuthHandler(
         unlinkEvent({
           provider: 'mock',
-          cookie: confirmedCookieHeaderFor(user),
+          cookie: await confirmedCookieHeaderFor(user),
         }),
         lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
@@ -1015,7 +1018,7 @@ describe('OAuthHandler guards', () => {
       expect(db.oAuth.records).toHaveLength(0)
     })
 
-    it('refuses to unlink the last identity when password logins are disabled', async () => {
+    it('refuses to unlink the last identity when passwords are turned off', async () => {
       const user = db.user.create({
         data: { email: 'me@example.com', hashedPassword: 'hashed' },
       })
@@ -1026,12 +1029,12 @@ describe('OAuthHandler guards', () => {
       const handler = new OAuthHandler(
         unlinkEvent({
           provider: 'mock',
-          cookie: confirmedCookieHeaderFor(user),
+          cookie: await confirmedCookieHeaderFor(user),
         }),
         lambdaContext,
         {
           ...baseOptions,
-          login: { enabled: false },
+          passwords: { enabled: false },
           providers: { mock: mockStrategy() },
         },
       )
@@ -1057,7 +1060,7 @@ describe('OAuthHandler guards', () => {
       const handler = new OAuthHandler(
         unlinkEvent({
           provider: 'mock',
-          cookie: confirmedCookieHeaderFor(user),
+          cookie: await confirmedCookieHeaderFor(user),
         }),
         lambdaContext,
         {
@@ -1079,7 +1082,7 @@ describe('OAuthHandler guards', () => {
       const handler = new OAuthHandler(
         unlinkEvent({
           provider: 'mock',
-          cookie: confirmedCookieHeaderFor(user),
+          cookie: await confirmedCookieHeaderFor(user),
         }),
         lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
@@ -1100,7 +1103,7 @@ describe('OAuthHandler guards', () => {
       const handler = new OAuthHandler(
         unlinkEvent({
           provider: 'mock',
-          cookie: confirmedCookieHeaderFor(user),
+          cookie: await confirmedCookieHeaderFor(user),
         }),
         lambdaContext,
         { ...baseOptions, providers: { mock: mockStrategy() } },
@@ -1157,7 +1160,7 @@ describe('OAuthHandler guards', () => {
     const cleared = expect.stringMatching(/^identity-confirmation=;/)
 
     it('is required to link and unlink', async () => {
-      const cookie = sessionCookieHeaderFor(createLinkedUser(1, 'a'))
+      const cookie = await sessionCookieHeaderFor(createLinkedUser(1, 'a'))
 
       const link = await send(
         authorizeEvent({ provider: 'mock', flow: 'link', cookie }),
@@ -1174,7 +1177,7 @@ describe('OAuthHandler guards', () => {
     })
 
     it('is removed when it has been used', async () => {
-      const cookie = confirmedCookieHeaderFor(createLinkedUser(1, 'a'))
+      const cookie = await confirmedCookieHeaderFor(createLinkedUser(1, 'a'))
 
       const link = await send(
         authorizeEvent({ provider: 'mock', flow: 'link', cookie }),
@@ -1189,7 +1192,7 @@ describe('OAuthHandler guards', () => {
 
     it('can be decided by the app', async () => {
       const user = createLinkedUser(1, 'a')
-      const cookie = sessionCookieHeaderFor(user)
+      const cookie = await sessionCookieHeaderFor(user)
       const isConfirmed = vi.fn(() => true)
       const identityConfirmation = { isConfirmed }
 
@@ -1210,7 +1213,7 @@ describe('OAuthHandler guards', () => {
       const unlink = await send(
         unlinkEvent({
           provider: 'mock',
-          cookie: confirmedCookieHeaderFor(user),
+          cookie: await confirmedCookieHeaderFor(user),
         }),
         { identityConfirmation },
       )
@@ -1260,7 +1263,7 @@ describe('OAuthHandler guards', () => {
       })
 
       it('confirms the user, who can then unlink', async () => {
-        const session = sessionCookieHeaderFor(createLinkedUser(1, 'a'))
+        const session = await sessionCookieHeaderFor(createLinkedUser(1, 'a'))
         const start = await send(
           authorizeEvent({
             provider: 'mock',
@@ -1292,7 +1295,7 @@ describe('OAuthHandler guards', () => {
         ['is not linked to anyone', 'unknown'],
         ['belongs to someone else', 'b'],
       ])('fails when the identity %s', async (_, providerUserId) => {
-        const session = sessionCookieHeaderFor(createLinkedUser(1, 'a'))
+        const session = await sessionCookieHeaderFor(createLinkedUser(1, 'a'))
         createLinkedUser(2, 'b')
 
         const response = await confirmWith(providerUserId, session, 1)
@@ -1305,7 +1308,7 @@ describe('OAuthHandler guards', () => {
 
       it('fails when someone else has logged in', async () => {
         createLinkedUser(1, 'a')
-        const session = sessionCookieHeaderFor(createLinkedUser(2, 'b'))
+        const session = await sessionCookieHeaderFor(createLinkedUser(2, 'b'))
 
         expect(errorCodeOf(await confirmWith('a', session, 1))).toBe(
           'account_changed',
@@ -1342,7 +1345,7 @@ describe('OAuthHandler guards', () => {
       db.oAuth.create({
         data: { provider: 'mock', providerUserId: 'a', userId: 1 },
       })
-      const cookie = confirmedCookieHeaderFor(user)
+      const cookie = await confirmedCookieHeaderFor(user)
       const handlerOptions = {
         ...baseOptions,
         redirects,
@@ -1457,7 +1460,7 @@ describe('OAuthHandler guards', () => {
       const event = authorizeEvent({
         provider: 'mock',
         flow: 'link',
-        cookie: sessionCookieHeaderFor(user),
+        cookie: await sessionCookieHeaderFor(user),
       })
       event.queryStringParameters = { flow: 'link', returnTo: '/account' }
 
@@ -1497,7 +1500,7 @@ describe('OAuthHandler guards', () => {
       const event = authorizeEvent({
         provider: 'mock',
         flow: 'confirm',
-        cookie: sessionCookieHeaderFor(user),
+        cookie: await sessionCookieHeaderFor(user),
       })
       const returnTo = '/' + 'a'.repeat(MAX_RETURN_TO_LENGTH - 1)
       event.queryStringParameters = { flow: 'confirm', returnTo }
@@ -1516,6 +1519,125 @@ describe('OAuthHandler guards', () => {
       expect(await run({ flow: 'login', returnTo: '/passkeys' })).toBe(
         '/dashboard',
       )
+    })
+  })
+
+  describe('sessions', () => {
+    const createSessionsMock = (session: Record<string, unknown> | null) => ({
+      read: vi.fn(async () => session),
+      create: vi.fn(async () => 'session-id'),
+      current: vi.fn(),
+      list: vi.fn(),
+      end: vi.fn(),
+      endCurrent: vi.fn(),
+      endOthers: vi.fn(),
+      endAll: vi.fn(),
+    })
+
+    it('saves the session when a user logs in', async () => {
+      const user = db.user.create({ data: { email: 'me@example.com' } })
+      db.oAuth.create({
+        data: { provider: 'mock', providerUserId: 'my-id', userId: user.id },
+      })
+      const sessions = createSessionsMock(null)
+      const event = callbackEvent({
+        provider: 'mock',
+        query: { code: 'abc', state: 'test-state' },
+        cookie: transactionCookieHeader({ provider: 'mock', flow: 'login' }),
+      })
+
+      const response = await new OAuthHandler(event, lambdaContext, {
+        ...baseOptions,
+        sessions,
+        providers: {
+          mock: mockStrategy({ profile: { providerUserId: 'my-id' } }),
+        },
+      }).invoke()
+
+      expect(sessions.create).toHaveBeenCalledExactlyOnceWith({
+        userId: user.id,
+        request: event,
+        expiresAt: expect.any(Date),
+      })
+
+      const cookie = setCookiesOf(response).find((c) =>
+        c.startsWith('session='),
+      )
+      expect(decryptSession(getSession(cookie, undefined))[2]).toBe(
+        'session-id',
+      )
+    })
+
+    it.each(['link', 'confirm'] as const)(
+      'redirects with an error when the session can not be read for a %s flow',
+      async (flow) => {
+        vi.spyOn(console, 'error').mockImplementation(() => {})
+        const response = await new OAuthHandler(
+          authorizeEvent({ provider: 'mock', flow }),
+          lambdaContext,
+          {
+            ...baseOptions,
+            sessions: {
+              ...createSessionsMock(null),
+              read: vi.fn().mockRejectedValue(new Error('DB unavailable')),
+            },
+            providers: { mock: mockStrategy() },
+          },
+        ).invoke()
+
+        expect(response.statusCode).toBe(302)
+        expect(errorCodeOf(response)).toBe('server_error')
+      },
+    )
+
+    it('does not link an identity when the session has ended', async () => {
+      const user = db.user.create({ data: { email: 'me@example.com' } })
+      const event = callbackEvent({
+        provider: 'mock',
+        query: { code: 'abc', state: 'test-state' },
+        cookie: cookieHeader(
+          transactionCookieHeader({
+            provider: 'mock',
+            flow: 'link',
+            sessionUserId: user.id,
+          }),
+          await sessionCookieHeaderFor(user),
+        ),
+      })
+
+      const response = await new OAuthHandler(event, lambdaContext, {
+        ...baseOptions,
+        sessions: createSessionsMock(null),
+        providers: { mock: mockStrategy() },
+      }).invoke()
+
+      expect(errorCodeOf(response)).toBe('not_authenticated')
+      expect(db.oAuth.records).toHaveLength(0)
+    })
+
+    it('does not unlink an identity when the session has ended', async () => {
+      const user = db.user.create({
+        data: { email: 'me@example.com', hashedPassword: 'hash' },
+      })
+      db.oAuth.create({
+        data: { provider: 'mock', providerUserId: 'my-id', userId: user.id },
+      })
+
+      const response = await new OAuthHandler(
+        unlinkEvent({
+          provider: 'mock',
+          cookie: await confirmedCookieHeaderFor(user),
+        }),
+        lambdaContext,
+        {
+          ...baseOptions,
+          sessions: createSessionsMock(null),
+          providers: { mock: mockStrategy() },
+        },
+      ).invoke()
+
+      expect(response.statusCode).toBe(401)
+      expect(db.oAuth.records).toHaveLength(1)
     })
   })
 

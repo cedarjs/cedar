@@ -17,7 +17,7 @@ export default defineConfig({
   webServer: {
     command: `yarn cedar dev --no-generate --fwd="--no-open"${windowsNoMaglevDevArgs}`,
     cwd: process.env.CEDAR_TEST_PROJECT_PATH,
-    url: 'http://127.0.0.1:8911/graphql?query={redwood{version}}',
+    url: 'http://127.0.0.1:8911/graphql?query={cedar{version}}',
     reuseExistingServer: !process.env.CI,
     stdout: 'pipe',
   },

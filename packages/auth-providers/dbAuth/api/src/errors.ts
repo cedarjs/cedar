@@ -14,6 +14,9 @@ export type DbAuthErrorCode =
   | 'password_not_set'
   | 'reset_token_invalid'
   | 'reset_token_expired'
+  | 'email_link_invalid'
+  | 'email_link_expired'
+  | 'too_many_email_links'
   | 'passkey_not_found'
   | 'cannot_delete_last_passkey'
   | 'confirmation_required'
@@ -64,6 +67,18 @@ export class NoLoginHandlerError extends Error {
   }
 }
 
+export class LoginEnabledOptionError extends Error {
+  constructor() {
+    super(
+      'dbAuth has no `login.enabled` option. To turn off everything that uses a ' +
+        'password, set `passwords: { enabled: false }`. `login.handler()` and ' +
+        '`login.expires` are still required, for passkeys and OAuth. See ' +
+        'https://cedarjs.com/docs/auth/dbauth#passwordsenabled',
+    )
+    this.name = 'LoginEnabledOptionError'
+  }
+}
+
 export class NoSignupHandlerError extends Error {
   constructor() {
     super('dbAuth requires a signup handler in order to create new users')
@@ -92,21 +107,21 @@ export class NoChangePasswordHandlerError extends Error {
   }
 }
 
-export class NoWebAuthnConfigError extends Error {
+export class NoPasskeysConfigError extends Error {
   constructor() {
     super(
-      'To use Webauthn you need both `webauthn` and `credentialModelAccessor` config options, see https://cedarjs.com/docs/auth/dbAuth#webauthn',
+      'To use passkeys you need both the `passkeys` and `credentialModelAccessor` config options. If your app has a `webAuthn` option, rename it to `passkeys`. See https://cedarjs.com/docs/auth/dbauth#passkeys',
     )
-    this.name = 'NoWebAuthnConfigError'
+    this.name = 'NoPasskeysConfigError'
   }
 }
 
-export class MissingWebAuthnConfigError extends Error {
+export class MissingPasskeysConfigError extends Error {
   constructor() {
     super(
-      'You are missing one or more WebAuthn config options, see https://cedarjs.com/docs/auth/dbAuth#webauthn',
+      'You are missing one or more `passkeys` config options, see https://cedarjs.com/docs/auth/dbauth#passkeys',
     )
-    this.name = 'MissingWebAuthnConfigError'
+    this.name = 'MissingPasskeysConfigError'
   }
 }
 
@@ -134,21 +149,19 @@ export class NotLoggedInError extends DbAuthError {
   }
 }
 
+/** The user that the session belongs to doesn't exist */
 export class UserNotFoundError extends DbAuthError {
-  constructor(
-    username: string | undefined = undefined,
-    message: string | undefined = 'Username ${username} not found',
-  ) {
-    if (username) {
-      // The same code as for a wrong password. Apps can use the same message for
-      // both, to not reveal which usernames exist
-      super('invalid_credentials', message.replace(/\$\{username\}/g, username))
-    } else {
-      // The user that the session belongs to doesn't exist
-      super('not_authenticated', `User not found`)
-    }
-
+  constructor() {
+    super('not_authenticated', `User not found`)
     this.name = 'UserNotFoundError'
+  }
+}
+
+/** Doesn't tell if it's the username or the password that is wrong */
+export class InvalidCredentialsError extends DbAuthError {
+  constructor(message = 'Incorrect username or password') {
+    super('invalid_credentials', message)
+    this.name = 'InvalidCredentialsError'
   }
 }
 
@@ -201,6 +214,7 @@ export class DuplicateUsernameError extends Error {
   }
 }
 
+/** A logged in user has entered the wrong password */
 export class IncorrectPasswordError extends DbAuthError {
   constructor(
     username: string,
@@ -243,14 +257,6 @@ export class PasswordRequiredError extends DbAuthError {
   constructor(message = 'Password is required') {
     super('field_required', message)
     this.name = 'PasswordRequiredError'
-  }
-}
-
-// Doesn't have a code, because it would reveal that the username doesn't exist
-export class UsernameNotFoundError extends Error {
-  constructor(message = 'Username not found') {
-    super(message)
-    this.name = 'UsernameNotFoundError'
   }
 }
 
@@ -305,21 +311,21 @@ export class GenericError extends Error {
   }
 }
 
-export class WebAuthnError extends DbAuthError {
-  constructor(message = 'WebAuthn Error', code: DbAuthErrorCode = 'failed') {
+export class PasskeyError extends DbAuthError {
+  constructor(message = 'Passkey Error', code: DbAuthErrorCode = 'failed') {
     super(code, message)
-    this.name = 'WebAuthnError'
+    this.name = 'PasskeyError'
   }
 }
 
-export class PasskeyNotFoundError extends WebAuthnError {
+export class PasskeyNotFoundError extends PasskeyError {
   constructor(message = 'Credentials not found') {
     super(message, 'passkey_not_found')
     this.name = 'PasskeyNotFoundError'
   }
 }
 
-export class PasskeySignupNotConfiguredError extends WebAuthnError {
+export class PasskeySignupNotConfiguredError extends PasskeyError {
   constructor(
     message = 'To let users sign up with a passkey, add a user handle field to your user model and to `authFields.userHandle`, see https://cedarjs.com/docs/auth/dbAuth#signing-up-with-a-passkey',
   ) {
@@ -328,16 +334,16 @@ export class PasskeySignupNotConfiguredError extends WebAuthnError {
   }
 }
 
-export class PasskeyNotSavedError extends WebAuthnError {
+export class PasskeyNotSavedError extends PasskeyError {
   constructor(
-    message = '`signup.handler()` did not save the passkey. Add `webAuthnUserHandle: passkey?.userHandle` and `credentials: { create: passkey?.credential }` to the user it creates, see https://cedarjs.com/docs/auth/dbAuth#signing-up-with-a-passkey',
+    message = '`signup.handler()` did not save the passkey. Add `passkeyUserHandle: passkey?.userHandle` and `credentials: { create: passkey?.credential }` to the user it creates, see https://cedarjs.com/docs/auth/dbAuth#signing-up-with-a-passkey',
   ) {
     super(message)
     this.name = 'PasskeyNotSavedError'
   }
 }
 
-export class LastPasskeyError extends WebAuthnError {
+export class LastPasskeyError extends PasskeyError {
   constructor(
     message = 'This passkey is the only way to log in to your account. Add another passkey or set a password before you delete it',
   ) {
@@ -346,9 +352,92 @@ export class LastPasskeyError extends WebAuthnError {
   }
 }
 
+export class MissingEmailLinkConfigError extends Error {
+  constructor() {
+    super(
+      'To use email links in dbAuth, `emailLink` needs a `handler` and `expires`, ' +
+        'and `emailLinkModelAccessor` has to be the name of a model in your ' +
+        'database. If you just added the model to `schema.prisma`, run `yarn ' +
+        'cedar prisma migrate dev`. See ' +
+        'https://cedarjs.com/docs/auth/dbauth#email-links',
+    )
+    this.name = 'MissingEmailLinkConfigError'
+  }
+}
+
+export class InvalidEmailAddressError extends DbAuthError {
+  constructor(message = 'Enter a valid email address') {
+    super('failed', message)
+    this.name = 'InvalidEmailAddressError'
+  }
+}
+
+export class EmailLinkInvalidError extends DbAuthError {
+  constructor(message = 'The link is wrong, or has already been used') {
+    super('email_link_invalid', message)
+    this.name = 'EmailLinkInvalidError'
+  }
+}
+
+export class EmailLinkExpiredError extends DbAuthError {
+  constructor(message = 'The link is too old') {
+    super('email_link_expired', message)
+    this.name = 'EmailLinkExpiredError'
+  }
+}
+
+export class TooManyEmailLinksError extends DbAuthError {
+  constructor(
+    message = 'Use one of the links you have already received, or try again later',
+  ) {
+    super('too_many_email_links', message)
+    this.name = 'TooManyEmailLinksError'
+  }
+}
+
+/** Thrown when someone signs up without a link in an app that uses email links */
+export class UnconfirmedEmailError extends DbAuthError {
+  constructor() {
+    super(
+      'flow_not_enabled',
+      'Signing up requires an email link. Use `sendEmailLink()`, or set ' +
+        '`signup.allowUnconfirmedEmail` to `true` to allow both',
+    )
+    this.name = 'UnconfirmedEmailError'
+  }
+}
+
 export class IdentityNotConfirmedError extends DbAuthError {
   constructor(message = 'Confirm who you are and try again') {
     super('confirmation_required', message)
     this.name = 'IdentityNotConfirmedError'
+  }
+}
+
+/** Thrown when a session has to be looked up in the database, but can't be */
+export class UncheckedSessionError extends Error {
+  constructor() {
+    super(
+      'This session is saved in the database, and has to be looked up there to ' +
+        "know that it hasn't ended. Pass `sessions` from `api/src/lib/auth` to " +
+        'what is reading the session: `createAuthDecoder(cookieName, { sessions })`, ' +
+        '`OAuthHandler` or `initDbAuthMiddleware()`. In your own code, replace ' +
+        '`dbAuthSession()` with `await sessions.read(request)`. See ' +
+        'https://cedarjs.com/docs/auth/dbauth#ending-sessions',
+    )
+    this.name = 'UncheckedSessionError'
+  }
+}
+
+export class SessionModelNotFoundError extends Error {
+  constructor(modelAccessor: string) {
+    super(
+      `dbAuth can't find \`db.${modelAccessor}\`, which is where sessions are ` +
+        'saved. Add the model to `schema.prisma` and run `yarn cedar prisma ' +
+        'migrate dev`. If the model has another name, change `modelAccessor` in ' +
+        '`createSessions()`. See ' +
+        'https://cedarjs.com/docs/auth/dbauth#ending-sessions',
+    )
+    this.name = 'SessionModelNotFoundError'
   }
 }

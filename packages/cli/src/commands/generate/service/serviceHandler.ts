@@ -97,9 +97,7 @@ export const parseSchema = async (model: string) => {
 
   // Computed from the full field list, not just `scalarFields` — optional
   // fields like `resetToken` count towards a model being auth-related
-  const redactedFields = redactedModelFields(
-    schema.fields.map((field: PrismaField) => field.name),
-  )
+  const redactedFields = redactedModelFields(schema.fields)
 
   return { scalarFields, relations, foreignKeys, redactedFields }
 }

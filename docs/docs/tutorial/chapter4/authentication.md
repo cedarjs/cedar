@@ -129,7 +129,7 @@ Run this setup command to get the internals of dbAuth added to our app:
 yarn cedar setup auth dbAuth
 ```
 
-When prompted to "Enable WebAuthn support", pick no—this is a separate piece of functionality we won't need for the tutorial. You'll see that the process creates several files and includes some post-install instructions for the last couple of customizations you'll need to make. Let's go through them now.
+When asked if you want to let users log in with passkeys, pick no—this is a separate piece of functionality we won't need for the tutorial. Pick no for email links too. They need a way to send emails, which our app doesn't have. You'll see that the process creates several files and includes some post-install instructions for the last couple of customizations you'll need to make. Let's go through them now.
 
 ### Create a User Model
 
@@ -174,6 +174,18 @@ model User {
   salt                String
   resetToken          String?
   resetTokenExpiresAt DateTime?
+  sessions            UserSession[]
+}
+
+model UserSession {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent String?
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([userId])
 }
 // highlight-end
 ```
@@ -187,7 +199,9 @@ This gives us a user with a name and email, as well as four fields that dbAuth w
 - **resetToken**: if the user forgets their password, dbAuth inserts a token in here that must be present when the user returns to reset their password
 - **resetTokenExpiresAt**: a timestamp after which the `resetToken` will be considered expired and no longer valid (the user will need to fill out the forgot password form again)
 
-Let's create the user model by migrating the database, naming it something like "create user":
+The `UserSession` model is where dbAuth keeps track of where our users are logged in. Every login gets a row, and when that row is deleted, that login is over. You won't have to do anything with it yourself, but if you're curious you can read about [ending sessions](../../auth/dbauth.md#ending-sessions).
+
+Let's create the user and session models by migrating the database, naming it something like "create user":
 
 ```bash
 yarn cedar prisma migrate dev
@@ -484,7 +498,7 @@ yarn cedar g dbAuth
 
 :::warning
 
-In the dbAuth setup steps you will see the option for "Querying WebAuthn addition..." For now, either press enter to keep the default as 'false' or type 'no'. WebAuthn works, and is great, but we do not want to add it as part of the tutorial.
+In the dbAuth setup steps you will see the option for "Querying passkeys addition..." For now, either press enter to keep the default as 'false' or type 'no'. Passkeys work, and are great, but we do not want to add them as part of the tutorial.
 
 :::
 
@@ -496,7 +510,7 @@ That was easy! We don't have a user to login with, so try going to the signup pa
 
 ![Generated signup page](https://user-images.githubusercontent.com/300/146464785-a5996b19-27c5-493c-8fb3-1c753add31a6.png)
 
-dbAuth defaults to the generic "Username" for the first field, but in our case the username will be an email address (we can change that label in a moment). Create yourself a user with email and password:
+dbAuth defaults to the generic "Username" for the first field, but in our case the username will be an email address (we can change that label in a moment). Create yourself a user with email and password (the password has to be at least 15 characters long):
 
 ![image](https://user-images.githubusercontent.com/300/146464870-cb859f8b-175f-4170-8da4-5286facd1fe5.png)
 

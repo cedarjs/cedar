@@ -73,27 +73,53 @@ export const SENSITIVE_FIELDS = [
   'salt',
   'resetToken',
   'resetTokenExpiresAt',
+  'passkeyChallenge',
+  'passkeyUserHandle',
   'webAuthnChallenge',
   'webAuthnUserHandle',
 ]
 
 /**
- * Given all field names of a model, returns the ones the generators should
- * exclude from generated SDL, forms, cells and test inputs (see
- * `SENSITIVE_FIELDS`).
+ * The models that dbAuth uses internally. The generators skip relations to
+ * them, so that generating the SDL for the user model doesn't let everyone with
+ * access to it see where users are logged in.
+ */
+const INTERNAL_AUTH_MODELS = ['UserSession']
+
+interface NamedField {
+  name: string
+  type: string
+  kind?: string
+}
+
+const isInternalAuthRelation = (field: NamedField) => {
+  // An app can have an enum with the same name
+  return field.kind !== 'enum' && INTERNAL_AUTH_MODELS.includes(field.type)
+}
+
+/**
+ * Given all fields of a model, returns the names of the ones the generators
+ * should exclude from generated SDL, forms, cells and test inputs (see
+ * `SENSITIVE_FIELDS` and `INTERNAL_AUTH_MODELS`).
  *
  * `salt` is a generic enough word that it can be totally benign on its own
  * (think `Recipe.salt`), so it's only treated as sensitive when the model has
  * at least one other sensitive field
  */
-export const redactedModelFields = (fieldNames: string[]) => {
-  const sensitive = fieldNames.filter((name) => SENSITIVE_FIELDS.includes(name))
+export const redactedModelFields = (fields: readonly NamedField[]) => {
+  const redacted = fields
+    .filter((field) => {
+      return (
+        SENSITIVE_FIELDS.includes(field.name) || isInternalAuthRelation(field)
+      )
+    })
+    .map((field) => field.name)
 
-  if (sensitive.length === 1 && sensitive[0] === 'salt') {
+  if (redacted.length === 1 && redacted[0] === 'salt') {
     return []
   }
 
-  return sensitive
+  return redacted
 }
 
 /**
@@ -151,9 +177,7 @@ interface InputModel {
  * update input types
  */
 const inputFields = (model: InputModel) => {
-  const redactedFields = redactedModelFields(
-    model.fields.map((field) => field.name),
-  )
+  const redactedFields = redactedModelFields(model.fields)
 
   return model.fields.filter((field) => {
     return (
@@ -164,10 +188,10 @@ const inputFields = (model: InputModel) => {
   })
 }
 
-// Returns all relations to other models
+// Returns all relations to other models, except the ones to internal auth models
 export const relationsForModel = (model: Model | undefined) => {
   return model?.fields
-    .filter((f: ModelField) => f.relationName)
+    .filter((f: ModelField) => f.relationName && !isInternalAuthRelation(f))
     .map((field: ModelField) => {
       return field.name
     })

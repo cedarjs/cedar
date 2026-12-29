@@ -51,6 +51,7 @@ model User {
   salt                String
   resetToken          String?
   resetTokenExpiresAt DateTime?
+  sessions            UserSession[]
   roles               String @default("moderator")
   // highlight-next-line
   posts               Post[]

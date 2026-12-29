@@ -7,6 +7,7 @@ import { standardAuthHandler } from '@cedarjs/cli-helpers/auth/setupHelpers'
 import { getGraphqlPath } from '@cedarjs/cli-helpers/project'
 import { requireTTYOrExit } from '@cedarjs/cli-helpers/tty'
 
+import { createEmailLinkModelTask } from './emailLinks.setupData.js'
 import {
   apiPackages as oauthApiPackages,
   configureOAuthProvidersTask,
@@ -18,6 +19,10 @@ import {
   webAuthnCreateUserModelTask as webAuthnOauthCreateUserModelTask,
   webAuthnOauthNotes,
 } from './oauth.setupData.js'
+import {
+  libAuthExportsSessions,
+  requireAuthDirectiveTask,
+} from './sessions.setupData.js'
 import type { Args } from './setup.js'
 import {
   notes,
@@ -45,6 +50,7 @@ import {
 export async function handler({
   webauthn,
   oauth,
+  emailLinks: emailLinksArg,
   createUserModel,
   generateAuthPages,
   force: forceArg,
@@ -60,6 +66,7 @@ export async function handler({
   const webAuthn = await shouldIncludeWebAuthn(webauthn)
   const oauthProviders = parseOAuthProviders(oauth)
   const includeOAuth = oauthProviders.length > 0
+  const emailLinks = await shouldIncludeEmailLinks(emailLinksArg)
   const createDbUserModel = await shouldCreateUserModel(createUserModel)
   const generateDbAuthPages = await shouldGenerateDbAuthPages(generateAuthPages)
 
@@ -134,6 +141,7 @@ export async function handler({
       "import { createAuthDecoder } from '@cedarjs/auth-dbauth-api'",
     webAuthn,
     oauth: includeOAuth,
+    emailLinks,
     webPackages: [
       `@cedarjs/auth-dbauth-web@${version}`,
       ...(webAuthn ? webAuthnWebPackages : []),
@@ -148,13 +156,15 @@ export async function handler({
     extraTasks: [
       webAuthn ? webAuthnExtraTask : extraTask,
       createDbUserModelTask,
+      emailLinks ? createEmailLinkModelTask(oneMoreThing) : undefined,
       createAuthDecoderFunction,
+      requireAuthDirectiveTask,
       // `false` is `--no-oauth`
       includeOAuth || oauth === false
         ? configureOAuthProvidersTask(oauthProviders, oneMoreThing)
         : undefined,
       generateDbAuthPages
-        ? generateAuthPagesTask(createDbUserModel)
+        ? generateAuthPagesTask(createDbUserModel, emailLinks)
         : undefined,
     ],
     notes: oneMoreThing,
@@ -163,16 +173,17 @@ export async function handler({
 
 /**
  * Prompt the user (unless already specified on the command line) if they want
- * to enable WebAuthn support
+ * passkeys
  */
 async function shouldIncludeWebAuthn(webauthn: boolean | null) {
   if (webauthn === null) {
-    requireTTYOrExit('--webauthn or --webauthn=false')
+    requireTTYOrExit('--passkeys or --passkeys=false')
 
     const webAuthnResponse = await prompts({
       type: 'confirm',
       name: 'answer',
-      message: `Enable WebAuthn support (TouchID/FaceID)? See https://cedarjs.com/docs/auth/dbAuth#webAuthn`,
+      message:
+        'Let users log in with passkeys (TouchID/FaceID)? See https://cedarjs.com/docs/auth/dbauth#passkeys',
       initial: false,
     })
 
@@ -180,6 +191,28 @@ async function shouldIncludeWebAuthn(webauthn: boolean | null) {
   }
 
   return webauthn
+}
+
+/**
+ * Prompt the user (unless already specified on the command line) if they want
+ * email links. The answer is no when there's nobody to ask, so that scripts only
+ * have to pass the option if they want them
+ */
+async function shouldIncludeEmailLinks(emailLinks: boolean | null | undefined) {
+  if (emailLinks === null && process.stdin.isTTY) {
+    const emailLinksResponse = await prompts({
+      type: 'confirm',
+      name: 'answer',
+      message:
+        'Let users log in and sign up with a link in an email? Your app has to ' +
+        'be able to send emails. See https://cedarjs.com/docs/auth/dbauth#email-links',
+      initial: false,
+    })
+
+    return Boolean(emailLinksResponse.answer)
+  }
+
+  return Boolean(emailLinks)
 }
 
 /**
@@ -244,22 +277,44 @@ export const createAuthDecoderFunction = {
       throw new Error('Could not find your graphql file path')
     }
 
-    const authDecoderCreation =
-      'const authDecoder = createAuthDecoder(cookieName)'
+    // The project can have a `lib/auth` file that the user chose to keep, with no
+    // `sessions` in it
+    const useSessions = libAuthExportsSessions()
+    const authDecoderCreation = useSessions
+      ? 'const authDecoder = createAuthDecoder(cookieName, { sessions })'
+      : 'const authDecoder = createAuthDecoder(cookieName)'
+    const existingAuthDecoderCreation =
+      /^const authDecoder = createAuthDecoder\(\s*cookieName\b/m
 
     const content = fs.readFileSync(graphqlPath, 'utf-8')
 
+    // Keeps everything else that's imported from the file
     let newContent = content.replace(
-      'import { getCurrentUser } from',
-      'import { cookieName, getCurrentUser } from',
+      /import \{([^}]*)\}(?= from ['"]src\/lib\/auth(?:\.js)?['"])/,
+      (_, specifiers: string) => {
+        const names = specifiers
+          .split(',')
+          .map((name) => name.trim())
+          .filter(Boolean)
+
+        if (!names.includes('cookieName')) {
+          names.unshift('cookieName')
+        }
+
+        if (useSessions && !names.includes('sessions')) {
+          names.push('sessions')
+        }
+
+        return `import { ${names.join(', ')} }`
+      },
     )
 
-    const authDecoderCreationRegexp = new RegExp(
-      '^' + escapeRegExp(authDecoderCreation),
-      'm',
-    )
-
-    if (!authDecoderCreationRegexp.test(newContent)) {
+    if (existingAuthDecoderCreation.test(newContent)) {
+      newContent = newContent.replace(
+        'const authDecoder = createAuthDecoder(cookieName)',
+        authDecoderCreation,
+      )
+    } else {
       newContent = newContent.replace(
         'export const handler = createGraphQLHandler({',
         authDecoderCreation +
@@ -268,15 +323,10 @@ export const createAuthDecoderFunction = {
       )
     }
 
-    if (!newContent.includes('import { cookieName')) {
+    if (!/import \{[^}]*\bcookieName\b/.test(newContent)) {
       throw new Error('Failed to import cookieName')
     }
 
     fs.writeFileSync(graphqlPath, newContent)
   },
-}
-
-// https://developer.mozilla.org/en-US/docs/Web/JavaScript/Guide/Regular_Expressions#escaping
-function escapeRegExp(str: string) {
-  return str.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') // $& means the whole matched string
 }

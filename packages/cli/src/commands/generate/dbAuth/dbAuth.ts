@@ -5,11 +5,23 @@ import { getYargsDefaults, createHandler } from '../yargsCommandHelpers.js'
 
 export const command = 'dbAuth'
 export const description =
-  'Generate Login, Signup, Forgot Password, Reset Password, Change Password and Passkeys pages for dbAuth'
+  'Generate Login, Signup, Forgot Password, Reset Password, Change Password, Email Link, Devices and Passkeys pages for dbAuth'
 export const builder = (yargs: Argv) => {
   yargs
     .option('skip-change', {
       description: 'Skip generating the Change Password page',
+      type: 'boolean',
+      default: false,
+    })
+    .option('skip-devices', {
+      description:
+        'Skip generating the Devices page, which is only generated if your app saves sessions',
+      type: 'boolean',
+      default: false,
+    })
+    .option('skip-email-link', {
+      description:
+        'Skip generating the Email Link page, which is only generated if your app uses email links',
       type: 'boolean',
       default: false,
     })
@@ -25,7 +37,7 @@ export const builder = (yargs: Argv) => {
     })
     .option('skip-passkeys', {
       description:
-        'Skip generating the Passkeys page, which is only generated with WebAuthn support',
+        'Skip generating the Passkeys page, which is only generated if your app uses passkeys',
       type: 'boolean',
       default: false,
     })
@@ -39,10 +51,10 @@ export const builder = (yargs: Argv) => {
       type: 'boolean',
       default: false,
     })
-    .option('webauthn', {
-      alias: 'w',
+    .option('passkeys', {
+      alias: ['webauthn', 'w'],
       default: null,
-      description: 'Include WebAuthn support (TouchID/FaceID)',
+      description: 'Let users log in with passkeys (TouchID/FaceID)',
       type: 'boolean',
     })
     .option('username-label', {

@@ -6,6 +6,7 @@ import { colors } from '@cedarjs/cli-helpers/colors'
 import { getPaths } from '@cedarjs/cli-helpers/paths'
 import { isTypeScriptProject } from '@cedarjs/cli-helpers/project'
 
+import { USER_SESSION_MODEL, userSessionNotes } from './sessions.setupData.js'
 import { addModels, functionsPath, hasModel, libPath } from './shared.js'
 
 /**
@@ -117,10 +118,11 @@ model User {
   resetToken          String?
   resetTokenExpiresAt DateTime?
   oauthIdentities     OAuth[]
+  sessions            UserSession[]
   createdAt           DateTime  @default(now())
   updatedAt           DateTime  @updatedAt
 }
-${OAUTH_MODEL}`)
+${OAUTH_MODEL}${USER_SESSION_MODEL}`)
   },
 }
 
@@ -141,10 +143,11 @@ model User {
   salt                String?
   resetToken          String?
   resetTokenExpiresAt DateTime?
-  webAuthnChallenge   String? @unique
-  webAuthnUserHandle  String?
+  passkeyChallenge    String? @unique
+  passkeyUserHandle   String?
   credentials         UserCredential[]
   oauthIdentities     OAuth[]
+  sessions            UserSession[]
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
 }
@@ -157,9 +160,10 @@ model UserCredential {
   transports String?
   counter    BigInt
   aaguid     String?
+  name       String?
   createdAt  DateTime @default(now())
 }
-${OAUTH_MODEL}`)
+${OAUTH_MODEL}${USER_SESSION_MODEL}`)
   },
 }
 
@@ -212,6 +216,7 @@ function schemaNotes() {
     "Don't forget to add the inverse relation to `User`:",
     '',
     '  oauthIdentities OAuth[]',
+    ...userSessionNotes,
   ]
 }
 
@@ -276,7 +281,7 @@ export function webAuthnOauthNotes() {
     'You will need to add a couple of fields to your User table in order',
     'to store a hashed password, salt, reset token, and to connect it to',
     'a new UserCredential model to keep track of any devices used with',
-    'WebAuthn authentication:',
+    'passkeys:',
     '',
     '  model User {',
     '    id                  String  @id @default(uuid())',
@@ -285,8 +290,8 @@ export function webAuthnOauthNotes() {
     '    salt                String?',
     '    resetToken          String?',
     '    resetTokenExpiresAt DateTime?',
-    '    webAuthnChallenge   String? @unique',
-    '    webAuthnUserHandle  String?',
+    '    passkeyChallenge    String? @unique',
+    '    passkeyUserHandle   String?',
     '    credentials         UserCredential[]',
     '  }',
     '',
@@ -298,6 +303,7 @@ export function webAuthnOauthNotes() {
     '    transports String?',
     '    counter    BigInt',
     '    aaguid     String?',
+    '    name       String?',
     '    createdAt  DateTime @default(now())',
     '  }',
     ...schemaNotes(),
@@ -320,8 +326,8 @@ export function webAuthnOauthNotes() {
     "    salt: 'salt',",
     "    resetToken: 'resetToken',",
     "    resetTokenExpiresAt: 'resetTokenExpiresAt',",
-    "    challenge: 'webAuthnChallenge',",
-    "    userHandle: 'webAuthnUserHandle',",
+    "    challenge: 'passkeyChallenge',",
+    "    userHandle: 'passkeyUserHandle',",
     '  },',
     '',
     "To get the actual user that's logged in, take a look at `getCurrentUser()`",
@@ -350,10 +356,10 @@ export const noteGenerate = [
 
 /**
  * Strips the config for every OAuth provider that wasn't selected out of the
- * `auth.oauth.ts`/`auth.webAuthn.oauth.ts` templates, and drops the marker
- * comments around the config for every provider that was.
+ * `auth.ts` template, and drops the marker comments around the config for every
+ * provider that was.
  *
- * The templates carry every known provider so there's a single source of
+ * The template carries every known provider so there's a single source of
  * truth for the generated file's shape; this function is what turns that
  * into a file that only configures the providers the user actually asked
  * for. It's a pure string transform, so re-running setup (which always

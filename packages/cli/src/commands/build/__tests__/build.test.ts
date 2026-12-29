@@ -1,5 +1,6 @@
-const { mockGetConfig } = vi.hoisted(() => ({
+const { mockGetConfig, mockGqlormBackendExists } = vi.hoisted(() => ({
   mockGetConfig: vi.fn(),
+  mockGqlormBackendExists: vi.fn(() => false),
 }))
 
 vi.mock('@cedarjs/telemetry', () => {
@@ -28,6 +29,9 @@ vi.mock('@cedarjs/project-config', () => {
           dist: '/mocked/project/web/dist',
           routes: '/mocked/project/web/Routes.tsx',
         },
+        generated: {
+          base: '/mocked/project/.cedar',
+        },
       }
     },
     getConfig: mockGetConfig,
@@ -41,6 +45,10 @@ vi.mock('node:fs', () => {
   return {
     default: {
       existsSync: (path: string): boolean | undefined => {
+        if (path.replaceAll('\\', '/').endsWith('/gqlorm/backend.ts')) {
+          return mockGqlormBackendExists()
+        }
+
         if (path === '/mocked/project/api/prisma.config.js') {
           // Mock the existence of the Prisma config file
           return true
@@ -140,6 +148,7 @@ vi.mock('@cedarjs/prerender/detection', () => {
 })
 
 import { recordTelemetryAttributes } from '@cedarjs/cli-helpers/telemetry'
+import { generateGqlormArtifacts } from '@cedarjs/internal/dist/generate/gqlormSchema'
 
 import { handler } from '../buildHandler.js'
 
@@ -267,6 +276,50 @@ test('Generating gqlorm schema task is included when experimental.gqlorm.enabled
       "Building Web...",
     ]
   `)
+})
+
+test.each([
+  { backendExists: true, isIncluded: true },
+  { backendExists: false, isIncluded: false },
+])(
+  'api only builds just update an existing gqlorm backend: %o',
+  async ({ backendExists, isIncluded }) => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+    mockGetConfig.mockReturnValue({
+      experimental: { gqlorm: { enabled: true } },
+    })
+    mockGqlormBackendExists.mockReturnValue(backendExists)
+
+    await handler({ workspace: ['api'] })
+
+    const firstCallArg = vi.mocked(Listr).mock.calls[0][0]
+    const tasks = Array.isArray(firstCallArg) ? firstCallArg : [firstCallArg]
+    const titles = tasks.map((x: ListrTask) => x.title)
+    expect(titles.includes('Generating gqlorm schema...')).toBe(isIncluded)
+  },
+)
+
+test('the build fails when the gqlorm schema can not be generated', async () => {
+  vi.spyOn(console, 'log').mockImplementation(() => {})
+  mockGetConfig.mockReturnValue({
+    experimental: { gqlorm: { enabled: true } },
+  })
+  vi.mocked(generateGqlormArtifacts).mockResolvedValueOnce({
+    files: [],
+    errors: [{ message: 'Failed to generate', error: new Error('disk full') }],
+  })
+
+  await handler({ workspace: ['web'] })
+
+  const firstCallArg = vi.mocked(Listr).mock.calls[0][0]
+  const tasks = Array.isArray(firstCallArg) ? firstCallArg : [firstCallArg]
+  const gqlormTask = tasks.find(
+    (x: ListrTask) => x.title === 'Generating gqlorm schema...',
+  )
+
+  await expect(gqlormTask?.task({}, {} as never)).rejects.toThrow(
+    'Failed to generate: disk full',
+  )
 })
 
 test('telemetry does not include package names or the api root path', async () => {

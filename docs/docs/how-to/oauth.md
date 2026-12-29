@@ -59,6 +59,7 @@ model User {
   // highlight-end
   resetToken          String?
   resetTokenExpiresAt DateTime?
+  sessions            UserSession[]
 }
 ```
 
@@ -166,6 +167,7 @@ export const handler = async (event, context) => {
       },
       sessionExpires: 60 * 60 * 24 * 365 * 10,
       cookie: { attributes: cookieAttributes, name: cookieName },
+      sessions,
     })
 
     return await oauthHandler.invoke()
@@ -197,7 +199,7 @@ Every provider supports five distinct account flows, and the whole point of sepa
 - **`signup`** — creates a new user and a new identity row. If the provider identity is already linked, this behaves like a login instead, including the call to `login.handler()`. If the provider's email matches an existing account's `username` field, it fails with `email_in_use` — the fix is for the user to log in with a password (or another linked provider) and link this provider from there, not to create a second account.
 - **`link`** — attaches a provider identity to the account of the currently logged-in dbAuth user. Requires a valid session cookie; fails with `not_authenticated` otherwise. The user also has to [confirm who they are](#confirming-who-the-user-is) first, or it fails with `confirmation_required`. The same account has to be logged in from start to finish; if another account is logged in when the provider redirects back, the flow fails with `account_changed` and nothing is linked. If the identity is already linked to a _different_ account, it fails with `identity_in_use`.
 - **`confirm`** — lets the logged-in user [confirm who they are](#confirming-who-the-user-is) with a provider they have already linked. It doesn't change anything in your database, or who is logged in. If the provider identity isn't linked to the logged-in user's account, it fails with `unknown_identity`.
-- **`unlink`** — removes a provider identity from the current user's account. It needs the same confirmation as `link`. Unlike the other flows, this is a JSON `POST`, not a redirect round trip. It refuses to remove the last identity from an account that has no password set, or from any account if password logins are disabled with `login.enabled: false` (`cannot_unlink_last_identity`) — otherwise there would be no way left to log in to the account. If password logins are enabled, a user who wants to do that can set a password first, with the [forgot password](../auth/dbauth.md#forgotpasswordhandler) flow. It also requires the request to come from a trusted `Origin` — the app's own origin by default, or one listed in `trustedOrigins`/`cors.origin` (see [`trustedOrigins`](../auth/dbauth.md#trustedorigins)) — as a CSRF defense; a request from an untrusted origin fails with `untrusted_origin`.
+- **`unlink`** — removes a provider identity from the current user's account. It needs the same confirmation as `link`. Unlike the other flows, this is a JSON `POST`, not a redirect round trip. It refuses to remove the last identity from an account that has no password set, or from any account if passwords are turned off with [`passwords: { enabled: false }`](../auth/dbauth.md#passwordsenabled) (`cannot_unlink_last_identity`) — otherwise there would be no way left to log in to the account. If passwords are turned on, a user who wants to do that can set a password first, with the [forgot password](../auth/dbauth.md#forgotpasswordhandler) flow. It also requires the request to come from a trusted `Origin` — the app's own origin by default, or one listed in `trustedOrigins`/`cors.origin` (see [`trustedOrigins`](../auth/dbauth.md#trustedorigins)) — as a CSRF defense; a request from an untrusted origin fails with `untrusted_origin`.
 
 `login`, `signup`, `link`, and `confirm` are started by navigating the full page to the provider's `authorize` URL (`?flow=login|signup|link|confirm`, default `login`) and end with a `302` redirect back into your app — either to `redirects.afterLogin` / `afterSignup` / `afterLink` on success, or to `redirects.error` with `?error=<code>&provider=<name>` appended on failure. `link` and `confirm` can also [come back to the page that started them](#coming-back-to-the-same-page). `unlink` returns `{ ok: true }` or `{ error: <code> }` directly.
 
@@ -307,7 +309,7 @@ To change when users have to confirm, see [Changing When Users Have to Confirm](
 
 ## Generated pages and the web client API
 
-The generated login/signup pages have a button for each built-in provider, also when you generate them with `--webauthn`. Delete the ones for providers you haven't configured. The pages import their OAuth helpers from `@cedarjs/auth-dbauth-web/oauth`:
+The generated login/signup pages have a button for each built-in provider, also when you generate them with `--passkeys`. Delete the ones for providers you haven't configured. The pages import their OAuth helpers from `@cedarjs/auth-dbauth-web/oauth`:
 
 ```tsx title="web/src/pages/LoginPage/LoginPage.tsx"
 import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
@@ -501,11 +503,19 @@ import { OAuthHandler } from '@cedarjs/auth-dbauth-oauth'
 import initDbAuthMiddleware from '@cedarjs/auth-dbauth-middleware'
 
 import { handler as dbAuthHandler } from '$api/src/functions/auth'
-import { oauthOptions } from '$api/src/lib/auth'
+import {
+  cookieName,
+  getCurrentUser,
+  oauthOptions,
+  sessions,
+} from '$api/src/lib/auth'
 
 const authMw = initDbAuthMiddleware({
   dbAuthHandler,
   getCurrentUser,
+  cookieName,
+  // Pass it to `OAuthHandler` too, in `oauthOptions`
+  sessions,
   oauthHandler: (req, context) =>
     new OAuthHandler(req, context, oauthOptions).invoke(),
   // oauthUrl? optional, defaults to '/auth/oauth'

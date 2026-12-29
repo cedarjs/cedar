@@ -1,7 +1,7 @@
 import { startAuthentication } from '@simplewebauthn/browser'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import WebAuthnClient from '../webAuthn.js'
+import PasskeyClient from '../passkeys.js'
 
 vi.mock('@simplewebauthn/browser', () => ({ startAuthentication: vi.fn() }))
 
@@ -16,7 +16,7 @@ const respondWith = (status: number, body: unknown) => {
 }
 
 const createClient = () => {
-  const client = new WebAuthnClient()
+  const client = new PasskeyClient()
   client.setAuthApiUrl(AUTH_URL)
   return client
 }
@@ -47,6 +47,31 @@ describe('getPasskeys()', () => {
     respondWith(400, { error: 'Not logged in' })
 
     await expect(createClient().getPasskeys()).rejects.toThrow('Not logged in')
+  })
+})
+
+describe('renamePasskey()', () => {
+  it('sends the name to the server', async () => {
+    respondWith(200, true)
+
+    expect(await createClient().renamePasskey('the-passkey', 'Pixel')).toBe(
+      true,
+    )
+    expect(mockFetch).toHaveBeenCalledExactlyOnceWith(
+      AUTH_URL,
+      expect.objectContaining({
+        method: 'POST',
+        body: '{"id":"the-passkey","name":"Pixel","method":"webAuthnRenameCredential"}',
+      }),
+    )
+  })
+
+  it('throws with the message from the server', async () => {
+    respondWith(400, { error: 'The name is too long' })
+
+    await expect(createClient().renamePasskey('id', 'Pixel')).rejects.toThrow(
+      'The name is too long',
+    )
   })
 })
 
@@ -140,7 +165,7 @@ describe('confirmIdentity()', () => {
     await expect(
       createClient().confirmIdentity({ password: 'pw' }),
     ).rejects.toMatchObject({
-      name: 'WebAuthnConfirmError',
+      name: 'PasskeyConfirmError',
       message: 'You are not logged in',
       code: 'not_authenticated',
     })
@@ -185,14 +210,14 @@ describe('confirmIdentity()', () => {
     for (const failure of [offline, htmlPage]) {
       failure()
       await expect(createClient().confirmIdentity()).rejects.toMatchObject({
-        name: 'WebAuthnConfirmError',
+        name: 'PasskeyConfirmError',
         code: 'failed',
       })
 
       respondWith(200, OPTIONS)
       failure()
       await expect(createClient().confirmIdentity()).rejects.toMatchObject({
-        name: 'WebAuthnConfirmError',
+        name: 'PasskeyConfirmError',
         code: 'failed',
       })
     }

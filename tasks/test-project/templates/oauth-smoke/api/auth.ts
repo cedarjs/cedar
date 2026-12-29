@@ -5,7 +5,7 @@ import type { DbAuthHandlerOptions, UserType } from '@cedarjs/auth-dbauth-api'
 import { OAuthHandler, createOidcStrategy } from '@cedarjs/auth-dbauth-oauth'
 import type { OAuthStrategy } from '@cedarjs/auth-dbauth-oauth'
 
-import { cookieName } from 'src/lib/auth'
+import { cookieName, sessions } from 'src/lib/auth'
 import { db } from 'src/lib/db'
 
 // Any request whose path falls under this prefix is routed to the OAuth
@@ -71,8 +71,7 @@ export const handler = async (
     },
     errors: {
       usernameOrPasswordMissing: 'Both username and password are required',
-      usernameNotFound: 'Username ${username} not found',
-      incorrectPassword: 'Incorrect password for ${username}',
+      invalidCredentials: 'Incorrect username or password',
     },
     expires: 60 * 60 * 24 * 365 * 10,
   }
@@ -144,18 +143,16 @@ export const handler = async (
         attributes: { ...cookieAttributes, SameSite: 'None', Secure: true },
         name: cookieName,
       },
+      sessions,
     })
 
     return await oauthHandler.invoke()
   }
 
   const forgotPasswordOptions: DbAuthHandlerOptions['forgotPassword'] = {
-    handler: (user, _resetToken) => {
-      return user
-    },
+    handler: () => {},
     expires: 60 * 60 * 24,
     errors: {
-      usernameNotFound: 'Username not found',
       usernameRequired: 'Username is required',
     },
   }
@@ -216,6 +213,7 @@ export const handler = async (
       attributes: cookieAttributes,
       name: cookieName,
     },
+    sessions,
     changePassword: { enabled: false },
     forgotPassword: forgotPasswordOptions,
     login: loginOptions,

@@ -29,6 +29,7 @@ vi.mock('node:fs', async (importOriginal) => {
 })
 
 import * as sdlHandler from '../sdlHandler.js'
+import { missingRelatedModels } from '../stubFiles.js'
 
 afterEach(() => {
   vi.clearAllMocks()
@@ -55,8 +56,11 @@ const SENSITIVE_ACCOUNT_FIELDS = [
   'salt',
   'resetToken',
   'resetTokenExpiresAt',
+  'passkeyChallenge',
+  'passkeyUserHandle',
   'webAuthnChallenge',
   'webAuthnUserHandle',
+  'sessions',
 ]
 
 const accountFiles = async () => {
@@ -110,14 +114,27 @@ describe('sensitive fields', () => {
     expect(scenarioFile).toContain('salt')
   })
 
+  test('are excluded from the generated service', async () => {
+    const files = await accountFiles()
+
+    expect(files[servicePath('accounts/accounts.ts')]).not.toContain('sessions')
+  })
+
+  test('no SDL is generated for the sessions', async () => {
+    expect(await missingRelatedModels('Account')).toEqual([])
+  })
+
   test('redactedSensitiveFields lists them per model', async () => {
     expect(await sdlHandler.redactedSensitiveFields(['Account'])).toEqual([
       'Account.hashedPassword',
       'Account.salt',
       'Account.resetToken',
       'Account.resetTokenExpiresAt',
+      'Account.passkeyChallenge',
+      'Account.passkeyUserHandle',
       'Account.webAuthnChallenge',
       'Account.webAuthnUserHandle',
+      'Account.sessions',
     ])
 
     expect(await sdlHandler.redactedSensitiveFields(['Post'])).toEqual([])

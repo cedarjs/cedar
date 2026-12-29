@@ -660,7 +660,7 @@ describe('paths', () => {
 
         const pages = processPagesDir(pagesDir)
 
-        expect(pages.length).toEqual(23)
+        expect(pages.length).toEqual(24)
 
         const pageNames = [
           'AboutPage',
@@ -668,6 +668,7 @@ describe('paths', () => {
           'BlogPostPage',
           'ChangePasswordPage',
           'ContactUsPage',
+          'DevicesPage',
           'FatalErrorPage',
           'ForgotPasswordPage',
           'HomePage',

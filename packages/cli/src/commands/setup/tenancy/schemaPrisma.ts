@@ -70,7 +70,7 @@ export function hasCanonicalModel(schema: string, model: string): boolean {
  * how the model's body is formatted.
  */
 export function hasModel(schema: string, modelName: string): boolean {
-  return new RegExp(`\\bmodel\\s+${modelName}\\s*\\{`).test(schema)
+  return new RegExp(`^\\s*model\\s+${modelName}\\s*\\{`, 'm').test(schema)
 }
 
 /**

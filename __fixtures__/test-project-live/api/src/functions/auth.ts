@@ -1,9 +1,12 @@
 import type { APIGatewayProxyEvent, Context } from 'aws-lambda'
 
-import { DbAuthHandler } from '@cedarjs/auth-dbauth-api'
+import {
+  DbAuthHandler,
+  PasswordValidationError,
+} from '@cedarjs/auth-dbauth-api'
 import type { DbAuthHandlerOptions, UserType } from '@cedarjs/auth-dbauth-api'
 
-import { cookieName } from 'src/lib/auth'
+import { cookieName, sessions } from 'src/lib/auth'
 import { db } from 'src/lib/db'
 
 export const handler = async (
@@ -17,39 +20,27 @@ export const handler = async (
     // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
     // beforeLookup: async ({ username }) => {},
 
-    // handler() is invoked after verifying that a user was found with the given
-    // username. This is where you can send the user an email with a link to
-    // reset their password.
+    // handler() is only called if there is a user with the given username. This is
+    // where you send them a link to reset their password.
     //
-    // Whatever is returned from this function will be returned from
-    // the `forgotPassword()` function that is destructured from `useAuth()`.
-    // You could use this return value to, for example, show the email
-    // address in a toast message so the user will know it worked and where
-    // to look for the email.
-    //
-    // Note that this return value is sent to the client in *plain text*
-    // so don't include anything you wouldn't want prying eyes to see. The
-    // `user` here has been sanitized to only include the fields listed in
-    // `allowedUserFields` so it should be safe to return as-is.
-    handler: (user, _resetToken) => {
-      // TODO: Send an email/message to the user
-      // The message should include a link to reset their password with the
-      // `resetToken`. The URL should look something like:
-      // `http://localhost:8910/reset-password?resetToken=${resetToken}`
-      // When you implement this, change `_resetToken` to `resetToken` in the
-      // function arguments above.
+    // The browser gets the same answer whether the user exists or not. That's why
+    // errors are only logged on the server, and what you return isn't used. The
+    // `user` only has the fields listed in `allowedUserFields`.
+    handler: (user, resetToken) => {
+      const link = `http://localhost:8910/reset-password?resetToken=${resetToken}`
 
-      return user
+      // TODO: Send the link to the user, for example in an email
+      if (process.env.NODE_ENV !== 'development') {
+        throw new Error('forgotPassword.handler() has to send the reset link')
+      }
+
+      console.log(`Password reset link for user ${user.id}: ${link}`)
     },
 
     // How long the resetToken is valid for, in seconds (default is 24 hours)
     expires: 60 * 60 * 24,
 
     errors: {
-      // for security reasons you may want to be vague here rather than expose
-      // the fact that the email address wasn't found (prevents fishing for
-      // valid email addresses)
-      usernameNotFound: 'Username not found',
       // if the user somehow gets around client validation
       usernameRequired: 'Username is required',
     },
@@ -79,11 +70,9 @@ export const handler = async (
 
     errors: {
       usernameOrPasswordMissing: 'Both username and password are required',
-      usernameNotFound: 'Username ${username} not found',
-      // For security reasons you may want to make this the same as the
-      // usernameNotFound error so that a malicious user can't use the error
-      // to narrow down if it's the username or password that's incorrect
-      incorrectPassword: 'Incorrect password for ${username}',
+      // Used for both a wrong username and a wrong password, so that nobody can use
+      // it to find out which usernames exist
+      invalidCredentials: 'Incorrect username or password',
     },
 
     // How long a user will remain logged in, in seconds
@@ -156,8 +145,13 @@ export const handler = async (
 
     // Include any format checks for password here. Return `true` if the
     // password is valid, otherwise throw a `PasswordValidationError`.
-    // Import the error along with `DbAuthHandler` from `@cedarjs/api` above.
-    passwordValidation: (_password) => {
+    passwordValidation: (password) => {
+      if (password.length < 15) {
+        throw new PasswordValidationError(
+          'Password must be at least 15 characters long'
+        )
+      }
+
       return true
     },
 
@@ -209,6 +203,10 @@ export const handler = async (
       },
       name: cookieName,
     },
+
+    // Saves every login in your database, so that it can be ended before it
+    // expires. See https://cedarjs.com/docs/auth/dbauth#ending-sessions
+    sessions,
 
     changePassword: { enabled: false },
     forgotPassword: forgotPasswordOptions,

@@ -37,8 +37,8 @@ const CHALLENGE_COOKIE = 'passkey-login-challenge'
 const SIGNUP_CHALLENGE_COOKIE = 'passkey-signup-challenge'
 const AAGUID = 'bada5566-a7aa-401f-bd96-45619a55120d'
 
-type WebAuthnOptions = Extract<
-  DbAuthHandlerOptions['webAuthn'],
+type PasskeyOptions = Extract<
+  DbAuthHandlerOptions['passkeys'],
   { credentialFields: object }
 >
 
@@ -168,7 +168,7 @@ beforeEach(() => {
     forgotPassword: { enabled: false },
     resetPassword: { enabled: false },
     changePassword: { enabled: false },
-    webAuthn: {
+    passkeys: {
       enabled: true,
       name: 'Test',
       domain: 'localhost',
@@ -489,7 +489,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     })
 
     it('uses the configured timeout for autofill if it is longer', async () => {
-      options.webAuthn = { ...options.webAuthn!, timeout: 20 * 60 * 1000 }
+      options.passkeys = { ...options.passkeys!, timeout: 20 * 60 * 1000 }
 
       const { body } = await new Browser().getOptions({ autofill: 'true' })
 
@@ -728,7 +728,9 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       setLogin({ handler, expires: 60 })
 
       expectLoggedIn(await logInWith(passkey), 1)
-      expect(handler.mock.calls).toEqual([[db.user.records[0]]])
+      expect(handler.mock.calls).toEqual([
+        [db.user.records[0], { emailConfirmed: false }],
+      ])
     })
 
     it('keeps the user out, with the message, when it throws', async () => {
@@ -858,17 +860,12 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       expectLoggedIn(await logInWith(passkey), 1)
     })
 
-    it('is optional when username/password logins are turned off', async () => {
+    it('is called when passwords are turned off', async () => {
       const passkey = await registerPasskey()
-      setLogin({ enabled: false })
-
+      options.passwords = { enabled: false }
       expectLoggedIn(await logInWith(passkey), 1)
-    })
 
-    it('is called when username/password logins are turned off', async () => {
-      const passkey = await registerPasskey()
       setLogin({
-        enabled: false,
         handler: () => {
           throw new Error('You are banned')
         },
@@ -956,7 +953,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         createdAt: new Date('2026-12-24T12:00:00Z'),
         transports: null,
       })
-      Object.assign(options.webAuthn as object, {
+      Object.assign(options.passkeys as object, {
         allowedCredentialFields: ['createdAt'],
       })
 
@@ -970,9 +967,9 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     })
 
     it("saves the passkey's AAGUID in the field that the app has for it", async () => {
-      const webAuthn = options.webAuthn as WebAuthnOptions
-      webAuthn.credentialFields.aaguid = 'providerId'
-      webAuthn.allowedCredentialFields = ['providerId']
+      const passkeys = options.passkeys as PasskeyOptions
+      passkeys.credentialFields.aaguid = 'providerId'
+      passkeys.allowedCredentialFields = ['providerId']
       const passkey = new SoftwarePasskey({ aaguid: AAGUID })
 
       await registerPasskey(1, passkey)
@@ -999,6 +996,84 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       ])
     })
 
+    describe('naming a passkey', () => {
+      const rename = (browser: Browser, id: unknown, name: unknown) => {
+        return browser.send({
+          method: 'POST',
+          body: { method: 'webAuthnRenameCredential', id, name },
+        })
+      }
+
+      beforeEach(() => {
+        const passkeys = options.passkeys as PasskeyOptions
+        passkeys.credentialFields.name = 'label'
+      })
+
+      it('saves the name, and removes it when it is empty', async () => {
+        const passkey = await registerPasskey()
+        const browser = logInAs(1)
+
+        const response = await rename(browser, passkey.id, ' Pixel ')
+
+        expect(response.body).toBe(true)
+        expect(response.statusCode).toBe(200)
+        expect(db.userCredential.records[0].label).toBe('Pixel')
+        expect((await list(browser)).body).toMatchObject([
+          { id: passkey.id, name: 'Pixel' },
+        ])
+
+        await rename(browser, passkey.id, ' ')
+
+        expect(db.userCredential.records[0].label).toBeNull()
+      })
+
+      it("does not rename another user's passkey", async () => {
+        const passkey = await registerPasskey(2)
+        await registerPasskey(1)
+
+        const response = await rename(logInAs(1), passkey.id, 'Pixel')
+
+        expect(response.statusCode).toBe(400)
+        expect(response.body.errorCode).toBe('passkey_not_found')
+        expect(db.userCredential.records[0].label).toBeUndefined()
+      })
+
+      it.each([
+        [{ not: '' }, 'Pixel', 'Missing Id in request'],
+        ['id', undefined, 'at most 100 characters'],
+        ['id', { set: 'Pixel' }, 'at most 100 characters'],
+        ['id', 'x'.repeat(101), 'at most 100 characters'],
+      ])('rejects the id %j with the name %j', async (id, name, error) => {
+        await registerPasskey()
+
+        const response = await rename(logInAs(1), id, name)
+
+        expect(response.statusCode).toBe(400)
+        expect(response.body.error).toMatch(error)
+        expect(db.userCredential.records[0].label).toBeUndefined()
+      })
+
+      it('requires a logged in user', async () => {
+        const passkey = await registerPasskey()
+
+        const response = await rename(new Browser(), passkey.id, 'Pixel')
+
+        expect(response.statusCode).toBe(400)
+        expect(response.body.error).toMatch('without being logged in')
+      })
+
+      it('says what to do when the app has no field for the name', async () => {
+        const passkeys = options.passkeys as PasskeyOptions
+        delete passkeys.credentialFields.name
+        const passkey = await registerPasskey()
+
+        const response = await rename(logInAs(1), passkey.id, 'Pixel')
+
+        expect(response.statusCode).toBe(400)
+        expect(response.body.error).toMatch('passkeys.credentialFields')
+      })
+    })
+
     it('requires a logged in user', async () => {
       const passkey = await registerPasskey()
 
@@ -1012,16 +1087,16 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       expect(savedIds()).toEqual([passkey.id])
     })
 
-    it('requires WebAuthn to be enabled', async () => {
+    it('requires passkeys to be enabled', async () => {
       const passkey = await registerPasskey()
-      Object.assign(options.webAuthn as object, { enabled: false })
+      Object.assign(options.passkeys as object, { enabled: false })
 
       for (const response of [
         await list(logInAs(1)),
         await remove(logInAs(1), passkey.id),
       ]) {
         expect(response.statusCode).toBe(400)
-        expect(response.body.error).toBe('WebAuthn is not enabled')
+        expect(response.body.error).toBe('Passkeys are not enabled')
       }
       expect(savedIds()).toEqual([passkey.id])
     })
@@ -1095,7 +1170,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       })
 
       it('is kept when the password can not be used to log in', async () => {
-        options.login = { enabled: false }
+        options.passwords = { enabled: false }
         const passkey = await registerPasskey()
         db.user.records[0].hashedPassword = 'hash'
 
@@ -1109,7 +1184,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         'depends on hasOtherLoginMethod() when it returns %j',
         async (hasOtherLoginMethod) => {
           const handler = vi.fn(async () => hasOtherLoginMethod)
-          Object.assign(options.webAuthn as object, {
+          Object.assign(options.passkeys as object, {
             hasOtherLoginMethod: handler,
           })
           const passkey = await registerPasskey()
@@ -1342,16 +1417,16 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       }
     })
 
-    it('requires WebAuthn to be enabled', async () => {
+    it('requires passkeys to be enabled', async () => {
       await registerPasskey()
-      Object.assign(options.webAuthn as object, { enabled: false })
+      Object.assign(options.passkeys as object, { enabled: false })
 
       for (const response of [
         await getConfirmOptions(logInAs(1)),
         await confirm(logInAs(1), {}),
       ]) {
         expect(response.statusCode).toBe(400)
-        expect(response.body.error).toBe('WebAuthn is not enabled')
+        expect(response.body.error).toBe('Passkeys are not enabled')
       }
     })
 
@@ -1416,7 +1491,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       vi.useFakeTimers({ toFake: ['Date'] })
       const passkey = await registerPasskey()
 
-      // `webAuthn.timeout` is 30 seconds
+      // `passkeys.timeout` is 30 seconds
       for (const [milliseconds, isAccepted] of [
         [29_999, true],
         [30_000, false],
@@ -1538,7 +1613,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     }
 
     const createUserWithPassword = async (id = 1) => {
-      const [hashedPassword, salt] = hashPassword(PASSWORD)
+      const [hashedPassword, salt] = await hashPassword(PASSWORD)
       return Object.assign(await createUser(id), { hashedPassword, salt })
     }
 
@@ -1640,10 +1715,10 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       expect(noPassword.body.error).toMatch('does not have a password')
       expect(noPassword.body.errorCode).toBe('password_not_set')
 
-      options.login = { enabled: false }
-      const noLogin = await confirmPassword(logInAs(1), PASSWORD)
-      expect(noLogin.body.error).toBe('Login flow is not enabled')
-      expect(noLogin.setCookies).toEqual([])
+      options.passwords = { enabled: false }
+      const noPasswords = await confirmPassword(logInAs(1), PASSWORD)
+      expect(noPasswords.body.error).toBe('Passwords are not enabled')
+      expect(noPasswords.setCookies).toEqual([])
     })
 
     describe('with isConfirmed()', () => {
@@ -1835,6 +1910,14 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       ])
     }
 
+    it('works when passwords are turned off', async () => {
+      options.passwords = { enabled: false }
+      const passkey = new SoftwarePasskey()
+
+      expect((await signUpWith(passkey)).statusCode).toBe(201)
+      expect((await logInWith(passkey)).statusCode).toBe(200)
+    })
+
     it('calls signup.beforeLookup() each time the username is checked', async () => {
       const beforeLookup = vi.fn()
       setSignup({ beforeLookup })
@@ -1895,6 +1978,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         hashedPassword: '',
         salt: expect.stringMatching(/^[0-9a-f]{64}$/),
         userAttributes: expect.objectContaining({ name: 'Seven' }),
+        emailConfirmed: false,
         passkey: {
           userHandle: expect.stringMatching(/^[\w-]{43}$/),
           credential: {
@@ -1916,8 +2000,8 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     })
 
     it('gives the handler the AAGUID when the app has a field for it', async () => {
-      const webAuthn = options.webAuthn as WebAuthnOptions
-      webAuthn.credentialFields.aaguid = 'providerId'
+      const passkeys = options.passkeys as PasskeyOptions
+      passkeys.credentialFields.aaguid = 'providerId'
 
       await signUpWith(new SoftwarePasskey({ aaguid: AAGUID }))
 
@@ -2210,9 +2294,9 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         'flow_not_enabled',
       ],
       [
-        'WebAuthn is disabled',
-        () => (options.webAuthn = { enabled: false }),
-        'WebAuthn is not enabled',
+        'passkeys are disabled',
+        () => (options.passkeys = { enabled: false }),
+        'Passkeys are not enabled',
         'flow_not_enabled',
       ],
       [

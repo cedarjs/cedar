@@ -54,6 +54,7 @@ export interface AuthHandlerArgs {
   authDecoderImport?: string
   webAuthn?: boolean
   oauth?: boolean
+  emailLinks?: boolean
   webPackages?: string[]
   apiPackages?: string[]
   extraTasks?: (ListrTask<AuthGeneratorCtx> | undefined)[]
@@ -79,6 +80,7 @@ export const standardAuthHandler = async ({
   authDecoderImport,
   webAuthn = false,
   oauth = false,
+  emailLinks = false,
   webPackages = [],
   apiPackages = [],
   extraTasks,
@@ -93,7 +95,7 @@ export const standardAuthHandler = async ({
   const tasks = new Listr<AuthGeneratorCtx, 'verbose' | 'default'>(
     [
       setAuthSetupMode(forceArg),
-      generateAuthApiFiles(basedir, webAuthn, oauth),
+      generateAuthApiFiles(basedir, webAuthn, oauth, emailLinks),
       updateRequireAuthTest(),
 
       addConfigToWebApp(),

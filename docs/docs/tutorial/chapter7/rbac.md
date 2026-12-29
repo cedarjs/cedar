@@ -19,12 +19,13 @@ model User {
   salt                String
   resetToken          String?
   resetTokenExpiresAt DateTime?
+  sessions            UserSession[]
   // highlight-next-line
   roles               String
 }
 ```
 
-If the `id` of your `User` model is an `Int` (for example because you started from the [Cedar Tutorial repo](https://github.com/cedarjs/cedar-tutorial)), change it to `String @id @default(uuid())` as above, so that the ids of new users can't be guessed or counted. Once the migration below has been applied, log in again, since your current session holds the numeric id.
+If the `id` of your `User` model is an `Int` (for example because you started from the [Cedar Tutorial repo](https://github.com/cedarjs/cedar-tutorial)), change it to `String @id @default(uuid())` as above, so that the ids of new users can't be guessed or counted. If you have a `UserSession` model, change its `userId` to a `String` too. Once the migration below has been applied, log in again, since your current session holds the numeric id.
 
 Next we'll (try) to migrate the database:
 
@@ -51,6 +52,7 @@ model User {
   salt                String
   resetToken          String?
   resetTokenExpiresAt DateTime?
+  sessions            UserSession[]
   // highlight-next-line
   roles               String @default("moderator")
 }
@@ -221,7 +223,7 @@ Which should return the new content of the user:
   id: '0b0b3b0e-6e0c-4b57-9d0f-3f0c5a7f1c52',
   name: null,
   email: 'admin@admin.com',
-  hashedPassword: '0607e62cbbd843ddf33dac8c6c52b4351e4e33cdf3b113f0e74f8c7083830e0c|16384|8|1',
+  hashedPassword: '5474bc1c6f97797f54fd7e297044e80d115d588f257374de461dad153710019b|16384|8|5',
   salt: '1a5b806dc9c0a4f731a3cb6ee438f00b8570a1d05a6779c5a70eee963a0ea9cc',
   resetToken: null,
   resetTokenExpiresAt: null,
@@ -262,7 +264,7 @@ If you disabled the new user signup as suggested at the end of the first part of
 
 ```javascript
 const { hashPassword } = await import('@cedarjs/auth-dbauth-api')
-const [hashedPassword, salt] = hashPassword('password')
+const [hashedPassword, salt] = await hashPassword('password')
 db.user.create({
   data: { email: 'moderator@moderator.com', hashedPassword, salt },
 })

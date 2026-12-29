@@ -1,4 +1,5 @@
 import type { Decoded } from '@cedarjs/api'
+import { createSessions } from '@cedarjs/auth-dbauth-api'
 import { AuthenticationError, ForbiddenError } from '@cedarjs/graphql-server'
 
 import { db } from './db.js'
@@ -11,6 +12,17 @@ import { db } from './db.js'
  * make sure they all use unique cookie names
  */
 export const cookieName = 'session_%port%'
+
+/**
+ * Keeps track of where your users are logged in, in the `UserSession` model in
+ * your database. Use it in your services to list a user's sessions, and to end
+ * them. See https://cedarjs.com/docs/auth/dbauth#ending-sessions
+ */
+export const sessions = createSessions({
+  db,
+  cookieName,
+  modelAccessor: 'userSession',
+})
 
 /**
  * The session object sent in as the first argument to getCurrentUser() will
@@ -36,7 +48,13 @@ export const getCurrentUser = async (session: Decoded) => {
 
   return await db.user.findUnique({
     where: { id: session.id },
+    <% if (emailLinks) { %>
+    // The generated passkeys page needs `email` to let the user confirm who they
+    // are with an email link
+    select: { id: true, email: true },
+    <% } else { %>
     select: { id: true },
+    <% } %>
   })
 }
 

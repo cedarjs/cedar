@@ -25,6 +25,18 @@ export const user = `model User {
   resetTokenExpiresAt DateTime?
   roles               String?
   posts               Post[]
+  sessions            UserSession[]
+}`
+
+export const userSession = `model UserSession {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent String?
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([userId])
 }`
 
 export const produce = `model Produce {
@@ -53,7 +65,8 @@ export const stall = `model Stall {
   produce     Produce[]
 }`
 
-export const todo = `model Todo {
+export const todo = `/// @gqlorm public
+model Todo {
   id        Int      @id @default(autoincrement())
   title     String
   body      String?

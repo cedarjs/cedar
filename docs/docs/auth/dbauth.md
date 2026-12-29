@@ -20,7 +20,7 @@ And potentially one large drawback:
 
 However, we're following best practices for storing these credentials:
 
-1. Users' passwords are [salted and hashed](https://auth0.com/blog/adding-salt-to-hashing-a-better-way-to-store-passwords/) with scrypt before being stored
+1. Users' passwords are [salted and hashed](https://auth0.com/blog/adding-salt-to-hashing-a-better-way-to-store-passwords/) with scrypt before being stored, with settings that [OWASP recommends](https://cheatsheetseries.owasp.org/cheatsheets/Password_Storage_Cheat_Sheet.html#scrypt)
 2. Plaintext passwords are never stored anywhere, and only transferred between client and server during the login/signup phase (and hopefully only over HTTPS)
 3. Our logger scrubs sensitive parameters (like `password`) before they are output
 4. We only store the hashes of reset tokens
@@ -33,7 +33,7 @@ dbAuth relies on good ol' fashioned cookies to determine whether a user is logge
 
 If so, an [HttpOnly](https://owasp.org/www-community/HttpOnly), [Secure](https://owasp.org/www-community/controls/SecureCookieAttribute), [SameSite](https://owasp.org/www-community/SameSite) cookie (dbAuth calls this the "session cookie") is sent back to the browser containing the ID of the user. The content of the cookie is a simple string, but encrypted and authenticated (AES-256-GCM) with a secret key (more on that later). That means a user can neither read nor modify the contents of the cookie.
 
-When the user makes a GraphQL call, we decrypt the cookie and make sure that the user ID contained within still exists in the database. If so, the request is allowed to proceed.
+When the user makes a GraphQL call, we decrypt the cookie, and make sure that the session it belongs to hasn't been [ended](#ending-sessions) and that the user ID contained within still exists in the database. If so, the request is allowed to proceed.
 
 If there are any shenanigans detected (the cookie has been modified or can't be decrypted properly, or the user ID found in the cookie does not exist in the database) the user is immediately logged out by expiring the session cookie.
 
@@ -45,9 +45,11 @@ A single CLI command will get you everything you need to get dbAuth working, min
 yarn cedar setup auth dbAuth
 ```
 
-You will be prompted to ask if you want to enable **WebAuthn** support. WebAuthn is an open standard for allowing authentication from devices like TouchID, FaceID, USB fingerprint scanners, and more. If you think you want to use WebAuthn, enter `y` at this prompt and read on configuration options.
+You will be asked if you want to let users log in with **passkeys**. Passkeys use WebAuthn, an open standard for allowing authentication from devices like TouchID, FaceID, USB fingerprint scanners, and more. If you think you want to use passkeys, enter `y` at this prompt and read on configuration options.
 
-You can also add WebAuthn to an existing dbAuth install. [Read more about WebAuthn usage and config below](#webauthn).
+You can also add passkeys to an existing dbAuth install. [Read more about passkeys below](#passkeys).
+
+You will also be asked if users should be able to log in and sign up with a link that you send by email. Your app needs a way to send emails for this. Read more about it in [Email Links](#email-links).
 
 Read the post-install instructions carefully as they contain instructions for adding database fields for the hashed password and salt, as well as how to configure the auth serverless function based on the name of the table that stores your user data. Here they are, but could change in future releases (these do not include the additional WebAuthn required options, make sure you get those from the output of the `setup` command):
 
@@ -63,6 +65,8 @@ Read the post-install instructions carefully as they contain instructions for ad
 >   resetTokenExpiresAt DateTime? // <─┘
 > }
 > ```
+>
+> You will also need a `UserSession` model. dbAuth keeps track of where your users are logged in with it, so that sessions can be ended. See [Ending Sessions](#ending-sessions) for what it looks like.
 >
 > If you already have existing user records you will need to provide a default value or Prisma complains, so change those to:
 >
@@ -100,7 +104,7 @@ Read the post-install instructions carefully as they contain instructions for ad
 
 Note that if you change the fields named `hashedPassword` and `salt`, and you have some verbose logging in your app, you'll want to scrub those fields from appearing in your logs. See the [Redaction](logger.md#redaction) docs for info.
 
-Renaming these fields also means the SDL and scaffold generators no longer recognize them: by default the generators exclude `hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `webAuthnChallenge` and `webAuthnUserHandle` (by name) from generated SDL, forms and cells, so they can't leak through your GraphQL API. (`salt` is only excluded when the model has at least one of the other auth fields too.) If you rename them, make sure to remove your renamed fields from everything you generate for the model yourself — the SDL as well as any scaffolded forms, cells and display pages.
+Renaming these fields also means the SDL and scaffold generators no longer recognize them: by default the generators exclude `hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `passkeyChallenge` and `passkeyUserHandle` (by name) from generated SDL, forms and cells, so they can't leak through your GraphQL API. Relations to the `UserSession` model are excluded too. (`salt` is only excluded when the model has at least one of the other auth fields too.) If you rename them, make sure to remove your renamed fields from everything you generate for the model yourself — the SDL as well as any scaffolded forms, cells and display pages.
 
 ## Scaffolding Login/Signup/Forgot Password Pages
 
@@ -110,11 +114,11 @@ If you don't want to create your own login, signup, forgot password, reset passw
 yarn cedar g dbAuth
 ```
 
-Once again you will be asked if you want to create a WebAuthn-enabled version of the LoginPage. If so, enter `y` and follow the setup instructions.
+Once again you will be asked if you want to let users log in with passkeys. If so, enter `y` and follow the setup instructions.
 
-If you include WebAuthn you also get a page where logged in users [manage their passkeys](#managing-passkeys).
+You also get a page where logged in users see [where they are logged in](#listing-and-ending-sessions), if your app saves sessions, and one where they [manage their passkeys](#managing-passkeys), if you include passkeys. If your app uses [email links](#email-links), you get the page that the links go to as well.
 
-The default routes will make them available at `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/change-password` and `/passkeys` but that's easy enough to change. Again, check the post-install instructions for one change you need to make to those pages: where to redirect the user to once their login/signup is successful.
+The default routes will make them available at `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/change-password`, `/devices`, `/passkeys` and `/email-link` but that's easy enough to change. Again, check the post-install instructions for one change you need to make to those pages: where to redirect the user to once their login/signup is successful.
 
 If you'd rather create your own, you might want to start from the generated pages anyway as they'll contain the other code you need to actually submit the login credentials or signup fields to the server for processing.
 
@@ -149,23 +153,39 @@ Most of the auth handlers accept a `user` argument that you can reference in the
 
 :::info
 
-The `signup` and `forgotPassword` handlers return to the client whatever data is returned from their handlers, which can be used to display something like the email address that a verification email was just sent to. Without `allowedUserFields` it would be very easy to include the user's `hashedPassword` and `salt` in that response (just return `user` from those handlers) and then any customer could open the Web Inspector in their browser and see those values in plain text!
+The `signup` handler returns to the client whatever data is returned from it, which can be used to display something like the email address that a verification email was just sent to. Without `allowedUserFields` it would be very easy to include the user's `hashedPassword` and `salt` in that response (just return `user` from those handlers) and then any customer could open the Web Inspector in their browser and see those values in plain text!
 
 :::
 
 `allowedUserFields` is defaulted to `id` and `email` but you can add any property on `user` to that list.
 
-### login.enabled
+### passwords.enabled
 
-Allow users to log in with a username and password. Defaults to true. Needs to be explicitly set to false to disable the flow.
+Set this to `false` if your users only log in with passkeys, [email links](#email-links) or [OAuth](#oauth). Defaults to `true`.
 
 ```javascript
-login: {
+passwords: {
   enabled: false
+},
+// Used for passkeys and OAuth
+login: {
+  handler: (user) => user,
+  expires: 60 * 60 * 24 * 365,
+},
+signup: {
+  handler: ({ username, hashedPassword, salt, passkey }) => {
+    // ...
+  },
 }
 ```
 
-Passkey and [OAuth](#oauth) logins still work when this is `false`. You can still pass a [`login.handler()`](#loginhandler), and it's then called for those logins.
+dbAuth then refuses everything that uses a password: logging in, signing up with a password, forgot, reset and change password, and [confirming who you are](#confirming-who-the-user-is) with a password. Leave out the `forgotPassword`, `resetPassword` and `changePassword` options. In TypeScript, the type for these options is `DbAuthHandlerOptionsWithoutPasswords`.
+
+If you use OAuth, pass the same `passwords` object to `OAuthHandler`. A password then doesn't count as a way to log in, so users can't unlink their last provider.
+
+Users can't get back into their account with the forgot password flow, so give them some other way if they lose their passkey, like [email links](#email-links).
+
+[`yarn cedar g dbAuth`](#scaffolding-loginsignupforgot-password-pages) looks for this option in `api/src/functions/auth`. When passwords are turned off, the login, signup and passkeys pages have no password fields, and the pages for forgot, reset and change password aren't generated. If you already have pages with password fields, generate them again with `--force`, which overwrites the changes you've made to them. Then delete the forgot, reset and change password pages and their routes.
 
 ### login.beforeLookup()
 
@@ -181,11 +201,11 @@ login: {
 }
 ```
 
-It's also called for [passkey](#signing-in-with-a-passkey) logins. `username` is `undefined` then, because the passkey tells who the user is. It isn't called for [OAuth](#oauth) logins.
+It's also called for [passkey](#signing-in-with-a-passkey) logins. `username` is `undefined` then, because the passkey tells who the user is. It isn't called for [OAuth](#oauth) logins, or when someone uses an [email link](#email-links).
 
 ### login.handler()
 
-If you want to do something other than immediately let a user log in if their credentials are correct, you can add additional logic in `login.handler()`. For example, if a user's credentials are correct, but they haven't verified their email address yet, you can throw an error in this function with the appropriate message and then display it to the user. If the login should proceed, simply return the user that was passed as the only argument to the function:
+If you want to do something other than immediately let a user log in if their credentials are correct, you can add additional logic in `login.handler()`. For example, if a user's credentials are correct, but they haven't verified their email address yet, you can throw an error in this function with the appropriate message and then display it to the user. If the login should proceed, simply return the user that was passed as the first argument to the function:
 
 ```javascript
 login: {
@@ -199,12 +219,15 @@ login: {
 }
 ```
 
+The second argument is an object with `emailConfirmed`. It's `true` if the user logs in with an [email link](#email-links), which shows that the address is theirs, and `false` for all other logins.
+
 The function is called every time an existing user logs in, whichever way they do it. What happens when it throws depends on how they log in:
 
 | Login                                 | When `login.handler()` throws                                                                                                                                        |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Username and password                 | `logIn()` returns the message in `error`, and `login_rejected` in [`errorCode`](#telling-errors-apart).                                                              |
-| [Passkey](#signing-in-with-a-passkey) | `logIn({ webAuthn: true })` returns the same.                                                                                                                        |
+| [Passkey](#signing-in-with-a-passkey) | `logIn({ passkey: true })` returns the same.                                                                                                                         |
+| [Email link](#email-links)            | `logIn({ emailLinkToken })` returns the same. The link is used up.                                                                                                   |
 | [OAuth](#oauth)                       | The browser is redirected to `redirects.error` with the [`login_rejected`](#error-codes) code. The message isn't sent to the browser, but it's logged on the server. |
 
 It isn't called for the automatic logins after a signup or a password reset. Use [`signup.handler()`](#signuphandler) and [`resetPassword.handler()`](#resetpasswordhandler) to control those. If you use `login.handler()` to keep someone out, make sure that `resetPassword.handler()` returns `false` for them, or they can get in by resetting their password.
@@ -244,7 +267,7 @@ signup: {
 }
 ```
 
-If users can [sign up with a passkey](#signing-up-with-a-passkey), the handler also gets a `passkey` to save.
+If users can [sign up with a passkey](#signing-up-with-a-passkey), the handler also gets a `passkey` to save. If they can sign up with an [email link](#new-users), it gets `emailConfirmed`.
 
 Before `signup.handler()` is invoked, dbAuth will check that the username is unique in the database and throw an error if not.
 
@@ -273,22 +296,18 @@ const onSubmit = async (data) => {
 
 ### signup.passwordValidation()
 
-This function is used to validate that the password supplied at signup meets certain criteria (length, randomness, etc.). By default it just returns `true` which means the password is always considered valid, even if only a single character (dbAuth features built-in validation that the password is not blank, an empty string, or made up of only spaces). Modify it to enforce whatever methodology you want on the password.
+This function is used to validate that a new password meets certain criteria. It's called when a user signs up, resets their password or changes it, so users with an existing password can still log in if you make the criteria stricter. The function that `yarn cedar setup auth dbAuth` generates requires at least 15 characters, which is what [OWASP recommends](https://cheatsheetseries.owasp.org/cheatsheets/Authentication_Cheat_Sheet.html#implement-proper-password-strength-controls) for logins without multi-factor authentication. OWASP also recommends against rules about which kinds of characters a password has to contain.
+
+If you leave the function out, any password is valid as long as it isn't blank or made up of only spaces.
 
 If the password is valid, return `true`. Otherwise, throw the `PasswordValidationError` along with a (optional) message explaining why:
 
 ```javascript
 signup: {
   passwordValidation: (password) => {
-    if (password.length < 8) {
+    if (password.length < 15) {
       throw new PasswordValidationError(
-        'Password must be at least 8 characters'
-      )
-    }
-
-    if (!password.match(/[A-Z]/)) {
-      throw new PasswordValidationError(
-        'Password must contain at least one capital letter'
+        'Password must be at least 15 characters long'
       )
     }
 
@@ -326,7 +345,13 @@ If you changed the path to the Reset Password page in your routes you'll need to
 
 > Make sure to use the token from the second argument. The user table only has a hash of it, and `user` only has the fields listed in [`allowedUserFields`](#alloweduserfields).
 
-What you return from the handler is sent to the browser, and is what `forgotPassword()` from `useAuth()` resolves with. The generated Forgot Password page shows the `email` in it, if there is one. You don't have to return anything. `forgotPassword()` resolves with an empty object then.
+The browser gets the same answer whether the user exists or not, so that nobody can use the page to find out who has an account. This means that:
+
+- `forgotPassword()` from `useAuth()` resolves with an empty object. What you return from the handler isn't used.
+- If the handler throws, for example because the email couldn't be sent, the error is only logged on the server. To show a message like "Too many attempts", throw it in [`forgotPassword.beforeLookup()`](#forgotpasswordbeforelookup) instead. It's called for all usernames.
+- The answer takes longer for a user who exists if the handler waits for the email to be sent. Send it from a [background job](../background-jobs.md) to make the difference small.
+
+The handler that the setup command generates prints the link in the terminal during development. In production it throws an error until you replace it with code that sends the link.
 
 ### forgotPassword.expires
 
@@ -398,7 +423,7 @@ When the user is logged in and `currentPassword` matches their stored password, 
 `yarn cedar g dbAuth` generates a `ChangePasswordPage` at `/change-password`. The page sends users who aren't logged in to the login page. The api side refuses the request without a logged in session regardless, so you can also move the route inside a `<PrivateSet>` if you prefer. To generate only the Change Password page in an app that already has the other dbAuth pages, skip the rest:
 
 ```bash
-yarn cedar g dbAuth --skip-forgot --skip-login --skip-reset --skip-signup
+yarn cedar g dbAuth --skip-devices --skip-forgot --skip-login --skip-reset --skip-signup
 ```
 
 Accounts can exist without a password: users who signed up through [OAuth](#oauth), for example. For those, `changePassword()` returns the `passwordNotSet` error. They can set a password with the forgot password flow, and then log in with either.
@@ -417,7 +442,7 @@ changePassword: {
 
 This handler is invoked after the new password has been saved to the database, with the (sanitized) user as its argument. It's a good place to send the user an email letting them know their password was changed, so they can react if it wasn't them. Returning something truthy keeps the user logged in, with a freshly issued session cookie. Return `false` to log them out instead, and redirect them to the login page from the Change Password page.
 
-dbAuth sessions are encrypted cookies that aren't tracked in the database, so changing the password doesn't end sessions that are already logged in on other browsers or devices. They stay valid until their cookie expires, as set by `login.expires`.
+If your app [saves sessions in the database](#ending-sessions), changing the password also ends the user's sessions in all other browsers and on all other devices.
 
 ### changePassword.allowReusedPassword
 
@@ -585,14 +610,14 @@ Some things to think about when you choose your limits:
 
 - A limit for each username doesn't stop someone who tries one common password for lots of users, or who signs up with a new username every time. Limit the attempts from each IP address too. You have the request in `event`, but how you get the IP address from it depends on where you deploy.
 - Anyone can use up the attempts for someone else's username, and keep them from logging in with their password. Use a short time window, so that they don't have to wait for long.
+- [Email links](#email-links) have a limit for each address, and a `beforeSend()` option for your own limits.
 - Don't count attempts in a variable. Your app can run in several processes, and serverless functions don't keep their memory.
 
 ### Error Messages
 
 There are several error messages that can be displayed, including:
 
-- Username/email not found
-- Incorrect password
+- Incorrect username or password
 - Expired reset password token
 - Incorrect current password when changing password
 
@@ -624,6 +649,9 @@ if (response.errorCode === 'reset_token_expired') {
 | `password_not_set`           | The logged in user doesn't have a password                                                                                                          |
 | `reset_token_invalid`        | The reset token is missing or wrong, or it has already been used                                                                                    |
 | `reset_token_expired`        | The reset token is too old                                                                                                                          |
+| `email_link_invalid`         | The [email link](#email-links) is wrong, or it has already been used                                                                                |
+| `email_link_expired`         | The email link is too old                                                                                                                           |
+| `too_many_email_links`       | The address already has three email links that can be used                                                                                          |
 | `canceled`                   | The user closed the passkey prompt, or it timed out. Browsers don't tell which, and they can also give this error when there is no passkey to use   |
 | `passkey_not_found`          | The passkey isn't in your database, for example because it has been deleted there. When a user confirms who they are, they might not have a passkey |
 | `cannot_delete_last_passkey` | The user couldn't log in without the passkey                                                                                                        |
@@ -633,13 +661,19 @@ if (response.errorCode === 'reset_token_expired') {
 | `untrusted_origin`           | The request came from a site that isn't one of your [`trustedOrigins`](#trustedorigins)                                                             |
 | `failed`                     | Anything else                                                                                                                                       |
 
-The errors that the functions on the [WebAuthn client](#webauthn-client-api) throw have the same values in `code`.
+The errors that the functions on the [passkey client](#passkey-client-api) throw have the same values in `code`.
 
-The codes don't reveal which usernames exist. A login with a username that doesn't exist gets the same code as one with the wrong password. A signup with a username that is taken, and a forgotten password for a username that doesn't exist, both get `failed`. The default messages do reveal it. To hide it for logins, set `usernameNotFound` and `incorrectPassword` to the same message.
+### Hiding Which Usernames Exist
 
-### WebAuthn Config
+If your users log in with their email address, a page that tells if a username exists also tells who has an account in your app.
 
-See [WebAuthn Configuration](#function-config) section below.
+- **Login** fails with the same message, `login.errors.invalidCredentials`, for a username that doesn't exist and for a wrong password. It also takes about as long.
+- **Forgot password** gives the same answer for all usernames. See [`forgotPassword.handler()`](#forgotpasswordhandler).
+- **Signup** does tell when a username is taken, because the user has to choose another one. Its `errorCode` is `failed`, like for other errors, but the message says why. With [email links](#email-links), signup gives the same answer for all addresses.
+
+### Passkeys Config
+
+See the [passkeys configuration](#function-config) section below.
 
 ## Environment Variables
 
@@ -671,7 +705,7 @@ If you need to change the secret key that's used to encrypt the session cookie, 
 yarn cedar g secret
 ```
 
-The secret has to be at least 32 characters long. Changing it logs all of your users out.
+The secret has to be at least 32 characters long. Changing it logs all of your users out. To log out only some of them, see [Ending Sessions](#ending-sessions).
 
 Note that the secret that's output is _not_ appended to your `.env` file or anything else, it's merely output to the screen. You'll need to put it in the right place after that.
 
@@ -681,9 +715,394 @@ The `.env` file is set to be ignored by git and not committed to version control
 
 :::
 
-## WebAuthn
+## Ending Sessions
 
-[WebAuthn](https://webauthn.guide/) is a specification written by the W3C and FIDO with participation from Google, Mozilla, Microsoft, and others. It defines a standard way to use public key cryptography instead of a password to authenticate users.
+dbAuth keeps track of where your users are logged in, so that a login can be ended before its cookie expires. Every login is saved as a row in the `UserSession` model in your database, and the session cookie holds the id of that row. A cookie is only accepted if the row is there. When a session is ended the row is deleted, and the browser that has the cookie is no longer logged in.
+
+These end sessions:
+
+| What happens                                            | Which sessions end                                                                                                       |
+| ------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| The user logs out                                       | The one in this browser, so a copy of the cookie doesn't work either                                                     |
+| The user [changes their password](#changepassword)      | All others. This browser gets a new one, or none if [`changePassword.handler()`](#changepasswordhandler) returns `false` |
+| The user [resets their password](#resetpasswordhandler) | All of them. This browser then gets a new one, if the user is logged in after the reset                                  |
+| The user is deleted                                     | All of them                                                                                                              |
+| Your code ends them                                     | The ones you choose. See [below](#listing-and-ending-sessions)                                                           |
+
+Someone whose session has ended is not logged in, just like someone who has never logged in. They can still see your public pages, and `requireAuth()` stops them from the rest.
+
+### How It's Set Up
+
+`yarn cedar setup auth dbAuth` sets this up for you. This is the model:
+
+```javascript title="api/db/schema.prisma"
+model User {
+  // ...
+  sessions UserSession[]
+}
+
+model UserSession {
+  id        String   @id
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  userAgent String?
+  createdAt DateTime @default(now())
+  expiresAt DateTime
+
+  @@index([userId])
+}
+```
+
+`sessions` in `api/src/lib/auth.ts` uses it:
+
+```ts title="api/src/lib/auth.ts"
+import { createSessions } from '@cedarjs/auth-dbauth-api'
+
+import { db } from './db.js'
+
+export const cookieName = 'session_%port%'
+
+export const sessions = createSessions({
+  db,
+  cookieName,
+  // The model is named `UserSession`, so it's `db.userSession`
+  modelAccessor: 'userSession',
+})
+```
+
+Everything that reads or creates a session needs `sessions`:
+
+```ts title="api/src/functions/graphql.ts"
+const authDecoder = createAuthDecoder(cookieName, { sessions })
+```
+
+```ts title="api/src/functions/auth.ts"
+const authHandler = new DbAuthHandler(event, context, {
+  // ...
+  sessions,
+})
+```
+
+If you use [OAuth](#oauth), also pass it to `OAuthHandler`, and if you use `@cedarjs/auth-dbauth-middleware`, to `initDbAuthMiddleware()`. If you create an auth decoder anywhere else, like in `api/src/server.ts` for [uploads](../uploads.md), pass it there too.
+
+If you forget it somewhere, that part of your app doesn't let anyone in who shouldn't be. Code that reads a cookie for a saved session without `sessions` throws an error that tells you what to add.
+
+### Listing and Ending Sessions
+
+`yarn cedar g dbAuth` generates a `DevicesPage` at `/devices`, where users see where they are logged in, and log out their other devices. Link to it from wherever your app lets users manage their account. If you already have the other pages, generate only this one:
+
+```bash
+yarn cedar g dbAuth --skip-change --skip-forgot --skip-login --skip-passkeys --skip-reset --skip-signup
+```
+
+The page is only generated if `api/src/lib/auth.ts` exports `sessions`. It comes with an SDL and a service that are yours to change. The service uses `sessions`, and you can do the same in your other services:
+
+```ts title="api/src/services/userSessions/userSessions.ts"
+import { sessions } from 'src/lib/auth'
+
+export const userSessions = async () => {
+  const current = await sessions.current(context.request)
+  const all = await sessions.list(context.currentUser!.id)
+
+  return all.map((session) => ({
+    ...session,
+    isCurrent: session.id === current?.id,
+  }))
+}
+
+export const endUserSession = ({ id }: { id: string }) => {
+  return sessions.end({ id, userId: context.currentUser!.id })
+}
+
+export const endOtherUserSessions = () => {
+  return sessions.endOthers(context.request)
+}
+```
+
+| Function                       | Description                                                                                                                           |
+| ------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------- |
+| `sessions.list(userId)`        | The user's sessions that haven't expired, with the newest first. Each has an `id`, `userId`, `userAgent`, `createdAt` and `expiresAt` |
+| `sessions.current(request)`    | The session the request belongs to, or `null`                                                                                         |
+| `sessions.end({ id, userId })` | Ends one session. Returns `false` if this user has no session with that `id`, so a user can't end someone else's                      |
+| `sessions.endOthers(request)`  | Ends all of the user's sessions except the one the request belongs to. Returns how many it ended                                      |
+| `sessions.endAll(userId)`      | Ends all of the user's sessions. Returns how many it ended. Use it when you block a user, for example                                 |
+
+`request` is `context.request` in a service. In a function, it's the event or request that the function gets.
+
+The id of a session can't be used to log in, because the session cookie is encrypted. It's safe to send it to the user it belongs to.
+
+To log out everyone, delete all rows: `db.userSession.deleteMany()`. Changing [`SESSION_SECRET`](#session-secret-key) also does it, and is what you should do if someone may have seen the secret.
+
+A few things to know:
+
+- Checking a session is one database query, by primary key, for each request from a logged in user.
+- `userAgent` is what the browser said it was when the user logged in. It can be anything, so show it to the user, but don't base decisions on it.
+- Rows for sessions that have expired are deleted the next time the same user logs in.
+- The generators skip relations to `UserSession`, so that they don't add your users' sessions to your GraphQL API.
+- If you use [multi-tenancy](../tenancy.md), `userSession` has to be in `allExcept` in `api/src/lib/db.ts`, and so do the models for [passkeys](#passkeys) and [OAuth](#oauth), if you have them. See [the tenancy docs](../tenancy.md#tenancyconfig).
+
+### Subscriptions and Live Queries
+
+A [subscription or live query](../realtime.md) finds out who the user is when it starts, and then stays open. To stop it from sending more to someone whose session has ended, the `@requireAuth` directive looks up the session again before each result:
+
+```ts title="api/src/directives/requireAuth/requireAuth.ts"
+import {
+  AuthenticationError,
+  createValidatorDirective,
+} from '@cedarjs/graphql-server'
+
+import { requireAuth as applicationRequireAuth, sessions } from 'src/lib/auth'
+
+// ...
+
+const validate: RequireAuthValidate = ({ directiveArgs, info }) => {
+  const { roles } = directiveArgs
+  applicationRequireAuth({ roles })
+
+  // Subscriptions and live queries stay open, and this runs again for every
+  // result they send. The user's session can have ended since they started
+  const operation = info?.operation
+  const staysOpen =
+    operation?.operation === 'subscription' ||
+    operation?.directives?.some(({ name }) => name.value === 'live')
+
+  if (staysOpen) {
+    return requireCurrentSession()
+  }
+}
+
+async function requireCurrentSession() {
+  if (!(await sessions.current(context.request))) {
+    throw new AuthenticationError("You don't have permission to do that.")
+  }
+}
+```
+
+`yarn cedar setup auth dbAuth` adds this, unless you have changed the directive. Then you have to add it yourself.
+
+When the session has ended, the browser gets an error with the code `UNAUTHENTICATED` instead of the next result. The connection stays open until the browser closes it.
+
+The check is one database query for each result and field with `@requireAuth`. Other queries and mutations don't do it, because their session is looked up when the request comes in. If you have your own directives for subscriptions or live queries, add the same check to them.
+
+### Adding It to an Existing App
+
+An app without `sessions` has cookies that are valid until they expire. Logging out deletes the cookie from the browser, and changing the password doesn't end sessions in other browsers.
+
+To add it:
+
+1. Add the `UserSession` model and the `sessions` field on `User`, as [above](#how-its-set-up). If the `id` of your `User` model is an `Int`, `userId` has to be an `Int` too. If your user model has another name, use that as the type of `user`. If its id field has another name, use that in `references`.
+2. Run `yarn cedar prisma migrate dev`.
+3. Export `sessions` from `api/src/lib/auth.ts`, and pass it to everything that reads or creates a session, as [above](#how-its-set-up).
+4. If you use subscriptions or live queries, make `@requireAuth` [check the session](#subscriptions-and-live-queries).
+5. Make sure that `login.expires` is set in `api/src/functions/auth.ts`. It's in there if you haven't removed it.
+6. Generate the [page where users see their devices](#listing-and-ending-sessions), if you want one.
+
+When you deploy this, everyone has to log in again once, because their cookies don't belong to a saved session.
+
+## Email Links
+
+Users can log in with a link that they get by email. If they don't have an account, using the link creates one, so it's the same flow for login and signup. This is also how users who only have a passkey can log in on a new device.
+
+1. The user enters their email address, and you send them a link.
+2. The link opens a page in your app that shows which address it's for, and has a button.
+3. The button logs the user in, in the browser that opened the link. New users get their account at this point, so every account has an address that belongs to the user.
+
+You need a way to [send emails](../how-to/sending-emails.md), and `authFields.username` has to be the user's email address.
+
+### Setting It Up
+
+When you set up dbAuth, answer yes to the question about email links, or use `--email-links`:
+
+```bash
+yarn cedar setup auth dbAuth --email-links
+```
+
+This sets up everything that's described here, except for sending the email. Run `yarn cedar prisma migrate dev` afterwards, and `yarn cedar g dbAuth` if you didn't let the command generate the pages. During development, `handler()` prints the links in the terminal. In production it throws an error until you have changed it.
+
+To add email links to an app that already uses dbAuth, add a model for the links, and run `yarn cedar prisma migrate dev`:
+
+```graphql title="api/db/schema.prisma"
+model EmailLink {
+  tokenHash String   @id
+  email     String
+  expiresAt DateTime
+
+  @@index([email])
+  @@index([expiresAt])
+}
+```
+
+Then turn on email links in your `auth` function:
+
+```ts title="api/src/functions/auth.ts"
+const emailLinkOptions: DbAuthHandlerOptions['emailLink'] = {
+  handler: async ({ email, token }) => {
+    if (token) {
+      await sendLoginEmail(
+        email,
+        `https://example.com/email-link?token=${token}`
+      )
+    } else {
+      await sendNoAccountEmail(email)
+    }
+  },
+  // How long a link can be used, in seconds
+  expires: 60 * 15,
+}
+
+const authHandler = new DbAuthHandler(event, context, {
+  emailLink: emailLinkOptions,
+  // The model is named `EmailLink`, so it's `db.emailLink`
+  emailLinkModelAccessor: 'emailLink',
+  // ...
+})
+```
+
+- `handler()` is called for every address, also those that don't have an account. `token` is only `undefined` if the address doesn't have an account and [`signup.enabled`](#signupenabled) is `false`.
+- `email` is the address that the account has. For a new user it's the address they typed, in lower case. If they type `Ada@example.com` the next time, they still get a link for the same account.
+- If `handler()` throws an error, `sendEmailLink()` returns the message, so that the user knows that the email wasn't sent. Don't throw an error because `token` is `undefined`. That would tell the visitor that the address doesn't have an account. Send an email that says so instead.
+- An address can have three links that haven't been used or expired. After that `sendEmailLink()` fails with `too_many_email_links`, and the links that the user already has keep working. To also limit how many emails each visitor can make you send, add a `beforeSend({ email })` option. It works like [`beforeLookup()`](#limiting-attempts) does for the other methods. `login.beforeLookup()` isn't called when someone uses a link.
+
+### The Pages
+
+`yarn cedar g dbAuth` sees that your `auth` function has the `emailLink` option, and generates pages that use it:
+
+- The login page has a button that sends a login link. The rest of the page is the same as without email links.
+- The signup page only asks for the email address.
+- `EmailLinkPage`, at `/email-link`, is where the links go. New users choose a password there. If you use passkeys they can create one instead, and users who log in with a link are asked if they want to add one.
+- On the passkeys page, users can confirm who they are with a login link. This needs `email` in what `getCurrentUser()` returns. `yarn cedar setup auth dbAuth --email-links` adds it.
+
+If you already have the pages, add `--force` to replace them. This overwrites the changes you've made to them.
+
+To build the pages yourself, start with the one where users ask for a link. It calls `sendEmailLink()`, which gives the same answer whether or not there is an account:
+
+```tsx title="web/src/pages/LoginPage/LoginPage.tsx"
+import { sendEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'
+
+const onSubmit = async ({ email }: { email: string }) => {
+  const { error } = await sendEmailLink(email)
+
+  if (error) {
+    toast.error(error)
+  } else {
+    toast.success(`We have sent a link to ${email}`)
+  }
+}
+```
+
+The page that the link goes to calls `validateEmailLink()` to find out who the link is for, and then `logIn()` when the user clicks the button. This page is for a route with the path `/email-link`:
+
+```tsx title="web/src/pages/EmailLinkPage/EmailLinkPage.tsx"
+import { useEffect, useState } from 'react'
+
+import { validateEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'
+import type { ValidateEmailLinkResponse } from '@cedarjs/auth-dbauth-web/emailLink'
+import { navigate, routes } from '@cedarjs/router'
+
+import { useAuth } from 'src/auth'
+
+const EmailLinkPage = ({ token }: { token: string }) => {
+  const { logIn } = useAuth()
+  const [link, setLink] = useState<ValidateEmailLinkResponse>()
+  const [message, setMessage] = useState<string>()
+
+  useEffect(() => {
+    validateEmailLink(token).then(setLink)
+  }, [token])
+
+  const onClick = async () => {
+    const response = await logIn({ emailLinkToken: token })
+
+    if (response.error || response.message) {
+      // It's a message if `signup.handler()` returned one instead of a user
+      setMessage(response.error || response.message)
+    } else {
+      navigate(routes.home())
+    }
+  }
+
+  if (!link) {
+    return null
+  }
+
+  if (link.error || message) {
+    return <p>{link.error || message}</p>
+  }
+
+  return (
+    <button onClick={onClick}>
+      {link.isNewUser ? 'Sign up' : 'Log in'} as {link.email}
+    </button>
+  )
+}
+
+export default EmailLinkPage
+```
+
+:::warning
+
+Don't log the user in when the page opens. Email scanners open links to check them, and that would use up the link. Always show the address too. Otherwise someone could send a link to their own account to another person, who might not notice whose account they're in.
+
+:::
+
+If your auth function has another URL, pass the same `dbAuthUrl` as you do to `createDbAuthClient()`, like `sendEmailLink(email, { dbAuthUrl })`.
+
+### New Users
+
+[`signup.handler()`](#signuphandler) creates the user, with the address in `username`. It gets `emailConfirmed: true`, which it doesn't for other signups. `hashedPassword` is an empty string, unless you let new users choose a password on the page and pass it to `logIn()`. You can pass other fields too, and they end up in `userAttributes`:
+
+```tsx
+await logIn({ emailLinkToken: token, password, name })
+```
+
+A password that [`signup.passwordValidation()`](#signuppasswordvalidation) doesn't accept doesn't use up the link, so the user can try another one. The same goes for errors that `signup.handler()` throws. Keep the form on the page when `logIn()` returns an error, like the generated page does. These fields are ignored for users who already have an account.
+
+Using a link counts as [confirming who you are](#confirming-who-the-user-is). If you use [passkeys](#passkeys), the page can offer to add one right after `logIn()`, by calling `client.register()`.
+
+#### signup.allowUnconfirmedEmail
+
+When email links are on, users can't sign up in any other way with `signUp()`, with or without a passkey. It would let people create accounts with addresses that aren't theirs, and tell visitors which addresses are taken. If you want that anyway, set `signup.allowUnconfirmedEmail` to `true`. [OAuth](#oauth) signups always work.
+
+### Adding It to an Existing App
+
+Your users can have signed up with capital letters in their address, like `Ada@example.com`. If your database is case-sensitive, a user who types `ada@example.com` isn't found, and gets a new account. With PostgreSQL and MongoDB, set [`usernameMatch`](#usernamematch) to `'insensitive'` for both login and signup. With SQLite, change the addresses to lower case before you turn on email links. Users who log in with a password then have to type the address in lower case too.
+
+If your app hasn't checked who owns the addresses, someone can have created an account with an address that isn't theirs. When the real owner logs in with a link, the person who created the account can still log in with their password or passkey.
+
+dbAuth can't tell which accounts that is, but you can. [`login.handler()`](#loginhandler) gets `emailConfirmed: true` in its second argument when the user logs in with a link. If you save when an address was confirmed, you can remove everything else that gives access to the account the first time:
+
+```ts title="api/src/functions/auth.ts"
+const loginOptions: DbAuthHandlerOptions['login'] = {
+  handler: async (user, { emailConfirmed }) => {
+    if (emailConfirmed && !user.emailConfirmedAt) {
+      const where = { userId: user.id }
+
+      await db.$transaction([
+        db.userCredential.deleteMany({ where }),
+        db.oAuth.deleteMany({ where }),
+        db.userSession.deleteMany({ where }),
+        db.user.update({
+          where: { id: user.id },
+          data: { hashedPassword: '', emailConfirmedAt: new Date() },
+        }),
+      ])
+    }
+
+    return user
+  },
+  // ...
+}
+```
+
+Leave out the models you don't have. If your app doesn't [save sessions](#ending-sessions), nothing ends the logins that already exist, so the other person can stay logged in until their cookie expires. Set `emailConfirmedAt` in `signup.handler()` too, if `emailConfirmed` is `true` there.
+
+This also removes the password and the passkeys of users who did own their address, but never confirmed it. Ask your users to confirm their address before you turn on email links, so that it happens to as few of them as possible.
+
+<a id="webauthn"></a>
+
+## Passkeys
+
+Passkeys are built on [WebAuthn](https://webauthn.guide/), a specification written by the W3C and FIDO with participation from Google, Mozilla, Microsoft, and others. It defines a standard way to use public key cryptography instead of a password to authenticate users.
 
 That's a very technical way of saying: users can log in with [TouchID](https://en.wikipedia.org/wiki/Touch_ID), [FaceID](https://en.wikipedia.org/wiki/Face_ID), [Windows Hello](https://support.microsoft.com/en-us/windows/learn-about-windows-hello-and-set-it-up-dae28983-8242-bb2a-d3d1-87c9d265a5f0), [Yubikey](https://www.yubico.com/), and more.
 
@@ -756,17 +1175,17 @@ WebAuthn is supported in the following browsers (as of July 2022):
 
 ### Configuration
 
-WebAuthn support requires a few updates to your codebase:
+Passkeys require a few updates to your codebase:
 
 1. Adding a `UserCredential` model
 2. Adding configuration options in `api/src/functions/auth.js`
-3. Adding a `client` to the `<AuthProvider>` in `App.js`
+3. Adding a `PasskeyClient` in `web/src/auth.ts`
 4. Letting users log in with a passkey on the login page, and add one when they're logged in
 
 :::info
-If you setup dbAuth and generated the pages with WebAuthn support then all of these steps have already been done for you! As described in the post-setup instructions you just need to add the required fields to your `User` model, create a `UserCredential` model, and you're ready to go!
+If you setup dbAuth and generated the pages with passkeys then all of these steps have already been done for you! As described in the post-setup instructions you just need to add the required fields to your `User` model, create a `UserCredential` model, and you're ready to go!
 
-If you didn't setup WebAuthn at first, but decided you now want WebAuthn, you could run the setup and generator commands again with the `--force` flag to overwrite your existing files. Any changes you made will be overwritten, but if you do a quick diff in git you should be able to port over most of your changes.
+If you didn't set up passkeys at first, but decided you now want them, you could run the setup and generator commands again with the `--force` flag to overwrite your existing files. Any changes you made will be overwritten, but if you do a quick diff in git you should be able to port over most of your changes.
 :::
 
 ### Schema Updates
@@ -794,8 +1213,8 @@ model User {
   resetToken          String?
   resetTokenExpiresAt DateTime?
   // highlight-start
-  webAuthnChallenge   String? @unique
-  webAuthnUserHandle  String?
+  passkeyChallenge    String? @unique
+  passkeyUserHandle   String?
   credentials         UserCredential[]
   // highlight-end
 }
@@ -809,6 +1228,7 @@ model UserCredential {
   transports String?
   counter    BigInt
   aaguid     String?
+  name       String?
   createdAt  DateTime @default(now())
 }
 // highlight-end
@@ -832,7 +1252,7 @@ credentials: [UserCredential]!
 
 ### Function Config
 
-Next we need to let dbAuth know about the new field and model names, as well as how you want WebAuthn to behave (see the highlighted section)
+Next we need to let dbAuth know about the new field and model names, as well as how you want passkeys to behave (see the highlighted section)
 
 ```javascript title="api/src/functions/auth.js"
 import { db } from 'src/lib/db'
@@ -855,8 +1275,8 @@ export const handler = async (event, context) => {
       resetToken: 'resetToken',
       resetTokenExpiresAt: 'resetTokenExpiresAt',
       // highlight-start
-      challenge: 'webAuthnChallenge',
-      userHandle: 'webAuthnUserHandle',
+      challenge: 'passkeyChallenge',
+      userHandle: 'passkeyUserHandle',
       // highlight-end
     },
 
@@ -875,9 +1295,9 @@ export const handler = async (event, context) => {
     signup: signupOptions,
 
     // highlight-start
-    webAuthn: {
+    passkeys: {
       enabled: true,
-      name: 'Webauthn Test',
+      name: 'Passkey Test',
       domain:
         process.env.NODE_ENV === 'development' ? 'localhost' : 'server.com',
       origin:
@@ -893,6 +1313,7 @@ export const handler = async (event, context) => {
         transports: 'transports',
         counter: 'counter',
         aaguid: 'aaguid',
+        name: 'name',
       },
       allowedCredentialFields: ['createdAt', 'aaguid'],
     },
@@ -906,23 +1327,25 @@ export const handler = async (event, context) => {
 - `credentialModelAccessor` specifies the name of the accessor that you call to access the model you created to store credentials. If your model name is `UserCredential` then this field would be `userCredential` as that's how Prisma's naming conventions work.
 - `authFields.challenge` specifies the name of the field in the user model that will hold the WebAuthn challenge string while a user registers a device. This string is generated automatically whenever a registration starts and is one more verification that the browser request came from this user. A user can only have one registration going at a time. The most recent one will clobber any previous one that's in progress. Logins don't use this field. They keep the challenge in an [encrypted cookie](#signing-in-with-a-passkey).
 - `authFields.userHandle` specifies the name of an optional field in the user model that holds what a user's passkeys identify them with. It's only saved for users who [sign up with a passkey](#signing-up-with-a-passkey), which isn't possible without this field. Other users' passkeys identify them with their id.
-- `webAuthn.enabled` is a boolean, denoting whether the server should respond to webAuthn requests. If you decide to stop using WebAuthn, you'll want to turn it off here as well as remove passkeys from your LoginPage and SignupPage.
-- `webAuthn.name` is the name of the app that will show in some browser's prompts to use the device
-- `webAuthn.domain` is the name of domain making the request. This is just the domain part of the URL, ex: `app.server.com`, or in development mode `localhost`
-- `webAuthn.origin` is the domain _including_ the protocol and port that the request is coming from, ex: [https://app.server.com](https://app.server.com) In development mode, this would be `http://localhost:8910`
-- `webAuthn.type`: the type of device that's allowed to be used (see [next section below](#webauthn-type-option))
-- `webAuthn.timeout`: how long to wait for a device to be used in milliseconds (defaults to 60 seconds). It's also how long the server accepts a [login](#signing-in-with-a-passkey) after it has started. Logins that use the browser's [autofill](#passkeys-in-the-browsers-autofill) get at least 10 minutes
-- `webAuthn.allowedCredentialFields`: an optional list of extra fields in your credential model that users get when they [list their passkeys](#managing-passkeys)
-- `webAuthn.hasOtherLoginMethod`: an optional function that tells if a user can log in without a password or a passkey. See [Managing Passkeys](#managing-passkeys)
-- `webAuthn.credentialFields`: lists the expected field names that dbAuth uses internally mapped to what they're actually called in your model. `id`, `userId`, `publicKey`, `transports` and `counter` are required. `aaguid` is optional, and lets you [show which password manager a passkey is in](#showing-which-password-manager-a-passkey-is-in).
+- `passkeys.enabled` is a boolean, denoting whether the server should respond to passkey requests. If you decide to stop using passkeys, you'll want to turn it off here as well as remove passkeys from your LoginPage and SignupPage.
+- `passkeys.name` is the name of the app that will show in some browser's prompts to use the device
+- `passkeys.domain` is the name of domain making the request. This is just the domain part of the URL, ex: `app.server.com`, or in development mode `localhost`
+- `passkeys.origin` is the domain _including_ the protocol and port that the request is coming from, ex: [https://app.server.com](https://app.server.com) In development mode, this would be `http://localhost:8910`
+- `passkeys.type`: the type of device that's allowed to be used (see [next section below](#passkey-type-option))
+- `passkeys.timeout`: how long to wait for a device to be used in milliseconds (defaults to 60 seconds). It's also how long the server accepts a [login](#signing-in-with-a-passkey) after it has started. Logins that use the browser's [autofill](#passkeys-in-the-browsers-autofill) get at least 10 minutes
+- `passkeys.allowedCredentialFields`: an optional list of extra fields in your credential model that users get when they [list their passkeys](#managing-passkeys)
+- `passkeys.hasOtherLoginMethod`: an optional function that tells if a user can log in without a password or a passkey. See [Managing Passkeys](#managing-passkeys)
+- `passkeys.credentialFields`: lists the expected field names that dbAuth uses internally mapped to what they're actually called in your model. `id`, `userId`, `publicKey`, `transports` and `counter` are required. `aaguid` is optional, and lets you [show which password manager a passkey is in](#showing-which-password-manager-a-passkey-is-in). `name` is optional too, and lets users [name their passkeys](#letting-users-name-their-passkeys).
 
-### WebAuthn `type` Option
+### Passkey `type` Option
 
-The config option `webAuthn.type` can be set to `any`, `platform` or `cross-platform`:
+The config option `passkeys.type` tells the browser what kind of device to ask for when a user creates a passkey. It can be set to `any`, `platform` or `cross-platform`:
 
-- `platform` means to _only_ allow embedded devices (TouchID, FaceID, Windows Hello) to be used
-- `cross-platform` means to _only_ allow third party devices (like a Yubikey USB fingerprint reader)
-- `any` means to allow both platform and cross-platform devices
+- `platform` means to ask for embedded devices (TouchID, FaceID, Windows Hello)
+- `cross-platform` means to ask for other devices (like a phone, or a Yubikey USB fingerprint reader)
+- `any` means to ask for both platform and cross-platform devices
+
+It's not a restriction, because dbAuth doesn't check what kind of device a passkey was created on. With `platform`, users can still [add a passkey on another device](#managing-passkeys).
 
 Whatever the type is, dbAuth only registers [discoverable credentials](https://web.dev/articles/webauthn-discoverable-credentials), also known as passkeys. TouchID, FaceID, Windows Hello and password managers support them. Some security keys don't, or have no room for more of them, and then registering fails.
 
@@ -995,63 +1418,44 @@ So while the `any` option is the most flexible, it's also the most confusing to 
 
 The api-side is now ready to go.
 
-### App.js Updates
+### Web Side Updates
 
-If you generated your login/signup pages with `yarn cedar g dbAuth --webauthn` then all of these changes are in place and you can start using WebAuthn right away! Otherwise, read on.
+If you generated your login/signup pages with `yarn cedar g dbAuth --passkeys` then all of these changes are in place and you can start using passkeys right away! Otherwise, read on.
 
-First you'll need to import the `WebAuthnClient` and give it to the `<AuthProvider>` component:
+First you'll need to import the `PasskeyClient` and give it to `createDbAuthClient()`:
 
-```jsx title="web/src/App.js"
-import { AuthProvider } from '@cedarjs/auth'
+```ts title="web/src/auth.ts"
+import { createDbAuthClient, createAuth } from '@cedarjs/auth-dbauth-web'
 // highlight-start
-import WebAuthnClient from '@cedarjs/auth-dbauth-web/webAuthn'
+import PasskeyClient from '@cedarjs/auth-dbauth-web/passkeys'
+
+const dbAuthClient = createDbAuthClient({ passkeys: new PasskeyClient() })
 // highlight-end
-import { FatalErrorBoundary, CedarProvider } from '@cedarjs/web'
-import { CedarApolloProvider } from '@cedarjs/web/apollo/CedarApolloProvider'
 
-import FatalErrorPage from 'src/pages/FatalErrorPage'
-import Routes from 'src/Routes'
-
-import './scaffold.css'
-import './index.css'
-
-const App = () => (
-  <FatalErrorBoundary page={FatalErrorPage}>
-    <CedarProvider titleTemplate="%PageTitle | %AppTitle">
-      // highlight-start
-      <AuthProvider type="dbAuth" client={WebAuthnClient}>
-        // highlight-end
-        <CedarApolloProvider>
-          <Routes />
-        </CedarApolloProvider>
-      </AuthProvider>
-    </CedarProvider>
-  </FatalErrorBoundary>
-)
-
-export default App
+export const { AuthProvider, useAuth } = createAuth(dbAuthClient)
 ```
 
-Now you're ready to access the functionality added by the WebAuthn client. The easiest way to do this would be to generate a new `LoginPage` with `yarn cedar g dbAuth --webauthn`, even if it's in a brand new, throwaway app, and copy the pieces you need (or just replace your existing login page with it).
+Now you're ready to access the functionality added by the passkey client. The easiest way to do this would be to generate a new `LoginPage` with `yarn cedar g dbAuth --passkeys`, even if it's in a brand new, throwaway app, and copy the pieces you need (or just replace your existing login page with it).
 
 The gist of building a login flow is that you let users log in with a passkey next to the username/password form, with a [button](#signing-in-with-a-passkey) and with the [browser's autofill](#passkeys-in-the-browsers-autofill). This is all handled in the LoginPage template that Cedar generates for you. Users who are logged in can [add a passkey](#managing-passkeys) on the PasskeysPage.
 
-### WebAuthn Client API
+### Passkey Client API
 
-The `client` that we gave to the `AuthProvider` can be destructured from `useAuth()`:
+The `PasskeyClient` that we gave to `createDbAuthClient()` can be destructured from `useAuth()`:
 
 ```javascript
 const { isAuthenticated, client, logIn } = useAuth()
 ```
 
-`client` gives you access to eight functions for working with WebAuthn:
+`client` gives you access to eight functions for working with passkeys:
 
-- `client.isSupported()`: returns a Promise which resolves to a boolean—whether or not WebAuthn is supported in the current browser browser
+- `client.isSupported()`: returns a Promise which resolves to a boolean—whether or not passkeys are supported in the current browser
 - `client.register()`: returns a Promise which gets options from the server, presents the prompt to scan your fingerprint/face, and then sends the result up to the server. It will either resolve successfully with an object `{ verified: true }` or throw an error. The user has to be logged in. Use it to let them add their first passkey, or [another one](#managing-passkeys) The user has to [confirm who they are](#confirming-who-the-user-is) first
 - `client.authenticate()`: returns a Promise which gets options from the server, presents the prompt to scan the user's fingerprint/face, and then sends the result up to the server. It will either resolve successfully with `true` or throw an error. The user can pick any passkey they have for your site. See the next section
 - `client.signUp({ username, ...userAttributes })`: returns a Promise which presents the prompt to create a passkey, and then creates a user that logs in with it. It will either resolve with the response from the server or throw an error. See [Signing Up with a Passkey](#signing-up-with-a-passkey)
 - `client.authenticateWithAutofill({ signal })`: like `client.authenticate()`, but the user picks the passkey in the browser's autofill. See [Passkeys in the Browser's Autofill](#passkeys-in-the-browsers-autofill)
 - `client.getPasskeys()`: returns a Promise which resolves to a list of the logged in user's passkeys. See [Managing Passkeys](#managing-passkeys)
+- `client.renamePasskey(id, name)`: returns a Promise which saves the logged in user's own name for one of their passkeys. It will either resolve with `true` or throw an error. See [Letting Users Name Their Passkeys](#letting-users-name-their-passkeys)
 - `client.deletePasskey(id)`: returns a Promise which deletes one of the logged in user's passkeys. It will either resolve with `true` or throw an error. See [Managing Passkeys](#managing-passkeys). The user has to [confirm who they are](#confirming-who-the-user-is) first
 - `client.confirmIdentity()`: returns a Promise which presents the prompt to scan the logged in user's fingerprint/face. With `client.confirmIdentity({ password })` it checks their password instead. It will either resolve with `true` or throw an error. See [Confirming Who the User Is](#confirming-who-the-user-is)
 
@@ -1059,7 +1463,7 @@ const { isAuthenticated, client, logIn } = useAuth()
 
 `client.authenticate()` doesn't need to know who the user is. The browser shows the passkeys the user has for your site, and the one they pick decides who they are logged in as. This works in a browser where they have never logged in before, for example when their passkey is synced through iCloud Keychain, Google Password Manager or 1Password.
 
-The login page that `yarn cedar g dbAuth --webauthn` generates has a "Sign in with a passkey" button. To add one to your own login page, call `logIn()` with `webAuthn: true`. It calls `client.authenticate()` for you and updates `useAuth()`. If the login fails, or the user cancels it, the result has an `error`:
+The login page that `yarn cedar g dbAuth --passkeys` generates has a "Sign in with a passkey" button. To add one to your own login page, call `logIn()` with `passkey: true`. It calls `client.authenticate()` for you and updates `useAuth()`. If the login fails, or the user cancels it, the result has an `error`:
 
 ```tsx title="web/src/components/PasskeyButton/PasskeyButton.tsx"
 import { toast } from '@cedarjs/web/toast'
@@ -1070,7 +1474,7 @@ const PasskeyButton = () => {
   const { logIn } = useAuth()
 
   const onClick = async () => {
-    const response = await logIn({ webAuthn: true })
+    const response = await logIn({ passkey: true })
 
     if (response.error) {
       toast.error(response.error)
@@ -1093,17 +1497,17 @@ A few things to know:
 
 - Users have to have a passkey first. They get one when they [sign up with a passkey](#signing-up-with-a-passkey), or with `client.register()` while they are logged in. See [Managing Passkeys](#managing-passkeys).
 - A credential that isn't discoverable can't be used, because the browser can't find it. That can be the case for security keys registered with Cedar v7 or earlier. Users with such a key have to log in some other way and register it again with `client.register()`.
-- [`login.handler()`](#loginhandler) is called before the user is logged in, like when they log in with a password. If it throws, `logIn({ webAuthn: true })` returns the message in `error`, and `client.authenticate()` throws.
-- The challenge that the passkey signs is stored in an encrypted, `HttpOnly` cookie named `passkey-login-challenge`. It has the attributes you configure in [`cookie`](#cookie-config), and it's valid for `webAuthn.timeout`, or at least 10 minutes for a login that uses the browser's autofill. A browser has one such cookie, so the login that was started last is the one that works. If the user has the login page open in two tabs, the first try in the older tab can fail. The generated login page then starts over, so trying again works.
+- [`login.handler()`](#loginhandler) is called before the user is logged in, like when they log in with a password. If it throws, `logIn({ passkey: true })` returns the message in `error`, and `client.authenticate()` throws.
+- The challenge that the passkey signs is stored in an encrypted, `HttpOnly` cookie named `passkey-login-challenge`. It has the attributes you configure in [`cookie`](#cookie-config), and it's valid for `passkeys.timeout`, or at least 10 minutes for a login that uses the browser's autofill. A browser has one such cookie, so the login that was started last is the one that works. If the user has the login page open in two tabs, the first try in the older tab can fail. The generated login page then starts over, so trying again works.
 
 ### Passkeys in the Browser's Autofill
 
-Browsers can offer the user's passkeys together with their saved passwords when they click on the username field. The user doesn't have to know if they have a passkey for your site: if they do, it's in the list. The login page that `yarn cedar g dbAuth --webauthn` generates does this.
+Browsers can offer the user's passkeys together with their saved passwords when they click on the username field. The user doesn't have to know if they have a passkey for your site: if they do, it's in the list. The login page that `yarn cedar g dbAuth --passkeys` generates does this.
 
 To add it to your own login page:
 
 1. Set `autoComplete="username webauthn"` on the username field. `webauthn` has to be last.
-2. Call `logIn()` with `webAuthn: 'autofill'` when the field is on the page.
+2. Call `logIn()` with `passkey: 'autofill'` when the field is on the page.
 
 ```tsx title="web/src/pages/LoginPage/LoginPage.tsx"
 const { isAuthenticated, loading, logIn } = useAuth()
@@ -1116,7 +1520,7 @@ useEffect(() => {
 
   const controller = new AbortController()
 
-  logIn({ webAuthn: 'autofill', signal: controller.signal }).then(
+  logIn({ passkey: 'autofill', signal: controller.signal }).then(
     (response) => {
       if (response.error) {
         if (response.errorCode !== 'canceled') {
@@ -1136,24 +1540,24 @@ useEffect(() => {
 }, [loading, isAuthenticated, logIn, passkeyFailures])
 ```
 
-Nothing is shown until the user clicks on the field, so the promise is pending until they pick a passkey. When they do, it resolves with the same result as `logIn({ webAuthn: true })`.
+Nothing is shown until the user clicks on the field, so the promise is pending until they pick a passkey. When they do, it resolves with the same result as `logIn({ passkey: true })`.
 
 It rejects if the user can't pick a passkey, and you can usually ignore that. It happens when:
 
 - the browser doesn't support passkeys in autofill
 - `signal` is aborted
-- another passkey prompt is opened, by `logIn({ webAuthn: true })` or `client.register()`. If your page also has a passkey button, call `logIn({ webAuthn: 'autofill' })` again when the login with the button has failed
+- another passkey prompt is opened, by `logIn({ passkey: true })` or `client.register()`. If your page also has a passkey button, call `logIn({ passkey: 'autofill' })` again when the login with the button has failed
 - the user closes the fingerprint/face prompt, in some browsers
 
 ### Signing Up with a Passkey
 
-Users can sign up with a passkey and never choose a password. The signup page that `yarn cedar g dbAuth --webauthn` generates has a "Sign up with a passkey" button for this. To add one to your own signup page, call `signUp()` with `webAuthn: true` and no password:
+Users can sign up with a passkey and never choose a password. The signup page that `yarn cedar g dbAuth --passkeys` generates has a "Sign up with a passkey" button for this. To add one to your own signup page, call `signUp()` with `passkey: true` and no password:
 
 ```tsx
 const { signUp } = useAuth()
 
 const onPasskeySignUp = async (username: string) => {
-  const response = await signUp({ username, webAuthn: true })
+  const response = await signUp({ username, passkey: true })
 
   if (response.message) {
     // The user was created, but not logged in
@@ -1171,14 +1575,14 @@ It needs the field that [`authFields.userHandle`](#function-config) is the name 
 ```prisma title="api/db/schema.prisma"
 model User {
   // ...
-  webAuthnUserHandle  String?
+  passkeyUserHandle  String?
 }
 ```
 
 ```ts title="api/src/functions/auth.ts"
 authFields: {
   // ...
-  userHandle: 'webAuthnUserHandle',
+  userHandle: 'passkeyUserHandle',
 },
 ```
 
@@ -1192,7 +1596,7 @@ handler: ({ username, hashedPassword, salt, passkey }) => {
       hashedPassword,
       salt,
       // highlight-start
-      webAuthnUserHandle: passkey?.userHandle,
+      passkeyUserHandle: passkey?.userHandle,
       credentials: { create: passkey?.credential },
       // highlight-end
     },
@@ -1222,16 +1626,16 @@ A few things to know:
 - Save the `salt` even though there is no password. It's needed if the user sets a password later, and if your handler returns a message instead of the user, it's how dbAuth finds the user to check that the passkey was saved.
 - Users can set a password with the [forgot password](#forgotpasswordhandler) flow. That is also how they get back in if they lose their passkey, so keep it enabled, or give them some other way to recover their account.
 - If the signup fails after the prompt, for example because `signup.handler()` throws, the user has a passkey in their password manager that doesn't work. Check what you can in the page, before you call `signUp()`. dbAuth checks that the username is free before it opens the prompt.
-- The challenge that the browser gets is stored in an encrypted, `HttpOnly` cookie named `passkey-signup-challenge`. It has the attributes you configure in [`cookie`](#cookie-config), and it's valid for `webAuthn.timeout`.
+- The challenge that the browser gets is stored in an encrypted, `HttpOnly` cookie named `passkey-signup-challenge`. It has the attributes you configure in [`cookie`](#cookie-config), and it's valid for `passkeys.timeout`.
 
 ### Managing Passkeys
 
-Logged in users can list, add and delete their passkeys. `yarn cedar g dbAuth --webauthn` generates a `PasskeysPage` for this, at `/passkeys`. Link to it from wherever your app lets users manage their account. It's the only one of the generated pages where users who already have an account can get a passkey.
+Logged in users can list, add and delete their passkeys. `yarn cedar g dbAuth --passkeys` generates a `PasskeysPage` for this, at `/passkeys`. Link to it from wherever your app lets users manage their account. It's the only one of the generated pages where users who already have an account can get a passkey.
 
 To get only that page, for example in an app that already has the others, run:
 
 ```bash
-yarn cedar g dbAuth --webauthn --skip-change --skip-forgot --skip-login --skip-reset --skip-signup
+yarn cedar g dbAuth --passkeys --skip-change --skip-devices --skip-forgot --skip-login --skip-reset --skip-signup
 ```
 
 The page sends users who aren't logged in to the login page. When a user adds or deletes a passkey, it asks them to [confirm who they are](#confirming-who-the-user-is) with a passkey or their password. In apps that use dbAuth's [OAuth](#oauth), they can also confirm with their provider. Delete the buttons for providers you don't use.
@@ -1248,12 +1652,18 @@ const passkeys = await client?.getPasskeys()
 await client?.confirmIdentity({ password })
 await client?.register()
 
+// Lets the user add one on another device, for example their phone
+await client?.confirmIdentity({ password })
+await client?.register({ device: 'other' })
+
 // Deletes one. The user confirms with one of their passkeys here
 await client?.confirmIdentity()
 await client?.deletePasskey(id)
 ```
 
-Each passkey has an `id` and `transports`, a list of how the browser can reach it, for example `internal`, `hybrid` or `usb`. That's usually not enough for users to tell their passkeys apart, so the generated page also shows when each one was added. For that it needs a `createdAt` field in your model and in `allowedCredentialFields`. `yarn cedar setup auth dbAuth --webauthn` adds both. Without them, the page numbers the passkeys instead:
+Password managers only sync passkeys between devices that they're on. A passkey that's saved in Apple's Passwords app on a Mac can't be used on an Android phone, for example, so the user needs one for the phone too. With `device: 'other'` the browser asks for another device than the one it's running on, whatever [`passkeys.type`](#passkey-type-option) is. The user scans a QR code with their phone, or uses a security key. What it looks like is up to the browser. The generated page has a button for this.
+
+Each passkey has an `id` and `transports`, a list of how the browser can reach it, for example `internal`, `hybrid` or `usb`. That's usually not enough for users to tell their passkeys apart, so the generated page also shows when each one was added. For that it needs a `createdAt` field in your model and in `allowedCredentialFields`. `yarn cedar setup auth dbAuth --passkeys` adds both. Without them, the page numbers the passkeys instead:
 
 ```prisma title="api/db/schema.prisma"
 model UserCredential {
@@ -1263,7 +1673,7 @@ model UserCredential {
 ```
 
 ```ts title="api/src/functions/auth.ts"
-webAuthn: {
+passkeys: {
   // ...
   allowedCredentialFields: ['createdAt'],
 },
@@ -1271,11 +1681,40 @@ webAuthn: {
 
 If you add the field to an app that already has passkeys, those get the time of the migration, not the time they were added.
 
+#### Letting Users Name Their Passkeys
+
+Users with more than one passkey can give them names, like "Work laptop". `yarn cedar setup auth dbAuth --passkeys` sets this up, and the generated page then has a "Rename" button for each passkey. In other apps, add a field to your model, run `yarn cedar prisma migrate dev`, and then add the field to `credentialFields`:
+
+```prisma title="api/db/schema.prisma"
+model UserCredential {
+  // ...
+  name       String?
+}
+```
+
+```ts title="api/src/functions/auth.ts"
+passkeys: {
+  // ...
+  credentialFields: {
+    // ...
+    name: 'name',
+  },
+},
+```
+
+`client.getPasskeys()` then returns a `name` for each passkey, which is `null` until the user has named it. Save one with `client.renamePasskey()`:
+
+```tsx
+await client?.renamePasskey(id, 'Work laptop')
+```
+
+A name can have up to 100 characters, and an empty one removes it. Users don't have to [confirm who they are](#confirming-who-the-user-is) to rename a passkey, because the name is only for display.
+
 #### Showing Which Password Manager a Passkey Is In
 
 Every passkey has an AAGUID, an ID for the password manager or the type of security key that it's in. It's the same for everyone who uses that product. With it, your page can show a name like "1Password" next to a passkey.
 
-`yarn cedar setup auth dbAuth --webauthn` sets dbAuth up to save it. In other apps, add a field to your model, run `yarn cedar prisma migrate dev`, and then add the field to both `credentialFields` and `allowedCredentialFields`:
+`yarn cedar setup auth dbAuth --passkeys` sets dbAuth up to save it. In other apps, add a field to your model, run `yarn cedar prisma migrate dev`, and then add the field to both `credentialFields` and `allowedCredentialFields`:
 
 ```prisma title="api/db/schema.prisma"
 model UserCredential {
@@ -1285,7 +1724,7 @@ model UserCredential {
 ```
 
 ```ts title="api/src/functions/auth.ts"
-webAuthn: {
+passkeys: {
   // ...
   credentialFields: {
     // ...
@@ -1311,11 +1750,11 @@ A few things to know:
 - Users have to [confirm who they are](#confirming-who-the-user-is) every time they add or delete a passkey. If they haven't, `client.register()` and `client.deletePasskey()` throw an error that has `confirmation_required` as its `code`. A user who closes the prompt that creates the passkey has to confirm again.
 - Users can only see and delete their own passkeys. The public key and the signature counter aren't sent to the browser.
 - `client.register()` throws if the device already has a passkey for the user. Credentials registered with Cedar v7 or earlier don't count, because they might not work for logins.
-- `client.deletePasskey()` throws if the user has no password and this is their last passkey, because then they couldn't log in. They can add another passkey first, or set a password with the [forgot password](#forgotpasswordhandler) flow. Credentials registered with Cedar v7 or earlier don't count here either.
-- Users who can log in some other way, like with [OAuth](#oauth), don't need a passkey. dbAuth asks `webAuthn.hasOtherLoginMethod()`. `yarn cedar setup auth dbAuth --webauthn --oauth google` generates one, or you can add it yourself:
+- `client.deletePasskey()` throws if the user has no password and this is their last passkey, because then they couldn't log in. This doesn't apply if your app uses [email links](#email-links). They can add another passkey first, or set a password with the [forgot password](#forgotpasswordhandler) flow. Credentials registered with Cedar v7 or earlier don't count here either.
+- Users who can log in some other way, like with [OAuth](#oauth), don't need a passkey. dbAuth asks `passkeys.hasOtherLoginMethod()`. `yarn cedar setup auth dbAuth --passkeys --oauth google` generates one, or you can add it yourself:
 
   ```ts title="api/src/functions/auth.ts"
-  webAuthn: {
+  passkeys: {
     // ...
     hasOtherLoginMethod: async (user) => {
       const identity = await db.oAuth.findFirst({ where: { userId: user.id } })
@@ -1335,15 +1774,16 @@ Logged in users have to confirm who they are every time they:
 
 Without this, anyone who gets hold of a logged in session could add a login method of their own, and keep access to the account for good.
 
-Users can confirm in three ways:
+Users can confirm in these ways:
 
 | The user has     | On the web side                                                                                                                                                |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A passkey        | `await client.confirmIdentity()`                                                                                                                               |
-| A password       | `await client.confirmIdentity({ password })`, or [`confirmPassword(password)`](../how-to/oauth.md#confirming-who-the-user-is) if your app doesn't use WebAuthn |
+| A password       | `await client.confirmIdentity({ password })`, or [`confirmPassword(password)`](../how-to/oauth.md#confirming-who-the-user-is) if your app doesn't use passkeys |
+| An email address | `await logIn({ emailLinkToken })`, if your app uses [email links](#email-links)                                                                                |
 | An OAuth account | Navigate to `getOAuthUrl('google', { flow: 'confirm', returnTo })`. See [the OAuth how-to](../how-to/oauth.md#confirming-who-the-user-is)                      |
 
-Then do what the user asked for. One confirmation is for one operation, and it has to be used within a minute. Logging in doesn't count as a confirmation.
+Then do what the user asked for. One confirmation is for one operation, and it has to be used within a minute. Logging in doesn't count as a confirmation, unless it's with an email link.
 
 #### Your Own Sensitive Operations
 
@@ -1490,6 +1930,7 @@ const oauthHandler = new OAuthHandler(event, context, {
   },
   sessionExpires: 60 * 60 * 24 * 365 * 10,
   cookie: { attributes: cookieAttributes, name: cookieName },
+  sessions,
 })
 
 return await oauthHandler.invoke()
@@ -1509,9 +1950,11 @@ return await oauthHandler.invoke()
 | `basePath?`             | Defaults to `/auth/oauth`.                                                                                                                                                                                                                                                                      |
 | `redirects`             | `{ afterLogin, afterSignup?, afterLink?, error }`. `afterSignup`/`afterLink` default to `afterLogin`. The error redirect gets `?error=<code>&provider=<name>` appended.                                                                                                                         |
 | `login`                 | The same `login` options that you pass to `DbAuthHandler`. [`login.handler()`](#loginhandler) is called when an existing user logs in. The other options are ignored.                                                                                                                           |
+| `passwords?`            | The same `passwords` that you pass to `DbAuthHandler`. See [`passwords.enabled`](#passwordsenabled).                                                                                                                                                                                            |
 | `signup`                | `{ enabled?, handler }` or `{ enabled: false }` to disable the signup flow entirely.                                                                                                                                                                                                            |
 | `sessionExpires`        | How long the minted session lasts, in seconds. Mirrors `DbAuthHandlerOptions['login'].expires`.                                                                                                                                                                                                 |
 | `identityConfirmation?` | When users have to confirm who they are before they link or unlink an account. Pass the same object as to `DbAuthHandler`. See [Changing When Users Have to Confirm](#changing-when-users-have-to-confirm).                                                                                     |
+| `sessions?`             | The same `sessions` that you pass to `DbAuthHandler`. See [Ending Sessions](#ending-sessions).                                                                                                                                                                                                  |
 | `transactionExpires?`   | How long the OAuth transaction cookie (carrying `state`/PKCE/`nonce`) is valid for, in seconds. Defaults to 600 (10 minutes).                                                                                                                                                                   |
 | `cookie?`               | Cookie config applied to both the session cookie and the transaction cookie.                                                                                                                                                                                                                    |
 | `transactionCookie?`    | Cookie config for just the OAuth transaction cookie, overriding `cookie` for that cookie only. Needed for a provider with a cross-site `form_post` callback (e.g. Apple), which requires `SameSite: 'None'` on the transaction cookie without loosening the session cookie's `SameSite` policy. |
@@ -1565,4 +2008,4 @@ See the [how-to's custom-strategy walkthrough](../how-to/oauth.md#writing-a-cust
 
 ### SSR / middleware wiring
 
-Apps using `@cedarjs/auth-dbauth-middleware` pass an `oauthHandler` to `initDbAuthMiddleware`, built by wrapping `OAuthHandler`'s `invoke()` — see the [how-to's middleware section](../how-to/oauth.md#ssr--middleware-wiring).
+Apps using `@cedarjs/auth-dbauth-middleware` pass an `oauthHandler` to `initDbAuthMiddleware`, built by wrapping `OAuthHandler`'s `invoke()`, next to the [`sessions`](#ending-sessions) option — see the [how-to's middleware section](../how-to/oauth.md#ssr--middleware-wiring).

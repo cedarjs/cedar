@@ -36,6 +36,8 @@ const SENSITIVE_ACCOUNT_FIELDS = [
   'salt',
   'resetToken',
   'resetTokenExpiresAt',
+  'passkeyChallenge',
+  'passkeyUserHandle',
   'webAuthnChallenge',
   'webAuthnUserHandle',
 ]

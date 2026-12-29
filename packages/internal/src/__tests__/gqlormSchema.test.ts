@@ -23,6 +23,7 @@ import {
   getExistingSdlTypeNames,
   generateGqlormBackendContent,
   generateGqlormArtifacts,
+  getAccessWarnings,
   generateWebGqlormModelsContent,
 } from '../generate/gqlormSchema.js'
 import type { GqlormBackendConfig } from '../generate/gqlormSchema.js'
@@ -515,6 +516,48 @@ describe('buildBackendModelInfo', () => {
     warnSpy.mockRestore()
   })
 
+  it('keeps track of hidden fields', () => {
+    const model = makeModel('Post', [
+      makeField('id'),
+      makeField('organizationId', 'scalar', '@gqlorm hide'),
+      makeField('accessToken'),
+      makeField('author', 'object'),
+    ])
+
+    const [{ hiddenFields }] = buildBackendModelInfo(makeDmmf([model]))
+
+    expect(hiddenFields.map((f) => f.name)).toEqual([
+      'organizationId',
+      'accessToken',
+    ])
+  })
+
+  it.each([
+    ['public', 'isPublic'],
+    ['mutations', 'allowMutations'],
+  ] as const)(
+    'requires an exact @gqlorm %s directive',
+    (directive, property) => {
+      const isEnabled = (documentation?: string) =>
+        buildBackendModelInfo(
+          makeDmmf([makeModel('Post', [makeField('id')], documentation)]),
+        )[0][property]
+
+      expect(isEnabled(`@gqlorm ${directive}`)).toBe(true)
+      expect(isEnabled(`A blog post\n  @gqlorm ${directive}`)).toBe(true)
+      expect(isEnabled('@gqlorm public\n@gqlorm mutations')).toBe(true)
+      expect(isEnabled()).toBe(false)
+      expect(isEnabled(`@gqlorm ${directive}-ish`)).toBe(false)
+      expect(isEnabled(`Do not add @gqlorm ${directive} here`)).toBe(false)
+    },
+  )
+
+  it('leaves out background jobs', () => {
+    const model = makeModel('BackgroundJob', [makeField('id')])
+
+    expect(buildBackendModelInfo(makeDmmf([model]))).toEqual([])
+  })
+
   it('maps enum kind fields to String graphqlType', () => {
     const warnSpy = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
@@ -610,6 +653,46 @@ export const schema = gql\`
     expect(result.has('Book')).toBe(true)
     expect(result.has('Query')).toBe(false)
     expect(result.has('Mutation')).toBe(false)
+  })
+
+  it('finds types in subdirectories', () => {
+    fs.mkdirSync(path.join(tmpDir, 'billing', 'invoices'), { recursive: true })
+    fs.writeFileSync(
+      path.join(tmpDir, 'billing', 'invoices', 'invoices.sdl.ts'),
+      'export const schema = gql`type Invoice { id: Int! }`',
+    )
+
+    expect(getExistingSdlTypeNames(tmpDir).has('Invoice')).toBe(true)
+  })
+
+  it('finds types with interfaces and directives', () => {
+    fs.writeFileSync(
+      path.join(tmpDir, 'complex.sdl.ts'),
+      `
+export const schema = gql\`
+  type Car implements Vehicle & Node {
+    id: Int!
+  }
+  type Bike @key(fields: "id") {
+    id: Int!
+  }
+  type Boat implements Vehicle @key(fields: "id")
+  {
+    id: Int!
+  }
+  type Placeholder @deprecated
+  type truck {
+    id: Int!
+  }
+\`
+`,
+    )
+
+    const result = getExistingSdlTypeNames(tmpDir)
+
+    expect([...result]).toEqual(
+      expect.arrayContaining(['Car', 'Bike', 'Boat', 'truck']),
+    )
   })
 
   it('ignores the __gqlorm__.sdl.ts file', () => {
@@ -754,6 +837,14 @@ describe('generateWebGqlormModelsContent', () => {
   })
 })
 
+const ORG_SCOPING_CONFIG: GqlormBackendConfig = {
+  membershipModel: 'Membership',
+  membershipModelCamel: 'membership',
+  membershipUserField: 'userId',
+  membershipOrganizationField: 'organizationId',
+  membershipModelExists: true,
+}
+
 describe('generateGqlormBackendContent', () => {
   it('returns an empty string when there are no models', () => {
     const result = generateGqlormBackendContent([])
@@ -766,6 +857,9 @@ describe('generateGqlormBackendContent', () => {
         modelName: 'Todo',
         camelName: 'todo',
         pluralName: 'todos',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [
           backendField('id', 'Int', true, true),
           backendField('title', 'String', true),
@@ -787,9 +881,9 @@ describe('generateGqlormBackendContent', () => {
     // Must import graphql-tag
     expect(content).toContain("import gql from 'graphql-tag'")
 
-    // Public models only — auth error classes must NOT be imported (avoids TS6133)
-    expect(content).not.toContain(
-      "import { AuthenticationError, ForbiddenError } from '@cedarjs/graphql-server'",
+    // Only the auth error class that's used is imported (avoids TS6133)
+    expect(content).toContain(
+      "import { AuthenticationError } from '@cedarjs/graphql-server'",
     )
 
     // GqlormContext interface
@@ -812,29 +906,30 @@ describe('generateGqlormBackendContent', () => {
     expect(content).toContain('done: Boolean!')
 
     // Query fields
-    expect(content).toContain('todos: [Todo!]! @skipAuth')
-    expect(content).toContain('todo(id: Int!): Todo @skipAuth')
+    expect(content).toContain('todos: [Todo!]! @requireAuth')
+    expect(content).toContain('todo(id: Int!): Todo @requireAuth')
 
     // Factory function
     expect(content).toContain(
       'export function createGqlormResolvers(db: GqlormDb)',
     )
 
-    // Resolver: findMany — Todo has no user/org fields so context is unused
+    // Resolver: findMany
     expect(content).toContain(
-      'todos: async (_root: unknown, _args: unknown, _context: GqlormContext) => {',
+      'todos: async (_root: unknown, _args: unknown, context: GqlormContext) => {',
     )
     expect(content).toContain('db.todo.findMany(')
 
-    // Resolver: findUnique — Todo has no user/org fields so context is unused
+    // Resolver: findUnique
     expect(content).toContain(
-      'todo: async (_root: unknown, { id }: { id: number }, _context: GqlormContext) => {',
+      'todo: async (_root: unknown, { id }: { id: number }, context: GqlormContext) => {',
     )
     expect(content).toContain('db.todo.findUnique(')
     expect(content).toContain('where: { id }')
 
-    // No auth check for plain public models
-    expect(content).not.toContain('throw new AuthenticationError')
+    // Todo has no user/org fields, so all that's checked is that there is a user
+    expect(content.match(/if \(!context\.currentUser\)/g)).toHaveLength(2)
+    expect(content).not.toContain('currentUserId')
   })
 
   it('handles nullable fields without the ! suffix and uses | null in interface', () => {
@@ -843,6 +938,9 @@ describe('generateGqlormBackendContent', () => {
         modelName: 'Post',
         camelName: 'post',
         pluralName: 'posts',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [
           backendField('id', 'Int', true, true),
           backendField('body', 'String', false),
@@ -865,6 +963,9 @@ describe('generateGqlormBackendContent', () => {
         modelName: 'Event',
         camelName: 'event',
         pluralName: 'events',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [
           backendField('id', 'Int', true, true),
           backendField('createdAt', 'DateTime', true),
@@ -885,15 +986,18 @@ describe('generateGqlormBackendContent', () => {
         modelName: 'ViewOnly',
         camelName: 'viewOnly',
         pluralName: 'viewOnlys',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [backendField('name', 'String', true)],
         idField: undefined,
       },
     ])
 
     // findMany should be present
-    expect(content).toContain('viewOnlys: [ViewOnly!]! @skipAuth')
+    expect(content).toContain('viewOnlys: [ViewOnly!]! @requireAuth')
     expect(content).toContain(
-      'viewOnlys: async (_root: unknown, _args: unknown, _context: GqlormContext) => {',
+      'viewOnlys: async (_root: unknown, _args: unknown, context: GqlormContext) => {',
     )
     // findUnique should NOT be present (no id field)
     expect(content).not.toContain('viewOnly(id:')
@@ -906,6 +1010,9 @@ describe('generateGqlormBackendContent', () => {
         modelName: 'Account',
         camelName: 'account',
         pluralName: 'accounts',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [
           backendField('id', 'String', true, true),
           backendField('name', 'String', true),
@@ -915,9 +1022,9 @@ describe('generateGqlormBackendContent', () => {
     ])
 
     // SDL: String! for id argument
-    expect(content).toContain('account(id: String!): Account @skipAuth')
-    // TS: string type for id parameter — Account has no user/org fields so context is unused
-    expect(content).toContain('{ id }: { id: string }, _context: GqlormContext')
+    expect(content).toContain('account(id: String!): Account @requireAuth')
+    // TS: string type for id parameter
+    expect(content).toContain('{ id }: { id: string }, context: GqlormContext')
   })
 
   it('includes defaulted scalar fields in generated create inputs and makes them optional', () => {
@@ -926,9 +1033,13 @@ describe('generateGqlormBackendContent', () => {
         modelName: 'Task',
         camelName: 'task',
         pluralName: 'tasks',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [
           backendField('id', 'Int', true, true),
           backendField('title', 'String', true),
+          backendField('userId', 'Int', true),
           backendField('status', 'String', true, false, {
             hasDefaultValue: true,
           }),
@@ -955,25 +1066,31 @@ describe('generateGqlormBackendContent', () => {
     expect(createInputBlock).not.toContain('updatedAt: DateTime')
     expect(createInputBlock).not.toContain('id: Int')
     expect(content).toContain(
-      'createTask(input: CreateTaskInput!): Task! @skipAuth',
+      'createTask(input: CreateTaskInput!): Task! @requireAuth',
     )
   })
 
   it('omits auth-owned user fields from generated create and update inputs', () => {
-    const content = generateGqlormBackendContent([
-      {
-        modelName: 'SavedFilter',
-        camelName: 'savedFilter',
-        pluralName: 'savedFilters',
-        fields: [
-          backendField('id', 'Int', true, true),
-          backendField('name', 'String', true),
-          backendField('userId', 'String', true),
-          backendField('organizationId', 'Int', true),
-        ],
-        idField: backendField('id', 'Int', true, true),
-      },
-    ])
+    const content = generateGqlormBackendContent(
+      [
+        {
+          modelName: 'SavedFilter',
+          camelName: 'savedFilter',
+          pluralName: 'savedFilters',
+          hiddenFields: [],
+          isPublic: false,
+          allowMutations: true,
+          fields: [
+            backendField('id', 'Int', true, true),
+            backendField('name', 'String', true),
+            backendField('userId', 'String', true),
+            backendField('organizationId', 'Int', true),
+          ],
+          idField: backendField('id', 'Int', true, true),
+        },
+      ],
+      ORG_SCOPING_CONFIG,
+    )
 
     const createInputStart = content.indexOf('input CreateSavedFilterInput {')
     const createInputEnd = content.indexOf('}', createInputStart)
@@ -998,6 +1115,9 @@ describe('generateGqlormBackendContent', () => {
         modelName: 'Todo',
         camelName: 'todo',
         pluralName: 'todos',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [
           backendField('id', 'Int', true, true),
           backendField('title', 'String', true),
@@ -1008,6 +1128,9 @@ describe('generateGqlormBackendContent', () => {
         modelName: 'Tag',
         camelName: 'tag',
         pluralName: 'tags',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [
           backendField('id', 'Int', true, true),
           backendField('label', 'String', true),
@@ -1025,20 +1148,23 @@ describe('generateGqlormBackendContent', () => {
     expect(content).toContain('tag: {')
 
     // Both query fields present
-    expect(content).toContain('todos: [Todo!]! @skipAuth')
-    expect(content).toContain('tags: [Tag!]! @skipAuth')
+    expect(content).toContain('todos: [Todo!]! @requireAuth')
+    expect(content).toContain('tags: [Tag!]! @requireAuth')
 
     // Both resolvers present
     expect(content).toContain('db.todo.findMany(')
     expect(content).toContain('db.tag.findMany(')
   })
 
-  it('does not add auth check for models without user or org fields', () => {
+  it('requires a logged-in user for models without user or org fields', () => {
     const content = generateGqlormBackendContent([
       {
         modelName: 'Item',
         camelName: 'item',
         pluralName: 'items',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [
           backendField('id', 'Int', true, true),
           backendField('name', 'String', true),
@@ -1047,21 +1173,148 @@ describe('generateGqlormBackendContent', () => {
       },
     ])
 
-    // Plain public models must NOT import auth error classes (avoids TS6133)
-    expect(content).not.toContain(
-      "import { AuthenticationError, ForbiddenError } from '@cedarjs/graphql-server'",
-    )
+    expect(content).toContain('items: [Item!]! @requireAuth')
+    expect(content).toContain('item(id: Int!): Item @requireAuth')
+    expect(content).not.toContain('@skipAuth')
     expect(content).toContain('interface GqlormContext {')
     expect(content).toContain(
       'currentUser: Record<string, unknown> | null | undefined',
     )
-    // Plain models (no userId / organizationId) are public — no auth throws
-    const authCheckCount = (
-      content.match(/throw new AuthenticationError/g) ?? []
-    ).length
-    expect(authCheckCount).toBe(0)
-    // Resolvers use _context (unused) for public models
-    expect(content).toContain('_context: GqlormContext')
+    expect(content.match(/throw new AuthenticationError/g)).toHaveLength(2)
+  })
+
+  it('does not generate mutations for models without user or org fields', () => {
+    const content = generateGqlormBackendContent([
+      {
+        modelName: 'Item',
+        camelName: 'item',
+        pluralName: 'items',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
+        fields: [
+          backendField('id', 'Int', true, true),
+          backendField('name', 'String', true),
+        ],
+        idField: backendField('id', 'Int', true, true),
+      },
+    ])
+
+    // An empty `type Mutation {}` isn't valid GraphQL
+    expect(content).not.toContain('Mutation')
+    expect(content).not.toMatch(/Input\b/)
+    expect(content).not.toMatch(/\b(create|update|delete)\(/)
+  })
+
+  it('does not generate mutations for models that have not opted in', () => {
+    const content = generateGqlormBackendContent([
+      {
+        modelName: 'UserRole',
+        camelName: 'userRole',
+        pluralName: 'userRoles',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: false,
+        fields: [
+          backendField('id', 'Int', true, true),
+          backendField('name', 'String', true),
+          backendField('userId', 'Int', true),
+        ],
+        idField: backendField('id', 'Int', true, true),
+      },
+    ])
+
+    expect(content).toContain('userRoles: [UserRole!]! @requireAuth')
+    expect(content).toContain("where['userId'] = currentUserId")
+    expect(content).not.toContain('Mutation')
+    expect(content).not.toMatch(/Input\b/)
+    expect(content).not.toMatch(/\b(create|update|delete)\(/)
+  })
+
+  it('makes only the queries public for models marked as public', () => {
+    const content = generateGqlormBackendContent([
+      {
+        modelName: 'Item',
+        camelName: 'item',
+        pluralName: 'items',
+        hiddenFields: [],
+        isPublic: true,
+        allowMutations: true,
+        fields: [
+          backendField('id', 'Int', true, true),
+          backendField('userId', 'Int', true),
+          backendField('title', 'String', true),
+        ],
+        idField: backendField('id', 'Int', true, true),
+      },
+    ])
+
+    expect(content).toContain('items: [Item!]! @skipAuth')
+    expect(content).toContain('item(id: Int!): Item @skipAuth')
+    expect(content).toContain(
+      'createItem(input: CreateItemInput!): Item! @requireAuth',
+    )
+    expect(content).toContain(
+      'updateItem(id: Int!, input: UpdateItemInput!): Item! @requireAuth',
+    )
+    expect(content).toContain('deleteItem(id: Int!): Item! @requireAuth')
+  })
+
+  it('scopes by hidden user and org fields without exposing them', () => {
+    const content = generateGqlormBackendContent(
+      [
+        {
+          modelName: 'Item',
+          camelName: 'item',
+          pluralName: 'items',
+          hiddenFields: [
+            backendField('organizationId', 'Int', true),
+            backendField('internalNote', 'String', true),
+          ],
+          isPublic: false,
+          allowMutations: true,
+          fields: [
+            backendField('id', 'Int', true, true),
+            backendField('title', 'String', true),
+          ],
+          idField: backendField('id', 'Int', true, true),
+        },
+      ],
+      ORG_SCOPING_CONFIG,
+    )
+
+    expect(content).toContain(
+      "where['organizationId'] = { in: organizationIds }",
+    )
+    expect(content).toContain(
+      'select: { id: true, title: true, organizationId: true }',
+    )
+    // Not part of the GraphQL schema
+    expect(content).not.toMatch(/organizationId: Int/)
+    expect(content).not.toContain('internalNote')
+    // The client can't say which organization to create a record in
+    expect(content).not.toContain('createItem')
+    expect(content).toContain('updateItem(')
+  })
+
+  it('generates nothing for org models when the membership model is missing', () => {
+    const content = generateGqlormBackendContent([
+      {
+        modelName: 'Project',
+        camelName: 'project',
+        pluralName: 'projects',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
+        fields: [
+          backendField('id', 'Int', true, true),
+          backendField('organizationId', 'Int', true),
+        ],
+        idField: backendField('id', 'Int', true, true),
+      },
+    ])
+
+    expect(content).toBe('')
   })
 
   it('includes auth check in resolvers for models with user field', () => {
@@ -1070,6 +1323,9 @@ describe('generateGqlormBackendContent', () => {
         modelName: 'Post',
         camelName: 'post',
         pluralName: 'posts',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [
           backendField('id', 'Int', true, true),
           backendField('userId', 'String', true),
@@ -1111,6 +1367,9 @@ describe('generateGqlormBackendContent', () => {
           modelName: 'Membership',
           camelName: 'membership',
           pluralName: 'memberships',
+          hiddenFields: [],
+          isPublic: false,
+          allowMutations: true,
           fields: [
             backendField('id', 'Int', true, true),
             backendField('userId', 'String', true),
@@ -1142,6 +1401,9 @@ describe('generateGqlormBackendContent', () => {
     expect(content).toContain(
       'throw new AuthenticationError("You don\'t have permission to do that.")',
     )
+
+    // Joining an organization and changing roles is up to the app
+    expect(content).not.toContain('Mutation')
   })
 
   it('scopes findMany to current user when model has userId field', () => {
@@ -1150,6 +1412,9 @@ describe('generateGqlormBackendContent', () => {
         modelName: 'Post',
         camelName: 'post',
         pluralName: 'posts',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [
           backendField('id', 'Int', true, true),
           backendField('title', 'String', true),
@@ -1181,6 +1446,9 @@ describe('generateGqlormBackendContent', () => {
         modelName: 'Tag',
         camelName: 'tag',
         pluralName: 'tags',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [
           backendField('id', 'Int', true, true),
           backendField('label', 'String', true),
@@ -1208,6 +1476,9 @@ describe('generateGqlormBackendContent', () => {
           modelName: 'Post',
           camelName: 'post',
           pluralName: 'posts',
+          hiddenFields: [],
+          isPublic: false,
+          allowMutations: true,
           fields: [
             backendField('id', 'Int', true, true),
             backendField('organizationId', 'String', true),
@@ -1247,6 +1518,9 @@ describe('generateGqlormBackendContent', () => {
           modelName: 'Post',
           camelName: 'post',
           pluralName: 'posts',
+          hiddenFields: [],
+          isPublic: false,
+          allowMutations: true,
           fields: [
             backendField('id', 'Int', true, true),
             backendField('organizationId', 'String', true),
@@ -1277,6 +1551,9 @@ describe('generateGqlormBackendContent', () => {
           modelName: 'Post',
           camelName: 'post',
           pluralName: 'posts',
+          hiddenFields: [],
+          isPublic: false,
+          allowMutations: true,
           fields: [
             backendField('id', 'Int', true, true),
             backendField('organizationId', 'String', true),
@@ -1310,6 +1587,9 @@ describe('generateGqlormBackendContent', () => {
           modelName: 'Resource',
           camelName: 'resource',
           pluralName: 'resources',
+          hiddenFields: [],
+          isPublic: false,
+          allowMutations: true,
           fields: [
             backendField('id', 'Int', true, true),
             backendField('organizationId', 'Int', true),
@@ -1339,6 +1619,9 @@ describe('generateGqlormBackendContent', () => {
         modelName: 'Post',
         camelName: 'post',
         pluralName: 'posts',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [
           backendField('id', 'Int', true, true),
           backendField('title', 'String', true),
@@ -1377,15 +1660,19 @@ describe('generateGqlormBackendContent', () => {
     ).toHaveLength(1)
   })
 
-  it('checks for existing records before delete even for public models', () => {
+  it('checks for existing records before delete', () => {
     const content = generateGqlormBackendContent([
       {
         modelName: 'Tag',
         camelName: 'tag',
         pluralName: 'tags',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [
           backendField('id', 'Int', true, true),
           backendField('label', 'String', true),
+          backendField('userId', 'Int', true),
         ],
         idField: backendField('id', 'Int', true, true),
       },
@@ -1398,15 +1685,19 @@ describe('generateGqlormBackendContent', () => {
     expect(content).toContain('return db.tag.delete({')
   })
 
-  it('checks for existing records before update even for public models', () => {
+  it('checks for existing records before update', () => {
     const content = generateGqlormBackendContent([
       {
         modelName: 'Tag',
         camelName: 'tag',
         pluralName: 'tags',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [
           backendField('id', 'Int', true, true),
           backendField('label', 'String', true),
+          backendField('userId', 'Int', true),
         ],
         idField: backendField('id', 'Int', true, true),
       },
@@ -1437,6 +1728,9 @@ describe('generateGqlormBackendContent', () => {
         modelName: 'ViewOnly',
         camelName: 'viewOnly',
         pluralName: 'viewOnlys',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [backendField('name', 'String', true)],
         idField: undefined,
       },
@@ -1456,9 +1750,13 @@ describe('generateGqlormBackendContent', () => {
         modelName: 'Todo',
         camelName: 'todo',
         pluralName: 'todos',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [
           backendField('id', 'Int', true, true),
           backendField('title', 'String', true),
+          backendField('userId', 'Int', true),
         ],
         idField: backendField('id', 'Int', true, true),
       },
@@ -1466,12 +1764,15 @@ describe('generateGqlormBackendContent', () => {
         modelName: 'ViewOnly',
         camelName: 'viewOnly',
         pluralName: 'viewOnlys',
+        hiddenFields: [],
+        isPublic: false,
+        allowMutations: true,
         fields: [backendField('name', 'String', true)],
         idField: undefined,
       },
     ])
 
-    expect(content).toContain('deleteTodo(id: Int!): Todo! @skipAuth')
+    expect(content).toContain('deleteTodo(id: Int!): Todo! @requireAuth')
     expect(content).not.toContain('\n\n\n    },')
   })
 
@@ -1490,6 +1791,9 @@ describe('generateGqlormBackendContent', () => {
           modelName: 'Resource',
           camelName: 'resource',
           pluralName: 'resources',
+          hiddenFields: [],
+          isPublic: false,
+          allowMutations: true,
           fields: [
             backendField('id', 'Int', true, true),
             backendField('memberId', 'String', true),
@@ -1510,40 +1814,68 @@ describe('generateGqlormBackendContent', () => {
   })
 })
 
-describe('generateGqlormBackendContent — org scoping notice', () => {
-  it('warns when a model has the org field but membership model is missing', () => {
-    // This tests the notice that generateGqlormArtifacts emits,
-    // which uses console.warn. We test generateGqlormBackendContent here
-    // since the notice logic lives in generateGqlormArtifacts.
-    // The notice check is tested via the integration test below.
-    // Here we just verify no org scoping code is generated without the model.
-    const config: GqlormBackendConfig = {
-      membershipModel: 'Membership',
-      membershipModelCamel: 'membership',
-      membershipUserField: 'userId',
-      membershipOrganizationField: 'organizationId',
-      membershipModelExists: false,
-    }
+describe('getAccessWarnings', () => {
+  const models = buildBackendModelInfo(
+    makeDmmf([
+      makeModel('Tag', [makeField('id')]),
+      makeModel('News', [makeField('id')], '@gqlorm public'),
+      makeModel('Note', [makeField('id'), makeField('userId')]),
+      makeModel('Project', [makeField('id'), makeField('organizationId')]),
+      makeModel('Membership', [
+        makeField('id'),
+        makeField('userId'),
+        makeField('organizationId'),
+      ]),
+    ]),
+  )
 
-    const content = generateGqlormBackendContent(
-      [
-        {
-          modelName: 'Post',
-          camelName: 'post',
-          pluralName: 'posts',
-          fields: [
-            backendField('id', 'Int', true, true),
-            backendField('organizationId', 'String', true),
-          ],
-          idField: backendField('id', 'Int', true, true),
-        },
-      ],
-      config,
+  it('names the models that every logged-in user can read', () => {
+    const warnings = getAccessWarnings(models, ORG_SCOPING_CONFIG)
+
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain(
+      'These models have no `userId` or `organizationId` field: Tag.',
+    )
+    expect(warnings[0]).toContain('SDL file')
+    expect(warnings[0]).toContain('/// @gqlorm hide')
+    expect(warnings[0]).toContain('/// @gqlorm public')
+  })
+
+  it('names the models that need a membership model', () => {
+    const warnings = getAccessWarnings(models, {
+      ...ORG_SCOPING_CONFIG,
+      membershipModel: 'Member',
+      membershipModelCamel: 'member',
+      membershipModelExists: false,
+    })
+
+    expect(warnings).toHaveLength(2)
+    expect(warnings[1]).toContain(
+      'No queries are generated for these models: Project.',
+    )
+    expect(warnings[1]).toContain('`Member` model')
+  })
+
+  it('names the models that asked for mutations but can not have them', () => {
+    const id = makeField('id', 'scalar', undefined, { isId: true })
+    const optedIn = buildBackendModelInfo(
+      makeDmmf([
+        makeModel('Note', [id, makeField('userId')], '@gqlorm mutations'),
+        makeModel('News', [id], '@gqlorm public\n@gqlorm mutations'),
+        makeModel(
+          'Membership',
+          [id, makeField('userId'), makeField('organizationId')],
+          '@gqlorm mutations',
+        ),
+      ]),
     )
 
-    // No org scoping generated (membershipModelExists is false)
-    expect(content).not.toContain('db.membership.findMany(')
-    expect(content).not.toContain('membership: {')
+    const warnings = getAccessWarnings(optedIn, ORG_SCOPING_CONFIG)
+
+    expect(warnings).toHaveLength(1)
+    expect(warnings[0]).toContain(
+      '`/// @gqlorm mutations` has no effect on these models: News, Membership.',
+    )
   })
 })
 
@@ -1702,7 +2034,8 @@ describe('generateGqlormArtifacts - integration', () => {
 
     // hashedPassword (password), salt (salt), resetToken (token),
     // resetTokenExpiresAt (token) — four sensitive fields in the User model.
-    expect(vi.mocked(console).warn).toHaveBeenCalledTimes(4)
+    // The fifth warning is about UserExample, which has no owner.
+    expect(vi.mocked(console).warn).toHaveBeenCalledTimes(5)
   })
 
   it('writes web-gqlorm-models.d.ts to .cedar/types/includes/ and returns the path', () => {
@@ -1754,7 +2087,7 @@ describe('generateGqlormArtifacts - integration', () => {
     const content = fs.readFileSync(backendOutputPath, 'utf-8')
 
     expect(content).toContain('type UserExample {')
-    expect(content).toContain('userExamples: [UserExample!]! @skipAuth')
+    expect(content).toContain('userExamples: [UserExample!]! @requireAuth')
   })
 
   it('generated backend.ts does NOT contain Post type (manual SDL exists)', () => {

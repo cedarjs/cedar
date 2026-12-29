@@ -26,7 +26,7 @@ import {
 import { DbAuthHandler } from '../DbAuthHandler'
 import * as dbAuthError from '../errors'
 import { encodeLoginChallenge } from '../loginChallenge'
-import { encryptSession, hashToken } from '../shared'
+import { encryptSession, hashPassword, hashToken } from '../shared'
 
 // mock prisma db client
 const DbMock = class {
@@ -143,7 +143,7 @@ const createDbUser = async (attributes = {}) => {
       email: 'rob@cedarjs.com',
       // default hashedPassword is from `node:crypto`
       hashedPassword:
-        '230847bea5154b6c7d281d09593ad1be26fa03a93c04a73bcc2b608c073a8213|16384|8|1',
+        'e007a3b3da67947d87775cfcd35802940b07e23c2af2ddc03763bf252746c3fb|16384|8|5',
       salt: 'ba8b7807c6de6d6a892ef27f4073c603',
       ...attributes,
     },
@@ -229,8 +229,7 @@ describe('dbAuth', () => {
         handler: (user) => user,
         errors: {
           usernameOrPasswordMissing: 'Both username and password are required',
-          usernameNotFound: 'Username ${username} not found',
-          incorrectPassword: 'Incorrect password for ${username}',
+          invalidCredentials: 'Incorrect username or password',
         },
         expires: 60 * 60,
       },
@@ -257,9 +256,9 @@ describe('dbAuth', () => {
           usernameTaken: 'Username `${username}` already in use',
         },
       },
-      webAuthn: {
+      passkeys: {
         enabled: true,
-        name: 'Webauthn Test',
+        name: 'Passkey Test',
         domain: 'localhost',
         origin: 'http://localhost:8910',
         type: 'platform',
@@ -493,24 +492,12 @@ describe('dbAuth', () => {
       ).toThrow(dbAuthError.NoLoginHandlerError)
     })
 
-    it('does not throw an error if no login.handler option but login.enabled set to false', () => {
-      expect(
-        () =>
-          new DbAuthHandler(event, context, {
-            login: {
-              enabled: false,
-            },
-            resetPassword: {
-              handler: () => {},
-            },
-            signup: {
-              handler: () => {},
-            },
-            forgotPassword: {
-              handler: () => {},
-            },
-          }),
-      ).not.toThrow(dbAuthError.NoLoginHandlerError)
+    it('throws an error if login.enabled is set to false', () => {
+      options.login.enabled = false
+
+      expect(() => new DbAuthHandler(event, context, options)).toThrow(
+        'passwords: { enabled: false }',
+      )
     })
 
     it('throws an error if changePassword is set without a handler', () => {
@@ -1370,23 +1357,6 @@ describe('dbAuth', () => {
       expect.assertions(2)
     })
 
-    it('throws an error if username is not found', async () => {
-      // missing completely
-      event.body = JSON.stringify({
-        username: 'notfound',
-      })
-      let dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-
-      try {
-        await dbAuth.forgotPassword()
-      } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.UsernameNotFoundError)
-      }
-
-      expect.assertions(1)
-    })
-
     it('sets the resetToken and resetTokenExpiresAt on the user', async () => {
       const user = await createDbUser()
       event.body = JSON.stringify({
@@ -1409,15 +1379,7 @@ describe('dbAuth', () => {
       expect(resetUser.resetToken).toMatch(/^\w{64}$/)
       expect(resetUser.resetTokenExpiresAt instanceof Date).toEqual(true)
 
-      // response contains data returned from the handler
-      expect(responseBody.id).toEqual(resetUser.id)
-      expect(responseBody.email).toEqual(resetUser.email)
-
-      // response data should not include sensitive info
-      expect(responseBody.resetToken).toBeUndefined()
-      expect(responseBody.resetTokenExpiresAt).toBeUndefined()
-      expect(responseBody.hashedPassword).toBeUndefined()
-      expect(responseBody.salt).toBeUndefined()
+      expect(responseBody).toEqual({})
     })
 
     it('returns a logout session cookie', async () => {
@@ -1437,14 +1399,15 @@ describe('dbAuth', () => {
       event.body = JSON.stringify({
         username: user.email,
       })
-      options.forgotPassword.handler = (handlerUser, token) => {
-        expect(handlerUser.id).toEqual(user.id)
-        expect(token).toMatch(/^[A-Za-z0-9/+]{16}$/)
-      }
+      const handler = vi.fn()
+      options.forgotPassword.handler = handler
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
       await dbAuth.forgotPassword()
-      expect.assertions(2)
+
+      const [handlerUser, token] = handler.mock.calls[0]
+      expect(handlerUser.id).toEqual(user.id)
+      expect(token).toMatch(/^[A-Za-z0-9/+]{16}$/)
     })
 
     it('invokes forgotPassword.handler() with the raw resetToken', async () => {
@@ -1452,47 +1415,17 @@ describe('dbAuth', () => {
       event.body = JSON.stringify({
         username: user.email,
       })
-      options.forgotPassword.handler = (handlerUser, token) => {
-        // Tokens should be the raw resetToken NOT the hash.
-        // resetToken consists of 16 base64 characters
-        expect(handlerUser.resetToken).toBeUndefined()
-        expect(token).toMatch(/^[A-Za-z0-9/+]{16}$/)
-      }
+      const handler = vi.fn()
+      options.forgotPassword.handler = handler
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
       await dbAuth.forgotPassword()
-      expect.assertions(2)
-    })
 
-    it('removes the token from the forgotPassword response', async () => {
-      const user = await createDbUser()
-      event.body = JSON.stringify({
-        username: user.email,
-      })
-      options.forgotPassword.handler = (handlerUser) => {
-        return handlerUser
-      }
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-      const response = await dbAuth.forgotPassword()
-      const jsonResponse = JSON.parse(response[0])
-
-      expect(jsonResponse.resetToken).toBeUndefined()
-      expect(jsonResponse.resetTokenExpiresAt).toBeUndefined()
-    })
-
-    it('returns an empty object when the handler returns nothing', async () => {
-      const user = await createDbUser()
-      event.body = JSON.stringify({
-        username: user.email,
-      })
-      options.forgotPassword.handler = () => {}
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-
-      const response = await dbAuth.forgotPassword()
-
-      expect(JSON.parse(response[0])).toEqual({})
+      const [handlerUser, token] = handler.mock.calls[0]
+      // Tokens should be the raw resetToken NOT the hash.
+      // resetToken consists of 16 base64 characters
+      expect(handlerUser.resetToken).toBeUndefined()
+      expect(token).toMatch(/^[A-Za-z0-9/+]{16}$/)
     })
 
     describe('when the token expires', () => {
@@ -1550,45 +1483,6 @@ describe('dbAuth', () => {
   })
 
   describe('login', () => {
-    it('throws default error when not enabled', async () => {
-      event.body = JSON.stringify({
-        username: 'rob@cedarjs.com',
-        password: 'password',
-        name: 'Rob',
-      })
-      options.login.enabled = false
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-
-      try {
-        await dbAuth.login()
-      } catch (e) {
-        expect(e.message).toEqual('Login flow is not enabled')
-      }
-      expect.assertions(1)
-    })
-
-    it('throws custom error when not enabled and message provided', async () => {
-      event.body = JSON.stringify({
-        username: 'rob@cedarjs.com',
-        password: 'password',
-        name: 'Rob',
-      })
-      options.login.enabled = false
-      options.login.errors = {
-        ...options.signup.errors,
-        flowNotEnabled: 'Custom flow not enabled error',
-      }
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-
-      try {
-        await dbAuth.login()
-      } catch (e) {
-        expect(e.message).toEqual('Custom flow not enabled error')
-      }
-      expect.assertions(1)
-    })
     it('throws an error if username is not found', async () => {
       delete options.signup.usernameMatch
       delete options.login.usernameMatch
@@ -1604,7 +1498,7 @@ describe('dbAuth', () => {
       try {
         await dbAuth.login()
       } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.UserNotFoundError)
+        expect(e).toBeInstanceOf(dbAuthError.InvalidCredentialsError)
       }
 
       expect.assertions(1)
@@ -1622,7 +1516,7 @@ describe('dbAuth', () => {
       try {
         await dbAuth.login()
       } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.IncorrectPasswordError)
+        expect(e).toBeInstanceOf(dbAuthError.InvalidCredentialsError)
       }
 
       expect.assertions(1)
@@ -1778,7 +1672,7 @@ describe('dbAuth', () => {
       try {
         await dbAuth.login()
       } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.UserNotFoundError)
+        expect(e).toBeInstanceOf(dbAuthError.InvalidCredentialsError)
       }
 
       return expect(spy).toHaveBeenCalledWith({
@@ -1841,10 +1735,7 @@ describe('dbAuth', () => {
         const noPassword = await login('no-password@cedarjs.com', 'wrong')
 
         expect(wrongPassword.statusCode).toEqual(400)
-        expect(noPassword).toEqual({
-          ...wrongPassword,
-          body: wrongPassword.body.replace('has-password', 'no-password'),
-        })
+        expect(noPassword).toEqual(wrongPassword)
         expect(options.login.handler).not.toHaveBeenCalled()
       },
     )
@@ -1858,7 +1749,7 @@ describe('dbAuth', () => {
         await dbAuth.init()
 
         await expect(dbAuth.login()).rejects.toThrow(
-          dbAuthError.IncorrectPasswordError,
+          dbAuthError.InvalidCredentialsError,
         )
       },
     )
@@ -1868,7 +1759,7 @@ describe('dbAuth', () => {
     it('returns set-cookie header for removing session', async () => {
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
-      const response = dbAuth.logout()
+      const response = await dbAuth.logout()
 
       expectLoggedOutResponse(response)
     })
@@ -2236,7 +2127,7 @@ describe('dbAuth', () => {
         dbAuth._verifyUser(user.email, 'new-password'),
       ).resolves.toBeTruthy()
       await expect(dbAuth._verifyUser(user.email, 'password')).rejects.toThrow(
-        dbAuthError.IncorrectPasswordError,
+        dbAuthError.InvalidCredentialsError,
       )
     })
 
@@ -2520,7 +2411,7 @@ describe('dbAuth', () => {
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
-      expect(() => dbAuth.resetPassword()).not.toThrow()
+      await expect(dbAuth.resetPassword()).resolves.toBeDefined()
     })
 
     it('throws no error if passwordValidation function is undefined', async () => {
@@ -2541,7 +2432,7 @@ describe('dbAuth', () => {
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
-      expect(() => dbAuth.resetPassword()).not.toThrow()
+      await expect(dbAuth.resetPassword()).resolves.toBeDefined()
     })
 
     it('throws an error if no user found with resetToken', async () => {
@@ -2620,6 +2511,28 @@ describe('dbAuth', () => {
       })
       options.resetPassword.allowReusedPassword = false
       let dbAuth = new DbAuthHandler(event, context, options)
+      await dbAuth.init()
+
+      await expect(dbAuth.resetPassword()).rejects.toThrow(
+        dbAuthError.ReusedPasswordError,
+      )
+    })
+
+    it('throws for a reused password when the old hash has other scrypt settings', async () => {
+      const [hashedPassword, salt] = await hashPassword('password', {
+        options: { cost: 2 ** 14, blockSize: 8, parallelization: 1 },
+      })
+      const tokenExpires = new Date()
+      tokenExpires.setHours(tokenExpires.getHours() + 1)
+      await createDbUser({
+        resetToken: hashToken('1234'),
+        resetTokenExpiresAt: tokenExpires,
+        hashedPassword,
+        salt,
+      })
+      event.body = JSON.stringify({ password: 'password', resetToken: '1234' })
+      options.resetPassword.allowReusedPassword = false
+      const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
       await expect(dbAuth.resetPassword()).rejects.toThrow(
@@ -2708,7 +2621,7 @@ describe('dbAuth', () => {
         expectLoggedInResponse(await dbAuth.resetPassword())
 
         const dbUser = await db.user.findUnique({ where: { id: user.id } })
-        expect(dbUser.hashedPassword).toMatch(/^[0-9a-f]{64}\|16384\|8\|1$/)
+        expect(dbUser.hashedPassword).toMatch(/^[0-9a-f]{64}\|16384\|8\|5$/)
         expect(dbUser.salt).toMatch(/^[0-9a-f]{64}$/)
         expect(dbUser.resetToken).toBeNull()
 
@@ -2716,7 +2629,7 @@ describe('dbAuth', () => {
           dbAuth._verifyUser(user.email, 'new-password'),
         ).resolves.toMatchObject({ id: user.id })
         await expect(dbAuth._verifyUser(user.email, 'wrong')).rejects.toThrow(
-          dbAuthError.IncorrectPasswordError,
+          dbAuthError.InvalidCredentialsError,
         )
       })
 
@@ -2770,7 +2683,7 @@ describe('dbAuth', () => {
 
         // the password is now hashed by node:crypto
         const dbUser = await db.user.findUnique({ where: { id: user.id } })
-        expect(dbUser.hashedPassword).toMatch(/^[0-9a-f]{64}\|16384\|8\|1$/)
+        expect(dbUser.hashedPassword).toMatch(/^[0-9a-f]{64}\|16384\|8\|5$/)
         await expect(
           dbAuth._verifyUser(user.email, 'password'),
         ).resolves.toMatchObject({ id: user.id })
@@ -3110,7 +3023,7 @@ describe('dbAuth', () => {
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
-      expect(() => dbAuth.signup()).not.toThrow()
+      await expect(dbAuth.signup()).resolves.toBeDefined()
     })
 
     it('throws no error if passwordValidation function is undefined', async () => {
@@ -3123,7 +3036,7 @@ describe('dbAuth', () => {
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
-      expect(() => dbAuth.signup()).not.toThrow()
+      await expect(dbAuth.signup()).resolves.toBeDefined()
     })
 
     it('creates a new user and logs them in', async () => {
@@ -3330,25 +3243,25 @@ describe('dbAuth', () => {
   })
 
   describe('webAuthnAuthenticate', () => {
-    it('throws an error if WebAuthn options are not defined', async () => {
+    it('throws an error if the passkeys options are not defined', async () => {
       event = {
         headers: {},
       }
-      options.webAuthn = undefined
+      options.passkeys = undefined
 
       try {
         const _dbAuth = new DbAuthHandler(event, context, options)
       } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.NoWebAuthnConfigError)
+        expect(e).toBeInstanceOf(dbAuthError.NoPasskeysConfigError)
       }
       expect.assertions(1)
     })
 
-    it('throws an error if WebAuthn is disabled', async () => {
+    it('throws an error if passkeys are disabled', async () => {
       event = {
         headers: {},
       }
-      options.webAuthn.enabled = false
+      options.passkeys.enabled = false
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
@@ -3399,11 +3312,11 @@ describe('dbAuth', () => {
   })
 
   describe('webAuthnAuthOptions', () => {
-    it('throws an error if WebAuthn is disabled', async () => {
+    it('throws an error if passkeys are disabled', async () => {
       event = {
         headers: {},
       }
-      options.webAuthn.enabled = false
+      options.passkeys.enabled = false
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
@@ -3436,11 +3349,11 @@ describe('dbAuth', () => {
       expect.assertions(1)
     })
 
-    it('throws an error if WebAuthn is disabled', async () => {
+    it('throws an error if passkeys are disabled', async () => {
       event = {
         headers: {},
       }
-      options.webAuthn.enabled = false
+      options.passkeys.enabled = false
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
@@ -3452,7 +3365,7 @@ describe('dbAuth', () => {
       expect.assertions(1)
     })
 
-    it('returns options needed for webAuthn registration', async () => {
+    it('returns options needed for passkeys registration', async () => {
       const user = await createDbUser()
       event = {
         headers: {
@@ -3468,16 +3381,16 @@ describe('dbAuth', () => {
 
       expect(regOptions.attestation).toEqual('none')
       expect(regOptions.authenticatorSelection.authenticatorAttachment).toEqual(
-        options.webAuthn.type,
+        options.passkeys.type,
       )
       expect(regOptions.authenticatorSelection.residentKey).toEqual('required')
       expect(regOptions.authenticatorSelection.userVerification).toEqual(
         'required',
       )
       expect(regOptions.excludeCredentials).toEqual([])
-      expect(regOptions.rp.name).toEqual(options.webAuthn.name)
-      expect(regOptions.rp.id).toEqual(options.webAuthn.domain)
-      expect(regOptions.timeout).toEqual(options.webAuthn.timeout)
+      expect(regOptions.rp.name).toEqual(options.passkeys.name)
+      expect(regOptions.rp.id).toEqual(options.passkeys.domain)
+      expect(regOptions.timeout).toEqual(options.passkeys.timeout)
       expect(regOptions.user.id).toEqual(
         Buffer.from(String(user.id)).toString('base64url'),
       )
@@ -3494,7 +3407,7 @@ describe('dbAuth', () => {
           ),
         },
       }
-      options.webAuthn.timeout = null
+      options.passkeys.timeout = null
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
       const response = await dbAuth.webAuthnRegOptions()
@@ -3586,22 +3499,22 @@ describe('dbAuth', () => {
   })
 
   describe('_validateOptions', () => {
-    it('throws an error if credentialModelAccessor is defined but not webAuthn options', () => {
-      delete options.webAuthn
+    it('throws an error if credentialModelAccessor is defined but not passkeys options', () => {
+      delete options.passkeys
       try {
         const _instance = new DbAuthHandler({ headers: {} }, context, options)
       } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.NoWebAuthnConfigError)
+        expect(e).toBeInstanceOf(dbAuthError.NoPasskeysConfigError)
       }
       expect.assertions(1)
     })
 
-    it('throws an error if credentialModelAccessor is undefined but webAuthn options exist', () => {
+    it('throws an error if credentialModelAccessor is undefined but passkeys options exist', () => {
       delete options.credentialModelAccessor
       try {
         const _instance = new DbAuthHandler({ headers: {} }, context, options)
       } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.NoWebAuthnConfigError)
+        expect(e).toBeInstanceOf(dbAuthError.NoPasskeysConfigError)
       }
       expect.assertions(1)
     })
@@ -3783,66 +3696,26 @@ describe('dbAuth', () => {
       expect.assertions(2)
     })
 
-    it('throws a default error message if user is not found', async () => {
-      delete options.login.errors.usernameNotFound
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-      try {
-        await dbAuth._verifyUser('username', 'password')
-      } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.UserNotFoundError)
-        expect(e.message).toEqual('Username username not found')
-      }
+    it.each([
+      [undefined, 'Incorrect username or password'],
+      ['Try again', 'Try again'],
+    ])(
+      'throws the same error for a wrong username and a wrong password when the message is %j',
+      async (invalidCredentials, message) => {
+        options.login.errors.invalidCredentials = invalidCredentials
+        const dbUser = await createDbUser()
+        const dbAuth = new DbAuthHandler(event, context, options)
+        await dbAuth.init()
+        const error = new dbAuthError.InvalidCredentialsError(message)
 
-      expect.assertions(2)
-    })
-
-    it('throws a custom error message if user is not found', async () => {
-      options.login.errors.usernameNotFound = 'Cannot find ${username}'
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-
-      try {
-        await dbAuth._verifyUser('Alice', 'password')
-      } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.UserNotFoundError)
-        expect(e.message).toEqual('Cannot find Alice')
-      }
-
-      expect.assertions(2)
-    })
-
-    it('throws a default error if password is incorrect', async () => {
-      delete options.login.errors.incorrectPassword
-      const dbUser = await createDbUser()
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-
-      try {
-        await dbAuth._verifyUser(dbUser.email, 'incorrect')
-      } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.IncorrectPasswordError)
-        expect(e.message).toEqual(`Incorrect password for ${dbUser.email}`)
-      }
-
-      expect.assertions(2)
-    })
-
-    it('throws a custom error if password is incorrect', async () => {
-      options.login.errors.incorrectPassword = 'Wrong password for ${username}'
-      const dbUser = await createDbUser()
-      const dbAuth = new DbAuthHandler(event, context, options)
-      await dbAuth.init()
-
-      try {
-        await dbAuth._verifyUser(dbUser.email, 'incorrect')
-      } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.IncorrectPasswordError)
-        expect(e.message).toEqual(`Wrong password for ${dbUser.email}`)
-      }
-
-      expect.assertions(2)
-    })
+        await expect(
+          dbAuth._verifyUser(dbUser.email, 'incorrect'),
+        ).rejects.toStrictEqual(error)
+        await expect(
+          dbAuth._verifyUser('missing@cedarjs.com', 'password'),
+        ).rejects.toStrictEqual(error)
+      },
+    )
 
     it('throws a generic error for an invalid client', async () => {
       const dbUser = await createDbUser()
@@ -3899,7 +3772,7 @@ describe('dbAuth', () => {
 
       expect(user.userId).toEqual(7)
       expect(db.user.records[0].hashedPassword).toEqual(
-        'f20d69d478fa1afc85057384e21bd457a76b23b23e2a94f5bd982976f700a552|16384|8|1',
+        'f4ea554174a50e357743a8a8d09dc82cc7bfd7bf047d0b9195965fcfadcf3999|16384|8|5',
       )
     })
 
@@ -3917,7 +3790,7 @@ describe('dbAuth', () => {
 
       // password now hashed by node:crypto
       expect(user.hashedPassword).toEqual(
-        'f20d69d478fa1afc85057384e21bd457a76b23b23e2a94f5bd982976f700a552|16384|8|1',
+        'f4ea554174a50e357743a8a8d09dc82cc7bfd7bf047d0b9195965fcfadcf3999|16384|8|5',
       )
       // salt should remain the same
       expect(user.salt).toEqual('2ef27f4073c603ba8b7807c6de6d6a89')
@@ -3927,7 +3800,9 @@ describe('dbAuth', () => {
       options.authFields.id = 'userId'
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
-      const update = vi.spyOn(dbAuth.dbAccessor, 'update').mockResolvedValue({})
+      const updateMany = vi
+        .spyOn(dbAuth.dbAccessor, 'updateMany')
+        .mockResolvedValueOnce({ count: 1 })
 
       await dbAuth._verifyPassword(
         {
@@ -3940,9 +3815,102 @@ describe('dbAuth', () => {
         'password',
       )
 
-      expect(update).toHaveBeenCalledWith(
-        expect.objectContaining({ where: { userId: 7 } }),
+      expect(updateMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ userId: 7 }),
+        }),
       )
+    })
+
+    describe('hashes made with other scrypt settings', () => {
+      const salt = 'ba8b7807c6de6d6a892ef27f4073c603'
+      const weakHash =
+        '230847bea5154b6c7d281d09593ad1be26fa03a93c04a73bcc2b608c073a8213|16384|8|1'
+
+      it('hashes the password again when the settings are weaker', async () => {
+        const dbUser = await createDbUser({ hashedPassword: weakHash, salt })
+        const dbAuth = new DbAuthHandler(event, context, options)
+        await dbAuth.init()
+
+        await dbAuth._verifyUser(dbUser.email, 'password')
+
+        const user = await db.user.findFirst({ where: { id: dbUser.id } })
+        expect(user.hashedPassword).toEqual(
+          'e007a3b3da67947d87775cfcd35802940b07e23c2af2ddc03763bf252746c3fb|16384|8|5',
+        )
+        expect(user.salt).toEqual(salt)
+        // The new hash works too
+        await expect(
+          dbAuth._verifyUser(dbUser.email, 'password'),
+        ).resolves.toMatchObject({ id: dbUser.id })
+      })
+
+      it('keeps the hash when the password is wrong', async () => {
+        const dbUser = await createDbUser({ hashedPassword: weakHash, salt })
+        const dbAuth = new DbAuthHandler(event, context, options)
+        await dbAuth.init()
+
+        await expect(
+          dbAuth._verifyUser(dbUser.email, 'incorrect'),
+        ).rejects.toThrow(dbAuthError.InvalidCredentialsError)
+
+        const user = await db.user.findFirst({ where: { id: dbUser.id } })
+        expect(user.hashedPassword).toEqual(weakHash)
+      })
+
+      it.each([
+        ['the default', undefined],
+        ['stronger', { cost: 2 ** 14, blockSize: 8, parallelization: 6 }],
+      ])(
+        'keeps the hash when the settings are %s',
+        async (_, scryptOptions) => {
+          const [hashedPassword] = await hashPassword('password', {
+            salt,
+            options: scryptOptions,
+          })
+          const dbUser = await createDbUser({ hashedPassword, salt })
+          const dbAuth = new DbAuthHandler(event, context, options)
+          await dbAuth.init()
+          const updateMany = vi.spyOn(dbAuth.dbAccessor, 'updateMany')
+
+          await dbAuth._verifyUser(dbUser.email, 'password')
+
+          expect(updateMany).not.toHaveBeenCalled()
+        },
+      )
+
+      it('logs the user in when the new hash can not be saved', async () => {
+        const dbUser = await createDbUser({ hashedPassword: weakHash, salt })
+        const dbAuth = new DbAuthHandler(event, context, options)
+        await dbAuth.init()
+        const error = new Error('Read-only database')
+        vi.spyOn(dbAuth.dbAccessor, 'updateMany').mockRejectedValueOnce(error)
+        const consoleError = vi
+          .spyOn(console, 'error')
+          .mockImplementation(() => {})
+
+        const user = await dbAuth._verifyUser(dbUser.email, 'password')
+
+        expect(user.id).toEqual(dbUser.id)
+        expect(consoleError).toHaveBeenCalledWith(expect.any(String), error)
+        consoleError.mockRestore()
+      })
+
+      it('does not undo a password change that happens at the same time', async () => {
+        const dbUser = await createDbUser({ hashedPassword: weakHash, salt })
+        const dbAuth = new DbAuthHandler(event, context, options)
+        await dbAuth.init()
+        const staleUser = { ...dbUser }
+        await db.user.update({
+          where: { id: dbUser.id },
+          data: { hashedPassword: 'changed' },
+        })
+
+        await dbAuth._verifyPassword(staleUser, 'password')
+
+        const user = await db.user.findFirst({ where: { id: dbUser.id } })
+        expect(user.hashedPassword).toEqual('changed')
+      })
     })
   })
 

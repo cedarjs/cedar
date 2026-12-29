@@ -15,10 +15,16 @@
         "default": "./dist/index.js"
       }
     },
-    "./webAuthn": {
+    "./emailLink": {
       "default": {
-        "types": "./dist/webAuthn.d.ts",
-        "default": "./dist/webAuthn.js"
+        "types": "./dist/emailLink.d.ts",
+        "default": "./dist/emailLink.js"
+      }
+    },
+    "./passkeys": {
+      "default": {
+        "types": "./dist/passkeys.d.ts",
+        "default": "./dist/passkeys.js"
       }
     },
     "./oauth": {

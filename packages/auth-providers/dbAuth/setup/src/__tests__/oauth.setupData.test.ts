@@ -42,24 +42,38 @@ vi.mock('@cedarjs/cli-helpers/colors', () => {
   }
 })
 
+import { renderAuthTemplate } from '../../../../../cli-helpers/src/auth/authFiles.js'
 import type { OAuthProviderName } from '../oauth.setupData'
 import { parseOAuthProviders, pruneOAuthProviders } from '../oauth.setupData'
 
-// The real, unpruned template content -- these are read straight off disk
-// (no mocking needed) since template *selection* (which file wins for a
-// given webAuthn/oauth combination) is already covered by
-// `packages/cli-helpers/src/auth/__tests__/authFiles.test.ts`. This file
-// only tests what happens to that content once a provider list is applied.
-const templatesDir = path.resolve(__dirname, '../templates/api/functions')
+// The real template, before a provider list is applied. How the blocks in it are
+// rendered is covered by
+// `packages/cli-helpers/src/auth/__tests__/authFiles.test.ts`
+const template = fs.readFileSync(
+  path.resolve(__dirname, '../templates/api/functions/auth.ts.template'),
+  'utf-8',
+)
 
-const oauthTemplate = fs.readFileSync(
-  path.join(templatesDir, 'auth.oauth.ts.template'),
-  'utf-8',
-)
-const webAuthnOauthTemplate = fs.readFileSync(
-  path.join(templatesDir, 'auth.webAuthn.oauth.ts.template'),
-  'utf-8',
-)
+const baseTemplate = renderAuthTemplate(template, {
+  webAuthn: false,
+  oauth: false,
+  emailLinks: false,
+})
+const webAuthnTemplate = renderAuthTemplate(template, {
+  webAuthn: true,
+  oauth: false,
+  emailLinks: false,
+})
+const oauthTemplate = renderAuthTemplate(template, {
+  webAuthn: false,
+  oauth: true,
+  emailLinks: false,
+})
+const webAuthnOauthTemplate = renderAuthTemplate(template, {
+  webAuthn: true,
+  oauth: true,
+  emailLinks: false,
+})
 
 function render(template: string, providers: OAuthProviderName[]) {
   return pruneOAuthProviders(template, providers)
@@ -152,21 +166,11 @@ describe('generated auth function -- oauth template', () => {
   })
 
   it('the base (non-oauth) template has no OAuth wiring to prune', () => {
-    const baseTemplate = fs.readFileSync(
-      path.join(templatesDir, 'auth.ts.template'),
-      'utf-8',
-    )
-
     expect(baseTemplate).not.toContain('OAuthHandler')
     expect(baseTemplate).not.toContain('@oauth-provider')
   })
 
   it('the webAuthn-only template has no OAuth wiring to prune', () => {
-    const webAuthnTemplate = fs.readFileSync(
-      path.join(templatesDir, 'auth.webAuthn.ts.template'),
-      'utf-8',
-    )
-
     expect(webAuthnTemplate).not.toContain('OAuthHandler')
     expect(webAuthnTemplate).toContain('credentialModelAccessor')
   })

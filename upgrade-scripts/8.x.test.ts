@@ -834,6 +834,92 @@ describe('8.x: the dbAuth webAuthn cookie', () => {
   })
 })
 
+describe('8.x: the dbAuth names for passkeys', () => {
+  const TITLE = /Renamed in dbAuth: webAuthn is called passkeys/
+
+  test('reports the files that use the old names', () => {
+    const { status, stdout, stderr } = runWithFiles({
+      'api/src/functions/auth.ts':
+        'const authHandler = new DbAuthHandler(event, context, {\n' +
+        "  credentialModelAccessor: 'userCredential', webAuthn: { enabled: true },\n" +
+        '})\n',
+      'web/src/auth.ts':
+        "import WebAuthnClient from '@cedarjs/auth-dbauth-web/webAuthn'\n",
+      'web/src/pages/LoginPage/LoginPage.tsx':
+        "const isUnknown = (e) => e.name === 'WebAuthnDeviceNotFoundError'\n",
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.match(stdout, TITLE)
+    assert.match(stdout, /^ {2}api\/src\/functions\/auth\.ts$/m)
+    assert.match(stdout, /^ {2}web\/src\/auth\.ts$/m)
+    assert.match(stdout, /^ {2}web\/src\/pages\/LoginPage\/LoginPage\.tsx$/m)
+  })
+
+  test('reports nothing for the new names and database fields', () => {
+    const { status, stdout } = runWithFiles({
+      'api/src/functions/auth.ts':
+        'const authHandler = new DbAuthHandler(event, context, {\n' +
+        "  authFields: { challenge: 'webAuthnChallenge' },\n" +
+        '  passkeys: { enabled: true },\n' +
+        '})\n',
+      'web/src/auth.ts':
+        "import PasskeyClient from '@cedarjs/auth-dbauth-web/passkeys'\n",
+    })
+
+    assert.equal(status, 0)
+    assert.doesNotMatch(stdout, TITLE)
+  })
+})
+
+describe('8.x: the dbAuth login.enabled option', () => {
+  const TITLE = /Removed dbAuth option: login\.enabled/
+
+  const authFunction = (login: string, before = '') =>
+    'export const handler = async (event, context) => {\n' +
+    `  ${before}\n` +
+    '  const authHandler = new DbAuthHandler(event, context, {\n' +
+    '    changePassword: { enabled: false },\n' +
+    `    login: ${login},\n` +
+    '  })\n\n' +
+    '  return await authHandler.invoke()\n' +
+    '}\n'
+
+  test('reports it in the options and in a variable', () => {
+    const { status, stdout, stderr } = runWithFiles({
+      'api/src/functions/auth.ts': authFunction('{ enabled: false }'),
+      'api/src/functions/auth2.ts': authFunction(
+        'loginOptions',
+        "const loginOptions: DbAuthHandlerOptions['login'] = { enabled: false }",
+      ),
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.match(stdout, TITLE)
+    assert.match(
+      stdout,
+      /in: api\/src\/functions\/auth\.ts, api\/src\/functions\/auth2\.ts/,
+    )
+  })
+
+  test('reports nothing for the other options that have enabled', () => {
+    const { status, stdout } = runWithFiles({
+      'api/src/functions/auth.ts': authFunction(
+        'loginOptions',
+        'const loginOptions = { expires: 60 }\n' +
+          '  const signupOptions = { enabled: false }',
+      ),
+      'api/src/lib/other.ts':
+        'export const options = { login: { enabled: false } }\n',
+    })
+
+    assert.equal(status, 0)
+    assert.doesNotMatch(stdout, TITLE)
+  })
+})
+
 describe('8.x: confirming who the user is for dbAuth', () => {
   const TITLE = /dbAuth users have to confirm who they are to add a passkey/
 
@@ -910,6 +996,81 @@ describe('8.x: live query record keys', () => {
   test('reports nothing for apps without live queries', () => {
     const { status, stdout } = runWithFiles({
       'api/src/lib/logger.ts': 'export const logger = {}\n',
+    })
+
+    assert.equal(status, 0)
+    assert.doesNotMatch(stdout, TITLE)
+  })
+})
+
+describe('8.x: async hashPassword()', () => {
+  const TITLE = /dbAuth's hashPassword\(\) is async/
+  const importLine =
+    "import { hashPassword } from '@cedarjs/auth-dbauth-api'\n\n"
+
+  test('reports calls without await', () => {
+    const { status, stdout, stderr } = runWithFiles({
+      'scripts/seed.ts':
+        importLine +
+        'const [hashedPassword, salt] = hashPassword(user.password)\n',
+      'api/src/services/users/users.ts':
+        importLine + 'const [loginToken, salt] = hashPassword(token)\n',
+      'api/src/services/admins/admins.ts':
+        importLine + 'const [hash, salt] = await hashPassword(password)\n',
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.match(stdout, TITLE)
+    assert.match(
+      stdout,
+      /^ {2}api\/src\/services\/users\/users\.ts\n {2}scripts\/seed\.ts$/m,
+    )
+    assert.doesNotMatch(stdout, /admins\.ts/)
+  })
+
+  test('reports nothing for comments and other hashPassword functions', () => {
+    const { status, stdout } = runWithFiles({
+      'scripts/seed.ts':
+        "//   import { hashPassword } from '@cedarjs/auth-dbauth-api'\n" +
+        '//     const [hash, salt] = hashPassword(user.password)\n',
+      'api/src/lib/passwords.ts':
+        "import { hashPassword } from 'src/lib/bcrypt'\n\n" +
+        'export const hash = hashPassword(password)\n',
+    })
+
+    assert.equal(status, 0)
+    assert.doesNotMatch(stdout, TITLE)
+  })
+})
+
+describe('8.x: dbAuth sessions in the database', () => {
+  const TITLE = /Recommended for dbAuth: save sessions in your database/
+
+  const authFunction = (options: string) => {
+    return `
+      const authHandler = new DbAuthHandler(event, context, {
+        changePassword: { enabled: false },
+        ${options}
+      })
+    `
+  }
+
+  test('recommends the sessions option without aborting', () => {
+    const { status, stdout, stderr } = runWithFiles({
+      'api/src/functions/auth.ts': authFunction('login: loginOptions,'),
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.match(stdout, TITLE)
+    assert.match(stdout, /api\/src\/functions\/auth\.ts/)
+  })
+
+  test('says nothing to apps that have it, or that do not use dbAuth', () => {
+    const { status, stdout } = runWithFiles({
+      'api/src/functions/auth.ts': authFunction('sessions,'),
+      'api/src/functions/hello.ts': 'export const handler = () => {}',
     })
 
     assert.equal(status, 0)

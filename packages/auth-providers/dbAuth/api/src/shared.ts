@@ -1,4 +1,5 @@
 import crypto from 'node:crypto'
+import { promisify } from 'node:util'
 
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 
@@ -7,22 +8,16 @@ import { getEventHeader, isFetchApiRequest } from '@cedarjs/api'
 import { getConfig, getConfigPath } from '@cedarjs/project-config'
 
 import * as DbAuthError from './errors.js'
+import { DEFAULT_SCRYPT_OPTIONS } from './scryptOptions.js'
+import type { ScryptOptions } from './scryptOptions.js'
 
-type ScryptOptions = {
-  cost?: number
-  blockSize?: number
-  parallelization?: number
-  N?: number
-  r?: number
-  p?: number
-  maxmem?: number
-}
-
-const DEFAULT_SCRYPT_OPTIONS: ScryptOptions = {
-  cost: 2 ** 14,
-  blockSize: 8,
-  parallelization: 1,
-}
+const scrypt = promisify<
+  crypto.BinaryLike,
+  crypto.BinaryLike,
+  number,
+  ScryptOptions,
+  Buffer
+>(crypto.scrypt)
 
 const getPort = () => {
   try {
@@ -99,7 +94,10 @@ export const extractCookie = (event: APIGatewayProxyEvent | Request) => {
 
 /**
  * Decrypts a value created by `encryptSession` and returns an array:
- * `[data, csrf]`
+ * `[data, csrf, sessionId]`
+ *
+ * `sessionId` is only set for sessions that are saved in the database. This
+ * doesn't look them up, so it doesn't tell if the session has ended.
  *
  * The contents of a session decide who the user is, so a session is only
  * accepted if its authentication tag proves that it was created with this
@@ -139,10 +137,10 @@ export const decryptSession = (text: string | null) => {
       decipher.final(),
     ]).toString('utf-8')
 
-    const [data, csrf] = decoded.split(';')
+    const [data, csrf, sessionId] = decoded.split(';')
     const json = JSON.parse(data)
 
-    return [json, csrf]
+    return sessionId ? [json, csrf, sessionId] : [json, csrf]
   } catch {
     throw new DbAuthError.SessionDecryptionError()
   }
@@ -193,7 +191,9 @@ export const getSession = (
 
 // Convenience function to get session, decrypt, and return session data all
 // at once. Accepts the `event` argument from a Lambda function call and the
-// name of the dbAuth session cookie
+// name of the dbAuth session cookie. Throws for sessions that are saved in the
+// database, because it can't tell if they have ended. Use `sessions.read()` for
+// those
 export const dbAuthSession = (
   event: APIGatewayProxyEvent | Request,
   cookieNameTemplate: string | undefined,
@@ -205,9 +205,14 @@ export const dbAuthSession = (
   }
 
   // This is a browser making a request
-  const [session, _csrfToken] = decryptSession(
+  const [session, _csrfToken, sessionId] = decryptSession(
     getSession(sessionCookie, cookieNameTemplate),
   )
+
+  if (sessionId) {
+    throw new DbAuthError.UncheckedSessionError()
+  }
+
   return session
 }
 
@@ -219,22 +224,20 @@ export const hashToken = (token: string) => {
 // salt and hashes using that. Either way, returns an array with [hash, salt]
 // normalizes the string in case it contains unicode characters: https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Global_Objects/String/normalize
 // TODO: Add validation that the options are valid values for the scrypt algorithm
-export const hashPassword = (
+export const hashPassword = async (
   text: string,
   {
     salt = crypto.randomBytes(32).toString('hex'),
     options = DEFAULT_SCRYPT_OPTIONS,
   }: { salt?: string; options?: ScryptOptions } = {},
-) => {
-  const encryptedString = crypto
-    .scryptSync(text.normalize('NFC'), salt, 32, options)
-    .toString('hex')
-  const optionsToString = [
-    options.cost,
-    options.blockSize,
-    options.parallelization,
+): Promise<[hashedPassword: string, salt: string]> => {
+  const { cost, blockSize, parallelization } = options
+  const hash = await scrypt(text.normalize('NFC'), salt, 32, options)
+
+  return [
+    [hash.toString('hex'), cost, blockSize, parallelization].join('|'),
+    salt,
   ]
-  return [`${encryptedString}|${optionsToString.join('|')}`, salt]
 }
 
 // uses the old algorithm from CryptoJS:

@@ -38,12 +38,9 @@ const mockFiles: Record<string, string> = {}
 const dbAuthTemplateFiles = [
   'forgotPassword.tsx.template',
   'login.tsx.template',
-  'login.webAuthn.tsx.template',
-  'login.oauth.tsx.template',
   'passkeys.tsx.template',
   'resetPassword.tsx.template',
   'signup.tsx.template',
-  'signup.oauth.tsx.template',
 ]
 dbAuthTemplateFiles.forEach((templateFilename) => {
   mockFiles[path.join(__dirname, `../templates/${templateFilename}`)] = actualFs
@@ -104,7 +101,7 @@ describe('dbAuth handler WebAuthn task title', () => {
         keypress: (key: string) => void
         submit: () => void
       }) => {
-        if (prompt.state.message.includes('Enable WebAuthn')) {
+        if (prompt.state.message.includes('passkeys')) {
           prompt.on('run', () => {
             return prompt.keypress('y')
           })
@@ -122,7 +119,7 @@ describe('dbAuth handler WebAuthn task title', () => {
     })
 
     expect(Listr2Mock.executedTaskTitles[0]).toEqual(
-      'Querying WebAuthn addition: WebAuthn addition included',
+      'Querying passkeys addition: passkeys included',
     )
   })
 
@@ -156,7 +153,7 @@ export const { AuthProvider, useAuth } = createAuth(dbAuthClient)
     })
 
     expect(Listr2Mock.skippedTaskTitles[1]).toEqual(
-      'Querying WebAuthn addition: WebAuthn setup detected - ' +
+      'Querying passkeys addition: passkeys setup detected - ' +
         'support will be included in pages',
     )
   })
@@ -190,7 +187,7 @@ export const { AuthProvider, useAuth } = createAuth(dbAuthClient)
     })
 
     expect(Listr2Mock.skippedTaskTitles[1]).toEqual(
-      'Querying WebAuthn addition: No WebAuthn setup detected - ' +
+      'Querying passkeys addition: No passkeys setup detected - ' +
         'support will not be included in pages',
     )
   })
@@ -205,7 +202,7 @@ export const { AuthProvider, useAuth } = createAuth(dbAuthClient)
         keypress: (key: string) => void
         submit: () => void
       }) => {
-        if (prompt.state.message.includes('Enable WebAuthn')) {
+        if (prompt.state.message.includes('passkeys')) {
           prompt.on('run', () => {
             return prompt.keypress('N')
           })
@@ -223,7 +220,7 @@ export const { AuthProvider, useAuth } = createAuth(dbAuthClient)
     })
 
     expect(Listr2Mock.executedTaskTitles[0]).toEqual(
-      'Querying WebAuthn addition: WebAuthn addition not included',
+      'Querying passkeys addition: passkeys not included',
     )
   })
 
@@ -242,7 +239,7 @@ export const { AuthProvider, useAuth } = createAuth(dbAuthClient)
     })
 
     expect(Listr2Mock.skippedTaskTitles[1]).toEqual(
-      'Querying WebAuthn addition: argument webauthn passed, WebAuthn included',
+      'Querying passkeys addition: argument passkeys passed, passkeys included',
     )
   })
 
@@ -261,7 +258,7 @@ export const { AuthProvider, useAuth } = createAuth(dbAuthClient)
     })
 
     expect(Listr2Mock.skippedTaskTitles[1]).toEqual(
-      'Querying WebAuthn addition: argument webauthn passed, WebAuthn not included',
+      'Querying passkeys addition: argument passkeys passed, passkeys not included',
     )
   })
 })
