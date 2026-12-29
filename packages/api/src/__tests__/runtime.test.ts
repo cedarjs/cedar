@@ -389,6 +389,29 @@ describe('wrapLegacyHandler', () => {
   })
 })
 
+describe('wrapLegacyHandler with a pathPrefix', () => {
+  async function getEventPath(pathname: string) {
+    const handler = wrapLegacyHandler(
+      async (event) => ({ statusCode: 200, body: event.path }),
+      { pathPrefix: '/.api/functions' },
+    )
+    const request = new Request('http://localhost' + pathname)
+    const response = await handler(request, await buildCedarContext(request))
+
+    return response.text()
+  }
+
+  it('leaves the prefix out of event.path', async () => {
+    expect(await getEventPath('/.api/functions/auth/signin')).toBe(
+      '/auth/signin',
+    )
+  })
+
+  it('keeps a path that is not under the prefix', async () => {
+    expect(await getEventPath('/.api/functionsFoo')).toBe('/.api/functionsFoo')
+  })
+})
+
 describe('routeManifestToJSON', () => {
   it('serializes route records as pretty-printed JSON', () => {
     const routes: CedarRouteRecord[] = [
