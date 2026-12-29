@@ -255,7 +255,7 @@ describe('session cookie extraction', () => {
   beforeEach(() => {
     event = {
       queryStringParameters: {},
-      path: '/.redwood/functions/auth',
+      path: '/.api/functions/auth',
       headers: {},
     }
   })

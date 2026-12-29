@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDbAuthClient } from '../dbAuth.js'
 import { sendEmailLink, validateEmailLink } from '../emailLink.js'
 
-globalThis.RWJS_API_URL = '/.redwood/functions'
+globalThis.RWJS_API_URL = '/.api/functions'
 
 const fetchMock = vi.fn<typeof fetch>()
 
@@ -33,7 +33,7 @@ describe('sendEmailLink', () => {
     expect(await sendEmailLink('ada@example.com')).toEqual({})
     expect(getRequests()).toEqual([
       {
-        url: '/.redwood/functions/auth',
+        url: '/.api/functions/auth',
         method: 'POST',
         body: { method: 'sendEmailLink', email: 'ada@example.com' },
       },

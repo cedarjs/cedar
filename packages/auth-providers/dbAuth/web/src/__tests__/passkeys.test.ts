@@ -4,7 +4,7 @@ import { vi, beforeEach, describe, it, expect } from 'vitest'
 import { createDbAuthClient } from '../dbAuth.js'
 import PasskeyClient from '../passkeys.js'
 
-globalThis.RWJS_API_URL = '/.redwood/functions'
+globalThis.RWJS_API_URL = '/.api/functions'
 
 vi.mock('@simplewebauthn/browser', () => {
   return {
@@ -85,19 +85,15 @@ describe('passkeys', () => {
 
   it('can be configured with a custom api auth url for authenticate()', async () => {
     const passkeyClient = new PasskeyClient()
-    passkeyClient.setAuthApiUrl('/.redwood/functions/webauthn')
+    passkeyClient.setAuthApiUrl('/.api/functions/webauthn')
     await passkeyClient.authenticate()
 
     expect(mockOpen).toBeCalledWith(
       'GET',
-      '/.redwood/functions/webauthn?method=passkeyAuthOptions',
+      '/.api/functions/webauthn?method=passkeyAuthOptions',
       false,
     )
-    expect(mockOpen).toBeCalledWith(
-      'POST',
-      '/.redwood/functions/webauthn',
-      false,
-    )
+    expect(mockOpen).toBeCalledWith('POST', '/.api/functions/webauthn', false)
     expect(mockSend).toBeCalledWith(
       expect.stringMatching(/"method":"passkeyAuthenticate"/),
     )
@@ -347,19 +343,15 @@ describe('passkeys', () => {
 
   it('can be configured with a custom api auth url for register()', async () => {
     const passkeyClient = new PasskeyClient()
-    passkeyClient.setAuthApiUrl('/.redwood/functions/webauthn')
+    passkeyClient.setAuthApiUrl('/.api/functions/webauthn')
     await passkeyClient.register()
 
     expect(mockOpen).toBeCalledWith(
       'GET',
-      '/.redwood/functions/webauthn?method=passkeyRegOptions',
+      '/.api/functions/webauthn?method=passkeyRegOptions',
       false,
     )
-    expect(mockOpen).toBeCalledWith(
-      'POST',
-      '/.redwood/functions/webauthn',
-      false,
-    )
+    expect(mockOpen).toBeCalledWith('POST', '/.api/functions/webauthn', false)
     expect(mockSend).toBeCalledWith(
       expect.stringMatching(/"method":"passkeyRegister"/),
     )
