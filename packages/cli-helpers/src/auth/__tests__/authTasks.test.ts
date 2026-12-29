@@ -258,6 +258,20 @@ describe('authTasks', () => {
       expect(fs.readFileSync(getPaths().web.routes, 'utf-8')).toMatchSnapshot()
     })
 
+    it('Should not import useAuth again when the import has other names too', () => {
+      const authImport = "import { useAuth, PreBuiltUI } from './auth.js'"
+      vol.fromJSON({
+        ...vol.toJSON(),
+        [getPaths().web.routes]: `${authImport}\n${routesTsx}`,
+      })
+
+      addConfigToRoutes().task()
+
+      const routes = fs.readFileSync(getPaths().web.routes, 'utf-8')
+      expect(routes).toContain(authImport)
+      expect(routes.match(/import .*useAuth/g)).toHaveLength(1)
+    })
+
     it('Should not add useAuth if one already exists', () => {
       vol.fromJSON({
         ...vol.toJSON(),
