@@ -15,6 +15,8 @@ export type {
   IdentityConfirmationOptions,
   IsConfirmedOptions,
 } from './identityConfirmation.js'
+export { startSecondFactor } from './secondFactor.js'
+export type { LoginMethod, SecondFactorOptions } from './secondFactor.js'
 export * from './session.js'
 export { createSessions } from './sessions.js'
 export type {

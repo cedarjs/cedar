@@ -15,6 +15,7 @@ import {
   requireIdentityConfirmation,
   resolveRequestHost,
   resolveRequestProtocol,
+  startSecondFactor,
 } from '@cedarjs/auth-dbauth-api'
 import type { ConfirmedOperation } from '@cedarjs/auth-dbauth-api'
 
@@ -424,7 +425,7 @@ export class OAuthHandler<
       throw new UnknownIdentityError(providerKey)
     }
 
-    return this._loginExistingUser(user)
+    return this._loginExistingUser(user, providerKey)
   }
 
   private async _handleSignup(
@@ -446,7 +447,7 @@ export class OAuthHandler<
         this.identities.userIdOf(existingIdentity),
       )
       if (user) {
-        return this._loginExistingUser(user)
+        return this._loginExistingUser(user, providerKey)
       }
     }
 
@@ -581,11 +582,29 @@ export class OAuthHandler<
   }
 
   /**
-   * Logs in a user who already has an account, if `login.handler()` lets them
-   * in. It has the same contract as when `DbAuthHandler` calls it: throwing
-   * keeps the user out, and the returned user is the one who is logged in.
+   * Logs in a user who already has an account, if they don't have to enter a code
+   * first, and `login.handler()` lets them in. The handler has the same contract
+   * as when `DbAuthHandler` calls it: throwing keeps the user out, and the
+   * returned user is the one who is logged in.
    */
-  private async _loginExistingUser(user: TUser): Promise<HandlerResult> {
+  private async _loginExistingUser(
+    user: TUser,
+    providerKey: string,
+  ): Promise<HandlerResult> {
+    const cookie = await startSecondFactor({
+      user,
+      loginMethod: 'oauth',
+      secondFactor: this.options.login.secondFactor,
+      authFields: this.options.authFields,
+      cookie: this.options.cookie,
+    })
+
+    if (cookie) {
+      return this._redirectWithError('second_factor_required', providerKey, {
+        headers: new Headers([['set-cookie', cookie]]),
+      })
+    }
+
     let handlerUser: UserType | null | undefined
 
     try {

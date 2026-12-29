@@ -1,4 +1,62 @@
+import { buildCookieAttributes } from './session.js'
+import type { DbAuthCookieConfig } from './session.js'
 import { decryptSession, encryptSession } from './shared.js'
+
+// The attributes are the ones the app has configured, but the cookie can never be
+// read by scripts. `Path` defaults to `/`, because a cookie that is set on one
+// path, like `/auth/oauth/google/callback`, can be needed on another
+function cookieString(
+  name: string,
+  value: string,
+  expires: string,
+  cookieConfig: DbAuthCookieConfig | undefined,
+) {
+  const { Path = '/' } = cookieConfig?.attributes ?? cookieConfig ?? {}
+
+  return [
+    `${name}=${value}`,
+    ...buildCookieAttributes({
+      cookieConfig,
+      expires,
+      overrideAttributes: { Path, HttpOnly: true },
+    }),
+  ].join(';')
+}
+
+/**
+ * Returns the `Set-Cookie` header for a cookie that is valid on the whole site.
+ * `encode` returns its value, and `maxAge` is in seconds
+ */
+export function createChallengeCookie({
+  name,
+  encode,
+  maxAge,
+  cookie,
+}: {
+  name: string
+  encode: (expiresAt: Date) => string
+  maxAge: number
+  cookie: DbAuthCookieConfig | undefined
+}) {
+  const seconds = Math.ceil(maxAge)
+  const expiresAt = new Date(Date.now() + seconds * 1000)
+
+  return [
+    cookieString(name, encode(expiresAt), expiresAt.toUTCString(), cookie),
+    // `Expires` is compared to the visitor's clock, which can be wrong by more
+    // than the short time this cookie lives. `Max-Age` isn't, and it takes
+    // precedence
+    `Max-Age=${seconds}`,
+  ].join(';')
+}
+
+/** Returns the header that makes the browser delete the cookie */
+export function clearChallengeCookie(
+  name: string,
+  cookie: DbAuthCookieConfig | undefined,
+) {
+  return cookieString(name, '', 'now', cookie)
+}
 
 /**
  * Creates the value of a cookie that holds a passkey challenge, or the result of
@@ -16,11 +74,12 @@ export function encodeChallenge(
   data: Record<string, string>,
   expiresAt: Date,
 ) {
+  // The parts are separated by `;`, so it has to be escaped in the data
   const payload = JSON.stringify({
     ...data,
     purpose,
     expiresAt: expiresAt.getTime(),
-  })
+  }).replaceAll(';', '\\u003b')
 
   return encryptSession(`null;${payload}`)
 }

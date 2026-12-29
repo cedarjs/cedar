@@ -773,6 +773,26 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       expect(handler).not.toHaveBeenCalled()
     })
 
+    it('is not called before the user has entered a code', async () => {
+      const passkey = await registerPasskey()
+      const handler = vi.fn((user) => user)
+      const isRequired = vi.fn(() => true)
+      const secondFactor = { isRequired, verify: () => true }
+      setLogin({ handler, expires: 60, secondFactor })
+
+      const response = await logInWith(passkey)
+
+      expect(response.body.errorCode).toBe('second_factor_required')
+      expect(response.setCookies).toEqual([
+        expect.stringMatching(/^passkey-login-challenge=;/),
+        expect.stringMatching(/^pending-login=[^;]/),
+      ])
+      expect(isRequired).toHaveBeenCalledWith(
+        expect.objectContaining({ loginMethod: 'passkey' }),
+      )
+      expect(handler).not.toHaveBeenCalled()
+    })
+
     it('has a message when it throws an error without one', async () => {
       const passkey = await registerPasskey()
       setLogin({

@@ -4,6 +4,7 @@ import type {
   DbAuthSessions,
   IdentityConfirmationOptions,
   LoginHandlerInfo,
+  SecondFactorOptions,
 } from '@cedarjs/auth-dbauth-api'
 
 /**
@@ -224,6 +225,12 @@ export interface OAuthLoginOptions<TUser extends UserType = UserType> {
    * logins with an email link
    */
   handler: (user: TUser, info: LoginHandlerInfo) => any
+  /**
+   * Makes users enter a code before they are logged in. The browser is redirected
+   * to `redirects.error` with the `second_factor_required` code, and the page there
+   * finishes the login with `logIn({ secondFactorCode })`
+   */
+  secondFactor?: SecondFactorOptions<TUser>
 }
 
 export interface OAuthRedirects {
@@ -266,7 +273,8 @@ export interface OAuthHandlerOptions<
    * `DbAuthHandlerOptions.authFields.id`. `username` is matched against a
    * provider's returned email for the signup email-collision guard (it's
    * usually the same field dbAuth's own `authFields.username` points at,
-   * typically `'email'`). `hashedPassword` is used by the `unlink` guard to
+   * typically `'email'`). It has to be the same field if you use
+   * `login.secondFactor`. `hashedPassword` is used by the `unlink` guard to
    * tell a password-protected account from a provider-only one.
    */
   authFields: {

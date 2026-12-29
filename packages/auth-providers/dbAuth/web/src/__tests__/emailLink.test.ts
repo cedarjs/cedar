@@ -104,6 +104,20 @@ describe('login with an email link', () => {
     ])
   })
 
+  it('can be finished with a code', async () => {
+    const error = { error: 'Enter it', errorCode: 'second_factor_required' }
+    respondWith(error, 400)
+    const { login } = createDbAuthClient({ middleware: false })
+
+    expect(await login({ emailLinkToken: 'token' })).toEqual(error)
+    await login({ secondFactorCode: '123456' })
+
+    expect(getRequests()[1].body).toEqual({
+      method: 'secondFactorLogin',
+      secondFactorCode: '123456',
+    })
+  })
+
   it('fetches a new token afterwards', async () => {
     const { getToken, login } = createDbAuthClient({ middleware: false })
 

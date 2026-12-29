@@ -60,6 +60,14 @@ export type EmailLinkLoginAttributes = Record<string, unknown> & {
   password?: string
 }
 
+/**
+ * Finish a login that failed with the error code `second_factor_required`, with
+ * the code that the user entered
+ */
+export interface SecondFactorLoginAttributes {
+  secondFactorCode: string
+}
+
 export interface ResetPasswordAttributes {
   resetToken: string
   password: string
@@ -305,12 +313,16 @@ export function createDbAuthClient({
       | LoginAttributes
       | PasskeyLoginAttributes
       | PasskeyAutofillLoginAttributes
-      | EmailLinkLoginAttributes,
+      | EmailLinkLoginAttributes
+      | SecondFactorLoginAttributes,
   ): Promise<DbAuthResponse> => {
     let body
 
     if (isEmailLinkLogin(attributes)) {
       body = { ...attributes, method: 'emailLinkLogin' }
+    } else if ('secondFactorCode' in attributes) {
+      const { secondFactorCode } = attributes
+      body = { secondFactorCode, method: 'secondFactorLogin' }
     } else if ('passkey' in attributes) {
       return passkeyLogin(attributes)
     } else {

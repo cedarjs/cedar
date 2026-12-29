@@ -212,6 +212,7 @@ The full set of error codes that can appear on the error redirect (or in the `un
 | `provider_error`              | The provider returned an `error` parameter to the callback, or the strategy threw during the callback.                                                        |
 | `unknown_identity`            | `login` flow, but no account is linked to this provider identity yet. Or `confirm` flow, but the identity isn't linked to the logged-in account.              |
 | `login_rejected`              | `login` flow, or `signup` flow with an identity that is already linked, but [`login.handler()`](#keeping-users-out) threw to keep the user out.               |
+| `second_factor_required`      | Same as `login_rejected`, but the user has to [enter a code](../auth/dbauth.md#two-factor-login) to finish logging in.                                        |
 | `email_in_use`                | `signup` flow, but the provider's email matches an existing account.                                                                                          |
 | `identity_in_use`             | `link` flow, but this provider identity is already linked to a different account.                                                                             |
 | `not_authenticated`           | `link`, `confirm` or `unlink` flow, but there's no valid dbAuth session.                                                                                      |

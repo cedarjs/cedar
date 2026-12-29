@@ -2,6 +2,9 @@ const ERROR_CODES = [
   'canceled',
   'invalid_credentials',
   'login_rejected',
+  'second_factor_required',
+  'second_factor_invalid',
+  'second_factor_expired',
   'field_required',
   'password_rejected',
   'password_reused',
@@ -28,6 +31,11 @@ const ERROR_CODES = [
  * - `invalid_credentials`: the username or the password is wrong. It doesn't tell
  *   which, because that would reveal if the username exists
  * - `login_rejected`: `login.beforeLookup()` or `login.handler()` threw an error
+ * - `second_factor_required`: the user has to enter a code. Finish the login with
+ *   `logIn({ secondFactorCode })`
+ * - `second_factor_invalid`: the code is wrong. The user can try again
+ * - `second_factor_expired`: it took too long to enter the code, or the username or
+ *   the password was changed. The user has to start over
  * - `field_required`: a username or a password is missing
  * - `password_rejected`: `signup.passwordValidation()` didn't accept the password
  * - `password_reused`: the new password is the same as the old one

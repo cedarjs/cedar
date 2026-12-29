@@ -1,8 +1,12 @@
 import type { APIGatewayProxyEvent } from 'aws-lambda'
 
-import { decodeChallenge, encodeChallenge } from './challengeCookie.js'
+import {
+  clearChallengeCookie,
+  createChallengeCookie,
+  decodeChallenge,
+  encodeChallenge,
+} from './challengeCookie.js'
 import { IdentityNotConfirmedError } from './errors.js'
-import { buildCookieAttributes } from './session.js'
 import type { DbAuthCookieConfig } from './session.js'
 import {
   decryptSession,
@@ -119,26 +123,6 @@ export function isIdentityConfirmed(
   )
 }
 
-// The attributes are the ones the app has configured, but the cookie can never be
-// read by scripts. `Path` defaults to `/`, because a user can confirm on one path,
-// like `/auth/oauth/google/callback`, and use the confirmation on another
-function confirmationCookie(
-  value: string,
-  expires: string,
-  cookieConfig: DbAuthCookieConfig | undefined,
-) {
-  const { Path = '/' } = cookieConfig?.attributes ?? cookieConfig ?? {}
-
-  return [
-    `${IDENTITY_CONFIRMATION_COOKIE_NAME}=${value}`,
-    ...buildCookieAttributes({
-      cookieConfig,
-      expires,
-      overrideAttributes: { Path, HttpOnly: true },
-    }),
-  ].join(';')
-}
-
 /**
  * Returns the `Set-Cookie` header that says that the logged in user has confirmed
  * who they are. It's only valid together with the session cookie in the request,
@@ -181,25 +165,17 @@ export function createIdentityConfirmationCookieForSession({
     throw new IdentityNotConfirmedError()
   }
 
-  const maxAge = Math.ceil(identityConfirmation?.expires || DEFAULT_EXPIRES)
-  const confirmedAt = Date.now()
-  const expiresAt = new Date(confirmedAt + maxAge * 1000)
-  const value = encodeChallenge(
-    PURPOSE,
-    {
-      sessionHash: hashToken(encryptedSession),
-      confirmedAt: String(confirmedAt),
-    },
-    expiresAt,
-  )
+  const data = {
+    sessionHash: hashToken(encryptedSession),
+    confirmedAt: String(Date.now()),
+  }
 
-  return [
-    confirmationCookie(value, expiresAt.toUTCString(), cookieConfig),
-    // `Expires` is compared to the visitor's clock, which can be wrong by more
-    // than the short time this cookie lives. `Max-Age` isn't, and it takes
-    // precedence
-    `Max-Age=${maxAge}`,
-  ].join(';')
+  return createChallengeCookie({
+    name: IDENTITY_CONFIRMATION_COOKIE_NAME,
+    encode: (expiresAt) => encodeChallenge(PURPOSE, data, expiresAt),
+    maxAge: identityConfirmation?.expires || DEFAULT_EXPIRES,
+    cookie: cookieConfig,
+  })
 }
 
 /**
@@ -252,5 +228,10 @@ export async function requireIdentityConfirmation<TUser>({
     throw new IdentityNotConfirmedError()
   }
 
-  return new Headers([['set-cookie', confirmationCookie('', 'now', cookie)]])
+  return new Headers([
+    [
+      'set-cookie',
+      clearChallengeCookie(IDENTITY_CONFIRMATION_COOKIE_NAME, cookie),
+    ],
+  ])
 }

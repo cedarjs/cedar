@@ -25,6 +25,7 @@ import {
   resolveRequestProtocol,
 } from '@cedarjs/api'
 
+import { clearChallengeCookie } from './challengeCookie.js'
 import {
   consumeEmailLink,
   createEmailLink,
@@ -52,6 +53,13 @@ import {
   LOGIN_CHALLENGE_COOKIE_NAME,
 } from './loginChallenge.js'
 import { isWeakerThanDefault } from './scryptOptions.js'
+import {
+  getPendingLogin,
+  isSecondFactorRequired,
+  PENDING_LOGIN_COOKIE_NAME,
+  startSecondFactor,
+} from './secondFactor.js'
+import type { LoginMethod, SecondFactorOptions } from './secondFactor.js'
 import {
   buildCookieAttributes,
   createAuthProviderCookieString,
@@ -242,6 +250,11 @@ interface LoginFlowOptions<TUser = UserType> {
    * How long a user will remain logged in, in seconds
    */
   expires: number
+  /**
+   * Makes users enter a code before they are logged in. Used for all the ways to
+   * log in
+   */
+  secondFactor?: SecondFactorOptions<TUser>
 
   /**
    * Allows the user to define if the UserCheck for their selected db provider should use case insensitive
@@ -547,6 +560,7 @@ export type AuthMethodNames =
   | 'passkeySignup'
   | 'passkeySignupOptions'
   | 'resetPassword'
+  | 'secondFactorLogin'
   | 'sendEmailLink'
   | 'signup'
   | 'validateEmailLink'
@@ -643,6 +657,7 @@ export class DbAuthHandler<
       'login',
       'logout',
       'resetPassword',
+      'secondFactorLogin',
       'sendEmailLink',
       'signup',
       'validateEmailLink',
@@ -672,6 +687,7 @@ export class DbAuthHandler<
       login: 'POST',
       logout: 'POST',
       resetPassword: 'POST',
+      secondFactorLogin: 'POST',
       sendEmailLink: 'POST',
       signup: 'POST',
       validateEmailLink: 'POST',
@@ -894,12 +910,15 @@ export class DbAuthHandler<
         e instanceof DbAuthError.UntrustedOriginError ||
         e instanceof DbAuthError.IdentityNotConfirmedError
 
-      return this.createResponse(
-        isForbidden
-          ? this._forbidden(message, errorCode)
-          : this._badRequest(message, errorCode),
-        corsHeaders,
-      )
+      const response = isForbidden
+        ? this._forbidden(message, errorCode)
+        : this._badRequest(message, errorCode)
+
+      if (e instanceof DbAuthError.SecondFactorRequiredError) {
+        response.headers.append('set-cookie', e.cookie)
+      }
+
+      return this.createResponse(response, corsHeaders)
     }
   }
 
@@ -1148,7 +1167,7 @@ export class DbAuthHandler<
   async login(): Promise<AuthMethodOutput> {
     const { username, password } = this.normalizedRequest.jsonBody || {}
     const dbUser = await this._verifyUser(username, password)
-    const handlerUser = await this._callLoginHandler(dbUser)
+    const handlerUser = await this._approveLogin(dbUser, 'password')
 
     return this._passwordLoginResponse(
       handlerUser,
@@ -1170,18 +1189,105 @@ export class DbAuthHandler<
     }
   }
 
+  // Returns the user to log in, when they have shown who they are with
+  // `loginMethod`. Throws if they should be kept out, or have to enter a code first.
+  // Everything that logs in an existing user has to go through here
+  async _approveLogin(user: Record<string, any>, loginMethod: LoginMethod) {
+    const cookie = await startSecondFactor({
+      user,
+      loginMethod,
+      secondFactor: (this.options.login as LoginFlowOptions).secondFactor,
+      authFields: this.options.authFields,
+      cookie: this.options.cookie,
+    })
+
+    if (cookie) {
+      throw new DbAuthError.SecondFactorRequiredError(cookie)
+    }
+
+    return this._callLoginHandler(user, loginMethod)
+  }
+
+  // Finishes a login that needs a code
+  async secondFactorLogin(): Promise<AuthMethodOutput> {
+    const { authFields, cookie } = this.options
+    const { secondFactor } = this.options.login as LoginFlowOptions
+
+    if (!secondFactor) {
+      throw new DbAuthError.FlowNotEnabledError(
+        'Two-factor login is not enabled',
+      )
+    }
+
+    const pendingLogin = getPendingLogin(this.cookie, authFields)
+    const findUser = (): Promise<Record<string, any> | null> => {
+      return this.dbAccessor.findFirst({
+        where: { [authFields.id]: pendingLogin?.userId },
+      })
+    }
+    const user = pendingLogin && (await findUser())
+
+    if (!user || !pendingLogin.isFor(user)) {
+      throw new DbAuthError.SecondFactorExpiredError()
+    }
+
+    if (!(await this._isSecondFactorCorrect(secondFactor, user))) {
+      throw new DbAuthError.SecondFactorInvalidError()
+    }
+
+    const { loginMethod } = pendingLogin
+    const handlerUser = await this._callLoginHandler(user, loginMethod)
+    const [body, headers, options] = await this._loginResponseIf(
+      handlerUser,
+      async () => pendingLogin.isFor((await findUser()) ?? {}),
+      new DbAuthError.SecondFactorExpiredError(),
+    )
+
+    headers.append(
+      'set-cookie',
+      clearChallengeCookie(PENDING_LOGIN_COOKIE_NAME, cookie),
+    )
+
+    if (loginMethod === 'emailLink') {
+      this._confirmIdentity(headers)
+    }
+
+    return [body, headers, options]
+  }
+
+  async _isSecondFactorCorrect(
+    secondFactor: SecondFactorOptions,
+    user: Record<string, any>,
+  ) {
+    const { secondFactorCode: code } = this.normalizedRequest.jsonBody || {}
+
+    if (typeof code !== 'string' || code.trim() === '') {
+      return false
+    }
+
+    try {
+      return (await secondFactor.verify({ user, code })) === true
+    } catch (e) {
+      throw new DbAuthError.LoginRejectedError(
+        e instanceof Error ? e.message : String(e),
+      )
+    }
+  }
+
   // Lets the app decide if a user that has proven who they are can log in.
   // Returns the user to log in, and throws if they should be kept out
   async _callLoginHandler(
     user: Record<string, any>,
-    { emailConfirmed }: LoginHandlerInfo = { emailConfirmed: false },
+    loginMethod: LoginMethod,
   ): Promise<Record<string, any>> {
     const { handler } = this.options.login as LoginFlowOptions
 
     let handlerUser: Awaited<ReturnType<typeof handler>>
 
     try {
-      handlerUser = await handler(user, { emailConfirmed })
+      handlerUser = await handler(user, {
+        emailConfirmed: loginMethod === 'emailLink',
+      })
     } catch (e) {
       throw new DbAuthError.LoginRejectedError(
         e instanceof Error ? e.message : String(e),
@@ -1276,8 +1382,14 @@ export class DbAuthHandler<
       this.options.resetPassword as ResetPasswordFlowOptions
     ).handler(this._sanitizeUser(user))
 
-    // returning the user from the handler means to log them in automatically
-    if (response) {
+    const needsCode = await isSecondFactorRequired(
+      (this.options.login as LoginFlowOptions).secondFactor,
+      { user, loginMethod: 'password' },
+    )
+
+    // Returning the user from the handler means to log them in automatically. Users
+    // who need a code have to log in with their new password instead
+    if (response && !needsCode) {
       return this._passwordLoginResponse(user, user, password)
     } else {
       return [JSON.stringify({}), await this._endSession()]
@@ -1413,6 +1525,7 @@ export class DbAuthHandler<
       : await this._newEmailLinkUser(link.email, password)
 
     await consumeEmailLink(model, link)
+    await model.deleteMany({ where: { email: link.email } })
 
     let response: AuthMethodOutput
 
@@ -1433,19 +1546,26 @@ export class DbAuthHandler<
       response = await this._signupResponse(userOrMessage)
     } else {
       response = await this._loginResponse(
-        await this._callLoginHandler(user, { emailConfirmed: true }),
+        await this._approveLogin(user, 'emailLink'),
       )
     }
 
-    await model.deleteMany({ where: { email: link.email } })
-
     const [body, headers = new Headers(), options] = response
+
+    // The user has just shown that the address is theirs. On a new device that can
+    // be the only way they have to confirm who they are
+    this._confirmIdentity(headers)
+
+    return [body, headers, options]
+  }
+
+  // Makes a login count as confirming who the user is. `headers` are the ones that
+  // log them in
+  _confirmIdentity(headers: Headers) {
     const encryptedSession = this._sessionFromHeaders(headers)
 
     // `signup.handler()` can return a message instead of a user to log in
     if (encryptedSession) {
-      // The user has just shown that the address is theirs. On a new device that
-      // can be the only way they have to confirm who they are
       headers.append(
         'set-cookie',
         createIdentityConfirmationCookieForSession({
@@ -1455,8 +1575,6 @@ export class DbAuthHandler<
         }),
       )
     }
-
-    return [body, headers, options]
   }
 
   _emailLinksEnabled() {
@@ -1607,12 +1725,18 @@ export class DbAuthHandler<
 
       return [body, headers]
     } catch (e) {
+      const headers = new Headers([['set-cookie', clearChallengeCookie]])
+
+      if (e instanceof DbAuthError.SecondFactorRequiredError) {
+        headers.append('set-cookie', e.cookie)
+      }
+
       return [
         {
           error: e instanceof Error ? e.message : String(e),
           errorCode: DbAuthError.getErrorCode(e),
         },
-        new Headers([['set-cookie', clearChallengeCookie]]),
+        headers,
         { statusCode: 400 },
       ]
     }
@@ -1771,7 +1895,7 @@ export class DbAuthHandler<
     // can't be used again if they're let in later
     await this._updateCounter(credential, authenticationInfo)
 
-    const handlerUser = await this._callLoginHandler(user)
+    const handlerUser = await this._approveLogin(user, 'passkey')
 
     // get the regular `login` cookies
     const [, headers] = await this._loginResponse(handlerUser)
@@ -3183,6 +3307,22 @@ export class DbAuthHandler<
     passwordUser: Record<string, any>,
     password: string,
   ) {
+    return this._loginResponseIf(
+      user,
+      () => this._isCurrentPassword(passwordUser, password),
+      new DbAuthError.InvalidCredentialsError(
+        this.options.login.errors?.invalidCredentials,
+      ),
+    )
+  }
+
+  // Ends the session again and throws `error` if `isValid()` returns `false` when
+  // the session has been saved
+  _loginResponseIf(
+    user: Record<string, any>,
+    isValid: () => Promise<boolean>,
+    error: Error,
+  ) {
     const { sessions } = this.options
 
     if (!sessions) {
@@ -3194,15 +3334,13 @@ export class DbAuthHandler<
       create: async (session) => {
         const id = await sessions.create(session)
 
-        if (await this._isCurrentPassword(passwordUser, password)) {
+        if (await isValid()) {
           return id
         }
 
         await sessions.end({ id, userId: session.userId })
 
-        throw new DbAuthError.InvalidCredentialsError(
-          this.options.login.errors?.invalidCredentials,
-        )
+        throw error
       },
     })
   }
