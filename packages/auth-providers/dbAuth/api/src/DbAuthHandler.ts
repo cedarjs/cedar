@@ -1525,6 +1525,7 @@ export class DbAuthHandler<
       : await this._newEmailLinkUser(link.email, password)
 
     await consumeEmailLink(model, link)
+    await model.deleteMany({ where: { email: link.email } })
 
     let response: AuthMethodOutput
 
@@ -1548,8 +1549,6 @@ export class DbAuthHandler<
         await this._approveLogin(user, 'emailLink'),
       )
     }
-
-    await model.deleteMany({ where: { email: link.email } })
 
     const [body, headers = new Headers(), options] = response
 

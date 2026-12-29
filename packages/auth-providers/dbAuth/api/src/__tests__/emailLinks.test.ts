@@ -689,9 +689,11 @@ describe('confirming who the user is', () => {
       verify: ({ code }) => code === '123456',
     }
 
+    await getLink('ada@example.com')
     const pending = await useLink(await getLink('ada@example.com'))
     expect(pending.body.errorCode).toBe('second_factor_required')
     expect(pending.cookie).toEqual(loggedOut)
+    expect(db.emailLink.rows).toEqual([])
 
     const { cookie } = await send(
       { method: 'secondFactorLogin', secondFactorCode: '123456' },
