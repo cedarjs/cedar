@@ -1324,7 +1324,7 @@ Does anyone else find it confusing that the software itself is called a "databas
 
 :::
 
-When you start your test suite you may notice some output from Prisma talking about migrating the database. Cedar will automatically run `yarn cedar prisma db push` against your test database to make sure it's up-to-date.
+When you start your test suite you may notice some output from Prisma talking about migrating the database. Cedar will automatically run `yarn cedar prisma db push` against your test database to make sure it's up-to-date. If you use an AI coding agent, Prisma stops it from doing this until you allow it, see [Running Tests With an AI Agent](#running-tests-with-an-ai-agent).
 
 :::warning[What if I have custom migration SQL?]
 
@@ -1352,13 +1352,20 @@ If `TEST_DATABASE_URL` is set but there's no `DATABASE_URL` at all to compare it
 
 Prisma detects when a destructive command like `migrate reset` or `db push --force-reset` is being run by an AI agent, and refuses to run it without the `PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION` env var set. Since `cedar test api` runs exactly this kind of command as part of its normal test-database setup, that guard can fire on Cedar's own invocation — inside a test run an agent kicked off, not on anything the agent typed directly.
 
-If you hit this, and you're comfortable letting an agent reset your project's test database, set the env var to the exact text of your message giving consent, e.g.:
+If you're comfortable letting agents reset your project's test database, turn on [`test.autoConsentToDbReset`](app-configuration-cedar-toml.md#test), and they can run the tests without asking you:
+
+```toml title="cedar.toml"
+[test]
+  autoConsentToDbReset = true
+```
+
+Cedar then sets the env var for you, but only once the [identity guard](#test-database-identity-guard) above has confirmed that the reset target is a dedicated test database, never your app's real one. The setting shortcuts Prisma's consent prompt, not Cedar's own guard.
+
+To give consent for a single run instead, set the env var to the exact text of your message giving consent, e.g.:
 
 ```
 PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION="it's fine to reset the test database for this project" yarn cedar test api
 ```
-
-If you'd rather not repeat that for every run, opt in to Cedar supplying it automatically instead — see [`test.autoConsentToDbReset`](app-configuration-cedar-toml.md#test). Cedar only fills the env var in for you once the [identity guard](#test-database-identity-guard) above has already confirmed the reset target is a dedicated test database, never your app's real one — the setting shortcuts Prisma's consent prompt, not Cedar's own guard.
 
 ### Writing Service Tests
 
