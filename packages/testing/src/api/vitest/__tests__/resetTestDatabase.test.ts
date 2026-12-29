@@ -265,15 +265,17 @@ describe('prepareTestDatabase', () => {
     fs.writeFileSync(
       getPaths().api.prismaConfig,
       `/* Example: datasource: { url: env('EXAMPLE_URL') } */
+      const seedConnection = { url: process.env.SEED_DATABASE_URL }
       module.exports = defineConfig({
         datasource: {
-          url: env('DIRECT_DATABASE_URL'),
+          'url': env('DIRECT_DATABASE_URL'), // Neon
         },
       })`,
     )
     getPrismaDatasourceProvider.mockResolvedValue('postgresql')
     const env = {
       DATABASE_URL: 'postgres://pool/app',
+      SEED_DATABASE_URL: 'postgres://seed/app',
       DIRECT_DATABASE_URL: 'postgres://direct/app',
       TEST_DATABASE_URL: 'postgres://direct/test',
     }
@@ -286,6 +288,8 @@ describe('prepareTestDatabase', () => {
       expect.any(Array),
       expect.objectContaining({
         env: expect.objectContaining({
+          CEDAR_ENV_FILES_LOADED: 'true',
+          SEED_DATABASE_URL: env.SEED_DATABASE_URL,
           DATABASE_URL: env.TEST_DATABASE_URL,
           DIRECT_DATABASE_URL: env.TEST_DATABASE_URL,
         }),
@@ -435,10 +439,13 @@ describe('skipping the reset', () => {
     )
   })
 
-  it('checks the direct URL even when the schema is up to date', async () => {
+  it.each([
+    'url: process.env.DIRECT_DATABASE_URL!',
+    `"url" : process.env.DIRECT_DATABASE_URL ?? '',   // direct connection\n`,
+  ])('checks the direct URL with a current schema (%s)', async (url) => {
     fs.writeFileSync(
       getPaths().api.prismaConfig,
-      "import 'dotenv/config'\nexport default defineConfig({ datasource: { url: process.env.DIRECT_DATABASE_URL! } })",
+      `import 'dotenv/config'\nexport default defineConfig({ datasource: { ${url} } })`,
     )
     getPrismaDatasourceProvider.mockResolvedValue('postgresql')
     const env = {
@@ -456,6 +463,26 @@ describe('skipping the reset', () => {
       /points at the same database as DIRECT_DATABASE_URL/,
     )
     expect(execa).toHaveBeenCalledTimes(1)
+  })
+
+  it('resets once when the datasource variable changes', async () => {
+    getPrismaDatasourceProvider.mockResolvedValue('postgresql')
+    const env = {
+      DATABASE_URL: 'postgres://pool/app',
+      DIRECT_DATABASE_URL: 'postgres://direct/app',
+      TEST_DATABASE_URL: 'postgres://direct/test',
+    }
+    const prepareTestDatabase = await loadPrepareTestDatabase()
+    await prepareTestDatabase({ env })
+
+    fs.writeFileSync(
+      getPaths().api.prismaConfig,
+      "export default defineConfig({ datasource: { url: env('DIRECT_DATABASE_URL') } })",
+    )
+    await prepareTestDatabase({ env })
+    await prepareTestDatabase({ env })
+
+    expect(execa).toHaveBeenCalledTimes(2)
   })
 
   it('resets when forced, even with an unchanged schema', async () => {

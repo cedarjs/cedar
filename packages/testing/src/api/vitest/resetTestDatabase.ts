@@ -82,23 +82,28 @@ async function getDatasourceUrlEnvVar(prismaConfig: string) {
   }
 
   const config = await fs.promises.readFile(prismaConfig, 'utf-8')
-  const lines = config.replace(/\/\*[\s\S]*?\*\//g, '').split(/\r?\n/)
-  for (const line of lines) {
-    if (line.trimStart().startsWith('//')) {
-      continue
-    }
+  // Skip comments and keep template substitutions out of the object match.
+  const source = config.replace(
+    /'[^'\n]*'|"[^"\n]*"|`[^`]*`|\/\*[\s\S]*?\*\/|\/\/.*/g,
+    (match) => {
+      if (match.startsWith('/')) {
+        return ' '
+      }
 
-    const name = (line.match(/^\s*url: process\.env\.(\w+)!?,?(\s*\/\/.*)?$/) ??
-      line.match(/^\s*url: env\(['"](\w+)['"]\),?(\s*\/\/.*)?$/) ??
-      line.match(/[{,] url: process\.env\.(\w+)!?(?:,| })/) ??
-      line.match(/[{,] url: env\(['"](\w+)['"]\)(?:,| })/))?.[1]
+      return match.startsWith('`') ? '``' : match
+    },
+  )
+  const datasource =
+    source.match(/(?:^|[{,])\s*['"]?datasource['"]?\s*:\s*\{([^{}]*)\}/) ??
+    source.match(/\bconst\s+datasource\s*=\s*\{([^{}]*)\}/)
+  const url = datasource?.[1]
+    .match(/(?:^|,)\s*['"]?url['"]?\s*:\s*([^,]+)/)?.[1]
+    .trim()
+  const name = url?.match(
+    /^(?:process\.env\.(\w+)|env\(\s*['"](\w+)['"]\s*\))!?(?:\s*\?\?\s*(?:''|""))?$/,
+  )
 
-    if (name && name !== 'DATABASE_URL') {
-      return name
-    }
-  }
-
-  return 'DATABASE_URL'
+  return name?.[1] ?? name?.[2] ?? 'DATABASE_URL'
 }
 
 interface PrepareTestDatabaseOptions {
@@ -166,7 +171,11 @@ export async function prepareTestDatabase({
     )
   }
 
-  const fingerprint = await getTestDatabaseFingerprint(testDatabaseUrl, env)
+  const fingerprint = await getTestDatabaseFingerprint(
+    testDatabaseUrl,
+    env,
+    datasourceVar,
+  )
 
   if (
     !force &&
@@ -204,6 +213,8 @@ export async function prepareTestDatabase({
 
   const commandEnv: NodeJS.ProcessEnv = {
     ...env,
+    // Keep the CLI from overriding the checked URLs with .env.test.
+    CEDAR_ENV_FILES_LOADED: 'true',
     DATABASE_URL: testDatabaseUrl,
     [datasourceVar]: testDatabaseUrl,
   }
@@ -276,11 +287,15 @@ export async function prepareTestDatabase({
 async function getTestDatabaseFingerprint(
   testDatabaseUrl: string,
   env: NodeJS.ProcessEnv,
+  datasourceVar: string,
 ) {
   try {
     const hash = createHash('sha256')
     hash.update(testDatabaseUrl)
     hash.update(usesMigrateReset(env) ? 'migrate reset' : 'db push')
+    if (datasourceVar !== 'DATABASE_URL') {
+      hash.update(`datasource:${datasourceVar}`)
+    }
 
     const { schemas } = await getPrismaSchemas()
 
