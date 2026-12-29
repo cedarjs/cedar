@@ -396,6 +396,7 @@ async function createCedarApp() {
     overwrite: overwriteFlag,
     packageManager,
     database,
+    typescript: useTypescript,
   })
 
   const installCommand = getInstallCommand(packageManager)

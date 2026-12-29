@@ -6,6 +6,7 @@ import untildify from 'untildify'
 import { createClaimableNeonDatabase } from '@cedarjs/cli-helpers/neon'
 import { ReactiveTUIContent, RedwoodStyling } from '@cedarjs/tui'
 
+import { copyDatabaseOverlay } from './database-overlay.ts'
 import { handleNewDirectoryNamePreference } from './handle-args.js'
 import type { PackageManager } from './handle-args.js'
 import { getDlx } from './package-manager.js'
@@ -19,6 +20,7 @@ interface CreateProjectFilesOptions {
   overwrite: boolean
   packageManager: PackageManager
   database: string
+  typescript: boolean
 }
 
 export async function createProjectFiles(
@@ -29,6 +31,7 @@ export async function createProjectFiles(
     overwrite,
     packageManager,
     database,
+    typescript,
   }: CreateProjectFilesOptions,
 ) {
   let newAppDir = appDir
@@ -83,10 +86,7 @@ export async function createProjectFiles(
       'database-overlays',
       'pglite',
     )
-    await fs.promises.cp(dbOverlayDir, newAppDir, {
-      recursive: true,
-      force: true,
-    })
+    await copyDatabaseOverlay(dbOverlayDir, newAppDir, { typescript })
   } else if (database === 'neon-postgres') {
     const dbOverlayDir = path.join(
       templatesDir,
@@ -94,10 +94,7 @@ export async function createProjectFiles(
       'database-overlays',
       'neon-postgres',
     )
-    await fs.promises.cp(dbOverlayDir, newAppDir, {
-      recursive: true,
-      force: true,
-    })
+    await copyDatabaseOverlay(dbOverlayDir, newAppDir, { typescript })
 
     const neonClaim = `${getDlx(packageManager)} neon@latest claim`
 

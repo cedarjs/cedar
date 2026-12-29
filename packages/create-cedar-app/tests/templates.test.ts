@@ -1,8 +1,12 @@
 import fs from 'node:fs'
+import { stripTypeScriptTypes } from 'node:module'
+import os from 'node:os'
 import path from 'node:path'
 
 import klawSync from 'klaw-sync'
 import { test, expect } from 'vitest'
+
+import { copyDatabaseOverlay } from '../src/database-overlay.ts'
 
 const TEMPLATES_DIR = path.join(import.meta.dirname, '../templates')
 const TS_TEMPLATE_DIR = path.join(TEMPLATES_DIR, 'ts')
@@ -33,6 +37,50 @@ test.each(fs.globSync('*/api/package.json', { cwd: DATABASE_OVERLAYS_DIR }))(
 
       expect(overlayPkg.dependencies).toMatchObject(dependencies)
       expect(overlayPkg.devDependencies).toEqual(templatePkg.devDependencies)
+    }
+  },
+)
+
+// The files are renamed to .js in JavaScript apps
+test.each(fs.globSync('**/*.ts', { cwd: DATABASE_OVERLAYS_DIR }))(
+  'database-overlays/%s only contains JavaScript syntax',
+  (file) => {
+    const code = fs.readFileSync(
+      path.join(DATABASE_OVERLAYS_DIR, file),
+      'utf-8',
+    )
+
+    expect(stripTypeScriptTypes(code)).toEqual(code)
+  },
+)
+
+test.each(
+  fs.readdirSync(DATABASE_OVERLAYS_DIR).flatMap((database) => [
+    { database, language: 'ts' },
+    { database, language: 'js' },
+  ]),
+)(
+  '$language apps with $database only have the db file for that database',
+  async ({ database, language }) => {
+    const appDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cedar-overlay-'))
+    const overlayDir = path.join(DATABASE_OVERLAYS_DIR, database)
+
+    try {
+      fs.cpSync(path.join(TEMPLATES_DIR, language, 'api'), `${appDir}/api`, {
+        recursive: true,
+      })
+      await copyDatabaseOverlay(overlayDir, appDir, {
+        typescript: language === 'ts',
+      })
+
+      const dbFiles = fs.globSync('api/src/lib/db.*', { cwd: appDir })
+
+      expect(dbFiles).toEqual([path.join('api/src/lib', `db.${language}`)])
+      expect(fs.readFileSync(path.join(appDir, dbFiles[0]), 'utf-8')).toEqual(
+        fs.readFileSync(path.join(overlayDir, 'api/src/lib/db.ts'), 'utf-8'),
+      )
+    } finally {
+      fs.rmSync(appDir, { recursive: true, force: true })
     }
   },
 )
