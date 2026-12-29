@@ -714,7 +714,9 @@ function arePasswordsEnabled() {
 
 /** Apps that use email links have an `emailLink` option for `DbAuthHandler` */
 function areEmailLinksEnabled() {
-  return authFunctionMatches(/^\s*emailLink\s*[:,]/m)
+  return authFunctionMatches(
+    /^\s*emailLink\s*[:,](?!\s*\{\s*enabled:\s*false\b)/m,
+  )
 }
 
 function authFunctionMatches(pattern: RegExp) {

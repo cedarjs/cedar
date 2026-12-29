@@ -7934,20 +7934,27 @@ const EmailLinkPage = ({ token = '' }: { token?: string }) => {
   // creates the user if there isn't one
   const submitLink = async () => {
     setPending(true)
-    const response = await logIn({ emailLinkToken: token })
-    setPending(false)
 
-    if (
-      response.errorCode === 'email_link_invalid' ||
-      response.errorCode === 'email_link_expired'
-    ) {
-      setLink({ error: response.error })
-    } else if (response.error) {
-      toast.error(response.error)
-    } else if (response.message) {
-      toast(response.message)
-    } else {
-      return true
+    try {
+      const response = await logIn({ emailLinkToken: token })
+
+      if (
+        response.errorCode === 'email_link_invalid' ||
+        response.errorCode === 'email_link_expired'
+      ) {
+        setLink({ error: response.error })
+      } else if (response.error) {
+        toast.error(response.error)
+      } else if (response.message) {
+        toast(response.message)
+      } else {
+        return true
+      }
+    } catch {
+      // the user is offline, or the server didn't answer
+      toast.error('Something went wrong, please try again')
+    } finally {
+      setPending(false)
     }
 
     return false
@@ -8425,20 +8432,27 @@ const EmailLinkPage = ({ token = '' }: { token?: string }) => {
   // creates the user if there isn't one
   const submitLink = async (password?: string) => {
     setPending(true)
-    const response = await logIn({ emailLinkToken: token, password })
-    setPending(false)
 
-    if (
-      response.errorCode === 'email_link_invalid' ||
-      response.errorCode === 'email_link_expired'
-    ) {
-      setLink({ error: response.error })
-    } else if (response.error) {
-      toast.error(response.error)
-    } else if (response.message) {
-      toast(response.message)
-    } else {
-      return true
+    try {
+      const response = await logIn({ emailLinkToken: token, password })
+
+      if (
+        response.errorCode === 'email_link_invalid' ||
+        response.errorCode === 'email_link_expired'
+      ) {
+        setLink({ error: response.error })
+      } else if (response.error) {
+        toast.error(response.error)
+      } else if (response.message) {
+        toast(response.message)
+      } else {
+        return true
+      }
+    } catch {
+      // the user is offline, or the server didn't answer
+      toast.error('Something went wrong, please try again')
+    } finally {
+      setPending(false)
     }
 
     return false

@@ -437,12 +437,11 @@ describe('dbAuth', () => {
       )
     })
 
-    it('does not use them when the option is commented out', async () => {
-      await generate({
-        passwords: true,
-        webauthn: false,
-        emailLink: '// emailLink: emailLinkOptions,',
-      })
+    it.each([
+      '// emailLink: emailLinkOptions,',
+      'emailLink: { enabled: false },',
+    ])('does not use them when the option is %s', async (emailLink) => {
+      await generate({ passwords: true, webauthn: false, emailLink })
 
       expect(readPage('EmailLinkPage')).toBe('')
       expect(readPage('LoginPage')).not.toContain('sendEmailLink')
