@@ -356,10 +356,10 @@ export const noteGenerate = [
 
 /**
  * Strips the config for every OAuth provider that wasn't selected out of the
- * `auth.oauth.ts`/`auth.webAuthn.oauth.ts` templates, and drops the marker
- * comments around the config for every provider that was.
+ * `auth.ts` template, and drops the marker comments around the config for every
+ * provider that was.
  *
- * The templates carry every known provider so there's a single source of
+ * The template carries every known provider so there's a single source of
  * truth for the generated file's shape; this function is what turns that
  * into a file that only configures the providers the user actually asked
  * for. It's a pure string transform, so re-running setup (which always

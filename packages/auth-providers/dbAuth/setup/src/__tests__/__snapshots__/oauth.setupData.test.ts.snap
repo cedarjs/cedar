@@ -45,6 +45,51 @@ export const handler = async (
   event: APIGatewayProxyEvent,
   context: Context
 ) => {
+  const forgotPasswordOptions: DbAuthHandlerOptions['forgotPassword'] = {
+    // beforeLookup() is called before looking for the user. Throw an error in it to
+    // stop the request, for example when there have been too many attempts.
+    // dbAuth doesn't limit the number of attempts by itself. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
+    // handler() is invoked after verifying that a user was found with the given
+    // username. This is where you can send the user an email with a link to
+    // reset their password.
+    //
+    // Whatever is returned from this function will be returned from
+    // the \`forgotPassword()\` function that is destructured from \`useAuth()\`.
+    // You could use this return value to, for example, show the email
+    // address in a toast message so the user will know it worked and where
+    // to look for the email.
+    //
+    // Note that this return value is sent to the client in *plain text*
+    // so don't include anything you wouldn't want prying eyes to see. The
+    // \`user\` here has been sanitized to only include the fields listed in
+    // \`allowedUserFields\` so it should be safe to return as-is.
+    handler: (user, _resetToken) => {
+      // TODO: Send an email/message to the user
+      // The message should include a link to reset their password with the
+      // \`resetToken\`. The URL should look something like:
+      // \`http://localhost:8910/reset-password?resetToken=\${resetToken}\`
+      // When you implement this, change \`_resetToken\` to \`resetToken\` in the
+      // function arguments above.
+
+      return user
+    },
+
+    // How long the resetToken is valid for, in seconds (default is 24 hours)
+    expires: 60 * 60 * 24,
+
+    errors: {
+      // for security reasons you may want to be vague here rather than expose
+      // the fact that the email address wasn't found (prevents fishing for
+      // valid email addresses)
+      usernameNotFound: 'Username not found',
+      // if the user somehow gets around client validation
+      usernameRequired: 'Username is required',
+    },
+  }
+
   const loginOptions: DbAuthHandlerOptions['login'] = {
     // beforeLookup() is called before looking for the user. Throw an error in it to
     // stop the login, for example when there have been too many attempts.
@@ -53,8 +98,8 @@ export const handler = async (
     // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
     // beforeLookup: async ({ username }) => {},
 
-    // handler() is called when an existing user logs in with a username/password
-    // or an OAuth provider, after checking that the credentials are valid, but
+    // handler() is called when an existing user logs in with any of the login
+    // methods in this file, after checking that the credentials are valid, but
     // before actually considering them logged in. The \`user\` argument will be the
     // user in the database that the credentials belong to.
     //
@@ -178,51 +223,6 @@ export const handler = async (
     })
 
     return await oauthHandler.invoke()
-  }
-
-  const forgotPasswordOptions: DbAuthHandlerOptions['forgotPassword'] = {
-    // beforeLookup() is called before looking for the user. Throw an error in it to
-    // stop the request, for example when there have been too many attempts.
-    // dbAuth doesn't limit the number of attempts by itself. See
-    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
-    // beforeLookup: async ({ username }) => {},
-
-    // handler() is invoked after verifying that a user was found with the given
-    // username. This is where you can send the user an email with a link to
-    // reset their password.
-    //
-    // Whatever is returned from this function will be returned from
-    // the \`forgotPassword()\` function that is destructured from \`useAuth()\`.
-    // You could use this return value to, for example, show the email
-    // address in a toast message so the user will know it worked and where
-    // to look for the email.
-    //
-    // Note that this return value is sent to the client in *plain text*
-    // so don't include anything you wouldn't want prying eyes to see. The
-    // \`user\` here has been sanitized to only include the fields listed in
-    // \`allowedUserFields\` so it should be safe to return as-is.
-    handler: (user, _resetToken) => {
-      // TODO: Send an email/message to the user
-      // The message should include a link to reset their password with the
-      // \`resetToken\`. The URL should look something like:
-      // \`http://localhost:8910/reset-password?resetToken=\${resetToken}\`
-      // When you implement this, change \`_resetToken\` to \`resetToken\` in the
-      // function arguments above.
-
-      return user
-    },
-
-    // How long the resetToken is valid for, in seconds (default is 24 hours)
-    expires: 60 * 60 * 24,
-
-    errors: {
-      // for security reasons you may want to be vague here rather than expose
-      // the fact that the email address wasn't found (prevents fishing for
-      // valid email addresses)
-      usernameNotFound: 'Username not found',
-      // if the user somehow gets around client validation
-      usernameRequired: 'Username is required',
-    },
   }
 
   const resetPasswordOptions: DbAuthHandlerOptions['resetPassword'] = {
@@ -443,6 +443,51 @@ export const handler = async (
   event: APIGatewayProxyEvent,
   context: Context
 ) => {
+  const forgotPasswordOptions: DbAuthHandlerOptions['forgotPassword'] = {
+    // beforeLookup() is called before looking for the user. Throw an error in it to
+    // stop the request, for example when there have been too many attempts.
+    // dbAuth doesn't limit the number of attempts by itself. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
+    // handler() is invoked after verifying that a user was found with the given
+    // username. This is where you can send the user an email with a link to
+    // reset their password.
+    //
+    // Whatever is returned from this function will be returned from
+    // the \`forgotPassword()\` function that is destructured from \`useAuth()\`.
+    // You could use this return value to, for example, show the email
+    // address in a toast message so the user will know it worked and where
+    // to look for the email.
+    //
+    // Note that this return value is sent to the client in *plain text*
+    // so don't include anything you wouldn't want prying eyes to see. The
+    // \`user\` here has been sanitized to only include the fields listed in
+    // \`allowedUserFields\` so it should be safe to return as-is.
+    handler: (user, _resetToken) => {
+      // TODO: Send an email/message to the user
+      // The message should include a link to reset their password with the
+      // \`resetToken\`. The URL should look something like:
+      // \`http://localhost:8910/reset-password?resetToken=\${resetToken}\`
+      // When you implement this, change \`_resetToken\` to \`resetToken\` in the
+      // function arguments above.
+
+      return user
+    },
+
+    // How long the resetToken is valid for, in seconds (default is 24 hours)
+    expires: 60 * 60 * 24,
+
+    errors: {
+      // for security reasons you may want to be vague here rather than expose
+      // the fact that the email address wasn't found (prevents fishing for
+      // valid email addresses)
+      usernameNotFound: 'Username not found',
+      // if the user somehow gets around client validation
+      usernameRequired: 'Username is required',
+    },
+  }
+
   const loginOptions: DbAuthHandlerOptions['login'] = {
     // beforeLookup() is called before looking for the user. Throw an error in it to
     // stop the login, for example when there have been too many attempts.
@@ -451,8 +496,8 @@ export const handler = async (
     // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
     // beforeLookup: async ({ username }) => {},
 
-    // handler() is called when an existing user logs in with a username/password
-    // or an OAuth provider, after checking that the credentials are valid, but
+    // handler() is called when an existing user logs in with any of the login
+    // methods in this file, after checking that the credentials are valid, but
     // before actually considering them logged in. The \`user\` argument will be the
     // user in the database that the credentials belong to.
     //
@@ -576,51 +621,6 @@ export const handler = async (
     })
 
     return await oauthHandler.invoke()
-  }
-
-  const forgotPasswordOptions: DbAuthHandlerOptions['forgotPassword'] = {
-    // beforeLookup() is called before looking for the user. Throw an error in it to
-    // stop the request, for example when there have been too many attempts.
-    // dbAuth doesn't limit the number of attempts by itself. See
-    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
-    // beforeLookup: async ({ username }) => {},
-
-    // handler() is invoked after verifying that a user was found with the given
-    // username. This is where you can send the user an email with a link to
-    // reset their password.
-    //
-    // Whatever is returned from this function will be returned from
-    // the \`forgotPassword()\` function that is destructured from \`useAuth()\`.
-    // You could use this return value to, for example, show the email
-    // address in a toast message so the user will know it worked and where
-    // to look for the email.
-    //
-    // Note that this return value is sent to the client in *plain text*
-    // so don't include anything you wouldn't want prying eyes to see. The
-    // \`user\` here has been sanitized to only include the fields listed in
-    // \`allowedUserFields\` so it should be safe to return as-is.
-    handler: (user, _resetToken) => {
-      // TODO: Send an email/message to the user
-      // The message should include a link to reset their password with the
-      // \`resetToken\`. The URL should look something like:
-      // \`http://localhost:8910/reset-password?resetToken=\${resetToken}\`
-      // When you implement this, change \`_resetToken\` to \`resetToken\` in the
-      // function arguments above.
-
-      return user
-    },
-
-    // How long the resetToken is valid for, in seconds (default is 24 hours)
-    expires: 60 * 60 * 24,
-
-    errors: {
-      // for security reasons you may want to be vague here rather than expose
-      // the fact that the email address wasn't found (prevents fishing for
-      // valid email addresses)
-      usernameNotFound: 'Username not found',
-      // if the user somehow gets around client validation
-      usernameRequired: 'Username is required',
-    },
   }
 
   const resetPasswordOptions: DbAuthHandlerOptions['resetPassword'] = {
@@ -842,6 +842,51 @@ export const handler = async (
   event: APIGatewayProxyEvent,
   context: Context
 ) => {
+  const forgotPasswordOptions: DbAuthHandlerOptions['forgotPassword'] = {
+    // beforeLookup() is called before looking for the user. Throw an error in it to
+    // stop the request, for example when there have been too many attempts.
+    // dbAuth doesn't limit the number of attempts by itself. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
+    // handler() is invoked after verifying that a user was found with the given
+    // username. This is where you can send the user an email with a link to
+    // reset their password.
+    //
+    // Whatever is returned from this function will be returned from
+    // the \`forgotPassword()\` function that is destructured from \`useAuth()\`.
+    // You could use this return value to, for example, show the email
+    // address in a toast message so the user will know it worked and where
+    // to look for the email.
+    //
+    // Note that this return value is sent to the client in *plain text*
+    // so don't include anything you wouldn't want prying eyes to see. The
+    // \`user\` here has been sanitized to only include the fields listed in
+    // \`allowedUserFields\` so it should be safe to return as-is.
+    handler: (user, _resetToken) => {
+      // TODO: Send an email/message to the user
+      // The message should include a link to reset their password with the
+      // \`resetToken\`. The URL should look something like:
+      // \`http://localhost:8910/reset-password?resetToken=\${resetToken}\`
+      // When you implement this, change \`_resetToken\` to \`resetToken\` in the
+      // function arguments above.
+
+      return user
+    },
+
+    // How long the resetToken is valid for, in seconds (default is 24 hours)
+    expires: 60 * 60 * 24,
+
+    errors: {
+      // for security reasons you may want to be vague here rather than expose
+      // the fact that the email address wasn't found (prevents fishing for
+      // valid email addresses)
+      usernameNotFound: 'Username not found',
+      // if the user somehow gets around client validation
+      usernameRequired: 'Username is required',
+    },
+  }
+
   const loginOptions: DbAuthHandlerOptions['login'] = {
     // beforeLookup() is called before looking for the user. Throw an error in it to
     // stop the login, for example when there have been too many attempts.
@@ -850,8 +895,8 @@ export const handler = async (
     // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
     // beforeLookup: async ({ username }) => {},
 
-    // handler() is called when an existing user logs in with a username/password
-    // or an OAuth provider, after checking that the credentials are valid, but
+    // handler() is called when an existing user logs in with any of the login
+    // methods in this file, after checking that the credentials are valid, but
     // before actually considering them logged in. The \`user\` argument will be the
     // user in the database that the credentials belong to.
     //
@@ -980,51 +1025,6 @@ export const handler = async (
     })
 
     return await oauthHandler.invoke()
-  }
-
-  const forgotPasswordOptions: DbAuthHandlerOptions['forgotPassword'] = {
-    // beforeLookup() is called before looking for the user. Throw an error in it to
-    // stop the request, for example when there have been too many attempts.
-    // dbAuth doesn't limit the number of attempts by itself. See
-    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
-    // beforeLookup: async ({ username }) => {},
-
-    // handler() is invoked after verifying that a user was found with the given
-    // username. This is where you can send the user an email with a link to
-    // reset their password.
-    //
-    // Whatever is returned from this function will be returned from
-    // the \`forgotPassword()\` function that is destructured from \`useAuth()\`.
-    // You could use this return value to, for example, show the email
-    // address in a toast message so the user will know it worked and where
-    // to look for the email.
-    //
-    // Note that this return value is sent to the client in *plain text*
-    // so don't include anything you wouldn't want prying eyes to see. The
-    // \`user\` here has been sanitized to only include the fields listed in
-    // \`allowedUserFields\` so it should be safe to return as-is.
-    handler: (user, _resetToken) => {
-      // TODO: Send an email/message to the user
-      // The message should include a link to reset their password with the
-      // \`resetToken\`. The URL should look something like:
-      // \`http://localhost:8910/reset-password?resetToken=\${resetToken}\`
-      // When you implement this, change \`_resetToken\` to \`resetToken\` in the
-      // function arguments above.
-
-      return user
-    },
-
-    // How long the resetToken is valid for, in seconds (default is 24 hours)
-    expires: 60 * 60 * 24,
-
-    errors: {
-      // for security reasons you may want to be vague here rather than expose
-      // the fact that the email address wasn't found (prevents fishing for
-      // valid email addresses)
-      usernameNotFound: 'Username not found',
-      // if the user somehow gets around client validation
-      usernameRequired: 'Username is required',
-    },
   }
 
   const resetPasswordOptions: DbAuthHandlerOptions['resetPassword'] = {
@@ -1246,6 +1246,51 @@ export const handler = async (
   event: APIGatewayProxyEvent,
   context: Context
 ) => {
+  const forgotPasswordOptions: DbAuthHandlerOptions['forgotPassword'] = {
+    // beforeLookup() is called before looking for the user. Throw an error in it to
+    // stop the request, for example when there have been too many attempts.
+    // dbAuth doesn't limit the number of attempts by itself. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeLookup: async ({ username }) => {},
+
+    // handler() is invoked after verifying that a user was found with the given
+    // username. This is where you can send the user an email with a link to
+    // reset their password.
+    //
+    // Whatever is returned from this function will be returned from
+    // the \`forgotPassword()\` function that is destructured from \`useAuth()\`.
+    // You could use this return value to, for example, show the email
+    // address in a toast message so the user will know it worked and where
+    // to look for the email.
+    //
+    // Note that this return value is sent to the client in *plain text*
+    // so don't include anything you wouldn't want prying eyes to see. The
+    // \`user\` here has been sanitized to only include the fields listed in
+    // \`allowedUserFields\` so it should be safe to return as-is.
+    handler: (user, _resetToken) => {
+      // TODO: Send an email/message to the user
+      // The message should include a link to reset their password with the
+      // \`resetToken\`. The URL should look something like:
+      // \`http://localhost:8910/reset-password?resetToken=\${resetToken}\`
+      // When you implement this, change \`_resetToken\` to \`resetToken\` in the
+      // function arguments above.
+
+      return user
+    },
+
+    // How long the resetToken is valid for, in seconds (default is 24 hours)
+    expires: 60 * 60 * 24,
+
+    errors: {
+      // for security reasons you may want to be vague here rather than expose
+      // the fact that the email address wasn't found (prevents fishing for
+      // valid email addresses)
+      usernameNotFound: 'Username not found',
+      // if the user somehow gets around client validation
+      usernameRequired: 'Username is required',
+    },
+  }
+
   const loginOptions: DbAuthHandlerOptions['login'] = {
     // beforeLookup() is called before looking for the user. Throw an error in it to
     // stop the login, for example when there have been too many attempts.
@@ -1254,10 +1299,10 @@ export const handler = async (
     // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
     // beforeLookup: async ({ username }) => {},
 
-    // handler() is called when an existing user logs in with a username/password, a
-    // passkey, or an OAuth provider, after checking that the credentials are
-    // valid, but before actually considering them logged in. The \`user\` argument
-    // will be the user in the database that the credentials belong to.
+    // handler() is called when an existing user logs in with any of the login
+    // methods in this file, after checking that the credentials are valid, but
+    // before actually considering them logged in. The \`user\` argument will be the
+    // user in the database that the credentials belong to.
     //
     // If you want to allow this user to log in simply return the user.
     //
@@ -1268,6 +1313,7 @@ export const handler = async (
     //
     // For a passkey login, \`authenticate()\` throws an error that includes the
     // message.
+    //
     // For an OAuth login, the browser is redirected to \`redirects.error\` with
     // \`?error=login_rejected\`, and the message is only logged on the server.
     handler: (user) => {
@@ -1388,52 +1434,16 @@ export const handler = async (
     return await oauthHandler.invoke()
   }
 
-  const forgotPasswordOptions: DbAuthHandlerOptions['forgotPassword'] = {
-    // beforeLookup() is called before looking for the user. Throw an error in it to
-    // stop the request, for example when there have been too many attempts.
-    // dbAuth doesn't limit the number of attempts by itself. See
-    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
-    // beforeLookup: async ({ username }) => {},
-
-    // handler() is invoked after verifying that a user was found with the given
-    // username. This is where you can send the user an email with a link to
-    // reset their password. With the default dbAuth routes and field names, the
-    // URL to reset the password will be:
-    //
-    // https://example.com/reset-password?resetToken=\${user.resetToken}
-    //
-    // Whatever is returned from this function will be returned from
-    // the \`forgotPassword()\` function that is destructured from \`useAuth()\`
-    // You could use this return value to, for example, show the email
-    // address in a toast message so the user will know it worked and where
-    // to look for the email.
-    handler: (user) => {
-      return user
-    },
-
-    // How long the resetToken is valid for, in seconds (default is 24 hours)
-    expires: 60 * 60 * 24,
-
-    errors: {
-      // for security reasons you may want to be vague here rather than expose
-      // the fact that the email address wasn't found (prevents fishing for
-      // valid email addresses)
-      usernameNotFound: 'Username not found',
-      // if the user somehow gets around client validation
-      usernameRequired: 'Username is required',
-    },
-  }
-
   const resetPasswordOptions: DbAuthHandlerOptions['resetPassword'] = {
     // handler() is invoked after the password has been successfully updated in
-    // the database. Returning anything truthy will automatically logs the user
+    // the database. Returning anything truthy will automatically log the user
     // in. Return \`false\` otherwise, and in the Reset Password page redirect the
     // user to the login page.
     handler: (_user) => {
       return true
     },
 
-    // If \`false\` then the new password MUST be different than the current one
+    // If \`false\` then the new password MUST be different from the current one
     allowReusedPassword: true,
 
     errors: {
@@ -1560,11 +1570,11 @@ export const handler = async (
     db: db,
 
     // The name of the property you'd call on \`db\` to access your user table.
-    // ie. if your Prisma model is named \`User\` this value would be \`user\`, as in \`db.user\`
+    // i.e. if your Prisma model is named \`User\` this value would be \`user\`, as in \`db.user\`
     authModelAccessor: 'user',
 
     // The name of the property you'd call on \`db\` to access your user credentials table.
-    // ie. if your Prisma model is named \`UserCredential\` this value would be \`userCredential\`, as in \`db.userCredential\`
+    // i.e. if your Prisma model is named \`UserCredential\` this value would be \`userCredential\`, as in \`db.userCredential\`
     credentialModelAccessor: 'userCredential',
 
     // A map of what dbAuth calls a field to what your database calls it.
@@ -1580,6 +1590,12 @@ export const handler = async (
       challenge: 'webAuthnChallenge',
       userHandle: 'webAuthnUserHandle',
     },
+
+    // A list of fields on your user object that are safe to return to the
+    // client when invoking a handler that returns a user (like forgotPassword
+    // and signup). This list should be as small as possible to be sure not to
+    // leak any sensitive information to the client.
+    allowedUserFields: ['id', 'email'],
 
     // Specifies attributes on the cookie that dbAuth sets in order to remember
     // who is logged in. See https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies#restrict_access_to_cookies

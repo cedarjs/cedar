@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-
+<% if (oauth) { %>
+import { getOAuthError, getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'<% } %>
 import type { Passkey } from '@cedarjs/auth-dbauth-web/webAuthn'<% if (passwords) { %>
 import {
   Form,
@@ -42,7 +43,17 @@ const PasskeysPage = () => {
   // what to do when the user has confirmed who they are
   const [unconfirmedAction, setUnconfirmedAction] = useState<Action>()
   const [pending, setPending] = useState(false)
+<% if (oauth) { %>
+  // Surface an error that the OAuth provider redirect sent back, e.g. after the
+  // user cancels when they confirm who they are
+  useEffect(() => {
+    const oauthError = getOAuthError(window.location.search)
 
+    if (oauthError) {
+      toast.error('Could not confirm who you are: ' + oauthError)
+    }
+  }, [])
+<% } %>
   useEffect(() => {
     webAuthn?.isSupported().then(setPasskeysSupported).catch(showError)
   }, [webAuthn])
@@ -233,6 +244,42 @@ const PasskeysPage = () => {
                   >
                     Cancel
                   </button>
+                </div><% } %>
+<% if (oauth) { %>
+                {/*
+                 * For users who have linked an OAuth account. Delete the ones
+                 * for providers you haven't configured in
+                 * `cedar setup auth dbAuth --oauth`. Each link is a full-page
+                 * navigation to the provider's authorize route — it must not
+                 * be turned into a fetch/XHR call. The provider sends the user
+                 * back to `returnTo`, also when they cancel
+                 */}
+                <p>
+                  You can also confirm with a linked account. When you come back,
+                  you have a minute to{' '}
+                  {unconfirmedAction.type === 'add'
+                    ? 'add the passkey.'
+                    : 'delete the passkey.'}
+                </p>
+                <div className="rw-button-group">
+                  <a
+                    href={getOAuthUrl('google', {
+                      flow: 'confirm',
+                      returnTo: routes.passkeys(),
+                    })}
+                    className="rw-button rw-button-blue"
+                  >
+                    Google
+                  </a>
+                  <a
+                    href={getOAuthUrl('github', {
+                      flow: 'confirm',
+                      returnTo: routes.passkeys(),
+                    })}
+                    className="rw-button rw-button-blue"
+                  >
+                    GitHub
+                  </a>
                 </div><% } %>
               </div>
             ) : (

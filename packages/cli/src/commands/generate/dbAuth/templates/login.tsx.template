@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react'
-
+import { useEffect<% if (passwords) { %>, useRef<% } %><% if (webauthn) { %>, useState<% } %> } from 'react'
+<% if (passwords) { %>
 import {
   Form,
   Label,
@@ -7,16 +7,59 @@ import {
   PasswordField,
   Submit,
   FieldError,
-} from '@cedarjs/forms'
+} from '@cedarjs/forms'<% } %>
 import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
-
+<% if (oauth) { %>
+import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
+<% } %>
 import { useAuth } from 'src/auth'
-
+<% if (webauthn) { %>
+const WELCOME_MESSAGE = 'Welcome back!'
+<% } %>
 const LoginPage = () => {
-  const { isAuthenticated, loading, logIn } = useAuth()
+  const { isAuthenticated, <% if (webauthn) { %>client: webAuthn, <% } %>loading<% if (passwords || webauthn) { %>, logIn<% } %> } = useAuth()<% if (webauthn) { %><% if (passwords) { %>
+  const [passkeyFailures, setPasskeyFailures] = useState(0)
+  const [passkeysSupported, setPasskeysSupported] = useState(false)<% } else { %>
+  // `undefined` until the browser has answered
+  const [passkeysSupported, setPasskeysSupported] = useState<boolean>()<% } %>
+  const [passkeyPending, setPasskeyPending] = useState(false)<% } %>
+<% if (oauth) { %>
+  // Surface an error that the OAuth provider redirect sent back, e.g.
+  // after the user cancels the provider's consent screen.
+  useEffect(() => {
+    const oauthError = getOAuthError(window.location.search)
 
+    if (oauthError) {
+      toast.error('Could not log in: ' + oauthError)
+    }
+  }, [])
+<% } %><% if (webauthn) { %>
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
+<% } %><% if (passwords && webauthn) { %>
+  // offer the user's passkeys in the browser's autofill, and again after a
+  // passkey login that failed
+  useEffect(() => {
+    if (loading || isAuthenticated) {
+      return
+    }
+
+    const controller = new AbortController()
+
+    logIn({ webAuthn: 'autofill', signal: controller.signal }).then(
+      onPasskeyResponse,
+      () => {
+        // the browser doesn't support this, or it was stopped. The user can
+        // still use the form and the button
+      }
+    )
+
+    return () => controller.abort()
+  }, [loading, isAuthenticated, passkeyFailures])
+<% } %><% if (passwords) { %>
   const ${usernameCamelCase}Ref = useRef<HTMLInputElement>(null)
   useEffect(() => {
     ${usernameCamelCase}Ref.current?.focus()
@@ -30,10 +73,36 @@ const LoginPage = () => {
     } else if (response.error) {
       toast.error(response.error)
     } else {
-      toast.success('Welcome back!')
+      toast.success(<% if (webauthn) { %>WELCOME_MESSAGE<% } else { %>'Welcome back!'<% } %>)
+    }
+  }
+<% } %><% if (webauthn) { %>
+  const onPasskeyLogIn = async () => {
+    setPasskeyPending(true)
+
+    try {
+      onPasskeyResponse(await logIn({ webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
     }
   }
 
+  const onPasskeyResponse = (response: {
+    error?: string
+    errorCode?: string
+  }) => {
+    if (response.error) {
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
+      }<% if (passwords) { %>
+
+      setPasskeyFailures((failures) => failures + 1)<% } %>
+    } else {
+      toast.success(WELCOME_MESSAGE)
+    }
+  }
+<% } %>
   if (loading) {
     return null
   }
@@ -55,7 +124,7 @@ const LoginPage = () => {
             </header>
 
             <div className="rw-segment-main">
-              <div className="rw-form-wrapper">
+              <div className="rw-form-wrapper"><% if (passwords) { %>
                 <Form onSubmit={onSubmit} className="rw-form-wrapper">
                   <Label
                     name="${usernameCamelCase}"
@@ -68,7 +137,7 @@ const LoginPage = () => {
                     name="${usernameCamelCase}"
                     className="rw-input"
                     errorClassName="rw-input rw-input-error"
-                    autoComplete="username"
+                    autoComplete="username<% if (webauthn) { %> webauthn<% } %>"
                     ref={${usernameCamelCase}Ref}
                     validation={{
                       required: {
@@ -114,7 +183,44 @@ const LoginPage = () => {
                   <div className="rw-button-group">
                     <Submit className="rw-button rw-button-blue">Login</Submit>
                   </div>
-                </Form>
+                </Form><% } %><% if (webauthn) { %>
+                {passkeysSupported && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button<% if (!passwords) { %> rw-button-blue<% } %>"
+                      onClick={onPasskeyLogIn}
+                      disabled={passkeyPending}
+                    >
+                      Sign in with a passkey
+                    </button>
+                  </div>
+                )}<% if (!passwords) { %>
+                {passkeysSupported === false && (
+                  <p>This browser doesn&apos;t support passkeys.</p>
+                )}<% } %>
+<% } %><% if (oauth) { %>
+                {/*
+                 * OAuth login buttons. Delete the ones for providers you
+                 * haven't configured in `cedar setup auth dbAuth --oauth`.
+                 * Each link is a full-page navigation to the provider's
+                 * authorize route — it must not be turned into a fetch/XHR
+                 * call.
+                 */}
+                <div className="rw-button-group">
+                  <a
+                    href={getOAuthUrl('google', { flow: 'login' })}
+                    className="rw-button rw-button-blue"
+                  >
+                    Continue with Google
+                  </a>
+                  <a
+                    href={getOAuthUrl('github', { flow: 'login' })}
+                    className="rw-button rw-button-blue"
+                  >
+                    Continue with GitHub
+                  </a>
+                </div><% } %>
               </div>
             </div>
           </div>

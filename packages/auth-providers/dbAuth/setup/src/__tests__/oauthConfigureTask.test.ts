@@ -38,6 +38,7 @@ vi.mock('@cedarjs/cli-helpers/colors', () => {
   }
 })
 
+import { renderAuthTemplate } from '../../../../../cli-helpers/src/auth/authFiles.js'
 import { configureOAuthProvidersTask } from '../oauth.setupData'
 
 const authFunctionPath = '/cedar-app/api/src/functions/auth.ts'
@@ -47,9 +48,12 @@ const authFunctionPath = '/cedar-app/api/src/functions/auth.ts'
 // would copy to `authFunctionPath` on every setup run, before
 // `configureOAuthProvidersTask` prunes it in place.
 const realFs = await vi.importActual<typeof fs>('node:fs')
-const pristineTemplate = realFs.readFileSync(
-  path.resolve(__dirname, '../templates/api/functions/auth.oauth.ts.template'),
-  'utf-8',
+const pristineTemplate = renderAuthTemplate(
+  realFs.readFileSync(
+    path.resolve(__dirname, '../templates/api/functions/auth.ts.template'),
+    'utf-8',
+  ),
+  { webAuthn: false, oauth: true },
 )
 
 describe('configureOAuthProvidersTask', () => {

@@ -5549,7 +5549,6 @@ const LoginPage = () => {
                     <Submit className="rw-button rw-button-blue">Login</Submit>
                   </div>
                 </Form>
-
                 {/*
                  * OAuth login buttons. Delete the ones for providers you
                  * haven't configured in \`cedar setup auth dbAuth --oauth\`.
@@ -6426,10 +6425,11 @@ exports[`dbAuth > when passwords are turned off > creates pages without password
 [
   "import { useEffect } from 'react'
 
-import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
 import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
 
 import { useAuth } from 'src/auth'
 
@@ -6506,10 +6506,11 @@ const LoginPage = () => {
 
 export default LoginPage
 ",
-  "import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
-import { Link, Redirect, routes } from '@cedarjs/router'
+  "import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { Toaster } from '@cedarjs/web/toast'
+
+import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
 
 import { useAuth } from 'src/auth'
 
@@ -6590,6 +6591,8 @@ import { toast, Toaster } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
+const WELCOME_MESSAGE = 'Welcome back!'
+
 const LoginPage = () => {
   const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
   // \`undefined\` until the browser has answered
@@ -6604,16 +6607,23 @@ const LoginPage = () => {
     setPasskeyPending(true)
 
     try {
-      const response = await logIn({ webAuthn: true })
-
-      if (!response.error) {
-        toast.success('Welcome back!')
-      } else if (response.errorCode !== 'canceled') {
-        // users who close the passkey prompt know that they did
-        toast.error(response.error)
-      }
+      onPasskeyResponse(await logIn({ webAuthn: true }))
     } finally {
       setPasskeyPending(false)
+    }
+  }
+
+  const onPasskeyResponse = (response: {
+    error?: string
+    errorCode?: string
+  }) => {
+    if (response.error) {
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
+      }
+    } else {
+      toast.success(WELCOME_MESSAGE)
     }
   }
 
@@ -6702,22 +6712,29 @@ const SignupPage = () => {
     setPasskeyPending(true)
 
     try {
-      const response = await signUp({
-        username: data.email,
-        webAuthn: true,
-      })
+      const username = data.email
 
-      if (response.message) {
-        toast(response.message)
-      } else if (!response.error) {
-        // user is signed in automatically
-        toast.success('Welcome!')
-      } else if (response.errorCode !== 'canceled') {
-        // users who close the passkey prompt know that they did
-        toast.error(response.error)
-      }
+      onResponse(await signUp({ username, webAuthn: true }))
     } finally {
       setPasskeyPending(false)
+    }
+  }
+
+  const onResponse = (response: {
+    message?: string
+    error?: string
+    errorCode?: string
+  }) => {
+    if (response.message) {
+      toast(response.message)
+    } else if (response.error) {
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
+      }
+    } else {
+      // user is signed in automatically
+      toast.success('Welcome!')
     }
   }
 
@@ -7060,12 +7077,15 @@ exports[`dbAuth > when passwords are turned off > creates pages without password
 [
   "import { useEffect, useState } from 'react'
 
-import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
 import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
 
+import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
+
 import { useAuth } from 'src/auth'
+
+const WELCOME_MESSAGE = 'Welcome back!'
 
 const LoginPage = () => {
   const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
@@ -7091,16 +7111,23 @@ const LoginPage = () => {
     setPasskeyPending(true)
 
     try {
-      const response = await logIn({ webAuthn: true })
-
-      if (!response.error) {
-        toast.success('Welcome back!')
-      } else if (response.errorCode !== 'canceled') {
-        // users who close the passkey prompt know that they did
-        toast.error(response.error)
-      }
+      onPasskeyResponse(await logIn({ webAuthn: true }))
     } finally {
       setPasskeyPending(false)
+    }
+  }
+
+  const onPasskeyResponse = (response: {
+    error?: string
+    errorCode?: string
+  }) => {
+    if (response.error) {
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
+      }
+    } else {
+      toast.success(WELCOME_MESSAGE)
     }
   }
 
@@ -7141,6 +7168,7 @@ const LoginPage = () => {
                 {passkeysSupported === false && (
                   <p>This browser doesn&apos;t support passkeys.</p>
                 )}
+
                 {/*
                  * OAuth login buttons. Delete the ones for providers you
                  * haven't configured in \`cedar setup auth dbAuth --oauth\`.
@@ -7181,11 +7209,12 @@ export default LoginPage
 ",
   "import { useEffect, useRef, useState } from 'react'
 
-import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
 import { Form, Label, EmailField, FieldError, Submit } from '@cedarjs/forms'
 import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
 
 import { useAuth } from 'src/auth'
 
@@ -7211,22 +7240,29 @@ const SignupPage = () => {
     setPasskeyPending(true)
 
     try {
-      const response = await signUp({
-        username: data.email,
-        webAuthn: true,
-      })
+      const username = data.email
 
-      if (response.message) {
-        toast(response.message)
-      } else if (!response.error) {
-        // user is signed in automatically
-        toast.success('Welcome!')
-      } else if (response.errorCode !== 'canceled') {
-        // users who close the passkey prompt know that they did
-        toast.error(response.error)
-      }
+      onResponse(await signUp({ username, webAuthn: true }))
     } finally {
       setPasskeyPending(false)
+    }
+  }
+
+  const onResponse = (response: {
+    message?: string
+    error?: string
+    errorCode?: string
+  }) => {
+    if (response.message) {
+      toast(response.message)
+    } else if (response.error) {
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
+      }
+    } else {
+      // user is signed in automatically
+      toast.success('Welcome!')
     }
   }
 
@@ -7288,6 +7324,7 @@ const SignupPage = () => {
                     </div>
                   </Form>
                 )}
+
                 {/*
                  * OAuth signup buttons. Delete the ones for providers you
                  * haven't configured in \`cedar setup auth dbAuth --oauth\`.
