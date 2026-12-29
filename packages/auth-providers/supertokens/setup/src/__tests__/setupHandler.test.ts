@@ -47,7 +47,7 @@ describe('addRoutingLogic', () => {
         `
 import { Router, Route } from '@cedarjs/router'
 
-import { useAuth } from './auth'
+import { useAuth } from './auth.js'
 
 const Routes = () => {
   return (
@@ -71,7 +71,7 @@ export default Routes
 
       import { Router, Route } from '@cedarjs/router'
 
-      import { useAuth, PreBuiltUI } from './auth'
+      import { useAuth, PreBuiltUI } from './auth.js'
 
       const Routes = () => {
         if (canHandleRoute(PreBuiltUI)) {

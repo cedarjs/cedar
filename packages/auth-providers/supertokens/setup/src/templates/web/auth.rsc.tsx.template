@@ -15,8 +15,6 @@ import { isBrowser } from '@cedarjs/prerender/browserUtils'
 const websiteDomain =
   process.env.SUPERTOKENS_WEBSITE_DOMAIN || 'http://localhost:8910'
 const apiDomain = process.env.SUPERTOKENS_API_DOMAIN || websiteDomain
-const apiGatewayPath =
-  process.env.SUPERTOKENS_API_GATEWAY_PATH || '/.redwood/functions'
 
 const superTokensClient = {
   sessionRecipe: Session,
@@ -28,10 +26,11 @@ export const PreBuiltUI = [ThirdPartyEmailPasswordPreBuiltUI]
 isBrowser &&
   SuperTokens.init({
     appInfo: {
-      appName: process.env.SUPERTOKENS_APP_NAME,
+      appName: process.env.SUPERTOKENS_APP_NAME || '',
       apiDomain,
       websiteDomain,
-      apiGatewayPath,
+      apiGatewayPath:
+        process.env.SUPERTOKENS_API_GATEWAY_PATH || window.RWJS_API_URL,
       websiteBasePath: '/auth',
       apiBasePath: '/auth',
     },
