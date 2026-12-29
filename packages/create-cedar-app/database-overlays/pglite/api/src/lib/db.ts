@@ -19,7 +19,7 @@ if (!process.env.DATABASE_URL) {
 const connectionString = process.env.DATABASE_URL
 
 const pgliteWorker = new Worker(
-  path.join(getPaths().api.base, 'pglite-server.mjs'),
+  path.join(getPaths().api.base, 'db', 'pglite-server.mjs'),
   { workerData: { databaseUrl: connectionString } },
 )
 

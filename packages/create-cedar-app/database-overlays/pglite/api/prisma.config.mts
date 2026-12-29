@@ -58,9 +58,12 @@ async function startPgliteWorker(workerData: {
   databaseUrl: string
   inMemory?: boolean
 }): Promise<string> {
-  const worker = new Worker(new URL('./pglite-server.mjs', import.meta.url), {
-    workerData,
-  })
+  const worker = new Worker(
+    new URL('./db/pglite-server.mjs', import.meta.url),
+    {
+      workerData,
+    },
+  )
 
   const [address] = await once(worker, 'message')
 

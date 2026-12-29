@@ -1,5 +1,6 @@
 // Runs PGlite, and a server that lets Prisma connect to it, in the worker thread
-// that `prisma.config.mts` and `src/lib/db.ts` start
+// that `prisma.config.mts` and `src/lib/db.ts` start. It's in `api/db` because
+// that directory is included when the app is deployed
 
 import fs from 'node:fs'
 import path from 'node:path'
@@ -16,7 +17,7 @@ const databaseName = url.pathname.slice(1)
 // That keeps the test database separate from the development database
 const dataDir = workerData.inMemory
   ? undefined
-  : path.join(import.meta.dirname, 'db', 'pglite-data', databaseName)
+  : path.join(import.meta.dirname, 'pglite-data', databaseName)
 
 if (dataDir) {
   fs.mkdirSync(dataDir, { recursive: true })
