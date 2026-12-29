@@ -681,10 +681,16 @@ describe('emailLink.findUser', () => {
   })
 
   it('logs in the user that the address belongs to', async () => {
+    options.login.secondFactor = { isRequired: () => true, verify: () => true }
+
     const token = await getLink('Ada@Backup.example')
     expect(emails).toEqual([{ email: 'ada@backup.example', token }])
 
-    const { body, cookie } = await useLink(token)
+    const pending = await useLink(token)
+    const { body, cookie } = await send(
+      { method: 'secondFactorLogin', secondFactorCode: '123456' },
+      pending.cookie,
+    )
     expect(body).toMatchObject({ email: 'ada@example.com' })
     expect(isIdentityConfirmed(requestWith(cookie), 'session')).toBe(true)
     // The link wasn't sent to the address in `authFields.username`

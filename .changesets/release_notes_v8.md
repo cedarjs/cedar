@@ -1060,7 +1060,8 @@ await logIn({ emailLinkToken: token })
   [another address](https://cedarjs.com/docs/auth/dbauth#backup-addresses) that you
   have saved for them, like a backup address.
 - `login.handler()` gets a second argument, and `signup.handler()` a new field, with
-  `emailConfirmed`. It's `true` when the user has used a link.
+  `emailConfirmed`. It's `true` when the user has used a link that was sent to the
+  address they have as their username.
 
 ## Two-factor login in dbAuth
 
