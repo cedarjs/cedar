@@ -9,6 +9,16 @@ test('Loads Cell stories', async ({ page }: PlaywrightTestArgs) => {
 
   // Click text=BlogPostCell
   await page.locator('text=/\\bBlogPostCell\\b/').click()
+
+  // Wait for the docs page to render before selecting a story. Storybook 8 can
+  // leave the preview blank if several selections are made while it's starting.
+  // See https://github.com/storybookjs/storybook/issues/36631
+  await expect(
+    page
+      .frameLocator('#storybook-preview-iframe')
+      .getByRole('heading', { name: 'BlogPostCell' }),
+  ).toBeVisible({ timeout: 15_000 })
+
   await page.getByRole('link', { name: 'Loading' }).click()
 
   await expect(page).toHaveURL(
@@ -17,9 +27,7 @@ test('Loads Cell stories', async ({ page }: PlaywrightTestArgs) => {
 
   await expect(
     page.frameLocator('#storybook-preview-iframe').locator('body'),
-  ).toContainText('Loading...', {
-    timeout: 15_000,
-  })
+  ).toContainText('Loading...')
 
   // Click text=Failure
   await page.locator('text=Failure').click()
