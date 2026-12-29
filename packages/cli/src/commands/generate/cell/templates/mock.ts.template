@@ -2,6 +2,7 @@
 export const standard = (/* vars, { ctx, req } */) => ({
   ${camelName}: {
     __typename: "${typeName}" as const,
-    ${idName}: ${mockIdValues[0]}
+    ${idName}: ${mockIdValues[0]},
+    ${mockFields}
     }
   })

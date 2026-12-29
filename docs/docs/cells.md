@@ -29,6 +29,24 @@ This creates a directory named `<name>Cell` in `web/src/components` with four fi
 | `<name>Cell.stories.js` | Storybook stories for each state of the Cell            |
 | `<name>Cell.mock.js`    | Mock data for both the Jest tests and Storybook stories |
 
+### Which query the Cell uses
+
+If `<name>` is one of the models in your `schema.prisma`, the Cell queries that model. So does a Cell whose name ends with the name of a model. For example, with a `User` model, `yarn cedar generate cell EditUser` gives you a Cell with this query:
+
+```graphql
+query FindEditUserQuery($id: Int!) {
+  editUser: user(id: $id) {
+    id
+  }
+}
+```
+
+If your GraphQL schema already has a query with the same name as the Cell, like `editUser` in this example, the Cell uses that query.
+
+The mock data has values for the model's fields, except relations and sensitive fields like `hashedPassword`, so the mock keeps working when you add more of the model's fields to the query.
+
+When there's no matching model or query, you need to change the query in the Cell yourself. Cedar can't generate types for the web side until every query is in your GraphQL schema.
+
 ### Single Item Cell vs List Cell
 
 Sometimes you want a Cell that renders a single item and other times you want a Cell that renders a list.
@@ -44,7 +62,7 @@ yarn cedar generate cell equipment --list
 
 ## Cells in-depth
 
-Cells exports five constants: `QUERY`, `Loading` , `Empty` , `Failure` and `Success`. The root query in `QUERY` is the same as `<name>` so that, if you're generating a cell based on a model in your `schema.prisma`, you can get something out of the database right away. But there's a good chance you won't generate your Cell this way, so if you need to, make sure to change the root query. See the [Cells](tutorial/chapter2/cells.md#our-first-cell) section of the Tutorial for a great example of this.
+Cells exports five constants: `QUERY`, `Loading` , `Empty` , `Failure` and `Success`. If `<name>` matches a model in your `schema.prisma`, the root query in `QUERY` gets something out of the database right away. Otherwise, make sure to change the root query. See the [Cells](tutorial/chapter2/cells.md#our-first-cell) section of the Tutorial for a great example of this.
 
 ## Usage
 

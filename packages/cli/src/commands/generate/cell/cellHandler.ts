@@ -1,13 +1,10 @@
-import pascalcase from 'pascalcase'
-
 import { formatCedarCommand } from '@cedarjs/cli-helpers/packageManager/display'
 import { generate as generateTypes } from '@cedarjs/internal/dist/generate/generate'
-import { isPlural, singularize } from '@cedarjs/utils/cedarPluralize'
+import { isPlural } from '@cedarjs/utils/cedarPluralize'
 
 import { nameVariants, transformTSToJSMap } from '../../../lib/index.js'
 import { isWordPluralizable } from '../../../lib/pluralHelpers.js'
 import { addFunctionToRollback } from '../../../lib/rollback.js'
-import { getSchema } from '../../../lib/schemaHelpers.js'
 import { forcePluralizeWord, removeGeneratorName } from '../helpers.js'
 import {
   createHandler,
@@ -17,8 +14,11 @@ import type { TypescriptHandlerArgv } from '../yargsHandlerHelpers.js'
 
 import {
   checkProjectForQueryField,
+  findModel,
+  findTrailingModel,
   getIdName,
   getIdType,
+  getMockFields,
   operationNameIsUnique,
   uniqueOperationName,
 } from './utils/utils.js'
@@ -35,6 +35,43 @@ type CellArgv = TypescriptHandlerArgv & {
   fragment?: string
 }
 
+/**
+ * Works out which model a Cell shows, and which field on the `Query` type its
+ * query should select.
+ *
+ * The model is the one with the same name as the Cell, or else the one whose
+ * name the Cell's name ends with, like `Quest` for `EditQuest`. The query field
+ * has the same name as the Cell, unless only the model has a query.
+ */
+const resolveCellQuery = async (name: string, list = false) => {
+  const singularOrPluralName = removeGeneratorName(name, 'cell')
+  const isListCell =
+    list ||
+    (isWordPluralizable(singularOrPluralName) && isPlural(singularOrPluralName))
+  const toQueryName = (word: string) =>
+    isListCell ? forcePluralizeWord(word) : word
+
+  const cellName = toQueryName(singularOrPluralName)
+  let queryField = nameVariants(cellName).camelName
+  let model = await findModel(singularOrPluralName)
+
+  if (!model) {
+    model = await findTrailingModel(singularOrPluralName)
+
+    if (model && !(await checkProjectForQueryField(queryField))) {
+      queryField = nameVariants(toQueryName(model.name)).camelName
+    }
+  }
+
+  return {
+    cellName,
+    typeName: model?.name ?? singularOrPluralName,
+    isListCell,
+    model,
+    queryField,
+  }
+}
+
 export const files = async ({
   name,
   typescript = false,
@@ -47,14 +84,6 @@ export const files = async ({
   isEmpty = false,
   fragment = '',
 }: CellArgv): Promise<Record<string, string>> => {
-  let cellName = removeGeneratorName(name, 'cell')
-  let idName: string | undefined = 'id'
-  let idType: string | undefined
-  let mockIdValues: (number | string)[] = [42, 43, 44]
-  let templateNameSuffix = ''
-  let typeName = cellName
-  // Create a unique operation name.
-
   if (fragment) {
     if (list) {
       throw new Error(
@@ -73,42 +102,24 @@ export const files = async ({
     }
   }
 
-  const shouldGenerateList =
-    !fragment &&
-    ((isWordPluralizable(cellName) ? isPlural(cellName) : list) || list)
-
-  // needed for the singular cell GQL query find by id case
-  if (!fragment) {
-    try {
-      // todo should pull from graphql schema rather than prisma!
-      const model = await getSchema(pascalcase(singularize(cellName)))
-
-      if (!model || !('fields' in model)) {
-        throw new Error(`No schema definition found for \`${cellName}\``)
+  const { cellName, typeName, isListCell, model, queryField } = fragment
+    ? {
+        cellName: removeGeneratorName(name, 'cell'),
+        typeName: nameVariants(fragment).pascalName,
+        isListCell: false,
+        model: await findModel(fragment),
+        queryField: undefined,
       }
+    : await resolveCellQuery(name, list)
 
-      idName = getIdName(model)
-      idType = getIdType(model)
-      typeName = model.name
-      mockIdValues =
-        idType === 'String'
-          ? mockIdValues.map((value) => `'${value}'`)
-          : mockIdValues
-    } catch {
-      // Eat error so that the destroy cell generator doesn't raise an error
-      // when trying to find prisma query engine in test runs.
+  const idName = (model && getIdName(model)) ?? 'id'
+  const idType = (model && getIdType(model)) ?? 'Int'
+  const mockIdValues =
+    idType === 'String' ? ["'42'", "'43'", "'44'"] : [42, 43, 44]
+  const mockFields = getMockFields(model)
+  const templateNameSuffix = isListCell ? 'List' : ''
 
-      // Assume id will be Int, otherwise generated cell will keep throwing
-      idType = 'Int'
-    }
-  }
-
-  if (shouldGenerateList) {
-    cellName = forcePluralizeWord(cellName)
-    templateNameSuffix = 'List'
-    // override operationName so that its find_operationName
-  }
-
+  // Every query needs a unique operation name
   let operationName: string | undefined = query
   let fragmentName: string | undefined
   let fragmentOnType: string | undefined
@@ -120,7 +131,7 @@ export const files = async ({
     // (see getFragmentPropName in createFragmentCell.tsx). The prop is derived
     // from `fragmentOnType` the same way here. `nameVariants().camelName` can
     // differ from that, e.g. `foo2D` for the type `Foo2d`
-    fragmentOnType = nameVariants(fragment).pascalName
+    fragmentOnType = typeName
     fragmentPropName =
       fragmentOnType.charAt(0).toLowerCase() + fragmentOnType.slice(1)
     fragmentName = `${nameVariants(cellName).pascalName}CellFragment`
@@ -133,7 +144,7 @@ export const files = async ({
     }
   } else {
     operationName = await uniqueOperationName(cellName, {
-      list: shouldGenerateList,
+      list: isListCell,
     })
   }
 
@@ -151,12 +162,14 @@ export const files = async ({
       ? {
           fragmentName,
           fragmentOnType,
+          idName,
           camelName: fragmentPropName,
           afterQuery,
           isEmpty,
         }
       : {
           operationName,
+          queryField,
           idName,
           idType,
           beforeQuery,
@@ -175,8 +188,8 @@ export const files = async ({
     templateVars: fragment
       ? { camelName: fragmentPropName }
       : {
-          idName: shouldGenerateList ? undefined : idName,
-          mockIdValues: shouldGenerateList ? undefined : mockIdValues,
+          idName: isListCell ? undefined : idName,
+          mockIdValues: isListCell ? undefined : mockIdValues,
         },
   })
 
@@ -202,12 +215,14 @@ export const files = async ({
       ? {
           idName,
           mockIdValues,
-          typeName: fragmentOnType,
+          mockFields,
+          typeName,
           camelName: fragmentPropName,
         }
       : {
           idName,
           mockIdValues,
+          mockFields,
           typeName,
         },
   })
@@ -229,47 +244,66 @@ export const files = async ({
   return transformTSToJSMap(files, typescript)
 }
 
+const skippedTypesMessage = (
+  cellName: string,
+  queryField: string,
+  modelName: string | undefined,
+) => {
+  const reason =
+    `Skipping type generation: "${queryField}" isn't a query in your GraphQL ` +
+    'schema.'
+
+  if (modelName) {
+    const command = formatCedarCommand(['generate', 'sdl', modelName])
+
+    return `${reason} To add it, run '${command}'.`
+  }
+
+  return (
+    `${reason} Change the query in ${nameVariants(cellName).pascalName}Cell ` +
+    'to one that is. Types for the web side can only be generated when all ' +
+    'queries are in the schema.'
+  )
+}
+
+type GenerateTypesArgv = Pick<CellArgv, 'name' | 'list' | 'fragment'>
+
+export const generateTypesTask = async (
+  { name, list, fragment }: GenerateTypesArgv,
+  task: { skip: (msg: string) => void },
+) => {
+  // Fragment cells aren't backed by a query field on the Query type, so
+  // there's no SDL field to check for - always generate types.
+  if (!fragment) {
+    const { cellName, model, queryField } = await resolveCellQuery(name, list)
+
+    if (!(await checkProjectForQueryField(queryField))) {
+      task.skip(skippedTypesMessage(cellName, queryField, model?.name))
+      return
+    }
+  }
+
+  const { errors } = await generateTypes()
+
+  for (const { message, error } of errors) {
+    console.error(message)
+    console.log()
+    console.error(error)
+    console.log()
+  }
+
+  addFunctionToRollback(generateTypes, true)
+}
+
 export const handler = createHandler({
   componentName: 'cell',
   filesFn: files,
-  includeAdditionalTasks: ({
-    name: cellName,
-    fragment,
-  }: {
-    name: string
-    fragment?: string
-  }) => {
+  includeAdditionalTasks: (argv: GenerateTypesArgv) => {
     return [
       {
         title: `Generating types ...`,
-        task: async (_ctx: unknown, task: { skip: (msg: string) => void }) => {
-          const queryFieldName = nameVariants(
-            removeGeneratorName(cellName, 'cell'),
-          ).camelName
-          // Fragment cells aren't backed by a query field on the Query type,
-          // so there's no SDL field to check for - always generate types.
-          const projectHasSdl =
-            Boolean(fragment) ||
-            (await checkProjectForQueryField(queryFieldName))
-
-          if (projectHasSdl) {
-            const { errors } = await generateTypes()
-
-            for (const { message, error } of errors) {
-              console.error(message)
-              console.log()
-              console.error(error)
-              console.log()
-            }
-
-            addFunctionToRollback(generateTypes, true)
-          } else {
-            task.skip(
-              'Skipping type generation: no SDL defined for ' +
-                `"${queryFieldName}". To generate types, run ` +
-                `'${formatCedarCommand(['generate', 'sdl', queryFieldName])}'.`,
-            )
-          }
+        task: (_ctx: unknown, task: { skip: (msg: string) => void }) => {
+          return generateTypesTask(argv, task)
         },
       },
     ]

@@ -13,7 +13,7 @@ export const QUERY: TypedDocumentNode<
   ${operationName}Variables
 > = gql`
   query ${operationName} {
-    ${camelName} {
+    ${camelName}<% if (queryField !== camelName) { %>: ${queryField}<% } %> {
       ${idName}
     }
   }

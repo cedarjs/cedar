@@ -16,7 +16,7 @@ export const QUERY: TypedDocumentNode<
   ${operationName}Variables
 > = gql`
   query ${operationName}($id: ${idType}!) {
-    ${camelName}: ${camelName}(${idName}: $id) {
+    ${camelName}: ${queryField}(${idName}: $id) {
       ${idName}
     }
   }

@@ -1,11 +1,31 @@
 globalThis.__dirname = __dirname
+import fs from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 
-import { vi, describe, it, expect, test, beforeAll } from 'vitest'
+import {
+  vi,
+  describe,
+  it,
+  expect,
+  test,
+  beforeAll,
+  beforeEach,
+  afterEach,
+} from 'vitest'
 
 // Load mocks
 import '../../../../lib/test'
 import * as cellHandler from '../cellHandler.js'
+import * as cellUtils from '../utils/utils.js'
+
+const projectQueryFields = vi.hoisted((): string[] => [])
+
+vi.mock('@cedarjs/internal/dist/gql', () => {
+  return {
+    listQueryTypeFieldsInProject: async () => projectQueryFields,
+  }
+})
 
 vi.mock('@cedarjs/structure', () => {
   return {
@@ -916,6 +936,227 @@ describe('Fragment cells', () => {
         query: 'FindAuthorBio',
       }),
     ).rejects.toThrow('--query flag cannot be combined with --fragment')
+  })
+})
+
+describe('Cells with a name that ends with the name of a model', () => {
+  afterEach(() => {
+    projectQueryFields.length = 0
+  })
+
+  const getFiles = async (name: string, list = false) => {
+    const files = await cellHandler.files({
+      name,
+      list,
+      typescript: true,
+      tests: true,
+      stories: false,
+    })
+    const findFile = (suffix: string) =>
+      Object.entries(files).find(([file]) => file.endsWith(suffix))?.[1]
+
+    return {
+      cell: findFile('Cell.tsx'),
+      test: findFile('Cell.test.tsx'),
+      mock: findFile('Cell.mock.ts'),
+    }
+  }
+
+  test('queries the model, with the id type of the model', async () => {
+    const { cell, test, mock } = await getFiles('EditAddress')
+
+    expect(cell).toContain('query FindEditAddressQuery($id: String!)')
+    expect(cell).toContain('editAddress: address(id: $id) {')
+    expect(test).toContain(
+      "<Success id={'42'} editAddress={standard().editAddress} />",
+    )
+    expect(mock).toContain("__typename: 'Address' as const")
+    expect(mock).toContain("id: '42'")
+    expect(mock).toContain("street: 'String'")
+  })
+
+  test('queries all rows of the model in list cells', async () => {
+    const { cell, mock } = await getFiles('LatestAddresses')
+
+    expect(cell).toContain('latestAddresses: addresses {')
+    expect(mock).toContain("__typename: 'Address' as const")
+  })
+
+  test('supports the list flag', async () => {
+    const { cell } = await getFiles('LatestAddress', true)
+
+    expect(cell).toContain('latestAddresses: addresses {')
+  })
+
+  test('picks the model with the longest name', async () => {
+    const { cell } = await getFiles('edit-user-profile')
+
+    expect(cell).toContain('editUserProfile: userProfile(id: $id) {')
+  })
+
+  test('uses the query with the same name as the cell if there is one', async () => {
+    projectQueryFields.push('homeAddress')
+
+    const { cell, mock } = await getFiles('HomeAddress')
+
+    expect(cell).toContain('homeAddress: homeAddress(id: $id) {')
+    expect(mock).toContain("__typename: 'Address' as const")
+  })
+
+  test('only matches whole words', async () => {
+    const { cell } = await getFiles('Superuser')
+
+    expect(cell).toContain('superuser: superuser(id: $id) {')
+  })
+})
+
+describe('the message when types are not generated', () => {
+  const getSkipMessage = async (name: string) => {
+    const task = { skip: vi.fn() }
+
+    await cellHandler.generateTypesTask({ name }, task)
+
+    return task.skip.mock.calls[0]?.[0]
+  }
+
+  test('suggests generating the SDL for the model', async () => {
+    expect(await getSkipMessage('EditAddress')).toMatch(
+      /"address" isn't a query .* run 'yarn cedar generate sdl Address'/,
+    )
+  })
+
+  test('says to change the query when there is no model', async () => {
+    const message = await getSkipMessage('Dashboard')
+
+    expect(message).toMatch(/"dashboard" isn't a query .* in DashboardCell/)
+    expect(message).not.toContain('generate sdl')
+  })
+})
+
+describe('Fragment cells for models with a string id', () => {
+  test('uses the id type and the fields of the model in the mock', async () => {
+    const files = await cellHandler.files({
+      name: 'AddressCard',
+      typescript: true,
+      tests: true,
+      stories: false,
+      fragment: 'Address',
+    })
+    const mock = Object.entries(files).find(([file]) =>
+      file.endsWith('.mock.ts'),
+    )?.[1]
+
+    expect(mock).toContain("id: '42'")
+    expect(mock).toContain("street: 'String'")
+  })
+
+  test('selects the id field of the model', async () => {
+    const files = await cellHandler.files({
+      name: 'CustomIdFieldCard',
+      typescript: true,
+      tests: false,
+      stories: false,
+      fragment: 'CustomIdField',
+    })
+
+    expect(Object.values(files)[0]).toMatch(/on CustomIdField {\s+uuid\s+}/)
+  })
+})
+
+describe('getMockFields', () => {
+  const field = {
+    name: 'field',
+    type: 'String',
+    kind: 'scalar',
+    isId: false,
+    isList: false,
+  }
+
+  let projectDir: string
+
+  beforeEach(() => {
+    projectDir = fs.mkdtempSync(path.join(os.tmpdir(), 'cedar-cell-test-'))
+    fs.writeFileSync(path.join(projectDir, 'cedar.toml'), '')
+    vi.stubEnv('CEDAR_CWD', projectDir)
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    fs.rmSync(projectDir, { recursive: true })
+  })
+
+  test('has a value for every kind of field in the generated SDL', () => {
+    const mockFields = cellUtils.getMockFields({
+      name: 'Everything',
+      fields: [
+        { ...field, name: 'id', isId: true },
+        { ...field, name: 'title' },
+        { ...field, name: 'contactEmail' },
+        { ...field, name: 'done', type: 'Boolean' },
+        { ...field, name: 'count', type: 'Int' },
+        { ...field, name: 'bigCount', type: 'BigInt' },
+        { ...field, name: 'ratio', type: 'Float' },
+        { ...field, name: 'price', type: 'Decimal' },
+        { ...field, name: 'createdAt', type: 'DateTime' },
+        { ...field, name: 'settings', type: 'Json' },
+        { ...field, name: 'tags', isList: true },
+        {
+          ...field,
+          name: 'color',
+          type: 'Color',
+          kind: 'enum',
+          enumValues: [{ name: 'RED' }, { name: 'BLUE' }],
+        },
+      ],
+    })
+
+    expect(mockFields.split('\n').filter(Boolean)).toEqual([
+      "title: 'String',",
+      "contactEmail: 'foo@bar.com',",
+      'done: true,',
+      'count: 1,',
+      'bigCount: 1,',
+      'ratio: 1.5,',
+      'price: 1.5,',
+      "createdAt: '2026-01-01T12:00:00.000Z',",
+      "settings: { foo: 'bar' },",
+      "tags: ['String'],",
+      "color: 'RED' as const,",
+    ])
+  })
+
+  test('has Date values when the web side parses DateTime', () => {
+    fs.writeFileSync(
+      path.join(projectDir, 'cedar.toml'),
+      '[graphql.parsedScalars]\n  DateTime = "Date"\n',
+    )
+
+    const mockFields = cellUtils.getMockFields({
+      name: 'Post',
+      fields: [{ ...field, name: 'createdAt', type: 'DateTime' }],
+    })
+
+    expect(mockFields).toBe(
+      "createdAt: new Date('2026-01-01T12:00:00.000Z'),\n",
+    )
+  })
+
+  test('leaves out relations and sensitive fields', () => {
+    const mockFields = cellUtils.getMockFields({
+      name: 'User',
+      fields: [
+        { ...field, name: 'name' },
+        { ...field, name: 'hashedPassword' },
+        { ...field, name: 'salt' },
+        { ...field, name: 'posts', type: 'Post', kind: 'object', isList: true },
+      ],
+    })
+
+    expect(mockFields).toBe("name: 'String',\n")
+  })
+
+  test('is empty without a model', () => {
+    expect(cellUtils.getMockFields(undefined)).toBe('')
   })
 })
 
