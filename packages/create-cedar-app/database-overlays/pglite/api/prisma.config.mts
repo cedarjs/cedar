@@ -56,6 +56,9 @@ async function startPglite(databaseUrl: string | undefined) {
       db: pglite,
       port,
       host: url.hostname,
+      // The default is 1, but Prisma opens several connections. 100 is also
+      // PostgreSQL's default
+      maxConnections: 100,
     })
 
     await pgliteServer.start()
