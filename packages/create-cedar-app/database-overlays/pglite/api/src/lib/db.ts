@@ -17,16 +17,11 @@ if (!process.env.DATABASE_URL) {
 }
 
 const connectionString = process.env.DATABASE_URL
-const url = new URL(connectionString)
-const apiDir = getPaths().api.base
 
-const pgliteWorker = new Worker(path.join(apiDir, 'pglite-server.mjs'), {
-  workerData: {
-    dataDir: path.join(apiDir, 'db', 'pglite-data'),
-    port: parseInt(url.port, 10),
-    host: url.hostname,
-  },
-})
+const pgliteWorker = new Worker(
+  path.join(getPaths().api.base, 'pglite-server.mjs'),
+  { workerData: { databaseUrl: connectionString } },
+)
 
 await once(pgliteWorker, 'message')
 

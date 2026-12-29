@@ -1,6 +1,5 @@
 import { once } from 'node:events'
 import net from 'node:net'
-import path from 'node:path'
 import { Worker } from 'node:worker_threads'
 
 import { defineConfig, env } from 'prisma/config'
@@ -43,9 +42,8 @@ function commandNeedsDatabase() {
 
 /** Starts PGlite in a worker thread. Returns the host and port it listens on */
 async function startPgliteWorker(workerData: {
-  dataDir?: string
-  port: number
-  host: string
+  databaseUrl: string
+  inMemory?: boolean
 }): Promise<string> {
   const worker = new Worker(new URL('./pglite-server.mjs', import.meta.url), {
     workerData,
@@ -66,7 +64,10 @@ async function startPgliteWorker(workerData: {
  * database needs a PGlite of its own. It's kept in memory, on any free port.
  */
 async function startShadowDatabase() {
-  const address = await startPgliteWorker({ port: 0, host: '127.0.0.1' })
+  const address = await startPgliteWorker({
+    databaseUrl: 'postgresql://127.0.0.1:0/shadow',
+    inMemory: true,
+  })
 
   return `postgresql://postgres:postgres@${address}/shadow`
 }
@@ -95,11 +96,7 @@ async function startPglite(databaseUrl: string | undefined) {
       return
     }
 
-    await startPgliteWorker({
-      dataDir: path.join(import.meta.dirname, 'db', 'pglite-data'),
-      port,
-      host: url.hostname,
-    })
+    await startPgliteWorker({ databaseUrl })
   } catch (error) {
     console.error('Failed to start PGlite server:', error)
   }
