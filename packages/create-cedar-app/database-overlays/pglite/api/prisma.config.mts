@@ -1,12 +1,9 @@
+import { once } from 'node:events'
 import net from 'node:net'
 import path from 'node:path'
+import { Worker } from 'node:worker_threads'
 
-import { PGlite } from '@electric-sql/pglite'
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 import { defineConfig, env } from 'prisma/config'
-
-let pglite: PGlite | null = null
-let pgliteServer: PGLiteSocketServer | null = null
 
 async function isPortInUse(port: number, host: string): Promise<boolean> {
   return new Promise((resolve) => {
@@ -29,11 +26,22 @@ async function isPortInUse(port: number, host: string): Promise<boolean> {
   })
 }
 
-async function startPglite(databaseUrl: string | undefined) {
-  if (pglite || pgliteServer) {
-    return
-  }
+/**
+ * This config is also loaded by Cedar, and by Prisma commands like `generate`,
+ * that don't use the database. `prisma db seed` runs the seed script, where
+ * `api/src/lib/db.ts` starts its own server.
+ */
+function commandNeedsDatabase() {
+  const [command, subcommand] = process.argv.slice(2)
 
+  return (
+    command === 'migrate' ||
+    command === 'studio' ||
+    (command === 'db' && subcommand !== 'seed')
+  )
+}
+
+async function startPglite(databaseUrl: string | undefined) {
   if (!databaseUrl) {
     console.error('DATABASE_URL environment variable is not set')
     return
@@ -49,23 +57,21 @@ async function startPglite(databaseUrl: string | undefined) {
       return
     }
 
-    const pgDataDir = path.join(import.meta.dirname, 'db', 'pglite-data')
-
-    pglite = await PGlite.create(pgDataDir)
-    pgliteServer = new PGLiteSocketServer({
-      db: pglite,
-      port,
-      host: url.hostname,
-      // The default is 1, but Prisma opens several connections. 100 is also
-      // PostgreSQL's default
-      maxConnections: 100,
+    const worker = new Worker(new URL('./pglite-server.mjs', import.meta.url), {
+      workerData: {
+        dataDir: path.join(import.meta.dirname, 'db', 'pglite-data'),
+        port,
+        host: url.hostname,
+      },
     })
 
-    await pgliteServer.start()
+    await once(worker, 'message')
+
+    // Lets the process exit when Prisma is done, even though PGlite is still
+    // running
+    worker.unref()
   } catch (error) {
     console.error('Failed to start PGlite server:', error)
-    pglite = null
-    pgliteServer = null
   }
 }
 
@@ -80,6 +86,8 @@ const config = defineConfig({
   },
 })
 
-await startPglite(config.datasource?.url)
+if (commandNeedsDatabase()) {
+  await startPglite(config.datasource?.url)
+}
 
 export default config
