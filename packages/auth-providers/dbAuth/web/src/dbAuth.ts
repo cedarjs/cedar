@@ -6,7 +6,7 @@ import {
 
 import { toErrorCode } from './errorCode.js'
 import type { DbAuthErrorCode } from './errorCode.js'
-import type { WebAuthnClientType } from './webAuthn.js'
+import type { PasskeyClientType } from './passkeys.js'
 
 export type { DbAuthErrorCode } from './errorCode.js'
 
@@ -36,16 +36,16 @@ export interface LoginAttributes {
 }
 
 /** Log in with a passkey. The user picks which one, so there's no username */
-export interface WebAuthnLoginAttributes {
-  webAuthn: true
+export interface PasskeyLoginAttributes {
+  passkey: true
 }
 
 /**
  * Log in with a passkey that the user picks in the browser's autofill. The login
  * is pending until they do, and it rejects if that can't happen
  */
-export interface WebAuthnAutofillLoginAttributes {
-  webAuthn: 'autofill'
+export interface PasskeyAutofillLoginAttributes {
+  passkey: 'autofill'
   /** Stops offering passkeys when it's aborted */
   signal?: AbortSignal
 }
@@ -73,16 +73,16 @@ export interface ChangePasswordAttributes {
 export type SignupAttributes = Record<string, unknown> & LoginAttributes
 
 /** Sign up with a passkey. The user doesn't get a password */
-export type WebAuthnSignupAttributes = Record<string, unknown> & {
+export type PasskeySignupAttributes = Record<string, unknown> & {
   username: string
-  webAuthn: true
+  passkey: true
 }
 
 const TOKEN_CACHE_TIME = 5000
 const MIDDLEWARE_URL = '/middleware/dbauth'
 
 // Checks the value and not the class, because importing the class would add the
-// WebAuthn client to the bundles of apps that don't use it
+// passkey client to the bundles of apps that don't use it
 function toErrorResponse(e: unknown): DbAuthResponse {
   return {
     error: e instanceof Error ? e.message : String(e),
@@ -98,10 +98,10 @@ function isEmailLinkLogin(
   return 'emailLinkToken' in attributes
 }
 
-function isWebAuthnSignup(
-  attributes: SignupAttributes | WebAuthnSignupAttributes,
-): attributes is WebAuthnSignupAttributes {
-  return attributes.webAuthn === true
+function isPasskeySignup(
+  attributes: SignupAttributes | PasskeySignupAttributes,
+): attributes is PasskeySignupAttributes {
+  return attributes.passkey === true
 }
 
 // This is the middleware-edition auth function
@@ -135,7 +135,7 @@ export function createAuth(
 }
 
 export interface DbAuthClientArgs {
-  webAuthn?: InstanceType<WebAuthnClientType>
+  passkeys?: InstanceType<PasskeyClientType>
   dbAuthUrl?: string
   fetchConfig?: {
     credentials?: 'include' | 'same-origin'
@@ -144,7 +144,7 @@ export interface DbAuthClientArgs {
 }
 
 export function createDbAuthClient({
-  webAuthn,
+  passkeys,
   dbAuthUrl,
   fetchConfig,
   middleware = RWJS_ENV.RWJS_EXP_STREAMING_SSR,
@@ -153,7 +153,7 @@ export function createDbAuthClient({
   // Passkey requests have to go to the same place as the other requests. The
   // browser only sends the session cookie to the host that set it, and the
   // middleware is on the web side's host
-  webAuthn?.setAuthApiUrl(
+  passkeys?.setAuthApiUrl(
     dbAuthUrl || (middleware ? MIDDLEWARE_URL : undefined),
   )
 
@@ -192,10 +192,10 @@ export function createDbAuthClient({
     getTokenPromise = null
   }
 
-  // The WebAuthn client makes its own requests. Without this, a passkey login
+  // The passkey client makes its own requests. Without this, a passkey login
   // right after the page has loaded would look like it failed, because the
   // cached token says that nobody is logged in
-  webAuthn?.setOnAuthenticated(resetTokenCache)
+  passkeys?.setOnAuthenticated(resetTokenCache)
 
   const changePassword = async (
     attributes: ChangePasswordAttributes,
@@ -271,28 +271,28 @@ export function createDbAuthClient({
     return cachedToken
   }
 
-  const webAuthnLogin = async (
-    attributes: WebAuthnLoginAttributes | WebAuthnAutofillLoginAttributes,
+  const passkeyLogin = async (
+    attributes: PasskeyLoginAttributes | PasskeyAutofillLoginAttributes,
   ): Promise<DbAuthResponse> => {
-    if (!webAuthn) {
+    if (!passkeys) {
       throw new Error(
-        'To log in with a passkey you have to pass a `WebAuthnClient` as ' +
-          '`webAuthn` to `createDbAuthClient()`',
+        'To log in with a passkey you have to pass a `PasskeyClient` as ' +
+          '`passkeys` to `createDbAuthClient()`',
       )
     }
 
     // Errors are returned, like they are for a login with a password
     try {
-      if (attributes.webAuthn === 'autofill') {
-        await webAuthn.authenticateWithAutofill({ signal: attributes.signal })
+      if (attributes.passkey === 'autofill') {
+        await passkeys.authenticateWithAutofill({ signal: attributes.signal })
       } else {
-        await webAuthn.authenticate()
+        await passkeys.authenticate()
       }
 
       return {}
     } catch (e) {
       // The user hasn't tried to log in, so there is no result to return
-      if (e instanceof Error && e.name === 'WebAuthnAutofillError') {
+      if (e instanceof Error && e.name === 'PasskeyAutofillError') {
         throw e
       }
 
@@ -303,16 +303,16 @@ export function createDbAuthClient({
   const login = async (
     attributes:
       | LoginAttributes
-      | WebAuthnLoginAttributes
-      | WebAuthnAutofillLoginAttributes
+      | PasskeyLoginAttributes
+      | PasskeyAutofillLoginAttributes
       | EmailLinkLoginAttributes,
   ): Promise<DbAuthResponse> => {
     let body
 
     if (isEmailLinkLogin(attributes)) {
       body = { ...attributes, method: 'emailLinkLogin' }
-    } else if ('webAuthn' in attributes) {
-      return webAuthnLogin(attributes)
+    } else if ('passkey' in attributes) {
+      return passkeyLogin(attributes)
     } else {
       const { username, password } = attributes
       body = { username, password, method: 'login' }
@@ -351,30 +351,30 @@ export function createDbAuthClient({
     return response.json()
   }
 
-  const webAuthnSignup = async ({
-    webAuthn: _webAuthn,
+  const passkeySignup = async ({
+    passkey: _passkey,
     ...attributes
-  }: WebAuthnSignupAttributes): Promise<DbAuthResponse> => {
-    if (!webAuthn) {
+  }: PasskeySignupAttributes): Promise<DbAuthResponse> => {
+    if (!passkeys) {
       throw new Error(
-        'To sign up with a passkey you have to pass a `WebAuthnClient` as ' +
-          '`webAuthn` to `createDbAuthClient()`',
+        'To sign up with a passkey you have to pass a `PasskeyClient` as ' +
+          '`passkeys` to `createDbAuthClient()`',
       )
     }
 
     // Errors are returned, like they are for a signup with a password
     try {
-      return await webAuthn.signUp(attributes)
+      return await passkeys.signUp(attributes)
     } catch (e) {
       return toErrorResponse(e)
     }
   }
 
   const signup = async (
-    attributes: SignupAttributes | WebAuthnSignupAttributes,
+    attributes: SignupAttributes | PasskeySignupAttributes,
   ): Promise<DbAuthResponse> => {
-    if (isWebAuthnSignup(attributes)) {
-      return webAuthnSignup(attributes)
+    if (isPasskeySignup(attributes)) {
+      return passkeySignup(attributes)
     }
 
     const response = await resetAndFetch(getDbAuthUrl(), {
@@ -410,7 +410,7 @@ export function createDbAuthClient({
 
   return {
     type: 'dbAuth',
-    client: webAuthn,
+    client: passkeys,
     login,
     logout,
     signup,

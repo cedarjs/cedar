@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 <% if (emailLinks) { %>
 import { sendEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'<% } %><% if (oauth) { %>
 import { getOAuthError, getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'<% } %>
-import type { Passkey } from '@cedarjs/auth-dbauth-web/webAuthn'<% if (passwords) { %>
+import type { Passkey } from '@cedarjs/auth-dbauth-web/passkeys'<% if (passwords) { %>
 import {
   Form,
   Label,
@@ -35,7 +35,7 @@ const PasskeysPage = () => {
   const {<% if (passwords || emailLinks) { %>
     currentUser,<% } %>
     isAuthenticated,
-    client: webAuthn,
+    client: passkeyClient,
     loading,
   } = useAuth()
   const [passkeys, setPasskeys] = useState<Passkey[]>()
@@ -57,12 +57,12 @@ const PasskeysPage = () => {
   }, [])
 <% } %>
   useEffect(() => {
-    webAuthn?.isSupported().then(setPasskeysSupported).catch(showError)
-  }, [webAuthn])
+    passkeyClient?.isSupported().then(setPasskeysSupported).catch(showError)
+  }, [passkeyClient])
 
   const loadPasskeys = useCallback(async () => {
-    setPasskeys(await webAuthn?.getPasskeys())
-  }, [webAuthn])
+    setPasskeys(await passkeyClient?.getPasskeys())
+  }, [passkeyClient])
 
   useEffect(() => {
     if (isAuthenticated) {
@@ -75,10 +75,10 @@ const PasskeysPage = () => {
 
     try {
       if (action.type === 'add') {
-        await webAuthn?.register({ device: action.device })
+        await passkeyClient?.register({ device: action.device })
         toast.success('Passkey added!')
       } else {
-        await webAuthn?.deletePasskey(action.id)
+        await passkeyClient?.deletePasskey(action.id)
         toast.success('Passkey deleted!')
       }
 
@@ -102,7 +102,7 @@ const PasskeysPage = () => {
     setPending(true)
 
     try {
-      await webAuthn?.confirmIdentity(<% if (passwords) { %>password ? { password } : undefined<% } %>)
+      await passkeyClient?.confirmIdentity(<% if (passwords) { %>password ? { password } : undefined<% } %>)
     } catch (error) {
       showError(error)
       setPending(false)
@@ -124,7 +124,7 @@ const PasskeysPage = () => {
     setPending(true)
 
     try {
-      await webAuthn?.renamePasskey(id, name)
+      await passkeyClient?.renamePasskey(id, name)
       await loadPasskeys()
     } catch (error) {
       showError(error)
@@ -331,7 +331,7 @@ const PasskeysPage = () => {
                     <tbody>
                       {passkeys.map(({ id, name, createdAt }, index) => {
                         // `createdAt` is only there if it's in
-                        // `webAuthn.allowedCredentialFields` in
+                        // `passkeys.allowedCredentialFields` in
                         // api/src/functions/auth.js
                         const added = createdAt
                           ? 'Added ' + new Date(String(createdAt)).toLocaleString()
@@ -345,7 +345,7 @@ const PasskeysPage = () => {
                               <nav className="rw-table-actions">
                                 {/*
                                  * `name` is only there if it's in
-                                 * `webAuthn.credentialFields` in
+                                 * `passkeys.credentialFields` in
                                  * api/src/functions/auth.js
                                  */}
                                 {name !== undefined && (

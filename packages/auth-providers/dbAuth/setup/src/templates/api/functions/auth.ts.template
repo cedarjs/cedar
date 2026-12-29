@@ -385,7 +385,7 @@ export const handler = async (
           hashedPassword: hashedPassword,
           salt: salt,
           <% if (webAuthn && !emailLinks) { %>
-          webAuthnUserHandle: passkey?.userHandle,
+          passkeyUserHandle: passkey?.userHandle,
           credentials: { create: passkey?.credential },
           <% } %>
           // name: userAttributes.name
@@ -437,8 +437,8 @@ export const handler = async (
       resetToken: 'resetToken',
       resetTokenExpiresAt: 'resetTokenExpiresAt',
       <% if (webAuthn) { %>
-      challenge: 'webAuthnChallenge',
-      userHandle: 'webAuthnUserHandle',
+      challenge: 'passkeyChallenge',
+      userHandle: 'passkeyUserHandle',
       <% } %>
     },
 
@@ -490,8 +490,8 @@ export const handler = async (
     signup: signupOptions,
     <% if (webAuthn) { %>
 
-    // See https://cedarjs.com/docs/auth/dbauth#webauthn for options
-    webAuthn: {
+    // See https://cedarjs.com/docs/auth/dbauth#passkeys for options
+    passkeys: {
       enabled: true,
       name: 'Cedar Application',
       domain:

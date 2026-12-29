@@ -20,10 +20,10 @@ export function builder(yargs: Argv) {
       description: 'Log setup output',
       type: 'boolean',
     })
-    .option('webauthn', {
-      alias: 'w',
+    .option('passkeys', {
+      alias: ['webauthn', 'w'],
       default: null,
-      description: 'Include WebAuthn support (TouchID/FaceID)',
+      description: 'Let users log in with passkeys (TouchID/FaceID)',
       type: 'boolean',
     })
     .option('oauth', {
@@ -63,6 +63,7 @@ export function builder(yargs: Argv) {
 }
 
 export interface Args {
+  /** From `--passkeys`. yargs sets the aliases of an option too */
   webauthn: boolean | null
   oauth?: OAuthArg
   emailLinks?: boolean | null

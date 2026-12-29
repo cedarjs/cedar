@@ -16,7 +16,7 @@ import { toast, Toaster } from '@cedarjs/web/toast'
 import { useAuth } from 'src/auth'
 
 const EmailLinkPage = ({ token = '' }: { token?: string }) => {
-  const { <% if (webauthn) { %>client: webAuthn, <% } %>logIn } = useAuth()
+  const { <% if (webauthn) { %>client: passkeyClient, <% } %>logIn } = useAuth()
   const [link, setLink] = useState<ValidateEmailLinkResponse>()
   const [pending, setPending] = useState(false)<% if (webauthn) { %>
   const [loggedIn, setLoggedIn] = useState(false)
@@ -29,8 +29,8 @@ const EmailLinkPage = ({ token = '' }: { token?: string }) => {
   }, [token])
 <% if (webauthn) { %>
   useEffect(() => {
-    webAuthn?.isSupported().then(setPasskeysSupported)
-  }, [webAuthn])
+    passkeyClient?.isSupported().then(setPasskeysSupported)
+  }, [passkeyClient])
 <% } %>
   // creates the user if there isn't one
   const submitLink = async (<% if (passwords) { %>password?: string<% } %>) => {
@@ -85,7 +85,7 @@ const EmailLinkPage = ({ token = '' }: { token?: string }) => {
     setPending(true)
 
     try {
-      await webAuthn?.register()
+      await passkeyClient?.register()
       toast.success('Passkey added!')
       navigate(routes.home())
     } catch (error) {

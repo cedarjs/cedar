@@ -834,6 +834,45 @@ describe('8.x: the dbAuth webAuthn cookie', () => {
   })
 })
 
+describe('8.x: the dbAuth names for passkeys', () => {
+  const TITLE = /Renamed in dbAuth: webAuthn is called passkeys/
+
+  test('reports the files that use the old names', () => {
+    const { status, stdout, stderr } = runWithFiles({
+      'api/src/functions/auth.ts':
+        'const authHandler = new DbAuthHandler(event, context, {\n' +
+        "  credentialModelAccessor: 'userCredential', webAuthn: { enabled: true },\n" +
+        '})\n',
+      'web/src/auth.ts':
+        "import WebAuthnClient from '@cedarjs/auth-dbauth-web/webAuthn'\n",
+      'web/src/pages/LoginPage/LoginPage.tsx':
+        "const isUnknown = (e) => e.name === 'WebAuthnDeviceNotFoundError'\n",
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.match(stdout, TITLE)
+    assert.match(stdout, /^ {2}api\/src\/functions\/auth\.ts$/m)
+    assert.match(stdout, /^ {2}web\/src\/auth\.ts$/m)
+    assert.match(stdout, /^ {2}web\/src\/pages\/LoginPage\/LoginPage\.tsx$/m)
+  })
+
+  test('reports nothing for the new names and database fields', () => {
+    const { status, stdout } = runWithFiles({
+      'api/src/functions/auth.ts':
+        'const authHandler = new DbAuthHandler(event, context, {\n' +
+        "  authFields: { challenge: 'webAuthnChallenge' },\n" +
+        '  passkeys: { enabled: true },\n' +
+        '})\n',
+      'web/src/auth.ts':
+        "import PasskeyClient from '@cedarjs/auth-dbauth-web/passkeys'\n",
+    })
+
+    assert.equal(status, 0)
+    assert.doesNotMatch(stdout, TITLE)
+  })
+})
+
 describe('8.x: the dbAuth login.enabled option', () => {
   const TITLE = /Removed dbAuth option: login\.enabled/
 

@@ -5,7 +5,7 @@ import type { CustomProviderHooks } from '@cedarjs/auth'
 
 import type { DbAuthClientArgs } from '../dbAuth.js'
 import { createDbAuthClient, createAuth } from '../dbAuth.js'
-import WebAuthnClient from '../webAuthn.js'
+import PasskeyClient from '../passkeys.js'
 
 import { fetchMock } from './dbAuth.test.js'
 
@@ -97,25 +97,25 @@ describe('dbAuth web ~ cookie/middleware auth', () => {
   })
 
   it('sends passkey requests to the middleware endpoint', () => {
-    const webAuthn = new WebAuthnClient()
-    createDbAuthClient({ webAuthn })
+    const passkeys = new PasskeyClient()
+    createDbAuthClient({ passkeys })
 
-    expect(webAuthn.authApiUrl).toBe('/middleware/dbauth')
+    expect(passkeys.authApiUrl).toBe('/middleware/dbauth')
   })
 
   it('sends passkey requests to dbAuthUrl when it is set', () => {
-    const webAuthn = new WebAuthnClient()
-    createDbAuthClient({ webAuthn, dbAuthUrl: '/hello/handsome' })
+    const passkeys = new PasskeyClient()
+    createDbAuthClient({ passkeys, dbAuthUrl: '/hello/handsome' })
 
-    expect(webAuthn.authApiUrl).toBe('/hello/handsome')
+    expect(passkeys.authApiUrl).toBe('/hello/handsome')
   })
 
-  it('keeps the url of the WebAuthn client without the middleware', () => {
-    const webAuthn = new WebAuthnClient()
-    webAuthn.setAuthApiUrl('/custom/auth')
-    createDbAuthClient({ webAuthn, middleware: false })
+  it('keeps the url of the passkey client without the middleware', () => {
+    const passkeys = new PasskeyClient()
+    passkeys.setAuthApiUrl('/custom/auth')
+    createDbAuthClient({ passkeys, middleware: false })
 
-    expect(webAuthn.authApiUrl).toBe('/custom/auth')
+    expect(passkeys.authApiUrl).toBe('/custom/auth')
   })
 
   it('calls login at the middleware endpoint', async () => {

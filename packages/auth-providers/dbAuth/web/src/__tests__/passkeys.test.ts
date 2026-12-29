@@ -2,7 +2,7 @@ import { startAuthentication, startRegistration } from '@simplewebauthn/browser'
 import { vi, beforeEach, describe, it, expect } from 'vitest'
 
 import { createDbAuthClient } from '../dbAuth.js'
-import WebAuthnClient from '../webAuthn.js'
+import PasskeyClient from '../passkeys.js'
 
 globalThis.RWJS_API_URL = '/.redwood/functions'
 
@@ -36,7 +36,7 @@ vi.spyOn(global, 'XMLHttpRequest').mockImplementation(
   // A regular function (not an arrow function) that returns the partial mock
   // satisfies that: `new fn()` yields the returned object.
   function () {
-    // The partial mock covers everything WebAuthnClient uses
+    // The partial mock covers everything PasskeyClient uses
     return xhrMock as XMLHttpRequest
   },
 )
@@ -55,17 +55,17 @@ beforeEach(() => {
   clearCookies()
 })
 
-describe('webAuthn', () => {
+describe('passkeys', () => {
   it('can be constructed', () => {
-    const webAuthnClient = new WebAuthnClient()
+    const passkeyClient = new PasskeyClient()
 
-    expect(webAuthnClient).not.toBeNull()
-    expect(webAuthnClient).not.toBe(undefined)
+    expect(passkeyClient).not.toBeNull()
+    expect(passkeyClient).not.toBe(undefined)
   })
 
   it('uses default rwjs api url when calling authenticate()', async () => {
-    const webAuthnClient = new WebAuthnClient()
-    await webAuthnClient.authenticate()
+    const passkeyClient = new PasskeyClient()
+    await passkeyClient.authenticate()
 
     expect(mockOpen).toBeCalledWith(
       'GET',
@@ -84,9 +84,9 @@ describe('webAuthn', () => {
   })
 
   it('can be configured with a custom api auth url for authenticate()', async () => {
-    const webAuthnClient = new WebAuthnClient()
-    webAuthnClient.setAuthApiUrl('/.redwood/functions/webauthn')
-    await webAuthnClient.authenticate()
+    const passkeyClient = new PasskeyClient()
+    passkeyClient.setAuthApiUrl('/.redwood/functions/webauthn')
+    await passkeyClient.authenticate()
 
     expect(mockOpen).toBeCalledWith(
       'GET',
@@ -107,19 +107,19 @@ describe('webAuthn', () => {
   it.each([
     {
       response: { error: 'Not here', errorCode: 'passkey_not_found' },
-      name: 'WebAuthnDeviceNotFoundError',
-      message: 'WebAuthn device not found',
+      name: 'PasskeyDeviceNotFoundError',
+      message: 'Passkey not found',
       code: 'passkey_not_found',
     },
     {
       response: { error: 'You are banned', errorCode: 'login_rejected' },
-      name: 'WebAuthnAuthenticationError',
+      name: 'PasskeyAuthenticationError',
       message: 'You are banned',
       code: 'login_rejected',
     },
     {
       response: { error: 'Something new', errorCode: 'unknown_code' },
-      name: 'WebAuthnAuthenticationError',
+      name: 'PasskeyAuthenticationError',
       message: 'Something new',
       code: 'failed',
     },
@@ -132,7 +132,7 @@ describe('webAuthn', () => {
     })
 
     try {
-      await expect(new WebAuthnClient().authenticate()).rejects.toMatchObject(
+      await expect(new PasskeyClient().authenticate()).rejects.toMatchObject(
         error,
       )
     } finally {
@@ -146,16 +146,16 @@ describe('webAuthn', () => {
     const fetchMock = vi
       .spyOn(globalThis, 'fetch')
       .mockImplementation(async () => new Response(''))
-    const webAuthnClient = new WebAuthnClient()
+    const passkeyClient = new PasskeyClient()
     const dbAuthClient = createDbAuthClient({
-      webAuthn: webAuthnClient,
+      passkeys: passkeyClient,
       middleware: false,
     })
 
     expect(await dbAuthClient.getToken()).toBeNull()
 
     fetchMock.mockImplementation(async () => new Response('token'))
-    await webAuthnClient.authenticate()
+    await passkeyClient.authenticate()
 
     expect(await dbAuthClient.getToken()).toBe('token')
     fetchMock.mockRestore()
@@ -168,21 +168,21 @@ describe('webAuthn', () => {
         .spyOn(globalThis, 'fetch')
         .mockImplementationOnce(() => oldRequest.promise)
         .mockImplementation(async () => new Response('token'))
-      const webAuthnClient = new WebAuthnClient()
+      const passkeyClient = new PasskeyClient()
       const dbAuthClient = createDbAuthClient({
-        webAuthn: webAuthnClient,
+        passkeys: passkeyClient,
         middleware: false,
       })
       const oldToken = dbAuthClient.getToken()
 
-      return { oldRequest, oldToken, fetchMock, webAuthnClient, dbAuthClient }
+      return { oldRequest, oldToken, fetchMock, passkeyClient, dbAuthClient }
     }
 
     it('is not reused after the login', async () => {
-      const { oldRequest, oldToken, fetchMock, webAuthnClient, dbAuthClient } =
+      const { oldRequest, oldToken, fetchMock, passkeyClient, dbAuthClient } =
         startOldRequest()
 
-      await webAuthnClient.authenticate()
+      await passkeyClient.authenticate()
       expect(await dbAuthClient.getToken()).toBe('token')
 
       // The late response says that nobody is logged in. Whoever asked for it
@@ -195,10 +195,10 @@ describe('webAuthn', () => {
     })
 
     it('gives the new token if it fails after the login', async () => {
-      const { oldRequest, oldToken, fetchMock, webAuthnClient } =
+      const { oldRequest, oldToken, fetchMock, passkeyClient } =
         startOldRequest()
 
-      await webAuthnClient.authenticate()
+      await passkeyClient.authenticate()
       oldRequest.reject(new Error('Network error'))
 
       expect(await oldToken).toBe('token')
@@ -224,43 +224,43 @@ describe('webAuthn', () => {
     fetchMock.mockRestore()
   })
 
-  it('is used by login({ webAuthn: true })', async () => {
+  it('is used by login({ passkey: true })', async () => {
     const dbAuthClient = createDbAuthClient({
-      webAuthn: new WebAuthnClient(),
+      passkeys: new PasskeyClient(),
       middleware: false,
     })
 
-    expect(await dbAuthClient.login({ webAuthn: true })).toEqual({})
+    expect(await dbAuthClient.login({ passkey: true })).toEqual({})
     expect(mockSend).toHaveBeenLastCalledWith(
       JSON.stringify({ method: 'webAuthnAuthenticate' }),
     )
   })
 
-  it('makes login({ webAuthn: true }) return errors', async () => {
-    const webAuthnClient = new WebAuthnClient()
+  it('makes login({ passkey: true }) return errors', async () => {
+    const passkeyClient = new PasskeyClient()
     const dbAuthClient = createDbAuthClient({
-      webAuthn: webAuthnClient,
+      passkeys: passkeyClient,
       middleware: false,
     })
     const canceled = new Error('See: https://www.w3.org/TR/webauthn-2/')
     canceled.name = 'NotAllowedError'
     vi.mocked(startAuthentication).mockRejectedValueOnce(canceled)
 
-    expect(await dbAuthClient.login({ webAuthn: true })).toEqual({
+    expect(await dbAuthClient.login({ passkey: true })).toEqual({
       error: 'The passkey login was canceled or timed out',
       errorCode: 'canceled',
     })
 
     vi.mocked(startAuthentication).mockRejectedValueOnce(new Error('Other'))
-    expect(await dbAuthClient.login({ webAuthn: true })).toEqual({
+    expect(await dbAuthClient.login({ passkey: true })).toEqual({
       error: 'Error while authenticating: Other',
       errorCode: 'failed',
     })
   })
 
-  it('has to be set up for login({ webAuthn: true })', async () => {
+  it('has to be set up for login({ passkey: true })', async () => {
     await expect(
-      createDbAuthClient({ middleware: false }).login({ webAuthn: true }),
+      createDbAuthClient({ middleware: false }).login({ passkey: true }),
     ).rejects.toThrow('createDbAuthClient()')
   })
 
@@ -270,8 +270,8 @@ describe('webAuthn', () => {
       '{"error":"Confirm who you are","errorCode":"confirmation_required"}'
 
     try {
-      await expect(new WebAuthnClient().register()).rejects.toMatchObject({
-        name: 'WebAuthnRegistrationError',
+      await expect(new PasskeyClient().register()).rejects.toMatchObject({
+        name: 'PasskeyRegistrationError',
         code: 'confirmation_required',
       })
       expect(mockSend).toHaveBeenCalledOnce()
@@ -286,8 +286,8 @@ describe('webAuthn', () => {
     canceled.name = 'NotAllowedError'
     vi.mocked(startRegistration).mockRejectedValueOnce(canceled)
 
-    await expect(new WebAuthnClient().register()).rejects.toMatchObject({
-      name: 'WebAuthnRegistrationError',
+    await expect(new PasskeyClient().register()).rejects.toMatchObject({
+      name: 'PasskeyRegistrationError',
       message: 'Adding the passkey was canceled or timed out',
       code: 'canceled',
     })
@@ -302,8 +302,8 @@ describe('webAuthn', () => {
     xhrMock.responseText = JSON.stringify(options)
 
     try {
-      await new WebAuthnClient().register()
-      await new WebAuthnClient().register({ device: 'other' })
+      await new PasskeyClient().register()
+      await new PasskeyClient().register({ device: 'other' })
     } finally {
       xhrMock.responseText = '{}'
     }
@@ -326,8 +326,8 @@ describe('webAuthn', () => {
   })
 
   it('uses default rwjs api url when calling register()', async () => {
-    const webAuthnClient = new WebAuthnClient()
-    await webAuthnClient.register()
+    const passkeyClient = new PasskeyClient()
+    await passkeyClient.register()
 
     expect(mockOpen).toBeCalledWith(
       'GET',
@@ -346,9 +346,9 @@ describe('webAuthn', () => {
   })
 
   it('can be configured with a custom api auth url for register()', async () => {
-    const webAuthnClient = new WebAuthnClient()
-    webAuthnClient.setAuthApiUrl('/.redwood/functions/webauthn')
-    await webAuthnClient.register()
+    const passkeyClient = new PasskeyClient()
+    passkeyClient.setAuthApiUrl('/.redwood/functions/webauthn')
+    await passkeyClient.register()
 
     expect(mockOpen).toBeCalledWith(
       'GET',

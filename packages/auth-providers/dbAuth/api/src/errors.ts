@@ -107,21 +107,21 @@ export class NoChangePasswordHandlerError extends Error {
   }
 }
 
-export class NoWebAuthnConfigError extends Error {
+export class NoPasskeysConfigError extends Error {
   constructor() {
     super(
-      'To use Webauthn you need both `webauthn` and `credentialModelAccessor` config options, see https://cedarjs.com/docs/auth/dbAuth#webauthn',
+      'To use passkeys you need both the `passkeys` and `credentialModelAccessor` config options. If your app has a `webAuthn` option, rename it to `passkeys`. See https://cedarjs.com/docs/auth/dbauth#passkeys',
     )
-    this.name = 'NoWebAuthnConfigError'
+    this.name = 'NoPasskeysConfigError'
   }
 }
 
-export class MissingWebAuthnConfigError extends Error {
+export class MissingPasskeysConfigError extends Error {
   constructor() {
     super(
-      'You are missing one or more WebAuthn config options, see https://cedarjs.com/docs/auth/dbAuth#webauthn',
+      'You are missing one or more `passkeys` config options, see https://cedarjs.com/docs/auth/dbauth#passkeys',
     )
-    this.name = 'MissingWebAuthnConfigError'
+    this.name = 'MissingPasskeysConfigError'
   }
 }
 
@@ -311,21 +311,21 @@ export class GenericError extends Error {
   }
 }
 
-export class WebAuthnError extends DbAuthError {
-  constructor(message = 'WebAuthn Error', code: DbAuthErrorCode = 'failed') {
+export class PasskeyError extends DbAuthError {
+  constructor(message = 'Passkey Error', code: DbAuthErrorCode = 'failed') {
     super(code, message)
-    this.name = 'WebAuthnError'
+    this.name = 'PasskeyError'
   }
 }
 
-export class PasskeyNotFoundError extends WebAuthnError {
+export class PasskeyNotFoundError extends PasskeyError {
   constructor(message = 'Credentials not found') {
     super(message, 'passkey_not_found')
     this.name = 'PasskeyNotFoundError'
   }
 }
 
-export class PasskeySignupNotConfiguredError extends WebAuthnError {
+export class PasskeySignupNotConfiguredError extends PasskeyError {
   constructor(
     message = 'To let users sign up with a passkey, add a user handle field to your user model and to `authFields.userHandle`, see https://cedarjs.com/docs/auth/dbAuth#signing-up-with-a-passkey',
   ) {
@@ -334,16 +334,16 @@ export class PasskeySignupNotConfiguredError extends WebAuthnError {
   }
 }
 
-export class PasskeyNotSavedError extends WebAuthnError {
+export class PasskeyNotSavedError extends PasskeyError {
   constructor(
-    message = '`signup.handler()` did not save the passkey. Add `webAuthnUserHandle: passkey?.userHandle` and `credentials: { create: passkey?.credential }` to the user it creates, see https://cedarjs.com/docs/auth/dbAuth#signing-up-with-a-passkey',
+    message = '`signup.handler()` did not save the passkey. Add `passkeyUserHandle: passkey?.userHandle` and `credentials: { create: passkey?.credential }` to the user it creates, see https://cedarjs.com/docs/auth/dbAuth#signing-up-with-a-passkey',
   ) {
     super(message)
     this.name = 'PasskeyNotSavedError'
   }
 }
 
-export class LastPasskeyError extends WebAuthnError {
+export class LastPasskeyError extends PasskeyError {
   constructor(
     message = 'This passkey is the only way to log in to your account. Add another passkey or set a password before you delete it',
   ) {

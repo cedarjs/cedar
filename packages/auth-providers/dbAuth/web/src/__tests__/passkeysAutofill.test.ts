@@ -5,7 +5,7 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createDbAuthClient } from '../dbAuth.js'
-import WebAuthnClient from '../webAuthn.js'
+import PasskeyClient from '../passkeys.js'
 
 globalThis.RWJS_API_URL = '/.redwood/functions'
 
@@ -91,18 +91,18 @@ afterEach(() => {
 })
 
 const createClients = () => {
-  const webAuthn = new WebAuthnClient()
+  const passkeys = new PasskeyClient()
 
   return {
-    webAuthn,
-    dbAuth: createDbAuthClient({ webAuthn, middleware: false }),
+    passkeys,
+    dbAuth: createDbAuthClient({ passkeys, middleware: false }),
   }
 }
 
 /** Starts an autofill login, and waits until the browser offers passkeys */
-const startAutofill = async (webAuthn: WebAuthnClient) => {
+const startAutofill = async (passkeys: PasskeyClient) => {
   const controller = new AbortController()
-  const login = webAuthn.authenticateWithAutofill({ signal: controller.signal })
+  const login = passkeys.authenticateWithAutofill({ signal: controller.signal })
   // Tests that expect a rejection await `login` later than it rejects
   login.catch(() => {})
   await vi.waitFor(() => expect(prompts).toHaveLength(1))
@@ -110,12 +110,12 @@ const startAutofill = async (webAuthn: WebAuthnClient) => {
   return { login, controller }
 }
 
-const autofillError = { name: 'WebAuthnAutofillError' }
+const autofillError = { name: 'PasskeyAutofillError' }
 
 describe('authenticateWithAutofill()', () => {
   it('logs in with the passkey that the user picks', async () => {
-    const { webAuthn } = createClients()
-    const { login } = await startAutofill(webAuthn)
+    const { passkeys } = createClients()
+    const { login } = await startAutofill(passkeys)
 
     expect(fetchMock).toHaveBeenCalledWith(
       '/.redwood/functions/auth?method=webAuthnAuthOptions&autofill=true',
@@ -139,7 +139,7 @@ describe('authenticateWithAutofill()', () => {
     vi.mocked(browserSupportsWebAuthnAutofill).mockResolvedValueOnce(false)
 
     await expect(
-      createClients().webAuthn.authenticateWithAutofill(),
+      createClients().passkeys.authenticateWithAutofill(),
     ).rejects.toMatchObject(autofillError)
     expect(fetchMock).not.toHaveBeenCalled()
   })
@@ -147,18 +147,18 @@ describe('authenticateWithAutofill()', () => {
   it('rejects when the server does not send any options', async () => {
     const consoleError = vi.spyOn(console, 'error').mockReturnValue()
     fetchMock.mockImplementation(async () =>
-      Response.json({ error: 'WebAuthn is not enabled' }, { status: 400 }),
+      Response.json({ error: 'Passkeys are not enabled' }, { status: 400 }),
     )
 
     await expect(
-      createClients().webAuthn.authenticateWithAutofill(),
-    ).rejects.toThrow('WebAuthn is not enabled')
+      createClients().passkeys.authenticateWithAutofill(),
+    ).rejects.toThrow('Passkeys are not enabled')
     expect(consoleError).toHaveBeenCalledOnce()
     expect(prompts).toHaveLength(0)
   })
 
   it('stops when the signal is aborted', async () => {
-    const { login, controller } = await startAutofill(createClients().webAuthn)
+    const { login, controller } = await startAutofill(createClients().passkeys)
 
     controller.abort()
 
@@ -169,7 +169,7 @@ describe('authenticateWithAutofill()', () => {
 
   it('does not start when the signal is already aborted', async () => {
     await expect(
-      createClients().webAuthn.authenticateWithAutofill({
+      createClients().passkeys.authenticateWithAutofill({
         signal: AbortSignal.abort(),
       }),
     ).rejects.toMatchObject(autofillError)
@@ -179,10 +179,10 @@ describe('authenticateWithAutofill()', () => {
   it.each(['authenticate', 'register', 'authenticateWithAutofill'] as const)(
     'stops when %s() is called',
     async (method) => {
-      const { webAuthn } = createClients()
-      const { login, controller } = await startAutofill(webAuthn)
+      const { passkeys } = createClients()
+      const { login, controller } = await startAutofill(passkeys)
 
-      webAuthn[method]().catch(() => {})
+      passkeys[method]().catch(() => {})
       await expect(login).rejects.toMatchObject(autofillError)
 
       // It's not in charge of the new prompt
@@ -193,7 +193,7 @@ describe('authenticateWithAutofill()', () => {
   )
 
   it('gets new options before the server stops accepting the old ones', async () => {
-    const { login } = await startAutofill(createClients().webAuthn)
+    const { login } = await startAutofill(createClients().passkeys)
 
     await vi.advanceTimersByTimeAsync(REFRESH_AFTER - 1000)
     expect(prompts).toHaveLength(1)
@@ -207,7 +207,7 @@ describe('authenticateWithAutofill()', () => {
   })
 
   it('waits with new options while the page is in the background', async () => {
-    const { login } = await startAutofill(createClients().webAuthn)
+    const { login } = await startAutofill(createClients().passkeys)
 
     setHidden(true)
     await vi.advanceTimersByTimeAsync(TIMEOUT * 5)
@@ -228,11 +228,11 @@ describe('authenticateWithAutofill()', () => {
   })
 })
 
-describe("login({ webAuthn: 'autofill' })", () => {
+describe("login({ passkey: 'autofill' })", () => {
   it('returns the result when the user has picked a passkey', async () => {
     const { dbAuth } = createClients()
 
-    const login = dbAuth.login({ webAuthn: 'autofill' })
+    const login = dbAuth.login({ passkey: 'autofill' })
     await vi.waitFor(() => expect(prompts).toHaveLength(1))
     prompts[0].pick()
 
@@ -245,12 +245,12 @@ describe("login({ webAuthn: 'autofill' })", () => {
     xhr.responseText =
       '{"error":"Credentials not found","errorCode":"passkey_not_found"}'
 
-    const login = dbAuth.login({ webAuthn: 'autofill' })
+    const login = dbAuth.login({ passkey: 'autofill' })
     await vi.waitFor(() => expect(prompts).toHaveLength(1))
     prompts[0].pick()
 
     expect(await login).toEqual({
-      error: 'WebAuthn device not found',
+      error: 'Passkey not found',
       errorCode: 'passkey_not_found',
     })
   })
@@ -260,7 +260,7 @@ describe("login({ webAuthn: 'autofill' })", () => {
     const controller = new AbortController()
 
     const login = dbAuth.login({
-      webAuthn: 'autofill',
+      passkey: 'autofill',
       signal: controller.signal,
     })
     login.catch(() => {})

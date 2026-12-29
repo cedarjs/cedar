@@ -294,7 +294,7 @@ interface ChangePasswordFlowOptions<TUser = UserType> {
   }
 }
 
-interface WebAuthnFlowOptions<TUser = UserType> {
+interface PasskeyFlowOptions<TUser = UserType> {
   enabled: boolean
   name: string
   domain: string
@@ -456,9 +456,9 @@ export interface DbAuthHandlerOptions<
   signup: SignupFlowOptions<TUserAttributes> | { enabled: false }
 
   /**
-   * Object containing WebAuthn options
+   * Object containing passkey options
    */
-  webAuthn?: WebAuthnFlowOptions<TUser> | { enabled: false }
+  passkeys?: PasskeyFlowOptions<TUser> | { enabled: false }
 
   /**
    * CORS settings, same as in createGraphqlHandler
@@ -514,15 +514,15 @@ export interface SignupPasskey {
   userHandle: string
   /**
    * Save this as a credential that belongs to the user. The names are the ones in
-   * the `UserCredential` model that `yarn cedar setup auth dbAuth --webauthn`
-   * creates, also when `webAuthn.credentialFields` has other names
+   * the `UserCredential` model that `yarn cedar setup auth dbAuth --passkeys`
+   * creates, also when `passkeys.credentialFields` has other names
    */
   credential: {
     id: string
     publicKey: Uint8Array<ArrayBuffer>
     transports: string
     counter: number
-    /** Only set when `webAuthn.credentialFields.aaguid` is */
+    /** Only set when `passkeys.credentialFields.aaguid` is */
     aaguid?: string
   }
 }
@@ -980,7 +980,7 @@ export class DbAuthHandler<
       throw new DbAuthError.UserNotFoundError()
     }
 
-    // Accounts created through OAuth or WebAuthn can exist without a password
+    // Accounts created through OAuth or with a passkey can exist without a password
     if (!user[this.options.authFields.hashedPassword]) {
       throw new DbAuthError.PasswordNotSetError(options.errors?.passwordNotSet)
     }
@@ -1556,8 +1556,8 @@ export class DbAuthHandler<
   // Completes a login that was started by `webAuthnAuthOptions`. The credential
   // decides who the user is
   async webAuthnAuthenticate(): Promise<AuthMethodOutput> {
-    if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
+    if (!this.options.passkeys?.enabled) {
+      throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
 
     // Sent whether it works or fails, so that the browser starts every attempt
@@ -1578,7 +1578,7 @@ export class DbAuthHandler<
       )
 
       if (!expectedChallenge) {
-        throw new DbAuthError.WebAuthnError(
+        throw new DbAuthError.PasskeyError(
           'The passkey login has expired, please try again',
         )
       }
@@ -1616,13 +1616,13 @@ export class DbAuthHandler<
 
   // finds the credential in the request, and the user it belongs to
   async _findAssertionOwner() {
-    // `webAuthnAuthenticate` has already checked that WebAuthn is enabled
-    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
+    // `webAuthnAuthenticate` has already checked that passkeys are enabled
+    const { credentialFields } = this.options.passkeys as PasskeyFlowOptions
 
     const { rawId } = this.normalizedRequest.jsonBody || {}
 
     if (typeof rawId !== 'string' || !rawId) {
-      throw new DbAuthError.WebAuthnError('Missing Id in request')
+      throw new DbAuthError.PasskeyError('Missing Id in request')
     }
 
     const credential = await this.dbCredentialAccessor.findFirst({
@@ -1657,24 +1657,22 @@ export class DbAuthHandler<
     const { verifyAuthenticationResponse } =
       await import('@simplewebauthn/server')
 
-    // The callers have already checked that WebAuthn is enabled
-    const webAuthnOptions = this.options.webAuthn as WebAuthnFlowOptions
+    // The callers have already checked that passkeys are enabled
+    const passkeyOptions = this.options.passkeys as PasskeyFlowOptions
 
     let verification: VerifiedAuthenticationResponse
     try {
       const opts: VerifyAuthenticationResponseOpts = {
         response: this.normalizedRequest?.jsonBody, // by this point jsonBody has been validated
         expectedChallenge,
-        expectedOrigin: webAuthnOptions.origin,
-        expectedRPID: webAuthnOptions.domain,
+        expectedOrigin: passkeyOptions.origin,
+        expectedRPID: passkeyOptions.domain,
         credential: {
-          id: credential[webAuthnOptions.credentialFields.id],
-          publicKey: credential[webAuthnOptions.credentialFields.publicKey],
-          counter: credential[webAuthnOptions.credentialFields.counter],
-          transports: credential[webAuthnOptions.credentialFields.transports]
-            ? JSON.parse(
-                credential[webAuthnOptions.credentialFields.transports],
-              )
+          id: credential[passkeyOptions.credentialFields.id],
+          publicKey: credential[passkeyOptions.credentialFields.publicKey],
+          counter: credential[passkeyOptions.credentialFields.counter],
+          transports: credential[passkeyOptions.credentialFields.transports]
+            ? JSON.parse(credential[passkeyOptions.credentialFields.transports])
             : DbAuthHandler.AVAILABLE_WEBAUTHN_TRANSPORTS,
         },
         requireUserVerification: true,
@@ -1682,7 +1680,7 @@ export class DbAuthHandler<
 
       verification = await verifyAuthenticationResponse(opts)
     } catch (e) {
-      throw new DbAuthError.WebAuthnError(
+      throw new DbAuthError.PasskeyError(
         e instanceof Error ? e.message : String(e),
       )
     }
@@ -1695,7 +1693,7 @@ export class DbAuthHandler<
     // any cookies — otherwise an unverified assertion is answered with a
     // valid session for the credential's owner.
     if (!verified) {
-      throw new DbAuthError.WebAuthnError('Authentication failed')
+      throw new DbAuthError.PasskeyError('Authentication failed')
     }
 
     return authenticationInfo
@@ -1711,7 +1709,7 @@ export class DbAuthHandler<
       this.normalizedRequest.jsonBody?.response?.userHandle
 
     if (!userHandle) {
-      throw new DbAuthError.WebAuthnError(
+      throw new DbAuthError.PasskeyError(
         'The response from the passkey has no user handle',
       )
     }
@@ -1720,7 +1718,7 @@ export class DbAuthHandler<
       typeof userHandle !== 'string' ||
       !Buffer.from(userHandle, 'base64url').equals(this._userHandle(user))
     ) {
-      throw new DbAuthError.WebAuthnError(
+      throw new DbAuthError.PasskeyError(
         "The user handle doesn't match the owner of the passkey",
       )
     }
@@ -1745,8 +1743,8 @@ export class DbAuthHandler<
     credential: Record<string, any>,
     authenticationInfo: AuthenticationInfo,
   ) {
-    // The callers have already checked that WebAuthn is enabled
-    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
+    // The callers have already checked that passkeys are enabled
+    const { credentialFields } = this.options.passkeys as PasskeyFlowOptions
 
     await this.dbCredentialAccessor.update({
       where: {
@@ -1777,7 +1775,7 @@ export class DbAuthHandler<
     return [true, headers]
   }
 
-  // Get options for a WebAuthn login. The user picks any of the passkeys they
+  // Get options for a passkey login. The user picks any of the passkeys they
   // have for this site. Nothing is looked up in the database, so the response is
   // the same whether or not the visitor has an account.
   //
@@ -1787,12 +1785,12 @@ export class DbAuthHandler<
     const { generateAuthenticationOptions } =
       await import('@simplewebauthn/server')
 
-    if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
+    if (!this.options.passkeys?.enabled) {
+      throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
 
-    const webAuthnOptions = this.options.webAuthn
-    const promptTimeout = webAuthnOptions.timeout || 60000
+    const passkeyOptions = this.options.passkeys
+    const promptTimeout = passkeyOptions.timeout || 60000
     const timeout =
       this.normalizedRequest.query?.autofill === 'true'
         ? Math.max(promptTimeout, AUTOFILL_TIMEOUT)
@@ -1801,7 +1799,7 @@ export class DbAuthHandler<
     const authOptions = await generateAuthenticationOptions({
       timeout,
       userVerification: 'required',
-      rpID: webAuthnOptions.domain,
+      rpID: passkeyOptions.domain,
     })
 
     return [
@@ -1817,14 +1815,14 @@ export class DbAuthHandler<
   // Get options for a logged in user who confirms who they are, before they do
   // something sensitive. The browser only offers the passkeys that belong to them
   async webAuthnConfirmOptions(): Promise<AuthMethodOutput> {
-    if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
+    if (!this.options.passkeys?.enabled) {
+      throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
 
     const { generateAuthenticationOptions } =
       await import('@simplewebauthn/server')
 
-    const { credentialFields, domain, timeout } = this.options.webAuthn
+    const { credentialFields, domain, timeout } = this.options.passkeys
     const user = await this._getCurrentUser()
     const credentials = await this._findCredentials(user)
 
@@ -1861,8 +1859,8 @@ export class DbAuthHandler<
   // Verifies that the logged in user has used one of their own passkeys. The
   // cookie in the response is what lets them do something sensitive
   async webAuthnConfirm(): Promise<AuthMethodOutput> {
-    if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
+    if (!this.options.passkeys?.enabled) {
+      throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
 
     const { authFields } = this.options
@@ -1877,7 +1875,7 @@ export class DbAuthHandler<
       !(Number(expiresAt) > Date.now()) ||
       !(await this._consumeChallenge(user[authFields.id], savedChallenge))
     ) {
-      throw new DbAuthError.WebAuthnError(
+      throw new DbAuthError.PasskeyError(
         'The confirmation has expired, please try again',
       )
     }
@@ -1972,7 +1970,7 @@ export class DbAuthHandler<
   // Get options for creating a passkey for a user that doesn't exist yet. The
   // user is created by `webAuthnSignup`, when the browser has created the passkey
   async webAuthnSignupOptions(): Promise<AuthMethodOutput> {
-    const webAuthnOptions = this._passkeySignupOptions()
+    const passkeyOptions = this._passkeySignupOptions()
 
     // `webAuthnSignup` checks this too, but then the browser has already created a
     // passkey, which the visitor would have to delete
@@ -1998,7 +1996,7 @@ export class DbAuthHandler<
             },
             expiresAt,
           ),
-        webAuthnOptions.timeout || 60000,
+        passkeyOptions.timeout || 60000,
       ),
     ]
   }
@@ -2024,7 +2022,7 @@ export class DbAuthHandler<
       )
 
       if (!signupChallenge) {
-        throw new DbAuthError.WebAuthnError(
+        throw new DbAuthError.PasskeyError(
           'The passkey signup has expired, please try again',
         )
       }
@@ -2036,7 +2034,7 @@ export class DbAuthHandler<
       } = this.normalizedRequest.jsonBody || {}
 
       if (!passkey) {
-        throw new DbAuthError.WebAuthnError('The passkey is missing')
+        throw new DbAuthError.PasskeyError('The passkey is missing')
       }
 
       const credential = await this._verifyRegistration(
@@ -2049,7 +2047,7 @@ export class DbAuthHandler<
       })
 
       if (existingCredential) {
-        throw new DbAuthError.WebAuthnError('The passkey is already in use')
+        throw new DbAuthError.PasskeyError('The passkey is already in use')
       }
 
       const username = await this._validateNewUsername(requestedUsername)
@@ -2140,8 +2138,8 @@ export class DbAuthHandler<
     credentialId: string
   }) {
     const { authFields } = this.options
-    // The caller has already checked that WebAuthn is enabled
-    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
+    // The caller has already checked that passkeys are enabled
+    const { credentialFields } = this.options.passkeys as PasskeyFlowOptions
 
     const user = await this.dbAccessor.findFirst({
       where: {
@@ -2162,25 +2160,25 @@ export class DbAuthHandler<
     }
   }
 
-  // Returns the WebAuthn options, or throws if users can't sign up with a passkey
+  // Returns the passkey options, or throws if users can't sign up with a passkey
   _passkeySignupOptions() {
     this._requireSignupWithoutLink()
 
-    if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
+    if (!this.options.passkeys?.enabled) {
+      throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
 
     if (!this.options.authFields.userHandle) {
       throw new DbAuthError.PasskeySignupNotConfiguredError()
     }
 
-    return this.options.webAuthn
+    return this.options.passkeys
   }
 
-  // get options for WebAuthn registration
+  // get options for passkey registration
   async webAuthnRegOptions(): Promise<AuthMethodOutput> {
-    if (!this.options?.webAuthn?.enabled) {
-      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
+    if (!this.options?.passkeys?.enabled) {
+      throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
 
     const user = await this._getCurrentUser()
@@ -2208,8 +2206,8 @@ export class DbAuthHandler<
   // Credentials that might not work for logins aren't in the list, because then
   // the user has to be able to register the device again
   async _credentialsToExclude(user: Record<string, any>) {
-    // The caller has already checked that WebAuthn is enabled
-    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
+    // The caller has already checked that passkeys are enabled
+    const { credentialFields } = this.options.passkeys as PasskeyFlowOptions
     const credentials = await this._findCredentials(user)
 
     return credentials
@@ -2224,8 +2222,8 @@ export class DbAuthHandler<
   // with Cedar v7 don't have to be discoverable, and `transports` isn't saved for
   // them. It's always saved for the ones that are required to be discoverable
   _isLoginCredential(credential: Record<string, any>) {
-    // The callers have already checked that WebAuthn is enabled
-    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
+    // The callers have already checked that passkeys are enabled
+    const { credentialFields } = this.options.passkeys as PasskeyFlowOptions
 
     return Boolean(credential[credentialFields.transports])
   }
@@ -2235,8 +2233,8 @@ export class DbAuthHandler<
   async _findCredentials(
     user: Record<string, any>,
   ): Promise<Record<string, any>[]> {
-    // The callers have already checked that WebAuthn is enabled
-    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
+    // The callers have already checked that passkeys are enabled
+    const { credentialFields } = this.options.passkeys as PasskeyFlowOptions
 
     return this.dbCredentialAccessor.findMany({
       where: { [credentialFields.userId]: user[this.options.authFields.id] },
@@ -2246,12 +2244,12 @@ export class DbAuthHandler<
 
   // Lists the passkeys of the logged in user
   async webAuthnCredentials(): Promise<AuthMethodOutput> {
-    if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
+    if (!this.options.passkeys?.enabled) {
+      throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
 
     const { credentialFields, allowedCredentialFields = [] } =
-      this.options.webAuthn
+      this.options.passkeys
     const user = await this._getCurrentUser()
     const credentials = await this._findCredentials(user)
 
@@ -2276,15 +2274,15 @@ export class DbAuthHandler<
   // Saves the logged in user's own name for one of their passkeys. An empty name
   // removes it. It's only for display, so they don't have to confirm who they are
   async webAuthnRenameCredential(): Promise<AuthMethodOutput> {
-    if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
+    if (!this.options.passkeys?.enabled) {
+      throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
 
-    const { credentialFields } = this.options.webAuthn
+    const { credentialFields } = this.options.passkeys
 
     if (!credentialFields.name) {
-      throw new DbAuthError.WebAuthnError(
-        'Add `name` to `webAuthn.credentialFields` to let users name passkeys',
+      throw new DbAuthError.PasskeyError(
+        'Add `name` to `passkeys.credentialFields` to let users name passkeys',
       )
     }
 
@@ -2292,11 +2290,11 @@ export class DbAuthHandler<
 
     // Prisma uses an object as a filter, and that could match other passkeys
     if (typeof id !== 'string' || !id) {
-      throw new DbAuthError.WebAuthnError('Missing Id in request')
+      throw new DbAuthError.PasskeyError('Missing Id in request')
     }
 
     if (typeof name !== 'string' || name.length > 100) {
-      throw new DbAuthError.WebAuthnError(
+      throw new DbAuthError.PasskeyError(
         'The name has to be text with at most 100 characters',
       )
     }
@@ -2319,16 +2317,16 @@ export class DbAuthHandler<
 
   // Deletes one of the logged in user's passkeys
   async webAuthnDeleteCredential(): Promise<AuthMethodOutput> {
-    if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
+    if (!this.options.passkeys?.enabled) {
+      throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
 
-    const { credentialFields } = this.options.webAuthn
+    const { credentialFields } = this.options.passkeys
     const { id } = this.normalizedRequest.jsonBody || {}
 
     // Prisma uses an object as a filter, and that could match other passkeys
     if (typeof id !== 'string' || !id) {
-      throw new DbAuthError.WebAuthnError('Missing Id in request')
+      throw new DbAuthError.PasskeyError('Missing Id in request')
     }
 
     const user = await this._getCurrentUser()
@@ -2373,8 +2371,8 @@ export class DbAuthHandler<
 
   async _canLogInWithoutPasskey(currentUser: Record<string, any>) {
     const { authFields } = this.options
-    // The caller has already checked that WebAuthn is enabled
-    const webAuthnOptions = this.options.webAuthn as WebAuthnFlowOptions<TUser>
+    // The caller has already checked that passkeys are enabled
+    const passkeyOptions = this.options.passkeys as PasskeyFlowOptions<TUser>
 
     const user = await this._findFullUser(currentUser)
 
@@ -2390,7 +2388,7 @@ export class DbAuthHandler<
       return true
     }
 
-    return Boolean(user && (await webAuthnOptions.hasOtherLoginMethod?.(user)))
+    return Boolean(user && (await passkeyOptions.hasOtherLoginMethod?.(user)))
   }
 
   // Options for creating a passkey, for a new or an existing user
@@ -2406,16 +2404,16 @@ export class DbAuthHandler<
     const { generateRegistrationOptions } =
       await import('@simplewebauthn/server')
 
-    // The callers have already checked that WebAuthn is enabled
-    const webAuthnOptions = this.options.webAuthn as WebAuthnFlowOptions
+    // The callers have already checked that passkeys are enabled
+    const passkeyOptions = this.options.passkeys as PasskeyFlowOptions
 
     const options: GenerateRegistrationOptionsOpts = {
-      rpName: webAuthnOptions.name,
-      rpID: webAuthnOptions.domain,
+      rpName: passkeyOptions.name,
+      rpID: passkeyOptions.domain,
       userID: userHandle,
       userName: username,
       userDisplayName: username,
-      timeout: webAuthnOptions.timeout || 60000,
+      timeout: passkeyOptions.timeout || 60000,
       excludeCredentials,
       authenticatorSelection: {
         userVerification: 'required',
@@ -2429,23 +2427,23 @@ export class DbAuthHandler<
 
     // if a type is specified other than `any` assign it (the default behavior
     // of this prop if `undefined` means to allow any authenticator)
-    if (webAuthnOptions.type && webAuthnOptions.type !== 'any') {
+    if (passkeyOptions.type && passkeyOptions.type !== 'any') {
       options.authenticatorSelection = Object.assign(
         options.authenticatorSelection || {},
-        { authenticatorAttachment: webAuthnOptions.type },
+        { authenticatorAttachment: passkeyOptions.type },
       )
     }
 
     return generateRegistrationOptions(options)
   }
 
-  // browser submits WebAuthn credentials for the first time on a new device
+  // browser submits passkey credentials for the first time on a new device
   async webAuthnRegister(): Promise<AuthMethodOutput> {
-    if (!this.options.webAuthn?.enabled) {
-      throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
+    if (!this.options.passkeys?.enabled) {
+      throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
 
-    const { credentialFields } = this.options.webAuthn
+    const { credentialFields } = this.options.passkeys
     const user = await this._getCurrentUser()
 
     const savedChallenge: string =
@@ -2455,7 +2453,7 @@ export class DbAuthHandler<
     // when the user has confirmed who they are. That's why it isn't checked again
     // here. The user has already created the passkey, so it would be too late
     if (!savedChallenge.startsWith(REGISTRATION_CHALLENGE_PREFIX)) {
-      throw new DbAuthError.WebAuthnError(
+      throw new DbAuthError.PasskeyError(
         'The registration has expired, please try again',
       )
     }
@@ -2495,21 +2493,21 @@ export class DbAuthHandler<
     const { verifyRegistrationResponse } =
       await import('@simplewebauthn/server')
 
-    // The callers have already checked that WebAuthn is enabled
-    const webAuthnOptions = this.options.webAuthn as WebAuthnFlowOptions
+    // The callers have already checked that passkeys are enabled
+    const passkeyOptions = this.options.passkeys as PasskeyFlowOptions
 
     let verification: VerifiedRegistrationResponse
     try {
       const options: VerifyRegistrationResponseOpts = {
         response,
         expectedChallenge,
-        expectedOrigin: webAuthnOptions.origin,
-        expectedRPID: webAuthnOptions.domain,
+        expectedOrigin: passkeyOptions.origin,
+        expectedRPID: passkeyOptions.domain,
         requireUserVerification: true,
       }
       verification = await verifyRegistrationResponse(options)
     } catch (e) {
-      throw new DbAuthError.WebAuthnError(
+      throw new DbAuthError.PasskeyError(
         e instanceof Error ? e.message : String(e),
       )
     }
@@ -2517,7 +2515,7 @@ export class DbAuthHandler<
     const { verified, registrationInfo } = verification
 
     if (!verified || !registrationInfo) {
-      throw new DbAuthError.WebAuthnError('Registration failed')
+      throw new DbAuthError.PasskeyError('Registration failed')
     }
 
     return {
@@ -2537,8 +2535,8 @@ export class DbAuthHandler<
     credential: RegisteredCredential
     transports?: unknown
   }) {
-    // The caller has already checked that WebAuthn is enabled
-    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
+    // The caller has already checked that passkeys are enabled
+    const { credentialFields } = this.options.passkeys as PasskeyFlowOptions
     const data = this._credentialData(credential, transports)
 
     await this.dbCredentialAccessor.create({
@@ -2563,8 +2561,8 @@ export class DbAuthHandler<
     credential: RegisteredCredential,
     transports: unknown,
   ): SignupPasskey['credential'] {
-    // The callers have already checked that WebAuthn is enabled
-    const { credentialFields } = this.options.webAuthn as WebAuthnFlowOptions
+    // The callers have already checked that passkeys are enabled
+    const { credentialFields } = this.options.passkeys as PasskeyFlowOptions
 
     return {
       id: credential.id,
@@ -2639,22 +2637,22 @@ export class DbAuthHandler<
       throw new DbAuthError.NoChangePasswordHandlerError()
     }
 
-    // must have webAuthn config if credentialModelAccessor present and vice versa
+    // must have passkeys config if credentialModelAccessor present and vice versa
     if (
-      (this.options?.credentialModelAccessor && !this.options?.webAuthn) ||
-      (this.options?.webAuthn && !this.options?.credentialModelAccessor)
+      (this.options?.credentialModelAccessor && !this.options?.passkeys) ||
+      (this.options?.passkeys && !this.options?.credentialModelAccessor)
     ) {
-      throw new DbAuthError.NoWebAuthnConfigError()
+      throw new DbAuthError.NoPasskeysConfigError()
     }
 
     if (
-      this.options?.webAuthn?.enabled &&
-      (!this.options?.webAuthn?.name ||
-        !this.options?.webAuthn?.domain ||
-        !this.options?.webAuthn?.origin ||
-        !this.options?.webAuthn?.credentialFields)
+      this.options?.passkeys?.enabled &&
+      (!this.options?.passkeys?.name ||
+        !this.options?.passkeys?.domain ||
+        !this.options?.passkeys?.origin ||
+        !this.options?.passkeys?.credentialFields)
     ) {
-      throw new DbAuthError.MissingWebAuthnConfigError()
+      throw new DbAuthError.MissingPasskeysConfigError()
     }
 
     if (this._emailLinksEnabled()) {
@@ -2677,7 +2675,7 @@ export class DbAuthHandler<
     return this.options.passwords?.enabled !== false
   }
 
-  // Save challenge string for WebAuthn
+  // Save challenge string for passkeys
   async _saveChallenge(userId: string | number, value: string | null) {
     await this.dbAccessor.update({
       where: {
@@ -3025,11 +3023,11 @@ export class DbAuthHandler<
       [this.options.authFields.username]: true,
     }
 
-    if (this.options.webAuthn?.enabled && this.options.authFields.challenge) {
+    if (this.options.passkeys?.enabled && this.options.authFields.challenge) {
       select[this.options.authFields.challenge] = true
     }
 
-    if (this.options.webAuthn?.enabled && this.options.authFields.userHandle) {
+    if (this.options.passkeys?.enabled && this.options.authFields.userHandle) {
       select[this.options.authFields.userHandle] = true
     }
 

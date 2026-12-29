@@ -154,7 +154,7 @@ beforeEach(() => {
     forgotPassword: { enabled: false },
     resetPassword: { enabled: false },
     changePassword: { enabled: false },
-    webAuthn: {
+    passkeys: {
       enabled: true,
       name: 'Test',
       domain: 'localhost',

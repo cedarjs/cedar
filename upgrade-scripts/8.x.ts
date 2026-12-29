@@ -527,11 +527,6 @@ async function findSsrMiddlewareImports() {
   return files.sort()
 }
 
-/**
- * Finds what's left of dbAuth's `webAuthn` cookie: the files in web/src that call
- * the WebAuthn client's `isEnabled()`, and the files in api/src that set
- * `webAuthn.expires`. Returns their paths, relative to the project root
- */
 // Finds code that adds passkeys for logged in users
 async function findPasskeyRegistrations() {
   const files: string[] = []
@@ -593,6 +588,56 @@ async function findSyncHashPasswordCalls() {
   return files.sort()
 }
 
+/**
+ * Finds the files that use the names dbAuth's passkey options and client have in
+ * CedarJS 7. Returns their paths, relative to the project root
+ */
+async function findWebAuthnNames() {
+  const files: string[] = []
+
+  const sources = [
+    {
+      dir: projectPaths.api.src,
+      patterns: apiFunctionPatterns,
+      isMatch: (code: string) =>
+        code.includes('DbAuthHandler') && /\bwebAuthn\s*[:,]/.test(code),
+    },
+    {
+      dir: projectPaths.web.src,
+      patterns: webSrcPatterns,
+      isMatch: (code: string) =>
+        code.includes('@cedarjs/auth-dbauth-web/webAuthn') ||
+        /\bWebAuthn\w+Error\b/.test(code),
+    },
+  ]
+
+  for (const { dir, patterns, isMatch } of sources) {
+    if (!fs.existsSync(dir)) {
+      continue
+    }
+
+    for await (const file of fs.promises.glob(patterns, {
+      cwd: dir,
+      exclude,
+    })) {
+      const filePath = path.join(dir, file)
+
+      if (isMatch(await fs.promises.readFile(filePath, 'utf8'))) {
+        files.push(
+          path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
+        )
+      }
+    }
+  }
+
+  return files.sort()
+}
+
+/**
+ * Finds what's left of dbAuth's `webAuthn` cookie: the files in web/src that call
+ * the WebAuthn client's `isEnabled()`, and the files in api/src that set
+ * `webAuthn.expires`. Returns their paths, relative to the project root
+ */
 async function findWebAuthnCookieUse() {
   const isEnabledFiles: string[] = []
   const expiresFiles: string[] = []
@@ -1059,6 +1104,26 @@ async function main() {
     ])
   }
 
+  const webAuthnNameFiles = await findWebAuthnNames()
+
+  if (webAuthnNameFiles.length > 0) {
+    warn('Renamed in dbAuth: webAuthn is called passkeys', [
+      'Found the old names in:\n\n' +
+        webAuthnNameFiles.map((file) => `  ${file}`).join('\n'),
+      'In your auth function, rename the `webAuthn` option for `DbAuthHandler`\n' +
+        'to `passkeys`. The options in it have the same names.',
+      'In web/src/auth.ts, use the client like this:\n\n' +
+        "    import PasskeyClient from '@cedarjs/auth-dbauth-web/passkeys'\n\n" +
+        '    const dbAuthClient = createDbAuthClient({\n' +
+        '      passkeys: new PasskeyClient(),\n' +
+        '    })',
+      'The names of the errors that the client throws start with `Passkey`,\n' +
+        'like `PasskeyDeviceNotFoundError`. Update code that checks them.',
+      'Keep the names of your database fields, like `webAuthnChallenge`.\n' +
+        '`authFields` tells dbAuth what they are called.',
+    ])
+  }
+
   const webAuthnCookieUse = await findWebAuthnCookieUse()
 
   if (webAuthnCookieUse.isEnabledFiles.length > 0) {
@@ -1070,7 +1135,7 @@ async function main() {
         '`yarn cedar g dbAuth --webauthn` generated with CedarJS 7 or earlier\n' +
         'call it while they render, so they crash after the upgrade.',
       'Generate the login page again after upgrading, with\n' +
-        '`yarn cedar g dbAuth --webauthn --skip-change --skip-forgot\n' +
+        '`yarn cedar g dbAuth --passkeys --skip-change --skip-forgot\n' +
         '--skip-reset --skip-signup --force`, or change it as described in\n' +
         'https://cedarjs.com/docs/auth/dbauth#signing-in-with-a-passkey',
       'The command also generates a page where logged in users add and delete\n' +

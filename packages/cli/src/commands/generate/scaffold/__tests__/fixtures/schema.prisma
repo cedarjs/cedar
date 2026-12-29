@@ -105,6 +105,8 @@ model Account {
   salt                String
   resetToken          String?
   resetTokenExpiresAt DateTime?
+  passkeyChallenge    String?   @unique
+  passkeyUserHandle   String?
   webAuthnChallenge   String?   @unique
   webAuthnUserHandle  String?
 }

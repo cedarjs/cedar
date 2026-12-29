@@ -143,8 +143,8 @@ model User {
   salt                String?
   resetToken          String?
   resetTokenExpiresAt DateTime?
-  webAuthnChallenge   String? @unique
-  webAuthnUserHandle  String?
+  passkeyChallenge    String? @unique
+  passkeyUserHandle   String?
   credentials         UserCredential[]
   oauthIdentities     OAuth[]
   sessions            UserSession[]
@@ -281,7 +281,7 @@ export function webAuthnOauthNotes() {
     'You will need to add a couple of fields to your User table in order',
     'to store a hashed password, salt, reset token, and to connect it to',
     'a new UserCredential model to keep track of any devices used with',
-    'WebAuthn authentication:',
+    'passkeys:',
     '',
     '  model User {',
     '    id                  String  @id @default(uuid())',
@@ -290,8 +290,8 @@ export function webAuthnOauthNotes() {
     '    salt                String?',
     '    resetToken          String?',
     '    resetTokenExpiresAt DateTime?',
-    '    webAuthnChallenge   String? @unique',
-    '    webAuthnUserHandle  String?',
+    '    passkeyChallenge    String? @unique',
+    '    passkeyUserHandle   String?',
     '    credentials         UserCredential[]',
     '  }',
     '',
@@ -326,8 +326,8 @@ export function webAuthnOauthNotes() {
     "    salt: 'salt',",
     "    resetToken: 'resetToken',",
     "    resetTokenExpiresAt: 'resetTokenExpiresAt',",
-    "    challenge: 'webAuthnChallenge',",
-    "    userHandle: 'webAuthnUserHandle',",
+    "    challenge: 'passkeyChallenge',",
+    "    userHandle: 'passkeyUserHandle',",
     '  },',
     '',
     "To get the actual user that's logged in, take a look at `getCurrentUser()`",
