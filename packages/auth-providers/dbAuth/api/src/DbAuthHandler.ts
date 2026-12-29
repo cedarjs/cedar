@@ -126,9 +126,9 @@ interface SignupFlowOptions<TUserAttributes = Record<string, unknown>> {
 
   /**
    * Validate the user-supplied password with whatever logic you want. Return
-   * `true` if valid, throw `PasswordValidationError` if not.
+   * `true` if valid, throw `PasswordValidationError` if not. Can be async.
    */
-  passwordValidation?: (password: string) => boolean
+  passwordValidation?: (password: string) => boolean | Promise<boolean>
 
   /**
    * Object containing error strings
@@ -962,7 +962,7 @@ export class DbAuthHandler<
     }
 
     // check if the new password is valid using signup criteria
-    ;(this.options.signup as SignupFlowOptions).passwordValidation?.(
+    await (this.options.signup as SignupFlowOptions).passwordValidation?.(
       newPassword,
     )
 
@@ -1224,7 +1224,9 @@ export class DbAuthHandler<
     }
 
     // check if password is valid using signup criteria
-    ;(this.options.signup as SignupFlowOptions).passwordValidation?.(password)
+    await (this.options.signup as SignupFlowOptions).passwordValidation?.(
+      password,
+    )
 
     let user = await this._findUserByToken(resetToken)
 
@@ -1292,7 +1294,9 @@ export class DbAuthHandler<
       this._validateField('username', username) &&
       this._validateField('password', password)
     ) {
-      ;(this.options.signup as SignupFlowOptions).passwordValidation?.(password)
+      await (this.options.signup as SignupFlowOptions).passwordValidation?.(
+        password,
+      )
     }
 
     return this._signupResponse(await this._createUser())
@@ -1516,7 +1520,7 @@ export class DbAuthHandler<
       ? password
       : ''
 
-    ;(this.options.signup as SignupFlowOptions).passwordValidation?.(
+    await (this.options.signup as SignupFlowOptions).passwordValidation?.(
       newPassword,
     )
 

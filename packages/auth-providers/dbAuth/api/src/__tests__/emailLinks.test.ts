@@ -118,7 +118,7 @@ beforeEach(() => {
         },
       }),
     ),
-    passwordValidation: (password) => {
+    passwordValidation: async (password) => {
       if (password.length < 15) {
         throw new PasswordValidationError('Too short')
       }
