@@ -173,6 +173,13 @@ const addAuthImportToRoutes = (content: string) => {
   return contentLines.join('\n')
 }
 
+// The import can have other names in it too, like `PreBuiltUI` for SuperTokens
+const hasUseAuthImport = (content: string) => {
+  return /import \{[^}]*\buseAuth\b[^}]*\} from ['"]\.\/auth(\.js)?['"]/.test(
+    content,
+  )
+}
+
 // exported for testing
 export const hasAuthProvider = (content: string) => {
   return /\s*<AuthProvider([\s>]|$)/.test(content)
@@ -438,7 +445,7 @@ export const addConfigToRoutes = () => {
 
       let content = fs.readFileSync(webRoutesPath).toString()
 
-      if (!content.includes(AUTH_HOOK_IMPORT)) {
+      if (!hasUseAuthImport(content)) {
         content = addAuthImportToRoutes(content)
       }
 
