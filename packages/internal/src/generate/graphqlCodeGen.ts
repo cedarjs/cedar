@@ -204,23 +204,23 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 /**
- * Merges the `scalars` from a user's codegen config into Cedar's, one scalar at
- * a time, so that a scalar the user doesn't list keeps Cedar's mapping instead
- * of becoming `unknown`. An unset `scalars`, which is `undefined` in a JavaScript
- * config and `null` for an empty key in YAML, leaves Cedar's mappings as they
- * are. Any other value that isn't a map is returned as is, for codegen to
- * report.
+ * Merges an object option, like `scalars` or `avoidOptionals`, from a user's
+ * codegen config into Cedar's, one key at a time, so that a key the user doesn't
+ * list keeps Cedar's value. An unset option, which is `undefined` in a JavaScript
+ * config and `null` for an empty key in YAML, leaves Cedar's value as it is. Any
+ * other value that isn't a map, like `avoidOptionals: true`, is returned as is.
+ * Codegen reports the ones that are invalid.
  */
-function mergeScalars(cedarScalars: unknown, userScalars: unknown): unknown {
-  if (userScalars === undefined || userScalars === null) {
-    return cedarScalars
+function mergeOption(cedarValue: unknown, userValue: unknown): unknown {
+  if (userValue === undefined || userValue === null) {
+    return cedarValue
   }
 
-  if (isRecord(cedarScalars) && isRecord(userScalars)) {
-    return { ...cedarScalars, ...userScalars }
+  if (isRecord(cedarValue) && isRecord(userValue)) {
+    return { ...cedarValue, ...userValue }
   }
 
-  return userScalars
+  return userValue
 }
 
 /**
@@ -243,7 +243,7 @@ async function loadUserPluginConfig(): Promise<CodegenTypes.PluginConfig> {
 export async function getWebScalars(): Promise<unknown> {
   const { scalars: userScalars } = await loadUserPluginConfig()
 
-  return mergeScalars(getCedarScalars(CodegenSide.WEB), userScalars)
+  return mergeOption(getCedarScalars(CodegenSide.WEB), userScalars)
 }
 
 /**
@@ -284,8 +284,7 @@ async function runCodegenGraphQL(
   filename: string,
   side: CodegenSide,
 ) {
-  const { scalars: userScalars, ...userPluginConfig } =
-    await loadUserPluginConfig()
+  const userPluginConfig = await loadUserPluginConfig()
 
   const pluginConfig = await getPluginConfig(side)
 
@@ -293,7 +292,11 @@ async function runCodegenGraphQL(
   const mergedConfig: CodegenTypes.PluginConfig = {
     ...pluginConfig,
     ...userPluginConfig,
-    scalars: mergeScalars(pluginConfig.scalars, userScalars),
+    scalars: mergeOption(pluginConfig.scalars, userPluginConfig.scalars),
+    avoidOptionals: mergeOption(
+      pluginConfig.avoidOptionals,
+      userPluginConfig.avoidOptionals,
+    ),
   }
 
   const options = getCodegenOptions(documents, mergedConfig, extraPlugins)

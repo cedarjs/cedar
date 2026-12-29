@@ -387,7 +387,7 @@ test('respects user provided codegen config', async () => {
   })
 })
 
-describe('user provided codegen scalars', () => {
+describe('merging user provided codegen config', () => {
   // Runs `generate` with the given `codegen.yml` and returns the generated
   // types
   async function generateWithCodegenConfig(
@@ -468,6 +468,34 @@ describe('user provided codegen scalars', () => {
       expectBuiltInScalars(gqlTypes, side)
     },
   )
+
+  test('avoidOptionals flags are merged with the built-in flags', async () => {
+    const gqlTypes = await generateWithCodegenConfig(
+      generateTypeDefGraphQLApi,
+      `config:
+  avoidOptionals:
+    query: false
+    field: true`,
+    )
+
+    // The flags from the user's config
+    expect(gqlTypes).toContain('  todos?: OptArgsResolverFn<')
+    expect(gqlTypes).toContain('  currentUser: Maybe<')
+    // The built-in `resolvers` and `mutation` flags
+    expect(gqlTypes).toContain('  body: OptArgsResolverFn<')
+    expect(gqlTypes).toContain('  createTodo: Resolver<')
+  })
+
+  test('a boolean avoidOptionals replaces the built-in flags', async () => {
+    const gqlTypes = await generateWithCodegenConfig(
+      generateTypeDefGraphQLApi,
+      `config:
+  avoidOptionals: false`,
+    )
+
+    expect(gqlTypes).toContain('  body?: OptArgsResolverFn<')
+    expect(gqlTypes).toContain('  createTodo?: Resolver<')
+  })
 })
 
 describe('graphql.parsedScalars', () => {
