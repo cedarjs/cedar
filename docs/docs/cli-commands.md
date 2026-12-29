@@ -608,7 +608,7 @@ See the [Deploy](/docs/deploy/introduction) docs.
 
 ### generate dbAuth
 
-Generate log in, sign up, forgot password, password reset, change password, devices and passkeys pages for dbAuth
+Generate log in, sign up, forgot password, password reset, change password, devices, passkeys and email link pages for dbAuth
 
 ```
 yarn cedar generate dbAuth
@@ -621,6 +621,7 @@ yarn cedar generate dbAuth
 | `--webAuthn`        | Whether or not to add webAuthn support to the log in and sign up pages, and generate a Passkeys page. If not specified you will be prompted |
 | `--skip-change`     | Skip generating the Change Password page                                                                                                    |
 | `--skip-devices`    | Skip generating the Devices page. It's only generated if your app saves sessions                                                            |
+| `--skip-email-link` | Skip generating the Email Link page. It's only generated if your app uses email links                                                       |
 | `--skip-forgot`     | Skip generating the Forgot Password page                                                                                                    |
 | `--skip-login`      | Skip generating the log in page                                                                                                             |
 | `--skip-passkeys`   | Skip generating the Passkeys page. It's only generated with webAuthn support                                                                |
@@ -634,7 +635,9 @@ pages will be available at /login, /signup, /forgot-password, /reset-password
 and /change-password. If your app
 [saves sessions](./auth/dbauth.md#ending-sessions) there's also a page at /devices,
 where logged in users log out their other devices. With webAuthn support there's one
-at /passkeys, where they manage their passkeys. Check the post-install
+at /passkeys, where they manage their passkeys. If your app uses
+[email links](./auth/dbauth.md#email-links), the page that they go to is at /email-link,
+and the log in and sign up pages can send them. Check the post-install
 instructions for one change you need to make to those pages: where to redirect the
 user to once their log in/sign up is successful.
 
@@ -1956,12 +1959,13 @@ yarn cedar setup auth <provider>
 | `--force, -f`       | Overwrite existing configuration                                                                                                                                              |
 | `--verbose, -v`     | Log each setup step on its own line as it starts and finishes                                                                                                                 |
 
-`dbAuth` takes these additional options. You'll be prompted for the ones that apply to your project if you leave them out, except for `--oauth`.
+`dbAuth` takes these additional options. You'll be prompted for the ones that apply to your project if you leave them out, except for `--oauth`. The question about email links is only asked in a terminal, so scripts have to use `--email-links` to get them.
 
 | Options                   | Description                                                                                                                                                      |
 | :------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `--webauthn, -w`          | Include [WebAuthn](auth/dbauth.md#webauthn) support (TouchID/FaceID)                                                                                             |
 | `--oauth, -o`             | Include [OAuth](auth/dbauth.md#oauth) support for the given comma-separated providers. Choices are `google` and `github`. Without this option OAuth isn't set up |
+| `--email-links`           | Let users log in and sign up with a link that you send by [email](auth/dbauth.md#email-links)                                                                    |
 | `--createUserModel, -u`   | Create a `User` database model                                                                                                                                   |
 | `--generateAuthPages, -g` | Generate auth pages (login, signup, etc.)                                                                                                                        |
 

@@ -48,7 +48,13 @@ export const getCurrentUser = async (session: Decoded) => {
 
   return await db.user.findUnique({
     where: { id: session.id },
+    <% if (emailLinks) { %>
+    // The generated passkeys page needs `email` to let the user confirm who they
+    // are with an email link
+    select: { id: true, email: true },
+    <% } else { %>
     select: { id: true },
+    <% } %>
   })
 }
 

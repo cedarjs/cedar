@@ -996,9 +996,17 @@ Users can enter their email address and get a link that logs them in. If they do
 have an account, using the link creates one. Users who only have a passkey can use
 this to log in on a new device, and add a passkey there.
 
-It's off until you add the `EmailLink` model and the `emailLink` option, and build
-the page that the link goes to. See
-[Email Links](https://cedarjs.com/docs/auth/dbauth#email-links) in the dbAuth docs.
+New apps get everything except the code that sends the email by answering yes to a
+question in `yarn cedar setup auth dbAuth`, or with `--email-links`. The question is
+only asked in a terminal, so scripts have to use the flag. During development the
+links are printed in the terminal.
+
+Apps that already use dbAuth get it by adding the `EmailLink` model and the
+`emailLink` option. `yarn cedar g dbAuth` then generates pages that use the links.
+See [Email Links](https://cedarjs.com/docs/auth/dbauth#email-links) in the dbAuth
+docs.
+
+If you build the pages yourself, these are the functions to use:
 
 ```tsx
 import {

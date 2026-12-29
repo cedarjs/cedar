@@ -1,0 +1,245 @@
+import { useEffect, useState } from 'react'
+
+import { validateEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'
+import type { ValidateEmailLinkResponse } from '@cedarjs/auth-dbauth-web/emailLink'<% if (passwords) { %>
+import {
+  Form,
+  Label,
+  PasswordField,
+  Submit,
+  FieldError,
+} from '@cedarjs/forms'<% } %>
+import { Link, navigate, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+const EmailLinkPage = ({ token = '' }: { token?: string }) => {
+  const { <% if (webauthn) { %>client: webAuthn, <% } %>logIn } = useAuth()
+  const [link, setLink] = useState<ValidateEmailLinkResponse>()
+  const [pending, setPending] = useState(false)<% if (webauthn) { %>
+  const [loggedIn, setLoggedIn] = useState(false)
+  const [passkeysSupported, setPasskeysSupported] = useState(false)<% } %>
+
+  // This doesn't use up the link. Don't log the user in here, because email
+  // scanners open links too
+  useEffect(() => {
+    validateEmailLink(token).then(setLink)
+  }, [token])
+<% if (webauthn) { %>
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
+<% } %>
+  // creates the user if there isn't one
+  const submitLink = async (<% if (passwords) { %>password?: string<% } %>) => {
+    setPending(true)
+
+    try {
+      const response = await logIn({ emailLinkToken: token<% if (passwords) { %>, password<% } %> })
+
+      if (
+        response.errorCode === 'email_link_invalid' ||
+        response.errorCode === 'email_link_expired'
+      ) {
+        setLink({ error: response.error })
+      } else if (response.error) {
+        toast.error(response.error)
+      } else if (response.message) {
+        toast(response.message)
+      } else {
+        return true
+      }
+    } catch {
+      // the user is offline, or the server didn't answer
+      toast.error('Something went wrong, please try again')
+    } finally {
+      setPending(false)
+    }
+
+    return false
+  }
+
+  const onLogIn = async (<% if (passwords) { %>password?: string<% } %>) => {
+    if (await submitLink(<% if (passwords) { %>password<% } %>)) {<% if (webauthn) { %>
+      if (passkeysSupported) {
+        setLoggedIn(true)
+      } else {
+        navigate(routes.home())
+      }<% } else { %>
+      navigate(routes.home())<% } %>
+    }
+  }
+<% if (webauthn) { %><% if (passwords) { %>
+  // users who cancel this are still signed up, and can try again
+  const onPasskeySignUp = async () => {
+    if (await submitLink()) {
+      setLoggedIn(true)
+      await addPasskey()
+    }
+  }
+<% } %>
+  // Using the link confirmed who the user is, but only for a minute
+  const addPasskey = async () => {
+    setPending(true)
+
+    try {
+      await webAuthn?.register()
+      toast.success('Passkey added!')
+      navigate(routes.home())
+    } catch (error) {
+      // users who close the passkey prompt know that they did
+      if (
+        !(error instanceof Error && 'code' in error && error.code === 'canceled')
+      ) {
+        toast.error(error instanceof Error ? error.message : String(error))
+      }
+    } finally {
+      setPending(false)
+    }
+  }
+<% } %>
+  if (!link) {
+    return null
+  }
+
+  const title = link.isNewUser ? 'Signup' : 'Login'
+
+  return (
+    <>
+      <Metadata title={title} />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">{title}</h2>
+            </header>
+<% if (webauthn) { %>
+            {loggedIn ? (
+              <div className="rw-segment-main rw-text-center">
+                <p>
+                  You&apos;re logged in. Add a passkey to log in with your
+                  fingerprint, your face or your screen lock next time.
+                </p>
+                <div className="rw-button-group">
+                  <button
+                    type="button"
+                    className="rw-button rw-button-blue"
+                    onClick={addPasskey}
+                    disabled={pending}
+                  >
+                    Add a passkey
+                  </button>
+                  <Link to={routes.home()} className="rw-button">
+                    Not now
+                  </Link>
+                </div>
+                <Link to={routes.passkeys()} className="rw-link">
+                  Manage your passkeys
+                </Link>
+              </div>
+            ) : link.error ? (<% } else { %>
+            {link.error ? (<% } %>
+              <div className="rw-segment-main rw-text-center">
+                <p>{link.error}</p>
+                <div className="rw-button-group">
+                  <Link
+                    to={routes.login()}
+                    className="rw-button rw-button-blue"
+                  >
+                    Get a new link
+                  </Link>
+                </div>
+              </div>
+            )<% if (passwords) { %> : link.isNewUser ? (
+              <div className="rw-segment-main rw-text-center">
+                <p>
+                  Sign up as <strong>{link.email}</strong>
+                </p>
+                <Form
+                  onSubmit={(data: Record<string, string>) =>
+                    onLogIn(data.${passwordCamelCase})
+                  }
+                  className="rw-form-wrapper"
+                >
+                  {/* Tells password managers which account the password is for */}
+                  <input
+                    type="text"
+                    name="username"
+                    autoComplete="username"
+                    value={link.email}
+                    readOnly
+                    hidden
+                  />
+                  <Label
+                    name="${passwordCamelCase}"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    ${passwordTitleCase}
+                  </Label>
+                  <PasswordField
+                    name="${passwordCamelCase}"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="new-password"
+                    validation={{
+                      required: {
+                        value: true,
+                        message: '${passwordTitleCase} is required',
+                      },
+                    }}
+                  />
+
+                  <FieldError name="${passwordCamelCase}" className="rw-field-error" />
+
+                  <div className="rw-button-group">
+                    <Submit
+                      className="rw-button rw-button-blue"
+                      disabled={pending}
+                    >
+                      Sign up
+                    </Submit>
+                  </div>
+                </Form><% if (webauthn) { %>
+                {passkeysSupported && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={onPasskeySignUp}
+                      disabled={pending}
+                    >
+                      Sign up with a passkey instead
+                    </button>
+                  </div>
+                )}<% } %>
+              </div>
+            )<% } %> : (
+              <div className="rw-segment-main rw-text-center">
+                <p>
+                  <% if (passwords) { %>Log in<% } else { %>{link.isNewUser ? 'Sign up' : 'Log in'}<% } %> as <strong>{link.email}</strong>
+                </p>
+                <div className="rw-button-group">
+                  <button
+                    type="button"
+                    className="rw-button rw-button-blue"
+                    onClick={() => onLogIn()}
+                    disabled={pending}
+                  >
+                    <% if (passwords) { %>Log in<% } else { %>{link.isNewUser ? 'Sign up' : 'Log in'}<% } %>
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default EmailLinkPage

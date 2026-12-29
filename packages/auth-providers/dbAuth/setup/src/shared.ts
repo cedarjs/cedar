@@ -43,12 +43,16 @@ export const hasModel = async (name: string) => {
   return false
 }
 
-export async function addModels(models: string) {
+/**
+ * Adds models to the end of `schema.prisma`, or to a file of their own in projects
+ * that have a directory of schema files
+ */
+export async function addModels(models: string, fileName = 'user.prisma') {
   const schemaPath = await getSchemaPath(getPaths().api.prismaConfig)
   const isDirectory = fs.statSync(schemaPath).isDirectory()
 
   if (isDirectory) {
-    fs.writeFileSync(path.join(schemaPath, 'user.prisma'), models)
+    fs.writeFileSync(path.join(schemaPath, fileName), models)
   } else {
     fs.appendFileSync(schemaPath, models)
   }
@@ -79,7 +83,10 @@ export function hasAuthPages() {
   })
 }
 
-export function generateAuthPagesTask(generatingUserModel: boolean) {
+export function generateAuthPagesTask(
+  generatingUserModel: boolean,
+  emailLinks: boolean,
+) {
   return {
     title: 'Adding dbAuth pages...',
     task: async () => {
@@ -90,7 +97,7 @@ export function generateAuthPagesTask(generatingUserModel: boolean) {
       if (generatingUserModel) {
         args.push(
           '--username-label',
-          'username',
+          emailLinks ? 'email' : 'username',
           '--password-label',
           'password',
         )

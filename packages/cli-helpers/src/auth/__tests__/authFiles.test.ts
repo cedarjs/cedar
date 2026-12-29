@@ -80,13 +80,20 @@ it.each([
     oauth: true,
     loginMethods: ['password', 'webAuthn', 'oauth'],
   },
+  {
+    webAuthn: false,
+    oauth: false,
+    emailLinks: true,
+    loginMethods: ['password', 'emailLink'],
+  },
 ])(
-  'renders the blocks for webAuthn: $webAuthn, oauth: $oauth',
-  async ({ webAuthn, oauth, loginMethods }) => {
+  'renders the blocks for webAuthn: $webAuthn, oauth: $oauth, emailLinks: $emailLinks',
+  async ({ webAuthn, oauth, emailLinks, loginMethods }) => {
     const filesRecord = await apiSideFiles({
       basedir: path.join(__dirname, 'fixtures/dbAuthOAuthSetup'),
       webAuthn,
       oauth,
+      emailLinks,
     })
 
     // The `${port}` is code in the generated file, and the tags don't leave empty

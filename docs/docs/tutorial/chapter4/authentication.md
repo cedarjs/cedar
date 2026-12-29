@@ -129,7 +129,7 @@ Run this setup command to get the internals of dbAuth added to our app:
 yarn cedar setup auth dbAuth
 ```
 
-When prompted to "Enable WebAuthn support", pick no—this is a separate piece of functionality we won't need for the tutorial. You'll see that the process creates several files and includes some post-install instructions for the last couple of customizations you'll need to make. Let's go through them now.
+When prompted to "Enable WebAuthn support", pick no—this is a separate piece of functionality we won't need for the tutorial. Pick no for email links too. They need a way to send emails, which our app doesn't have. You'll see that the process creates several files and includes some post-install instructions for the last couple of customizations you'll need to make. Let's go through them now.
 
 ### Create a User Model
 

@@ -7678,3 +7678,1319 @@ export default PasskeysPage
 ",
 ]
 `;
+
+exports[`dbAuth > when the app uses email links > creates pages that use them for {"passwords":false,"webauthn":false} 1`] = `
+[
+  "import { useEffect, useRef, useState } from 'react'
+
+import { sendEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'
+import { Form, Label, EmailField, Submit, FieldError } from '@cedarjs/forms'
+import { Link, Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+const LoginPage = () => {
+  const { isAuthenticated, loading } = useAuth()
+  const [linkPending, setLinkPending] = useState(false)
+  const [linkSentTo, setLinkSentTo] = useState<string>()
+
+  const epostadressRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    epostadressRef.current?.focus()
+  }, [loading])
+
+  const sendLink = async (email: string) => {
+    setLinkPending(true)
+    const { error } = await sendEmailLink(email)
+    setLinkPending(false)
+
+    if (error) {
+      toast.error(error)
+    } else {
+      setLinkSentTo(email)
+    }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Login" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">Login</h2>
+            </header>
+
+            <div className="rw-segment-main">
+              <div className="rw-form-wrapper">
+                <Form
+                  onSubmit={(data: Record<string, string>) =>
+                    sendLink(data.epostadress)
+                  }
+                  className="rw-form-wrapper"
+                >
+                  <Label
+                    name="epostadress"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Epostadress
+                  </Label>
+                  <EmailField
+                    name="epostadress"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
+                    ref={epostadressRef}
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Epostadress is required',
+                      },
+                    }}
+                  />
+
+                  <FieldError name="epostadress" className="rw-field-error" />
+
+                  <div className="rw-button-group">
+                    <Submit
+                      className="rw-button rw-button-blue"
+                      disabled={linkPending}
+                    >
+                      Email me a login link
+                    </Submit>
+                  </div>
+                </Form>
+                {linkSentTo && (
+                  <p role="status">
+                    We have sent a link to {linkSentTo}. Open it to log in.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="rw-login-link">
+            <span>Don&apos;t have an account?</span>{' '}
+            <Link to={routes.signup()} className="rw-link">
+              Sign up!
+            </Link>
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default LoginPage
+",
+  "import { useEffect, useRef, useState } from 'react'
+
+import { sendEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'
+import { Form, Label, EmailField, FieldError, Submit } from '@cedarjs/forms'
+import { Link, Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+const SignupPage = () => {
+  const { isAuthenticated, loading } = useAuth()
+  const [linkPending, setLinkPending] = useState(false)
+  const [linkSentTo, setLinkSentTo] = useState<string>()
+
+  // focus on epostadress box on page load
+  const epostadressRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    epostadressRef.current?.focus()
+  }, [loading])
+
+  // The account is created when the user opens the link and clicks the button there
+  const sendLink = async (email: string) => {
+    setLinkPending(true)
+    const { error } = await sendEmailLink(email)
+    setLinkPending(false)
+
+    if (error) {
+      toast.error(error)
+    } else {
+      setLinkSentTo(email)
+    }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Signup" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">Signup</h2>
+            </header>
+
+            <div className="rw-segment-main">
+              <div className="rw-form-wrapper">
+                <Form
+                  onSubmit={(data: Record<string, string>) =>
+                    sendLink(data.epostadress)
+                  }
+                  className="rw-form-wrapper"
+                >
+                  <Label
+                    name="epostadress"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Epostadress
+                  </Label>
+                  <EmailField
+                    name="epostadress"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
+                    ref={epostadressRef}
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Epostadress is required',
+                      },
+                    }}
+                  />
+                  <FieldError name="epostadress" className="rw-field-error" />
+
+                  <div className="rw-button-group">
+                    <Submit
+                      className="rw-button rw-button-blue"
+                      disabled={linkPending}
+                    >
+                      Email me a signup link
+                    </Submit>
+                  </div>
+                </Form>
+                {linkSentTo && (
+                  <p role="status">
+                    We have sent a link to {linkSentTo}. Open it to sign up.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="rw-login-link">
+            <span>Already have an account?</span>{' '}
+            <Link to={routes.login()} className="rw-link">
+              Log in!
+            </Link>
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default SignupPage
+",
+  "import { useEffect, useState } from 'react'
+
+import { validateEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'
+import type { ValidateEmailLinkResponse } from '@cedarjs/auth-dbauth-web/emailLink'
+import { Link, navigate, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+const EmailLinkPage = ({ token = '' }: { token?: string }) => {
+  const { logIn } = useAuth()
+  const [link, setLink] = useState<ValidateEmailLinkResponse>()
+  const [pending, setPending] = useState(false)
+
+  // This doesn't use up the link. Don't log the user in here, because email
+  // scanners open links too
+  useEffect(() => {
+    validateEmailLink(token).then(setLink)
+  }, [token])
+
+  // creates the user if there isn't one
+  const submitLink = async () => {
+    setPending(true)
+
+    try {
+      const response = await logIn({ emailLinkToken: token })
+
+      if (
+        response.errorCode === 'email_link_invalid' ||
+        response.errorCode === 'email_link_expired'
+      ) {
+        setLink({ error: response.error })
+      } else if (response.error) {
+        toast.error(response.error)
+      } else if (response.message) {
+        toast(response.message)
+      } else {
+        return true
+      }
+    } catch {
+      // the user is offline, or the server didn't answer
+      toast.error('Something went wrong, please try again')
+    } finally {
+      setPending(false)
+    }
+
+    return false
+  }
+
+  const onLogIn = async () => {
+    if (await submitLink()) {
+      navigate(routes.home())
+    }
+  }
+
+  if (!link) {
+    return null
+  }
+
+  const title = link.isNewUser ? 'Signup' : 'Login'
+
+  return (
+    <>
+      <Metadata title={title} />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">{title}</h2>
+            </header>
+
+            {link.error ? (
+              <div className="rw-segment-main rw-text-center">
+                <p>{link.error}</p>
+                <div className="rw-button-group">
+                  <Link
+                    to={routes.login()}
+                    className="rw-button rw-button-blue"
+                  >
+                    Get a new link
+                  </Link>
+                </div>
+              </div>
+            ) : (
+              <div className="rw-segment-main rw-text-center">
+                <p>
+                  {link.isNewUser ? 'Sign up' : 'Log in'} as{' '}
+                  <strong>{link.email}</strong>
+                </p>
+                <div className="rw-button-group">
+                  <button
+                    type="button"
+                    className="rw-button rw-button-blue"
+                    onClick={() => onLogIn()}
+                    disabled={pending}
+                  >
+                    {link.isNewUser ? 'Sign up' : 'Log in'}
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default EmailLinkPage
+",
+  "",
+]
+`;
+
+exports[`dbAuth > when the app uses email links > creates pages that use them for {"passwords":true,"webauthn":true} 1`] = `
+[
+  "import { useEffect, useRef, useState } from 'react'
+
+import { sendEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'
+import {
+  Form,
+  Label,
+  EmailField,
+  PasswordField,
+  Submit,
+  FieldError,
+  useForm,
+} from '@cedarjs/forms'
+import { Link, Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+const WELCOME_MESSAGE = 'Welcome back!'
+
+const LoginPage = () => {
+  const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
+  const formMethods = useForm<Record<string, string>>()
+  const [linkPending, setLinkPending] = useState(false)
+  const [linkSentTo, setLinkSentTo] = useState<string>()
+  const [passkeyFailures, setPasskeyFailures] = useState(0)
+  const [passkeysSupported, setPasskeysSupported] = useState(false)
+  const [passkeyPending, setPasskeyPending] = useState(false)
+
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
+
+  // offer the user's passkeys in the browser's autofill, and again after a
+  // passkey login that failed
+  useEffect(() => {
+    if (loading || isAuthenticated) {
+      return
+    }
+
+    const controller = new AbortController()
+
+    logIn({ webAuthn: 'autofill', signal: controller.signal }).then(
+      onPasskeyResponse,
+      () => {
+        // the browser doesn't support this, or it was stopped. The user can
+        // still use the form and the button
+      }
+    )
+
+    return () => controller.abort()
+  }, [loading, isAuthenticated, passkeyFailures])
+
+  const epostadressRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    epostadressRef.current?.focus()
+  }, [loading])
+
+  const onSubmit = async (data: Record<string, string>) => {
+    const response = await logIn({
+      username: data.epostadress,
+      password: data.password,
+    })
+
+    if (response.message) {
+      toast(response.message)
+    } else if (response.error) {
+      toast.error(response.error)
+    } else {
+      toast.success(WELCOME_MESSAGE)
+    }
+  }
+
+  const sendLink = async (email: string) => {
+    setLinkPending(true)
+    const { error } = await sendEmailLink(email)
+    setLinkPending(false)
+
+    if (error) {
+      toast.error(error)
+    } else {
+      setLinkSentTo(email)
+    }
+  }
+
+  const onSendLink = async () => {
+    // this doesn't submit the form, so the epostadress has to be validated here, both
+    // by the form and by the browser
+    if (
+      (await formMethods.trigger('epostadress')) &&
+      epostadressRef.current?.reportValidity()
+    ) {
+      await sendLink(formMethods.getValues('epostadress'))
+    }
+  }
+
+  const onPasskeyLogIn = async () => {
+    setPasskeyPending(true)
+
+    try {
+      onPasskeyResponse(await logIn({ webAuthn: true }))
+    } finally {
+      setPasskeyPending(false)
+    }
+  }
+
+  const onPasskeyResponse = (response: {
+    error?: string
+    errorCode?: string
+  }) => {
+    if (response.error) {
+      // users who close the passkey prompt know that they did
+      if (response.errorCode !== 'canceled') {
+        toast.error(response.error)
+      }
+
+      setPasskeyFailures((failures) => failures + 1)
+    } else {
+      toast.success(WELCOME_MESSAGE)
+    }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Login" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">Login</h2>
+            </header>
+
+            <div className="rw-segment-main">
+              <div className="rw-form-wrapper">
+                <Form
+                  formMethods={formMethods}
+                  onSubmit={onSubmit}
+                  className="rw-form-wrapper"
+                >
+                  <Label
+                    name="epostadress"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Epostadress
+                  </Label>
+                  <EmailField
+                    name="epostadress"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="username webauthn"
+                    ref={epostadressRef}
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Epostadress is required',
+                      },
+                    }}
+                  />
+
+                  <FieldError name="epostadress" className="rw-field-error" />
+
+                  <Label
+                    name="password"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Password
+                  </Label>
+                  <PasswordField
+                    name="password"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="current-password"
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Password is required',
+                      },
+                    }}
+                  />
+
+                  <div className="rw-forgot-link">
+                    <Link
+                      to={routes.forgotPassword()}
+                      className="rw-forgot-link"
+                    >
+                      Forgot Password?
+                    </Link>
+                  </div>
+
+                  <FieldError name="password" className="rw-field-error" />
+
+                  <div className="rw-button-group">
+                    <Submit className="rw-button rw-button-blue">Login</Submit>
+                  </div>
+                </Form>
+                <div className="rw-button-group">
+                  <button
+                    type="button"
+                    className="rw-button"
+                    onClick={onSendLink}
+                    disabled={linkPending}
+                  >
+                    Email me a login link
+                  </button>
+                </div>
+                {linkSentTo && (
+                  <p role="status">
+                    We have sent a link to {linkSentTo}. Open it to log in.
+                  </p>
+                )}
+                {passkeyFailures > 0 && !linkSentTo && (
+                  <p>
+                    No passkey on this device? Get a login link by email
+                    instead.
+                  </p>
+                )}
+                {passkeysSupported && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={onPasskeyLogIn}
+                      disabled={passkeyPending}
+                    >
+                      Sign in with a passkey
+                    </button>
+                  </div>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="rw-login-link">
+            <span>Don&apos;t have an account?</span>{' '}
+            <Link to={routes.signup()} className="rw-link">
+              Sign up!
+            </Link>
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default LoginPage
+",
+  "import { useEffect, useRef, useState } from 'react'
+
+import { sendEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'
+import { Form, Label, EmailField, FieldError, Submit } from '@cedarjs/forms'
+import { Link, Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+const SignupPage = () => {
+  const { isAuthenticated, loading } = useAuth()
+  const [linkPending, setLinkPending] = useState(false)
+  const [linkSentTo, setLinkSentTo] = useState<string>()
+
+  // focus on epostadress box on page load
+  const epostadressRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    epostadressRef.current?.focus()
+  }, [loading])
+
+  // The account is created when the user opens the link and clicks the button there
+  const sendLink = async (email: string) => {
+    setLinkPending(true)
+    const { error } = await sendEmailLink(email)
+    setLinkPending(false)
+
+    if (error) {
+      toast.error(error)
+    } else {
+      setLinkSentTo(email)
+    }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Signup" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">Signup</h2>
+            </header>
+
+            <div className="rw-segment-main">
+              <div className="rw-form-wrapper">
+                <Form
+                  onSubmit={(data: Record<string, string>) =>
+                    sendLink(data.epostadress)
+                  }
+                  className="rw-form-wrapper"
+                >
+                  <Label
+                    name="epostadress"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Epostadress
+                  </Label>
+                  <EmailField
+                    name="epostadress"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="username"
+                    ref={epostadressRef}
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Epostadress is required',
+                      },
+                    }}
+                  />
+                  <FieldError name="epostadress" className="rw-field-error" />
+
+                  <div className="rw-button-group">
+                    <Submit
+                      className="rw-button rw-button-blue"
+                      disabled={linkPending}
+                    >
+                      Email me a signup link
+                    </Submit>
+                  </div>
+                </Form>
+                {linkSentTo && (
+                  <p role="status">
+                    We have sent a link to {linkSentTo}. Open it to sign up.
+                  </p>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="rw-login-link">
+            <span>Already have an account?</span>{' '}
+            <Link to={routes.login()} className="rw-link">
+              Log in!
+            </Link>
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default SignupPage
+",
+  "import { useEffect, useState } from 'react'
+
+import { validateEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'
+import type { ValidateEmailLinkResponse } from '@cedarjs/auth-dbauth-web/emailLink'
+import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
+import { Link, navigate, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+const EmailLinkPage = ({ token = '' }: { token?: string }) => {
+  const { client: webAuthn, logIn } = useAuth()
+  const [link, setLink] = useState<ValidateEmailLinkResponse>()
+  const [pending, setPending] = useState(false)
+  const [loggedIn, setLoggedIn] = useState(false)
+  const [passkeysSupported, setPasskeysSupported] = useState(false)
+
+  // This doesn't use up the link. Don't log the user in here, because email
+  // scanners open links too
+  useEffect(() => {
+    validateEmailLink(token).then(setLink)
+  }, [token])
+
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
+
+  // creates the user if there isn't one
+  const submitLink = async (password?: string) => {
+    setPending(true)
+
+    try {
+      const response = await logIn({ emailLinkToken: token, password })
+
+      if (
+        response.errorCode === 'email_link_invalid' ||
+        response.errorCode === 'email_link_expired'
+      ) {
+        setLink({ error: response.error })
+      } else if (response.error) {
+        toast.error(response.error)
+      } else if (response.message) {
+        toast(response.message)
+      } else {
+        return true
+      }
+    } catch {
+      // the user is offline, or the server didn't answer
+      toast.error('Something went wrong, please try again')
+    } finally {
+      setPending(false)
+    }
+
+    return false
+  }
+
+  const onLogIn = async (password?: string) => {
+    if (await submitLink(password)) {
+      if (passkeysSupported) {
+        setLoggedIn(true)
+      } else {
+        navigate(routes.home())
+      }
+    }
+  }
+
+  // users who cancel this are still signed up, and can try again
+  const onPasskeySignUp = async () => {
+    if (await submitLink()) {
+      setLoggedIn(true)
+      await addPasskey()
+    }
+  }
+
+  // Using the link confirmed who the user is, but only for a minute
+  const addPasskey = async () => {
+    setPending(true)
+
+    try {
+      await webAuthn?.register()
+      toast.success('Passkey added!')
+      navigate(routes.home())
+    } catch (error) {
+      // users who close the passkey prompt know that they did
+      if (!(
+        error instanceof Error &&
+        'code' in error &&
+        error.code === 'canceled'
+      )) {
+        toast.error(error instanceof Error ? error.message : String(error))
+      }
+    } finally {
+      setPending(false)
+    }
+  }
+
+  if (!link) {
+    return null
+  }
+
+  const title = link.isNewUser ? 'Signup' : 'Login'
+
+  return (
+    <>
+      <Metadata title={title} />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">{title}</h2>
+            </header>
+
+            {loggedIn ? (
+              <div className="rw-segment-main rw-text-center">
+                <p>
+                  You&apos;re logged in. Add a passkey to log in with your
+                  fingerprint, your face or your screen lock next time.
+                </p>
+                <div className="rw-button-group">
+                  <button
+                    type="button"
+                    className="rw-button rw-button-blue"
+                    onClick={addPasskey}
+                    disabled={pending}
+                  >
+                    Add a passkey
+                  </button>
+                  <Link to={routes.home()} className="rw-button">
+                    Not now
+                  </Link>
+                </div>
+                <Link to={routes.passkeys()} className="rw-link">
+                  Manage your passkeys
+                </Link>
+              </div>
+            ) : link.error ? (
+              <div className="rw-segment-main rw-text-center">
+                <p>{link.error}</p>
+                <div className="rw-button-group">
+                  <Link
+                    to={routes.login()}
+                    className="rw-button rw-button-blue"
+                  >
+                    Get a new link
+                  </Link>
+                </div>
+              </div>
+            ) : link.isNewUser ? (
+              <div className="rw-segment-main rw-text-center">
+                <p>
+                  Sign up as <strong>{link.email}</strong>
+                </p>
+                <Form
+                  onSubmit={(data: Record<string, string>) =>
+                    onLogIn(data.password)
+                  }
+                  className="rw-form-wrapper"
+                >
+                  {/* Tells password managers which account the password is for */}
+                  <input
+                    type="text"
+                    name="username"
+                    autoComplete="username"
+                    value={link.email}
+                    readOnly
+                    hidden
+                  />
+                  <Label
+                    name="password"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Password
+                  </Label>
+                  <PasswordField
+                    name="password"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="new-password"
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Password is required',
+                      },
+                    }}
+                  />
+
+                  <FieldError name="password" className="rw-field-error" />
+
+                  <div className="rw-button-group">
+                    <Submit
+                      className="rw-button rw-button-blue"
+                      disabled={pending}
+                    >
+                      Sign up
+                    </Submit>
+                  </div>
+                </Form>
+                {passkeysSupported && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={onPasskeySignUp}
+                      disabled={pending}
+                    >
+                      Sign up with a passkey instead
+                    </button>
+                  </div>
+                )}
+              </div>
+            ) : (
+              <div className="rw-segment-main rw-text-center">
+                <p>
+                  Log in as <strong>{link.email}</strong>
+                </p>
+                <div className="rw-button-group">
+                  <button
+                    type="button"
+                    className="rw-button rw-button-blue"
+                    onClick={() => onLogIn()}
+                    disabled={pending}
+                  >
+                    Log in
+                  </button>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default EmailLinkPage
+",
+  "import { useCallback, useEffect, useState } from 'react'
+
+import { sendEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'
+import type { Passkey } from '@cedarjs/auth-dbauth-web/webAuthn'
+import { Form, Label, PasswordField, Submit, FieldError } from '@cedarjs/forms'
+import { Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+type Action = { type: 'add'; device?: 'other' } | { type: 'delete'; id: string }
+
+const hasErrorCode = (error: unknown, code: string) => {
+  return error instanceof Error && 'code' in error && error.code === code
+}
+
+const showError = (error: unknown) => {
+  // users who close the passkey prompt know that they did
+  if (!hasErrorCode(error, 'canceled')) {
+    toast.error(error instanceof Error ? error.message : String(error))
+  }
+}
+
+const PasskeysPage = () => {
+  const { currentUser, isAuthenticated, client: webAuthn, loading } = useAuth()
+  const [passkeys, setPasskeys] = useState<Passkey[]>()
+  // \`undefined\` until the browser has answered
+  const [passkeysSupported, setPasskeysSupported] = useState<boolean>()
+  // what to do when the user has confirmed who they are
+  const [unconfirmedAction, setUnconfirmedAction] = useState<Action>()
+  const [pending, setPending] = useState(false)
+  const [linkSentTo, setLinkSentTo] = useState<string>()
+
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported).catch(showError)
+  }, [webAuthn])
+
+  const loadPasskeys = useCallback(async () => {
+    setPasskeys(await webAuthn?.getPasskeys())
+  }, [webAuthn])
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      loadPasskeys().catch(showError)
+    }
+  }, [isAuthenticated, loadPasskeys])
+
+  const run = async (action: Action) => {
+    setPending(true)
+
+    try {
+      if (action.type === 'add') {
+        await webAuthn?.register({ device: action.device })
+        toast.success('Passkey added!')
+      } else {
+        await webAuthn?.deletePasskey(action.id)
+        toast.success('Passkey deleted!')
+      }
+
+      await loadPasskeys()
+    } catch (error) {
+      // The server decides when users have to confirm who they are. See
+      // https://cedarjs.com/docs/auth/dbauth#changing-when-users-have-to-confirm
+      if (hasErrorCode(error, 'confirmation_required')) {
+        setUnconfirmedAction(action)
+      } else {
+        showError(error)
+      }
+    } finally {
+      setPending(false)
+    }
+  }
+
+  // without a password, the user confirms with one of their passkeys
+  const confirmAndRun = async (action: Action, password?: string) => {
+    setPending(true)
+
+    try {
+      await webAuthn?.confirmIdentity(password ? { password } : undefined)
+    } catch (error) {
+      showError(error)
+      setPending(false)
+      return
+    }
+
+    setUnconfirmedAction(undefined)
+    await run(action)
+  }
+
+  const rename = async (id: string, currentName: string) => {
+    const name = prompt('Name of the passkey', currentName)
+
+    // the user canceled
+    if (name === null) {
+      return
+    }
+
+    setPending(true)
+
+    try {
+      await webAuthn?.renamePasskey(id, name)
+      await loadPasskeys()
+    } catch (error) {
+      showError(error)
+    } finally {
+      setPending(false)
+    }
+  }
+
+  // A login link confirms who the user is
+  const sendLink = async (email: string) => {
+    setPending(true)
+    const { error } = await sendEmailLink(email)
+    setPending(false)
+
+    if (error) {
+      toast.error(error)
+    } else {
+      setLinkSentTo(email)
+    }
+  }
+
+  // Where to send a login link, and tells password managers which account the
+  // password is for. It's only there if
+  // \`getCurrentUser()\` in api/src/lib/auth.js returns \`email\`. If your users log
+  // in with something else, use that field here
+  const email =
+    currentUser && 'email' in currentUser ? currentUser.email : undefined
+  const username = typeof email === 'string' ? email : undefined
+
+  if (loading) {
+    return null
+  }
+
+  // Only a logged in user has passkeys to manage
+  if (!isAuthenticated) {
+    return <Redirect to={routes.login()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Passkeys" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">
+                {unconfirmedAction ? 'Confirm who you are' : 'Passkeys'}
+              </h2>
+            </header>
+
+            {unconfirmedAction ? (
+              <div className="rw-segment-main">
+                <p>
+                  {unconfirmedAction.type === 'add'
+                    ? 'You have to confirm who you are to add a passkey.'
+                    : 'You have to confirm who you are to delete the passkey.'}
+                </p>
+                {passkeysSupported && !!passkeys?.length && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button rw-button-blue"
+                      onClick={() => confirmAndRun(unconfirmedAction)}
+                      disabled={pending}
+                    >
+                      Confirm with a passkey
+                    </button>
+                  </div>
+                )}
+                <Form
+                  onSubmit={(data: Record<string, string>) =>
+                    confirmAndRun(unconfirmedAction, data.password)
+                  }
+                  className="rw-form-wrapper"
+                >
+                  {username && (
+                    <input
+                      type="text"
+                      name="username"
+                      autoComplete="username"
+                      value={username}
+                      readOnly
+                      hidden
+                    />
+                  )}
+                  <Label
+                    name="password"
+                    className="rw-label"
+                    errorClassName="rw-label rw-label-error"
+                  >
+                    Password
+                  </Label>
+                  <PasswordField
+                    name="password"
+                    className="rw-input"
+                    errorClassName="rw-input rw-input-error"
+                    autoComplete="current-password"
+                    validation={{
+                      required: {
+                        value: true,
+                        message: 'Password is required',
+                      },
+                    }}
+                  />
+
+                  <FieldError name="password" className="rw-field-error" />
+
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button"
+                      onClick={() => setUnconfirmedAction(undefined)}
+                      disabled={pending}
+                    >
+                      Cancel
+                    </button>
+                    <Submit
+                      className="rw-button rw-button-blue"
+                      disabled={pending}
+                    >
+                      Confirm with password
+                    </Submit>
+                  </div>
+                </Form>
+
+                {username && (
+                  <>
+                    <p role="status">
+                      {linkSentTo
+                        ? 'We have sent a link to ' + linkSentTo + '. '
+                        : 'You can also confirm with a login link. '}
+                      When you have used the link, you have a minute to{' '}
+                      {unconfirmedAction.type === 'add'
+                        ? 'add the passkey.'
+                        : 'delete the passkey.'}
+                    </p>
+                    <div className="rw-button-group">
+                      <button
+                        type="button"
+                        className="rw-button"
+                        onClick={() => sendLink(username)}
+                        disabled={pending}
+                      >
+                        Email me a login link
+                      </button>
+                    </div>
+                  </>
+                )}
+              </div>
+            ) : (
+              <div className="rw-segment-main">
+                {passkeys?.length === 0 && (
+                  <p>You don&apos;t have any passkeys.</p>
+                )}
+                {!!passkeys?.length && (
+                  <table className="rw-table">
+                    <tbody>
+                      {passkeys.map(({ id, name, createdAt }, index) => {
+                        // \`createdAt\` is only there if it's in
+                        // \`webAuthn.allowedCredentialFields\` in
+                        // api/src/functions/auth.js
+                        const added = createdAt
+                          ? 'Added ' +
+                            new Date(String(createdAt)).toLocaleString()
+                          : 'Passkey ' + (index + 1)
+                        const title = name || added
+
+                        return (
+                          <tr key={id}>
+                            <td>{title}</td>
+                            <td>
+                              <nav className="rw-table-actions">
+                                {/*
+                                 * \`name\` is only there if it's in
+                                 * \`webAuthn.credentialFields\` in
+                                 * api/src/functions/auth.js
+                                 */}
+                                {name !== undefined && (
+                                  <button
+                                    type="button"
+                                    title={'Rename passkey: ' + title}
+                                    className="rw-button rw-button-small"
+                                    onClick={() => rename(id, name ?? '')}
+                                    disabled={pending}
+                                  >
+                                    Rename
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  title={'Delete passkey: ' + title}
+                                  className="rw-button rw-button-small rw-button-red"
+                                  onClick={() => run({ type: 'delete', id })}
+                                  disabled={pending}
+                                >
+                                  Delete
+                                </button>
+                              </nav>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                )}
+                {passkeysSupported && (
+                  <>
+                    <p>
+                      With a passkey you log in with your fingerprint, your face
+                      or your screen lock.
+                    </p>
+                    <div className="rw-button-group">
+                      <button
+                        type="button"
+                        className="rw-button rw-button-blue"
+                        onClick={() => run({ type: 'add' })}
+                        disabled={pending}
+                      >
+                        Add a passkey
+                      </button>
+                    </div>
+                    <div className="rw-button-group">
+                      <button
+                        type="button"
+                        className="rw-button"
+                        onClick={() => run({ type: 'add', device: 'other' })}
+                        disabled={pending}
+                      >
+                        Add a passkey on another device
+                      </button>
+                    </div>
+                  </>
+                )}
+                {passkeysSupported === false && (
+                  <p>This browser doesn&apos;t support passkeys.</p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default PasskeysPage
+",
+]
+`;

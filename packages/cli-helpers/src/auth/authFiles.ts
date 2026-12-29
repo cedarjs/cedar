@@ -12,15 +12,17 @@ interface FilesArgs {
   basedir: string
   webAuthn: boolean
   oauth?: boolean
+  emailLinks?: boolean
 }
 
 /**
- * Renders the `<% if (webAuthn) { %>` and `<% if (oauth) { %>` blocks in an api
- * side template. Lines with nothing but a tag are left out of the result
+ * Renders the blocks in an api side template that depend on what the user chose,
+ * like `<% if (webAuthn) { %>`. Lines with nothing but a tag are left out of the
+ * result
  */
 export function renderAuthTemplate(
   content: string,
-  flags: { webAuthn: boolean; oauth: boolean },
+  flags: { webAuthn: boolean; oauth: boolean; emailLinks: boolean },
 ) {
   const render = template(
     content.replace(/^[ \t]*(<%.*%>)[ \t]*\r?\n/gm, '$1'),
@@ -48,6 +50,7 @@ export const apiSideFiles = async ({
   basedir,
   webAuthn,
   oauth = false,
+  emailLinks = false,
 }: FilesArgs) => {
   const apiSrcPath = getPaths().api.src
   const apiBaseTemplatePath = path.join(basedir, 'templates', 'api')
@@ -75,7 +78,7 @@ export const apiSideFiles = async ({
     for (const paths of filePaths) {
       const content = renderAuthTemplate(
         fs.readFileSync(paths.templateFilePath, 'utf8'),
-        { webAuthn, oauth },
+        { webAuthn, oauth, emailLinks },
       )
 
       filesRecord = {

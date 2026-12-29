@@ -83,6 +83,7 @@ describe('setup auth dbAuth', () => {
         force: false,
         webauthn: null,
         oauth: null,
+        emailLinks: null,
         createUserModel: null,
         generateAuthPages: null,
       }),
@@ -94,6 +95,7 @@ describe('setup auth dbAuth', () => {
       '--force',
       '--webauthn',
       '--oauth=github',
+      '--email-links',
       '--createUserModel',
       '--no-generateAuthPages',
     )
@@ -103,6 +105,7 @@ describe('setup auth dbAuth', () => {
         force: true,
         webauthn: true,
         oauth: 'github',
+        emailLinks: true,
         createUserModel: true,
         generateAuthPages: false,
       }),

@@ -53,7 +53,7 @@ const pristineTemplate = renderAuthTemplate(
     path.resolve(__dirname, '../templates/api/functions/auth.ts.template'),
     'utf-8',
   ),
-  { webAuthn: false, oauth: true },
+  { webAuthn: false, oauth: true, emailLinks: false },
 )
 
 describe('configureOAuthProvidersTask', () => {

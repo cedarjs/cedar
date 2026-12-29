@@ -80,6 +80,37 @@ export const handler = async (
     },
   }
 
+  <% if (emailLinks) { %>
+  const emailLinkOptions: DbAuthHandlerOptions['emailLink'] = {
+    // beforeSend() is called before a link is created. Throw an error in it to stop
+    // it, for example when a visitor has asked for too many links. An address can
+    // only have three unused links, but dbAuth doesn't have any other limits. See
+    // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
+    // beforeSend: async ({ email }) => {},
+
+    // handler() is where you send the link. It's called for every address, also
+    // those that don't have an account, because using the link creates one.
+    // `token` is only undefined if the address has no account and signup is turned
+    // off. Send an email that says so. Don't throw an error, because that would
+    // tell the visitor who has an account.
+    handler: ({ email, token }) => {
+      const message = token
+        ? `http://localhost:8910/email-link?token=${token}`
+        : 'There is no account with this address'
+
+      // TODO: Send the message to the user in an email
+      if (process.env.NODE_ENV !== 'development') {
+        throw new Error('emailLink.handler() has to send the link')
+      }
+
+      console.log(`Email link for ${email}: ${message}`)
+    },
+
+    // How long a link can be used, in seconds
+    expires: 60 * 15,
+  }
+
+  <% } %>
   const loginOptions: DbAuthHandlerOptions['login'] = {
     // beforeLookup() is called before looking for the user. Throw an error in it to
     // stop the login, for example when there have been too many attempts.
@@ -88,7 +119,7 @@ export const handler = async (
     // https://cedarjs.com/docs/auth/dbauth#limiting-attempts
     // beforeLookup: async ({ username }) => {},
 
-    <% if (webAuthn || oauth) { %>
+    <% if (webAuthn || oauth || emailLinks) { %>
     // handler() is called when an existing user logs in with any of the login
     // methods in this file, after checking that the credentials are valid, but
     // before actually considering them logged in. The `user` argument will be the
@@ -319,7 +350,13 @@ export const handler = async (
     // were included in the object given to the `signUp()` function you got
     // from `useAuth()`.
     //
-    <% if (webAuthn) { %>
+    <% if (emailLinks) { %>
+    // New users sign up by using an email link, so `username` is an address that is
+    // known to be theirs. `hashedPassword` is an empty string for users who didn't
+    // choose a password.
+    //
+    <% } %>
+    <% if (webAuthn && !emailLinks) { %>
     // `passkey` is only set for users who sign up with a passkey. Save it together
     // with the user, or they won't be able to log in. `hashedPassword` is an empty
     // string for them. Save it and `salt` for them too.
@@ -337,7 +374,7 @@ export const handler = async (
       username,
       hashedPassword,
       salt,
-      <% if (webAuthn) { %>
+      <% if (webAuthn && !emailLinks) { %>
       passkey,
       <% } %>
       userAttributes: _userAttributes,
@@ -347,7 +384,7 @@ export const handler = async (
           email: username,
           hashedPassword: hashedPassword,
           salt: salt,
-          <% if (webAuthn) { %>
+          <% if (webAuthn && !emailLinks) { %>
           webAuthnUserHandle: passkey?.userHandle,
           credentials: { create: passkey?.credential },
           <% } %>
@@ -435,6 +472,17 @@ export const handler = async (
     // expires. See https://cedarjs.com/docs/auth/dbauth#ending-sessions
     sessions,
 
+    <% if (emailLinks) { %>
+    // Lets users log in and sign up with a link in an email. Without a link they
+    // can't sign up with a password or a passkey. See
+    // https://cedarjs.com/docs/auth/dbauth#email-links
+    emailLink: emailLinkOptions,
+
+    // The name of the property you'd call on `db` to access your email links table.
+    // i.e. if your Prisma model is named `EmailLink` this value would be `emailLink`, as in `db.emailLink`
+    emailLinkModelAccessor: 'emailLink',
+
+    <% } %>
     changePassword: changePasswordOptions,
     forgotPassword: forgotPasswordOptions,
     login: loginOptions,

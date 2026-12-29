@@ -49,6 +49,8 @@ You will be prompted to ask if you want to enable **WebAuthn** support. WebAuthn
 
 You can also add WebAuthn to an existing dbAuth install. [Read more about WebAuthn usage and config below](#webauthn).
 
+You will also be asked if users should be able to log in and sign up with a link that you send by email. Your app needs a way to send emails for this. Read more about it in [Email Links](#email-links).
+
 Read the post-install instructions carefully as they contain instructions for adding database fields for the hashed password and salt, as well as how to configure the auth serverless function based on the name of the table that stores your user data. Here they are, but could change in future releases (these do not include the additional WebAuthn required options, make sure you get those from the output of the `setup` command):
 
 > You will need to add a couple of fields to your User table in order to store a hashed password and salt:
@@ -114,9 +116,9 @@ yarn cedar g dbAuth
 
 Once again you will be asked if you want to create a WebAuthn-enabled version of the LoginPage. If so, enter `y` and follow the setup instructions.
 
-You also get a page where logged in users see [where they are logged in](#listing-and-ending-sessions), if your app saves sessions, and one where they [manage their passkeys](#managing-passkeys), if you include WebAuthn.
+You also get a page where logged in users see [where they are logged in](#listing-and-ending-sessions), if your app saves sessions, and one where they [manage their passkeys](#managing-passkeys), if you include WebAuthn. If your app uses [email links](#email-links), you get the page that the links go to as well.
 
-The default routes will make them available at `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/change-password`, `/devices` and `/passkeys` but that's easy enough to change. Again, check the post-install instructions for one change you need to make to those pages: where to redirect the user to once their login/signup is successful.
+The default routes will make them available at `/login`, `/signup`, `/forgot-password`, `/reset-password`, `/change-password`, `/devices`, `/passkeys` and `/email-link` but that's easy enough to change. Again, check the post-install instructions for one change you need to make to those pages: where to redirect the user to once their login/signup is successful.
 
 If you'd rather create your own, you might want to start from the generated pages anyway as they'll contain the other code you need to actually submit the login credentials or signup fields to the server for processing.
 
@@ -909,7 +911,15 @@ You need a way to [send emails](../how-to/sending-emails.md), and `authFields.us
 
 ### Setting It Up
 
-Add a model for the links, and run `yarn cedar prisma migrate dev`:
+When you set up dbAuth, answer yes to the question about email links, or use `--email-links`:
+
+```bash
+yarn cedar setup auth dbAuth --email-links
+```
+
+This sets up everything that's described here, except for sending the email. Run `yarn cedar prisma migrate dev` afterwards, and `yarn cedar g dbAuth` if you didn't let the command generate the pages. During development, `handler()` prints the links in the terminal. In production it throws an error until you have changed it.
+
+To add email links to an app that already uses dbAuth, add a model for the links, and run `yarn cedar prisma migrate dev`:
 
 ```graphql title="api/db/schema.prisma"
 model EmailLink {
@@ -955,7 +965,16 @@ const authHandler = new DbAuthHandler(event, context, {
 
 ### The Pages
 
-On the page where users ask for a link, call `sendEmailLink()`. It gives the same answer whether or not there is an account:
+`yarn cedar g dbAuth` sees that your `auth` function has the `emailLink` option, and generates pages that use it:
+
+- The login page has a button that sends a login link. The rest of the page is the same as without email links.
+- The signup page only asks for the email address.
+- `EmailLinkPage`, at `/email-link`, is where the links go. New users choose a password there. If you use passkeys they can create one instead, and users who log in with a link are asked if they want to add one.
+- On the passkeys page, users can confirm who they are with a login link. This needs `email` in what `getCurrentUser()` returns. `yarn cedar setup auth dbAuth --email-links` adds it.
+
+If you already have the pages, add `--force` to replace them. This overwrites the changes you've made to them.
+
+To build the pages yourself, start with the one where users ask for a link. It calls `sendEmailLink()`, which gives the same answer whether or not there is an account:
 
 ```tsx title="web/src/pages/LoginPage/LoginPage.tsx"
 import { sendEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'
@@ -979,13 +998,13 @@ import { useEffect, useState } from 'react'
 import { validateEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'
 import type { ValidateEmailLinkResponse } from '@cedarjs/auth-dbauth-web/emailLink'
 import { navigate, routes } from '@cedarjs/router'
-import { toast } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
 const EmailLinkPage = ({ token }: { token: string }) => {
   const { logIn } = useAuth()
   const [link, setLink] = useState<ValidateEmailLinkResponse>()
+  const [message, setMessage] = useState<string>()
 
   useEffect(() => {
     validateEmailLink(token).then(setLink)
@@ -994,11 +1013,9 @@ const EmailLinkPage = ({ token }: { token: string }) => {
   const onClick = async () => {
     const response = await logIn({ emailLinkToken: token })
 
-    if (response.error) {
-      setLink({ error: response.error })
-    } else if (response.message) {
-      // `signup.handler()` returned a message instead of a user to log in
-      toast(response.message)
+    if (response.error || response.message) {
+      // It's a message if `signup.handler()` returned one instead of a user
+      setMessage(response.error || response.message)
     } else {
       navigate(routes.home())
     }
@@ -1008,8 +1025,8 @@ const EmailLinkPage = ({ token }: { token: string }) => {
     return null
   }
 
-  if (link.error) {
-    return <p>{link.error}</p>
+  if (link.error || message) {
+    return <p>{link.error || message}</p>
   }
 
   return (
@@ -1038,7 +1055,7 @@ If your auth function has another URL, pass the same `dbAuthUrl` as you do to `c
 await logIn({ emailLinkToken: token, password, name })
 ```
 
-A password that [`signup.passwordValidation()`](#signuppasswordvalidation) doesn't accept doesn't use up the link, so the user can try another one. The same goes for errors that `signup.handler()` throws. These fields are ignored for users who already have an account.
+A password that [`signup.passwordValidation()`](#signuppasswordvalidation) doesn't accept doesn't use up the link, so the user can try another one. The same goes for errors that `signup.handler()` throws. Keep the form on the page when `logIn()` returns an error, like the generated page does. These fields are ignored for users who already have an account.
 
 Using a link counts as [confirming who you are](#confirming-who-the-user-is). If you use [passkeys](#webauthn), the page can offer to add one right after `logIn()`, by calling `client.register()`.
 
@@ -1046,11 +1063,9 @@ Using a link counts as [confirming who you are](#confirming-who-the-user-is). If
 
 When email links are on, users can't sign up in any other way with `signUp()`, with or without a passkey. It would let people create accounts with addresses that aren't theirs, and tell visitors which addresses are taken. If you want that anyway, set `signup.allowUnconfirmedEmail` to `true`. [OAuth](#oauth) signups always work.
 
-The signup page that `yarn cedar g dbAuth` generates uses `signUp()`. Replace its form with one that calls `sendEmailLink()`.
-
 ### Adding It to an Existing App
 
-Your users can have signed up with capital letters in their address, like `Ada@example.com`. If your database is case-sensitive, a user who types `ada@example.com` isn't found, and gets a new account. With PostgreSQL and MongoDB, set [`usernameMatch`](#usernamematch) to `'insensitive'` for both login and signup. With SQLite, change the addresses to lower case before you turn on email links.
+Your users can have signed up with capital letters in their address, like `Ada@example.com`. If your database is case-sensitive, a user who types `ada@example.com` isn't found, and gets a new account. With PostgreSQL and MongoDB, set [`usernameMatch`](#usernamematch) to `'insensitive'` for both login and signup. With SQLite, change the addresses to lower case before you turn on email links. Users who log in with a password then have to type the address in lower case too.
 
 If your app hasn't checked who owns the addresses, someone can have created an account with an address that isn't theirs. When the real owner logs in with a link, the person who created the account can still log in with their password or passkey.
 
