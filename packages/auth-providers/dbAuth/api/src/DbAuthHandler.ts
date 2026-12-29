@@ -32,6 +32,7 @@ import {
   findEmailLink,
   isEmailAddress,
   isSameEmailAddress,
+  lowerCaseEmail,
 } from './emailLinks.js'
 import type { EmailLinkModel } from './emailLinks.js'
 import * as DbAuthError from './errors.js'
@@ -1345,18 +1346,22 @@ export class DbAuthHandler<
     const { beforeSend, expires, handler } = this.options
       .emailLink as EmailLinkFlowOptions
 
-    const { email } = this.normalizedRequest.jsonBody || {}
+    const { email: typedEmail } = this.normalizedRequest.jsonBody || {}
 
-    if (!isEmailAddress(email)) {
+    if (!isEmailAddress(typedEmail)) {
       throw new DbAuthError.InvalidEmailAddressError()
     }
 
-    await beforeSend?.({ email })
+    await beforeSend?.({ email: typedEmail })
+
+    const user = await this._findUserByEmail(typedEmail)
+    // `Ada@example.com` and `ada@example.com` get links for the same account, and
+    // share the limit for how many links there can be
+    const email: string =
+      user?.[this.options.authFields.username] ?? lowerCaseEmail(typedEmail)
 
     const token = await createEmailLink(model, { email, expires })
-    const canUseLink =
-      this.options.signup.enabled !== false ||
-      Boolean(await this._findUserByEmail(email))
+    const canUseLink = this.options.signup.enabled !== false || Boolean(user)
 
     try {
       await handler({ email, token: canUseLink ? token : undefined })
@@ -1462,16 +1467,22 @@ export class DbAuthHandler<
   }
 
   async _findUserByEmail(email: string) {
-    const user = await this.dbAccessor.findFirst({
-      where: this._getUserMatchCriteriaOptions(
-        email,
-        this.options.login.usernameMatch,
-      ),
-    })
+    // Not all databases ignore case. New users get their address in lower case, so
+    // that finds the ones who type it differently when they log in
+    for (const username of new Set([email, lowerCaseEmail(email)])) {
+      const user = await this.dbAccessor.findFirst({
+        where: this._getUserMatchCriteriaOptions(
+          username,
+          this.options.login.usernameMatch,
+        ),
+      })
 
-    return isSameEmailAddress(user?.[this.options.authFields.username], email)
-      ? user
-      : null
+      if (isSameEmailAddress(user?.[this.options.authFields.username], email)) {
+        return user
+      }
+    }
+
+    return null
   }
 
   // Returns what `signup.handler()` needs. Throws if the user can't sign up

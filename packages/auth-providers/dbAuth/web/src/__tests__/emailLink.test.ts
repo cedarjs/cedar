@@ -53,6 +53,9 @@ describe('sendEmailLink', () => {
     fetchMock.mockResolvedValue(new Response('Bad gateway', { status: 502 }))
     expect(await sendEmailLink('ada@example.com')).toEqual(error)
 
+    respondWith({ message: 'Rate limited' }, 429)
+    expect(await sendEmailLink('ada@example.com')).toEqual(error)
+
     fetchMock.mockRejectedValue(new TypeError('Failed to fetch'))
     expect(await sendEmailLink('ada@example.com')).toEqual(error)
   })

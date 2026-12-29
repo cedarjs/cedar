@@ -949,6 +949,7 @@ const authHandler = new DbAuthHandler(event, context, {
 ```
 
 - `handler()` is called for every address, also those that don't have an account. `token` is only `undefined` if the address doesn't have an account and [`signup.enabled`](#signupenabled) is `false`.
+- `email` is the address that the account has. For a new user it's the address they typed, in lower case. If they type `Ada@example.com` the next time, they still get a link for the same account.
 - If `handler()` throws an error, `sendEmailLink()` returns the message, so that the user knows that the email wasn't sent. Don't throw an error because `token` is `undefined`. That would tell the visitor that the address doesn't have an account. Send an email that says so instead.
 - An address can have three links that haven't been used or expired. After that `sendEmailLink()` fails with `too_many_email_links`, and the links that the user already has keep working. To also limit how many emails each visitor can make you send, add a `beforeSend({ email })` option. It works like [`beforeLookup()`](#limiting-attempts) does for the other methods. `login.beforeLookup()` isn't called when someone uses a link.
 

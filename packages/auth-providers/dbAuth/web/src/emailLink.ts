@@ -26,6 +26,8 @@ export interface ValidateEmailLinkResponse extends SendEmailLinkResponse {
   isNewUser?: boolean
 }
 
+const DEFAULT_ERROR = 'Something went wrong, please try again'
+
 async function post(
   body: Record<string, unknown>,
   options: EmailLinkOptions | undefined,
@@ -42,12 +44,13 @@ async function post(
 
     return response.ok
       ? json
-      : { error: json.error, errorCode: toErrorCode(json.errorCode) }
+      : {
+          // Something else than dbAuth, like a gateway, can also answer with JSON
+          error: json.error || DEFAULT_ERROR,
+          errorCode: toErrorCode(json.errorCode),
+        }
   } catch {
-    return {
-      error: 'Something went wrong, please try again',
-      errorCode: 'failed',
-    }
+    return { error: DEFAULT_ERROR, errorCode: 'failed' }
   }
 }
 

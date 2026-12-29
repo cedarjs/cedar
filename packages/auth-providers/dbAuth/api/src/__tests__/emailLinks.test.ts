@@ -13,9 +13,12 @@ vi.hoisted(() => {
 
 type Row = Record<string, any>
 
+// PostgreSQL and SQLite do by default
+let isDbCaseSensitive = false
+
 // Compares strings like MySQL does by default, where `É`, `é` and `e` are equal
 const collate = (value: unknown) => {
-  return typeof value === 'string'
+  return typeof value === 'string' && !isDbCaseSensitive
     ? value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
     : value
 }
@@ -94,6 +97,7 @@ let signup: Extract<Options['signup'], { handler: unknown }>
 
 beforeEach(() => {
   db = createDb()
+  isDbCaseSensitive = false
   emails = []
 
   emailLink = {
@@ -579,6 +583,35 @@ describe('emailLinkLogin', () => {
     const response = await useLink(await getLink('ada@example.com'))
 
     expect(response.body.id).toBe(user.id)
+  })
+
+  it('gives one account to all ways to type the address, also when the database is case-sensitive', async () => {
+    isDbCaseSensitive = true
+
+    const { body } = await useLink(await getLink('Ada@Example.com'))
+    expect(db.user.rows).toMatchObject([{ email: 'ada@example.com' }])
+
+    const sameCase = await useLink(await getLink('ada@example.com'))
+    const otherCase = await useLink(await getLink('ADA@example.com'))
+    expect(sameCase.body.id).toBe(body.id)
+    expect(otherCase.body.id).toBe(body.id)
+
+    expect(db.user.rows).toHaveLength(1)
+  })
+
+  it('counts the links for all ways to type the address together', async () => {
+    isDbCaseSensitive = true
+
+    for (const email of [
+      'ada@example.com',
+      'Ada@example.com',
+      'ADA@example.com',
+      'adA@example.com',
+    ]) {
+      await send({ method: 'sendEmailLink', email })
+    }
+
+    expect(emails).toHaveLength(3)
   })
 
   it('does not log in to an account that only matches in the database', async () => {

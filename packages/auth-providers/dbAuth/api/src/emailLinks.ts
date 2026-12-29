@@ -47,8 +47,9 @@ export function isEmailAddress(value: unknown): value is string {
   )
 }
 
-const lowerCaseAscii = (value: string) => {
-  return value.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
+/** Changes only A-Z, so the result is always the same address */
+export function lowerCaseEmail(email: string) {
+  return email.replace(/[A-Z]/g, (letter) => letter.toLowerCase())
 }
 
 /**
@@ -57,7 +58,7 @@ const lowerCaseAscii = (value: string) => {
  * which can belong to different people
  */
 export function isSameEmailAddress(a: unknown, b: string): boolean {
-  return typeof a === 'string' && lowerCaseAscii(a) === lowerCaseAscii(b)
+  return typeof a === 'string' && lowerCaseEmail(a) === lowerCaseEmail(b)
 }
 
 /** Saves a new link, and returns the token that goes in it */
