@@ -43,10 +43,28 @@ export const parseFetchEventBody = async (event: Request) => {
   return body ? JSON.parse(body) : {}
 }
 
+export interface RequestToEventOptions {
+  /**
+   * The URL path that all functions are served under, without a trailing slash,
+   * like `/.api/functions`. It's left out of the paths in the event, so that a
+   * function gets the same `event.path` whether or not something in front of it
+   * strips the prefix.
+   */
+  pathPrefix?: string
+}
+
+function stripPathPrefix(pathname: string, pathPrefix: string) {
+  return pathname.startsWith(pathPrefix + '/')
+    ? pathname.slice(pathPrefix.length)
+    : pathname
+}
+
 export const requestToBaseEvent = async (
   request: Request,
+  { pathPrefix = '' }: RequestToEventOptions = {},
 ): Promise<APIGatewayProxyEvent> => {
   const url = new URL(request.url)
+  const eventPath = stripPathPrefix(url.pathname, pathPrefix)
   const bodyText = await request.clone().text()
   const queryStringParameters: Record<string, string> = {}
 
@@ -68,14 +86,14 @@ export const requestToBaseEvent = async (
     headers,
     body: bodyText || null,
     httpMethod: request.method,
-    path: url.pathname,
+    path: eventPath,
     queryStringParameters,
     isBase64Encoded: false,
     multiValueHeaders: toMultiValueHeaders(request.headers),
     multiValueQueryStringParameters: toMultiValueQueryStringParameters(url),
     pathParameters: null,
     stageVariables: null,
-    resource: url.pathname,
+    resource: eventPath,
     requestContext: {
       accountId: 'cedar',
       apiId: 'cedar',
@@ -98,12 +116,12 @@ export const requestToBaseEvent = async (
         userAgent: request.headers.get('user-agent'),
         userArn: null,
       },
-      path: url.pathname,
+      path: eventPath,
       stage: '',
       requestId: 'cedar-request',
       requestTimeEpoch: Date.now(),
       resourceId: 'cedar',
-      resourcePath: url.pathname,
+      resourcePath: eventPath,
       httpMethod: request.method,
     },
   }

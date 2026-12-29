@@ -91,6 +91,10 @@ export async function loadApiFunctions(viteServer: ViteDevServer) {
   } while (needsReloadAfterInFlight)
 }
 
+function getApiUrlPrefix() {
+  return getConfig().web.apiUrl.replace(/\/$/, '')
+}
+
 async function internalLoadApiFunctions(viteServer: ViteDevServer) {
   const cedarPaths = getPaths()
 
@@ -155,7 +159,9 @@ async function internalLoadApiFunctions(viteServer: ViteDevServer) {
         }
 
         if (legacyHandler) {
-          return wrapLegacyHandler(legacyHandler as LegacyHandler)
+          return wrapLegacyHandler(legacyHandler as LegacyHandler, {
+            pathPrefix: getApiUrlPrefix(),
+          })
         }
 
         return undefined
@@ -563,8 +569,7 @@ export function setupHmrHandlers(viteServer: ViteDevServer): void {
  * the same `request completed` lines.
  */
 export function createApiFetchHandler() {
-  const cedarConfig = getConfig()
-  const apiUrlPrefix = cedarConfig.web.apiUrl.replace(/\/$/, '')
+  const apiUrlPrefix = getApiUrlPrefix()
 
   // Writes through the same formatter plain `cedar dev` pipes the api's
   // output through
