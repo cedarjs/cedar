@@ -30,7 +30,7 @@ export type Scalars = {
   Int: { input: number; output: number; }
   Float: { input: number; output: number; }
   BigInt: { input: bigint | number; output: bigint | number; }
-  Byte: { input: Uint8Array; output: Uint8Array; }
+  Byte: { input: Uint8Array<ArrayBuffer>; output: Uint8Array; }
   Date: { input: Date | string; output: Date | string; }
   DateTime: { input: Date | string; output: Date | string; }
   File: { input: File; output: File; }
@@ -325,7 +325,7 @@ export type Scalars = {
   Int: { input: number; output: number; }
   Float: { input: number; output: number; }
   BigInt: { input: number; output: number; }
-  Byte: { input: Uint8Array; output: Uint8Array; }
+  Byte: { input: string; output: string; }
   Date: { input: string; output: string; }
   DateTime: { input: string; output: string; }
   File: { input: File; output: File; }

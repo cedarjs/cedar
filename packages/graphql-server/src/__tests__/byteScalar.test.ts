@@ -10,14 +10,16 @@ const received = vi.fn()
 
 const values: Record<string, unknown> = {
   // Prisma returns `Bytes` columns as plain `Uint8Array`s
-  uint8Array: new Uint8Array([1, 2, 3]),
+  uint8Array: new Uint8Array([1, 2, 3, 255]),
   // A view of the middle of a larger ArrayBuffer
-  view: new Uint8Array([9, 9, 1, 2, 3, 9]).subarray(2, 5),
+  view: new Uint8Array([9, 9, 1, 2, 3, 255, 9]).subarray(2, 6),
   emptyUint8Array: new Uint8Array(),
-  buffer: Buffer.from([1, 2, 3]),
+  buffer: Buffer.from([1, 2, 3, 255]),
   emptyBuffer: Buffer.alloc(0),
   base64: 'AQID/w==',
-  hex: 'ff0203',
+  hexLookingBase64: 'abcd',
+  emptyString: '',
+  invalidString: 'ff0203',
   notBytes: { 0: 1 },
 }
 
@@ -79,73 +81,111 @@ const echo = (value: unknown) => {
 
 describe('Byte output', () => {
   it.each([
-    ['uint8Array', [1, 2, 3]],
-    ['view', [1, 2, 3]],
-    ['emptyUint8Array', []],
-    ['buffer', [1, 2, 3]],
-    ['emptyBuffer', []],
-    ['base64', [1, 2, 3, 255]],
-    ['hex', [255, 2, 3]],
-  ])('sends %s as the JSON representation of a Buffer', async (name, data) => {
+    ['uint8Array', 'AQID/w=='],
+    ['view', 'AQID/w=='],
+    ['emptyUint8Array', ''],
+    ['buffer', 'AQID/w=='],
+    ['emptyBuffer', ''],
+    ['base64', 'AQID/w=='],
+    ['hexLookingBase64', 'abcd'],
+    ['emptyString', ''],
+  ])('sends %s as base64', async (name, expected) => {
     expect(await query(`{ bytes(name: "${name}") }`)).toEqual({
-      data: { bytes: { type: 'Buffer', data } },
+      data: { bytes: expected },
     })
   })
 
-  it('returns an error for values that are not bytes', async () => {
-    const result = await query('{ bytes(name: "notBytes") }')
+  it.each(['invalidString', 'notBytes'])(
+    'returns an error for %s',
+    async (name) => {
+      const result = await query(`{ bytes(name: "${name}") }`)
 
-    expect(result.data).toEqual({ bytes: null })
-    expect(result.errors).toHaveLength(1)
-  })
+      expect(result.data).toEqual({ bytes: null })
+      expect(result.errors).toHaveLength(1)
+    },
+  )
 })
 
 describe('Byte input', () => {
-  it.each([
-    ['base64', 'AQID/w==', [1, 2, 3, 255]],
-    ['hex', 'ff0203', [255, 2, 3]],
-    ['an empty string', '', []],
-    ['a serialized Buffer', { type: 'Buffer', data: [0, 1, 255] }, [0, 1, 255]],
-    ['an empty serialized Buffer', { type: 'Buffer', data: [] }, []],
-  ])('accepts %s as a variable', async (_name, value, data) => {
-    received.mockClear()
+  const inputKinds = [
+    ['a variable', echo],
+    [
+      'an inline literal',
+      (value: unknown) => query(`{ echo(value: ${JSON.stringify(value)}) }`),
+    ],
+  ] as const
 
-    expect(await echo(value)).toEqual({
-      data: { echo: { type: 'Buffer', data } },
+  describe.each(inputKinds)('as %s', (_kind, send) => {
+    it.each([
+      ['AQID/w==', [1, 2, 3, 255]],
+      ['', []],
+      // Also valid as hex
+      ['abcd', [105, 183, 29]],
+      ['00010203', [211, 77, 53, 211, 109, 55]],
+    ])('reads "%s" as base64', async (value, bytes) => {
+      received.mockClear()
+
+      expect(await send(value)).toEqual({ data: { echo: value } })
+      expect(received).toHaveBeenCalledWith(Buffer.from(bytes))
     })
-    expect(received).toHaveBeenCalledWith(Buffer.from(data))
+
+    it.each([
+      ['hex that is not valid base64', 'ff0203'],
+      ['missing padding', 'AQID/w'],
+      ['the URL-safe alphabet', 'AQID_w=='],
+      ['whitespace', 'AQID /w=='],
+      ['text after the padding', 'AQID/w==AQID'],
+      ['unused bits that are not zero', 'AQID/x=='],
+      ['characters that are not base64', '!!'],
+      ['a number', 5],
+      ['a list', [1, 2, 3]],
+    ])('rejects %s', async (_name, value) => {
+      received.mockClear()
+
+      const result = await send(value)
+
+      expect(result.data).toBeUndefined()
+      expect(result.errors).toHaveLength(1)
+      expect(result.errors[0].message).toContain(
+        'Byte must be a base64 encoded string, with padding',
+      )
+      expect(received).not.toHaveBeenCalled()
+    })
   })
 
-  it('accepts a serialized Buffer as an inline literal', async () => {
-    expect(
-      await query('{ echo(value: { type: "Buffer", data: [0, 1, 255] }) }'),
-    ).toEqual({ data: { echo: { type: 'Buffer', data: [0, 1, 255] } } })
+  it('rejects a serialized Buffer', async () => {
+    const message = 'Byte must be a base64 encoded string, with padding'
+    const variable = await echo(Buffer.from([1, 2, 3]).toJSON())
+    const literal = await query(
+      '{ echo(value: { type: "Buffer", data: [1, 2, 3] }) }',
+    )
+
+    expect(variable.errors[0].message).toContain(message)
+    expect(literal.errors[0].message).toContain(message)
   })
 
-  it('returns every byte value unchanged when output is sent as input', async () => {
-    const bytes = Array.from({ length: 100_000 }, (_, i) => i % 256)
-    const first = await echo({ type: 'Buffer', data: bytes })
-    const second = await echo(first.data.echo)
+  it.each([255, 256, 257, 100_000])(
+    'reads back the same %i bytes that were sent to the client',
+    async (length) => {
+      const bytes = Buffer.from(Array.from({ length }, (_, i) => i % 256))
 
-    expect(second.data.echo.data).toEqual(bytes)
-  })
+      received.mockClear()
+      const first = await echo(bytes.toString('base64'))
+      await echo(first.data.echo)
 
-  it.each([
-    ['a number above 255', { type: 'Buffer', data: [256] }],
-    ['a negative number', { type: 'Buffer', data: [-1] }],
-    ['a fraction', { type: 'Buffer', data: [1.5] }],
-    ['data that is not numbers', { type: 'Buffer', data: ['1'] }],
-    ['data that is not an array', { type: 'Buffer', data: 3 }],
-    ['another type', { type: 'Uint8Array', data: [1] }],
-    ['a string that is neither base64 nor hex', '!!'],
-    ['a number', 5],
-  ])('rejects %s', async (_name, value) => {
-    received.mockClear()
+      expect(received).toHaveBeenCalledTimes(2)
+      expect(bytes.equals(received.mock.calls[0][0])).toBe(true)
+      expect(bytes.equals(received.mock.calls[1][0])).toBe(true)
+    },
+  )
 
-    const result = await echo(value)
+  it('sends and reads every byte value unchanged', async () => {
+    for (let byte = 0; byte < 256; byte++) {
+      received.mockClear()
+      const base64 = Buffer.from([byte]).toString('base64')
 
-    expect(result.data).toBeUndefined()
-    expect(result.errors).toHaveLength(1)
-    expect(received).not.toHaveBeenCalled()
+      expect((await echo(base64)).data.echo).toBe(base64)
+      expect(received).toHaveBeenCalledWith(Buffer.from([byte]))
+    }
   })
 })

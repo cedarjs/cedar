@@ -539,7 +539,12 @@ function getCedarScalars(side: CodegenSide) {
         ? 'Prisma.JsonObject'
         : { input: 'Prisma.InputJsonObject', output: 'Prisma.JsonObject' },
     Time: side === CodegenSide.WEB ? 'string' : 'Date | string',
-    Byte: 'Uint8Array',
+    // Bytes are sent as base64 strings. On the api side Prisma only accepts
+    // inputs that are typed as being backed by a plain `ArrayBuffer`
+    Byte:
+      side === CodegenSide.WEB
+        ? 'string'
+        : { input: 'Uint8Array<ArrayBuffer>', output: 'Uint8Array' },
   }
 
   const config = getConfig()

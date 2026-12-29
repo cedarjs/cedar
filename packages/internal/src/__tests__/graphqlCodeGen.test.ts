@@ -139,7 +139,9 @@ test('Generate gql typedefs api', async () => {
   expect(data).toContain(
     'JSONObject: { input: Prisma.InputJsonObject; output: Prisma.JsonObject; }',
   )
-  expect(data).toContain('Byte: { input: Uint8Array; output: Uint8Array; }')
+  expect(data).toContain(
+    'Byte: { input: Uint8Array<ArrayBuffer>; output: Uint8Array; }',
+  )
 
   // Check that prisma model imports are added to the top of the file
   expect(data).toContain(
@@ -419,6 +421,9 @@ describe('merging user provided codegen config', () => {
       expect(gqlTypes).toContain(
         'JSONObject: { input: Prisma.InputJsonObject; output: Prisma.JsonObject; }',
       )
+      expect(gqlTypes).toContain(
+        'Byte: { input: Uint8Array<ArrayBuffer>; output: Uint8Array; }',
+      )
     } else {
       expect(gqlTypes).toContain('BigInt: { input: number; output: number; }')
       expect(gqlTypes).toContain(
@@ -427,11 +432,8 @@ describe('merging user provided codegen config', () => {
       expect(gqlTypes).toContain(
         'JSONObject: { input: Prisma.JsonObject; output: Prisma.JsonObject; }',
       )
+      expect(gqlTypes).toContain('Byte: { input: string; output: string; }')
     }
-
-    expect(gqlTypes).toContain(
-      'Byte: { input: Uint8Array; output: Uint8Array; }',
-    )
   }
 
   const sides = [

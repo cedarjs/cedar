@@ -1,50 +1,55 @@
-import { GraphQLScalarType } from 'graphql'
-import { ByteResolver } from 'graphql-scalars'
+import { GraphQLError, GraphQLScalarType, Kind } from 'graphql'
+import type { ASTNode } from 'graphql'
 
-interface BufferJson {
-  type: 'Buffer'
-  data: number[]
-}
+function decodeBase64(value: unknown, node?: ASTNode) {
+  if (typeof value === 'string') {
+    const bytes = Buffer.from(value, 'base64')
 
-function isBufferJson(value: unknown): value is BufferJson {
-  return (
-    typeof value === 'object' &&
-    value !== null &&
-    'type' in value &&
-    value.type === 'Buffer' &&
-    'data' in value &&
-    Array.isArray(value.data) &&
-    value.data.every(
-      (byte) => Number.isInteger(byte) && byte >= 0 && byte <= 255,
-    )
+    // `Buffer.from()` skips characters that aren't base64 and stops at the
+    // first padding character. Encoding the bytes again finds those strings
+    if (bytes.toString('base64') === value) {
+      return bytes
+    }
+  }
+
+  throw new GraphQLError(
+    'Byte must be a base64 encoded string, with padding',
+    node ? { nodes: node } : undefined,
   )
 }
 
 /**
- * The `Byte` scalar from graphql-scalars, with support for the `Uint8Array`s
- * Prisma returns for `Bytes` fields.
- *
- * Bytes are sent to clients as the JSON representation of a `Buffer`, like
- * `{ "type": "Buffer", "data": [1, 2, 3] }`. Clients can send the same value
- * back as input. Base64 and hex strings are also accepted as input, but some
- * strings, like "abcd", are valid as both. They're read as hex, which is why
- * bytes aren't sent to clients as strings.
+ * Bytes, like the ones in a Prisma `Bytes` field. Clients send and receive them
+ * as base64 encoded strings. Resolvers get a `Buffer`, and can return a
+ * `Uint8Array`, a `Buffer` or a base64 encoded string.
  */
-export const CedarByteResolver = new GraphQLScalarType({
-  ...ByteResolver.toConfig(),
+export const ByteResolver = new GraphQLScalarType({
+  name: 'Byte',
+  description:
+    'The `Byte` scalar type represents bytes as a base64 encoded string',
   serialize(value) {
-    if (value instanceof Uint8Array && !Buffer.isBuffer(value)) {
+    if (value instanceof Uint8Array) {
       // The array can be a view of a part of a larger ArrayBuffer
-      return Buffer.from(value.buffer, value.byteOffset, value.byteLength)
+      return Buffer.from(
+        value.buffer,
+        value.byteOffset,
+        value.byteLength,
+      ).toString('base64')
     }
 
-    return ByteResolver.serialize(value)
+    return decodeBase64(value).toString('base64')
   },
   parseValue(value) {
-    if (isBufferJson(value)) {
-      return Buffer.from(value.data)
-    }
-
-    return ByteResolver.parseValue(value)
+    return decodeBase64(value)
+  },
+  parseLiteral(node) {
+    return decodeBase64(
+      node.kind === Kind.STRING ? node.value : undefined,
+      node,
+    )
+  },
+  extensions: {
+    codegenScalarType: 'Uint8Array | string',
+    jsonSchema: { type: 'string', format: 'byte' },
   },
 })

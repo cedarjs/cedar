@@ -11,7 +11,7 @@ import { gql } from 'graphql-tag'
 import { prismaVersion, cedarVersion } from '@cedarjs/api'
 import type { GlobalContext } from '@cedarjs/context'
 
-import { CedarByteResolver } from './byteScalar.js'
+import { ByteResolver } from './byteScalar.js'
 
 /**
  * This adds scalar types for dealing with Date, Time, DateTime, and JSON.
@@ -67,7 +67,7 @@ export interface Resolvers {
   JSON: typeof JSONResolver
   JSONObject: typeof JSONObjectResolver
   Query: Record<string, unknown>
-  Byte: typeof CedarByteResolver
+  Byte: typeof ByteResolver
 }
 
 export const resolvers: Resolvers = {
@@ -86,5 +86,5 @@ export const resolvers: Resolvers = {
       },
     }),
   },
-  Byte: CedarByteResolver,
+  Byte: ByteResolver,
 }
