@@ -37,12 +37,10 @@ export function addStubHeader({
   const body = '\n\n' + content
   const marker = `// ${STUB_HASH_MARKER} PLACEHOLDER`
   const header = [
-    `// Generated as a read-only stub by \`cedar generate sdl ` +
-      `${generatedFor}\`,`,
-    `// because ${generatedFor} has a relation to ${stubModel}, which had ` +
-      `no SDL yet.`,
-    `// Run \`cedar generate sdl ${stubModel}\` to replace this stub with ` +
-      `the real thing.`,
+    `// Generated as a stub by \`cedar generate sdl ${generatedFor}\`, because`,
+    `// ${generatedFor} is related to ${stubModel}, which had no SDL yet.`,
+    `// \`cedar generate sdl ${stubModel}\` replaces it with SDL that also has`,
+    `// queries and mutations for ${stubModel}.`,
     `// If you edit this file, the hash below will stop matching and you'll`,
     `// need to pass \`--force\` to overwrite it.`,
     marker,

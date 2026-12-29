@@ -127,7 +127,7 @@ The data model looks great. Let's make it real with SDLs and services:
 yarn cedar g sdl Book
 ```
 
-The type of `Book`'s `shelf` field is `Shelf`, but there's no SDL defining a `Shelf` GraphQL type yet. To keep type generation working, the SDL generator detects this and also generates a read-only _stub_ SDL (and service) for `Shelf`:
+The type of `Book`'s `shelf` field is `Shelf`, but there's no SDL defining a `Shelf` GraphQL type yet. To keep type generation working, the SDL generator detects this and also generates a _stub_ SDL (and service) for `Shelf`:
 
 ```bash
 ✔ Generating SDL files...
@@ -139,13 +139,28 @@ The type of `Book`'s `shelf` field is `Shelf`, but there's no SDL defining a `Sh
 ✔ Successfully wrote file $(./api/src/services/shelves/shelves.js)
 ✔ Generating types ...
 
-Book has relations to models that don't have SDL files of their own yet: Shelf
-Read-only SDL stubs were generated for them, since GraphQL type generation fails otherwise.
-To replace a stub with a full SDL and service, run
+Book is related to models that don't have SDL files of their own yet: Shelf
+SDL stubs were generated for them, where most fields are commented out. Uncomment the ones you want to use.
+To generate full SDL and services for them instead, run
   yarn cedar generate sdl Shelf
 ```
 
-The stub defines the `Shelf` type and a read-only query — no mutations. Each stub file starts with a comment explaining why it exists and how to replace it.
+The stub defines the `Shelf` type, but only its `id` can be read. The other fields are commented out, and there are no queries or mutations:
+
+```graphql
+type Shelf {
+  id: Int!
+
+  # Uncomment the fields you want to expose. They can be read everywhere the
+  # API returns this type, including through relations from other models
+  # name: String!
+  # books: [Book]!
+}
+```
+
+You only asked for SDL for `Book`, so it's up to you to choose what your API exposes about shelves. That matters most when the related model is your `User` model, and has things like email addresses in it.
+
+To show the name of a book's shelf, uncomment `name`. Relations work the same way: the stub service already has a resolver for `books`, so all you have to do is uncomment the field. Each stub file starts with a comment explaining why it exists and how to replace it.
 
 When you're ready to flesh out `Shelf`, run the generator for it:
 
@@ -157,10 +172,10 @@ As long as you haven't edited the stub files, they're replaced without needing `
 
 ### Scaffolds
 
-The scaffold generator generates the same read-only stubs for missing related
+The scaffold generator generates the same stubs for missing related
 models, so scaffolding `Book` behaves just like generating its SDL: a stub SDL
-and service are generated for `Shelf`, and a corresponding "Read-only SDL
-stubs were generated for them" message is printed once the scaffold finishes.
+and service are generated for `Shelf`, and a corresponding "SDL stubs were
+generated for them" message is printed once the scaffold finishes.
 Unlike the SDL generator's message, which only offers `yarn cedar generate sdl
 Shelf`, the scaffold generator's message offers both `yarn cedar generate sdl
 Shelf` (just the GraphQL type and service) and `yarn cedar generate scaffold

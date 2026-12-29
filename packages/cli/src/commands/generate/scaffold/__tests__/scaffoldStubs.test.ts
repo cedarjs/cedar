@@ -70,15 +70,16 @@ describe('scaffolding a model with a relation to a model without SDL', () => {
     expect(files).toHaveProperty([servicePath('userProfiles/userProfiles.js')])
   })
 
-  test('generates a read-only SDL stub for the missing related model', () => {
+  test('generates an SDL stub for the missing related model', () => {
     const stubSdl = files[sdlPath('users.sdl.js')]
 
     expect(stubSdl).toBeDefined()
     expect(stubSdl).toContain('@cedar-generator-stub-hash')
+    expect(stubSdl).not.toContain('type Query')
     expect(isPristineStub(stubSdl)).toEqual(true)
   })
 
-  test('generates a read-only service stub for the missing related model', () => {
+  test('generates a service stub for the missing related model', () => {
     const stubService = files[servicePath('users/users.js')]
 
     expect(stubService).toBeDefined()

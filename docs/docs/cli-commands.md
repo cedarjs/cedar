@@ -1143,9 +1143,10 @@ export default PostsScaffoldLayout
 Like [generate sdl](#generate-sdl), the scaffold generator never includes dbAuth's sensitive fields (`hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `passkeyChallenge`, `passkeyUserHandle`) in the generated SDL, forms, cells or display pages. As with `generate sdl`, `salt` is only excluded when the model has at least one of the other auth fields too — a standalone `salt` field is kept.
 
 Also like `generate sdl`, if the model has relations to models that don't have
-SDL files of their own yet, read-only stub SDLs (and services) are generated for
-those models too, so GraphQL type generation doesn't fail with an `Unknown type`
-error. Replace a stub by running `generate sdl` (SDL + service only) or
+SDL files of their own yet, stub SDLs (and services) are generated for those
+models too, so GraphQL type generation doesn't fail with an `Unknown type` error.
+Most fields in a stub are commented out. Uncomment the ones you want to use, or
+replace the stub by running `generate sdl` (SDL + service only) or
 `generate scaffold` (adds pages, cells, and forms too) for that model; unedited
 stubs are overwritten without needing `--force`. See
 [Troubleshooting Generators](./schema-relations#troubleshooting-generators) for
@@ -1307,7 +1308,7 @@ Notes:
 
 **Troubleshooting**
 
-As described above, `generate scaffold` generates read-only stub SDLs for any
+As described above, `generate scaffold` generates stub SDLs for any
 related models that don't have one yet, before type generation runs, so in the
 common case you won't run into `Error: Unknown type: ...`. If you do hit
 it — for example after destroying an SDL that another stub still relies on,
@@ -1358,9 +1359,11 @@ yarn cedar generate sdl <model>
 
 The sdl will inspect your `schema.prisma` and will do its best with relations. Schema to generators isn't one-to-one yet (and might never be).
 
-If the model has relations to models that don't have SDL files of their own yet, read-only stub SDLs (and services) are generated for those models too — without them, GraphQL type generation would fail with an `Unknown type` error. Replace a stub by running `generate sdl` for that model; unedited stubs are overwritten without needing `--force`. See [Troubleshooting Generators](./schema-relations#troubleshooting-generators) for details.
+If the model has relations to models that don't have SDL files of their own yet, stub SDLs (and services) are generated for those models too — without them, GraphQL type generation would fail with an `Unknown type` error. Only the `id` can be read through a stub. The other fields are commented out, so that you can choose which ones to expose. Uncomment the ones you want to use, or replace the stub by running `generate sdl` for that model; unedited stubs are overwritten without needing `--force`. See [Troubleshooting Generators](./schema-relations#troubleshooting-generators) for details.
 
-Fields that Cedar's [dbAuth](auth/dbauth.md) setup uses for authentication (`hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `passkeyChallenge` and `passkeyUserHandle`) are never included in the generated SDL — they should not be queryable or settable through your GraphQL API. (Since `salt` is a generic word that can be totally benign on other models, it's only excluded when the model has at least one of the other auth fields too.) The generator prints a note naming any fields it excluded. If you really do want one of them exposed, add it to the generated SDL file manually.
+Fields that Cedar's [dbAuth](auth/dbauth.md) setup uses for authentication (`hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `passkeyChallenge` and `passkeyUserHandle`) are never included in the generated SDL — they should not be queryable or settable through your GraphQL API. (Since `salt` is a generic word that can be totally benign on other models, it's only excluded when the model has at least one of the other auth fields too.) The generator prints a note naming any fields it excluded. If you really do want one of them exposed, add it to the generated SDL file manually. Relations to the models that dbAuth uses internally (`UserSession`, `UserCredential`, `OAuth` and `EmailLink`) are left out too.
+
+Everyone who is logged in can use the queries and mutations you generate for your `User` model, which includes reading, changing and deleting other users. The generator prints a warning about it. Limit who can use them in the SDL file, for example with `@requireAuth(roles: "ADMIN")`.
 
 | Arguments & Options  | Description                                                                                                                                                                                            |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1513,7 +1516,7 @@ export const User = {
 
 **Troubleshooting**
 
-As described above, `generate sdl` generates read-only stub SDLs for any
+As described above, `generate sdl` generates stub SDLs for any
 related models that don't have one yet, before type generation runs, so in
 the common case you won't run into `Error: Unknown type: ...`. If you do hit
 it — for example after destroying an SDL that another stub still relies on,

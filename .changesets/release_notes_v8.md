@@ -1393,6 +1393,39 @@ It also matters for tests and scripts that call `createGraphQLHandler` or
 If the build fails for a field that only has `@deprecated`, add `@requireAuth` to
 it, or `@skipAuth` if it should be public.
 
+## Generated SDL only has the `id` of related models
+
+When you run `yarn cedar g sdl Post` or `yarn cedar g scaffold Post`, and `Post` has a
+relation to a model that doesn't have any SDL yet, the generators also write an SDL file
+for that model. Only its `id` can be read. The other fields are commented out, and there
+are no queries:
+
+```graphql
+type User {
+  id: String!
+
+  # Uncomment the fields you want to expose. They can be read everywhere the
+  # API returns this type, including through relations from other models
+  # email: String!
+  # fullName: String!
+  # posts: [Post]!
+}
+```
+
+Uncommenting a field is enough to use it. That goes for relations too, because the
+generated service already has resolvers for them.
+
+The generators also skip relations to dbAuth's `UserCredential`, `OAuth` and `EmailLink`
+models, and they warn you that everyone who is logged in can use the queries and
+mutations you generate for your `User` model.
+
+### Upgrading
+
+Files you've already generated stay as they are. SDL files that start with
+`// Generated as a read-only stub by` have all fields, and a query that lets everyone who
+is logged in read all records. Look through yours, and remove what you don't want to
+expose.
+
 ## Live queries update when a nested record changes
 
 A live query updates when any record it contains changes in the database. That
