@@ -6421,3 +6421,1214 @@ const PasskeysPage = () => {
 export default PasskeysPage
 "
 `;
+
+exports[`dbAuth > when passwords are turned off > creates pages without password fields for {"webauthn":false,"oauth":true} 1`] = `
+[
+  "import { useEffect } from 'react'
+
+import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
+import { Link, Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+const LoginPage = () => {
+  const { isAuthenticated, loading } = useAuth()
+
+  // Surface an error that the OAuth provider redirect sent back, e.g.
+  // after the user cancels the provider's consent screen.
+  useEffect(() => {
+    const oauthError = getOAuthError(window.location.search)
+
+    if (oauthError) {
+      toast.error('Could not log in: ' + oauthError)
+    }
+  }, [])
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Login" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">Login</h2>
+            </header>
+
+            <div className="rw-segment-main">
+              <div className="rw-form-wrapper">
+                {/*
+                 * OAuth login buttons. Delete the ones for providers you
+                 * haven't configured in \`cedar setup auth dbAuth --oauth\`.
+                 * Each link is a full-page navigation to the provider's
+                 * authorize route — it must not be turned into a fetch/XHR
+                 * call.
+                 */}
+                <div className="rw-button-group">
+                  <a
+                    href={getOAuthUrl('google', { flow: 'login' })}
+                    className="rw-button rw-button-blue"
+                  >
+                    Continue with Google
+                  </a>
+                  <a
+                    href={getOAuthUrl('github', { flow: 'login' })}
+                    className="rw-button rw-button-blue"
+                  >
+                    Continue with GitHub
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="rw-login-link">
+            <span>Don&apos;t have an account?</span>{' '}
+            <Link to={routes.signup()} className="rw-link">
+              Sign up!
+            </Link>
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default LoginPage
+",
+  "import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
+import { Link, Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+const SignupPage = () => {
+  const { isAuthenticated, loading } = useAuth()
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Signup" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">Signup</h2>
+            </header>
+
+            <div className="rw-segment-main">
+              <div className="rw-form-wrapper">
+                {/*
+                 * OAuth signup buttons. Delete the ones for providers you
+                 * haven't configured in \`cedar setup auth dbAuth --oauth\`.
+                 * Each link is a full-page navigation to the provider's
+                 * authorize route — it must not be turned into a fetch/XHR
+                 * call.
+                 */}
+                <div className="rw-button-group">
+                  <a
+                    href={getOAuthUrl('google', { flow: 'signup' })}
+                    className="rw-button rw-button-blue"
+                  >
+                    Continue with Google
+                  </a>
+                  <a
+                    href={getOAuthUrl('github', { flow: 'signup' })}
+                    className="rw-button rw-button-blue"
+                  >
+                    Continue with GitHub
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="rw-login-link">
+            <span>Already have an account?</span>{' '}
+            <Link to={routes.login()} className="rw-link">
+              Log in!
+            </Link>
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default SignupPage
+",
+  undefined,
+]
+`;
+
+exports[`dbAuth > when passwords are turned off > creates pages without password fields for {"webauthn":true,"oauth":false} 1`] = `
+[
+  "import { useEffect, useState } from 'react'
+
+import { Link, Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+const LoginPage = () => {
+  const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
+  // \`undefined\` until the browser has answered
+  const [passkeysSupported, setPasskeysSupported] = useState<boolean>()
+  const [passkeyPending, setPasskeyPending] = useState(false)
+
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
+
+  const onPasskeyLogIn = async () => {
+    setPasskeyPending(true)
+
+    try {
+      const response = await logIn({ webAuthn: true })
+
+      if (!response.error) {
+        toast.success('Welcome back!')
+      } else if (response.errorCode !== 'canceled') {
+        // users who close the passkey prompt know that they did
+        toast.error(response.error)
+      }
+    } finally {
+      setPasskeyPending(false)
+    }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Login" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">Login</h2>
+            </header>
+
+            <div className="rw-segment-main">
+              <div className="rw-form-wrapper">
+                {passkeysSupported && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button rw-button-blue"
+                      onClick={onPasskeyLogIn}
+                      disabled={passkeyPending}
+                    >
+                      Sign in with a passkey
+                    </button>
+                  </div>
+                )}
+                {passkeysSupported === false && (
+                  <p>This browser doesn&apos;t support passkeys.</p>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="rw-login-link">
+            <span>Don&apos;t have an account?</span>{' '}
+            <Link to={routes.signup()} className="rw-link">
+              Sign up!
+            </Link>
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default LoginPage
+",
+  "import { useEffect, useRef, useState } from 'react'
+
+import { Form, Label, EmailField, FieldError, Submit } from '@cedarjs/forms'
+import { Link, Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+const SignupPage = () => {
+  const { isAuthenticated, client: webAuthn, loading, signUp } = useAuth()
+  // \`undefined\` until the browser has answered
+  const [passkeysSupported, setPasskeysSupported] = useState<boolean>()
+  const [passkeyPending, setPasskeyPending] = useState(false)
+
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
+
+  // focus on email box on page load
+  const emailRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    emailRef.current?.focus()
+  }, [loading])
+
+  // the user is only created when they have created a passkey, so they can cancel
+  // and try again
+  const onSubmit = async (data: Record<string, string>) => {
+    setPasskeyPending(true)
+
+    try {
+      const response = await signUp({
+        username: data.email,
+        webAuthn: true,
+      })
+
+      if (response.message) {
+        toast(response.message)
+      } else if (!response.error) {
+        // user is signed in automatically
+        toast.success('Welcome!')
+      } else if (response.errorCode !== 'canceled') {
+        // users who close the passkey prompt know that they did
+        toast.error(response.error)
+      }
+    } finally {
+      setPasskeyPending(false)
+    }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Signup" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">Signup</h2>
+            </header>
+
+            <div className="rw-segment-main">
+              <div className="rw-form-wrapper">
+                {passkeysSupported === false ? (
+                  <p>This browser doesn&apos;t support passkeys.</p>
+                ) : (
+                  <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                    <Label
+                      name="email"
+                      className="rw-label"
+                      errorClassName="rw-label rw-label-error"
+                    >
+                      Email
+                    </Label>
+                    <EmailField
+                      name="email"
+                      className="rw-input"
+                      errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
+                      ref={emailRef}
+                      validation={{
+                        required: {
+                          value: true,
+                          message: 'Email is required',
+                        },
+                      }}
+                    />
+                    <FieldError name="email" className="rw-field-error" />
+
+                    <div className="rw-button-group">
+                      <Submit
+                        className="rw-button rw-button-blue"
+                        disabled={passkeyPending}
+                      >
+                        Sign up with a passkey
+                      </Submit>
+                    </div>
+                  </Form>
+                )}
+              </div>
+            </div>
+          </div>
+          <div className="rw-login-link">
+            <span>Already have an account?</span>{' '}
+            <Link to={routes.login()} className="rw-link">
+              Log in!
+            </Link>
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default SignupPage
+",
+  "import { useCallback, useEffect, useState } from 'react'
+
+import type { Passkey } from '@cedarjs/auth-dbauth-web/webAuthn'
+import { Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+type Action = { type: 'add'; device?: 'other' } | { type: 'delete'; id: string }
+
+const hasErrorCode = (error: unknown, code: string) => {
+  return error instanceof Error && 'code' in error && error.code === code
+}
+
+const showError = (error: unknown) => {
+  // users who close the passkey prompt know that they did
+  if (!hasErrorCode(error, 'canceled')) {
+    toast.error(error instanceof Error ? error.message : String(error))
+  }
+}
+
+const PasskeysPage = () => {
+  const { isAuthenticated, client: webAuthn, loading } = useAuth()
+  const [passkeys, setPasskeys] = useState<Passkey[]>()
+  // \`undefined\` until the browser has answered
+  const [passkeysSupported, setPasskeysSupported] = useState<boolean>()
+  // what to do when the user has confirmed who they are
+  const [unconfirmedAction, setUnconfirmedAction] = useState<Action>()
+  const [pending, setPending] = useState(false)
+
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported).catch(showError)
+  }, [webAuthn])
+
+  const loadPasskeys = useCallback(async () => {
+    setPasskeys(await webAuthn?.getPasskeys())
+  }, [webAuthn])
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      loadPasskeys().catch(showError)
+    }
+  }, [isAuthenticated, loadPasskeys])
+
+  const run = async (action: Action) => {
+    setPending(true)
+
+    try {
+      if (action.type === 'add') {
+        await webAuthn?.register({ device: action.device })
+        toast.success('Passkey added!')
+      } else {
+        await webAuthn?.deletePasskey(action.id)
+        toast.success('Passkey deleted!')
+      }
+
+      await loadPasskeys()
+    } catch (error) {
+      // The server decides when users have to confirm who they are. See
+      // https://cedarjs.com/docs/auth/dbauth#changing-when-users-have-to-confirm
+      if (hasErrorCode(error, 'confirmation_required')) {
+        setUnconfirmedAction(action)
+      } else {
+        showError(error)
+      }
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const confirmAndRun = async (action: Action) => {
+    setPending(true)
+
+    try {
+      await webAuthn?.confirmIdentity()
+    } catch (error) {
+      showError(error)
+      setPending(false)
+      return
+    }
+
+    setUnconfirmedAction(undefined)
+    await run(action)
+  }
+
+  const rename = async (id: string, currentName: string) => {
+    const name = prompt('Name of the passkey', currentName)
+
+    // the user canceled
+    if (name === null) {
+      return
+    }
+
+    setPending(true)
+
+    try {
+      await webAuthn?.renamePasskey(id, name)
+      await loadPasskeys()
+    } catch (error) {
+      showError(error)
+    } finally {
+      setPending(false)
+    }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  // Only a logged in user has passkeys to manage
+  if (!isAuthenticated) {
+    return <Redirect to={routes.login()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Passkeys" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">
+                {unconfirmedAction ? 'Confirm who you are' : 'Passkeys'}
+              </h2>
+            </header>
+
+            {unconfirmedAction ? (
+              <div className="rw-segment-main">
+                <p>
+                  {unconfirmedAction.type === 'add'
+                    ? 'You have to confirm who you are to add a passkey.'
+                    : 'You have to confirm who you are to delete the passkey.'}
+                </p>
+                {passkeysSupported && !!passkeys?.length && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button rw-button-blue"
+                      onClick={() => confirmAndRun(unconfirmedAction)}
+                      disabled={pending}
+                    >
+                      Confirm with a passkey
+                    </button>
+                  </div>
+                )}
+                <div className="rw-button-group">
+                  <button
+                    type="button"
+                    className="rw-button"
+                    onClick={() => setUnconfirmedAction(undefined)}
+                    disabled={pending}
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="rw-segment-main">
+                {passkeys?.length === 0 && (
+                  <p>You don&apos;t have any passkeys.</p>
+                )}
+                {!!passkeys?.length && (
+                  <table className="rw-table">
+                    <tbody>
+                      {passkeys.map(({ id, name, createdAt }, index) => {
+                        // \`createdAt\` is only there if it's in
+                        // \`webAuthn.allowedCredentialFields\` in
+                        // api/src/functions/auth.js
+                        const added = createdAt
+                          ? 'Added ' +
+                            new Date(String(createdAt)).toLocaleString()
+                          : 'Passkey ' + (index + 1)
+                        const title = name || added
+
+                        return (
+                          <tr key={id}>
+                            <td>{title}</td>
+                            <td>
+                              <nav className="rw-table-actions">
+                                {/*
+                                 * \`name\` is only there if it's in
+                                 * \`webAuthn.credentialFields\` in
+                                 * api/src/functions/auth.js
+                                 */}
+                                {name !== undefined && (
+                                  <button
+                                    type="button"
+                                    title={'Rename passkey: ' + title}
+                                    className="rw-button rw-button-small"
+                                    onClick={() => rename(id, name ?? '')}
+                                    disabled={pending}
+                                  >
+                                    Rename
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  title={'Delete passkey: ' + title}
+                                  className="rw-button rw-button-small rw-button-red"
+                                  onClick={() => run({ type: 'delete', id })}
+                                  disabled={pending}
+                                >
+                                  Delete
+                                </button>
+                              </nav>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                )}
+                {passkeysSupported && (
+                  <>
+                    <p>
+                      With a passkey you log in with your fingerprint, your face
+                      or your screen lock.
+                    </p>
+                    <div className="rw-button-group">
+                      <button
+                        type="button"
+                        className="rw-button rw-button-blue"
+                        onClick={() => run({ type: 'add' })}
+                        disabled={pending}
+                      >
+                        Add a passkey
+                      </button>
+                    </div>
+                    <div className="rw-button-group">
+                      <button
+                        type="button"
+                        className="rw-button"
+                        onClick={() => run({ type: 'add', device: 'other' })}
+                        disabled={pending}
+                      >
+                        Add a passkey on another device
+                      </button>
+                    </div>
+                  </>
+                )}
+                {passkeysSupported === false && (
+                  <p>This browser doesn&apos;t support passkeys.</p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default PasskeysPage
+",
+]
+`;
+
+exports[`dbAuth > when passwords are turned off > creates pages without password fields for {"webauthn":true,"oauth":true} 1`] = `
+[
+  "import { useEffect, useState } from 'react'
+
+import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
+import { Link, Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+const LoginPage = () => {
+  const { isAuthenticated, client: webAuthn, loading, logIn } = useAuth()
+  // \`undefined\` until the browser has answered
+  const [passkeysSupported, setPasskeysSupported] = useState<boolean>()
+  const [passkeyPending, setPasskeyPending] = useState(false)
+
+  // Surface an error that the OAuth provider redirect sent back, e.g.
+  // after the user cancels the provider's consent screen.
+  useEffect(() => {
+    const oauthError = getOAuthError(window.location.search)
+
+    if (oauthError) {
+      toast.error('Could not log in: ' + oauthError)
+    }
+  }, [])
+
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
+
+  const onPasskeyLogIn = async () => {
+    setPasskeyPending(true)
+
+    try {
+      const response = await logIn({ webAuthn: true })
+
+      if (!response.error) {
+        toast.success('Welcome back!')
+      } else if (response.errorCode !== 'canceled') {
+        // users who close the passkey prompt know that they did
+        toast.error(response.error)
+      }
+    } finally {
+      setPasskeyPending(false)
+    }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Login" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">Login</h2>
+            </header>
+
+            <div className="rw-segment-main">
+              <div className="rw-form-wrapper">
+                {passkeysSupported && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button rw-button-blue"
+                      onClick={onPasskeyLogIn}
+                      disabled={passkeyPending}
+                    >
+                      Sign in with a passkey
+                    </button>
+                  </div>
+                )}
+                {passkeysSupported === false && (
+                  <p>This browser doesn&apos;t support passkeys.</p>
+                )}
+                {/*
+                 * OAuth login buttons. Delete the ones for providers you
+                 * haven't configured in \`cedar setup auth dbAuth --oauth\`.
+                 * Each link is a full-page navigation to the provider's
+                 * authorize route — it must not be turned into a fetch/XHR
+                 * call.
+                 */}
+                <div className="rw-button-group">
+                  <a
+                    href={getOAuthUrl('google', { flow: 'login' })}
+                    className="rw-button rw-button-blue"
+                  >
+                    Continue with Google
+                  </a>
+                  <a
+                    href={getOAuthUrl('github', { flow: 'login' })}
+                    className="rw-button rw-button-blue"
+                  >
+                    Continue with GitHub
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="rw-login-link">
+            <span>Don&apos;t have an account?</span>{' '}
+            <Link to={routes.signup()} className="rw-link">
+              Sign up!
+            </Link>
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default LoginPage
+",
+  "import { useEffect, useRef, useState } from 'react'
+
+import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
+import { Form, Label, EmailField, FieldError, Submit } from '@cedarjs/forms'
+import { Link, Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+const SignupPage = () => {
+  const { isAuthenticated, client: webAuthn, loading, signUp } = useAuth()
+  // \`undefined\` until the browser has answered
+  const [passkeysSupported, setPasskeysSupported] = useState<boolean>()
+  const [passkeyPending, setPasskeyPending] = useState(false)
+
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported)
+  }, [webAuthn])
+
+  // focus on email box on page load
+  const emailRef = useRef<HTMLInputElement>(null)
+  useEffect(() => {
+    emailRef.current?.focus()
+  }, [loading])
+
+  // the user is only created when they have created a passkey, so they can cancel
+  // and try again
+  const onSubmit = async (data: Record<string, string>) => {
+    setPasskeyPending(true)
+
+    try {
+      const response = await signUp({
+        username: data.email,
+        webAuthn: true,
+      })
+
+      if (response.message) {
+        toast(response.message)
+      } else if (!response.error) {
+        // user is signed in automatically
+        toast.success('Welcome!')
+      } else if (response.errorCode !== 'canceled') {
+        // users who close the passkey prompt know that they did
+        toast.error(response.error)
+      }
+    } finally {
+      setPasskeyPending(false)
+    }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  if (isAuthenticated) {
+    return <Redirect to={routes.home()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Signup" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">Signup</h2>
+            </header>
+
+            <div className="rw-segment-main">
+              <div className="rw-form-wrapper">
+                {passkeysSupported === false ? (
+                  <p>This browser doesn&apos;t support passkeys.</p>
+                ) : (
+                  <Form onSubmit={onSubmit} className="rw-form-wrapper">
+                    <Label
+                      name="email"
+                      className="rw-label"
+                      errorClassName="rw-label rw-label-error"
+                    >
+                      Email
+                    </Label>
+                    <EmailField
+                      name="email"
+                      className="rw-input"
+                      errorClassName="rw-input rw-input-error"
+                      autoComplete="username"
+                      ref={emailRef}
+                      validation={{
+                        required: {
+                          value: true,
+                          message: 'Email is required',
+                        },
+                      }}
+                    />
+                    <FieldError name="email" className="rw-field-error" />
+
+                    <div className="rw-button-group">
+                      <Submit
+                        className="rw-button rw-button-blue"
+                        disabled={passkeyPending}
+                      >
+                        Sign up with a passkey
+                      </Submit>
+                    </div>
+                  </Form>
+                )}
+                {/*
+                 * OAuth signup buttons. Delete the ones for providers you
+                 * haven't configured in \`cedar setup auth dbAuth --oauth\`.
+                 * Each link is a full-page navigation to the provider's
+                 * authorize route — it must not be turned into a fetch/XHR
+                 * call.
+                 */}
+                <div className="rw-button-group">
+                  <a
+                    href={getOAuthUrl('google', { flow: 'signup' })}
+                    className="rw-button rw-button-blue"
+                  >
+                    Continue with Google
+                  </a>
+                  <a
+                    href={getOAuthUrl('github', { flow: 'signup' })}
+                    className="rw-button rw-button-blue"
+                  >
+                    Continue with GitHub
+                  </a>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div className="rw-login-link">
+            <span>Already have an account?</span>{' '}
+            <Link to={routes.login()} className="rw-link">
+              Log in!
+            </Link>
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default SignupPage
+",
+  "import { useCallback, useEffect, useState } from 'react'
+
+import { getOAuthError, getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
+import type { Passkey } from '@cedarjs/auth-dbauth-web/webAuthn'
+import { Redirect, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+type Action = { type: 'add'; device?: 'other' } | { type: 'delete'; id: string }
+
+const hasErrorCode = (error: unknown, code: string) => {
+  return error instanceof Error && 'code' in error && error.code === code
+}
+
+const showError = (error: unknown) => {
+  // users who close the passkey prompt know that they did
+  if (!hasErrorCode(error, 'canceled')) {
+    toast.error(error instanceof Error ? error.message : String(error))
+  }
+}
+
+const PasskeysPage = () => {
+  const { isAuthenticated, client: webAuthn, loading } = useAuth()
+  const [passkeys, setPasskeys] = useState<Passkey[]>()
+  // \`undefined\` until the browser has answered
+  const [passkeysSupported, setPasskeysSupported] = useState<boolean>()
+  // what to do when the user has confirmed who they are
+  const [unconfirmedAction, setUnconfirmedAction] = useState<Action>()
+  const [pending, setPending] = useState(false)
+
+  // Surface an error that the OAuth provider redirect sent back, e.g. after the
+  // user cancels when they confirm who they are
+  useEffect(() => {
+    const oauthError = getOAuthError(window.location.search)
+
+    if (oauthError) {
+      toast.error('Could not confirm who you are: ' + oauthError)
+    }
+  }, [])
+
+  useEffect(() => {
+    webAuthn?.isSupported().then(setPasskeysSupported).catch(showError)
+  }, [webAuthn])
+
+  const loadPasskeys = useCallback(async () => {
+    setPasskeys(await webAuthn?.getPasskeys())
+  }, [webAuthn])
+
+  useEffect(() => {
+    if (isAuthenticated) {
+      loadPasskeys().catch(showError)
+    }
+  }, [isAuthenticated, loadPasskeys])
+
+  const run = async (action: Action) => {
+    setPending(true)
+
+    try {
+      if (action.type === 'add') {
+        await webAuthn?.register({ device: action.device })
+        toast.success('Passkey added!')
+      } else {
+        await webAuthn?.deletePasskey(action.id)
+        toast.success('Passkey deleted!')
+      }
+
+      await loadPasskeys()
+    } catch (error) {
+      // The server decides when users have to confirm who they are. See
+      // https://cedarjs.com/docs/auth/dbauth#changing-when-users-have-to-confirm
+      if (hasErrorCode(error, 'confirmation_required')) {
+        setUnconfirmedAction(action)
+      } else {
+        showError(error)
+      }
+    } finally {
+      setPending(false)
+    }
+  }
+
+  const confirmAndRun = async (action: Action) => {
+    setPending(true)
+
+    try {
+      await webAuthn?.confirmIdentity()
+    } catch (error) {
+      showError(error)
+      setPending(false)
+      return
+    }
+
+    setUnconfirmedAction(undefined)
+    await run(action)
+  }
+
+  const rename = async (id: string, currentName: string) => {
+    const name = prompt('Name of the passkey', currentName)
+
+    // the user canceled
+    if (name === null) {
+      return
+    }
+
+    setPending(true)
+
+    try {
+      await webAuthn?.renamePasskey(id, name)
+      await loadPasskeys()
+    } catch (error) {
+      showError(error)
+    } finally {
+      setPending(false)
+    }
+  }
+
+  if (loading) {
+    return null
+  }
+
+  // Only a logged in user has passkeys to manage
+  if (!isAuthenticated) {
+    return <Redirect to={routes.login()} options={{ replace: true }} />
+  }
+
+  return (
+    <>
+      <Metadata title="Passkeys" />
+
+      <main className="rw-main">
+        <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+        <div className="rw-scaffold rw-login-container">
+          <div className="rw-segment">
+            <header className="rw-segment-header">
+              <h2 className="rw-heading rw-heading-secondary">
+                {unconfirmedAction ? 'Confirm who you are' : 'Passkeys'}
+              </h2>
+            </header>
+
+            {unconfirmedAction ? (
+              <div className="rw-segment-main">
+                <p>
+                  {unconfirmedAction.type === 'add'
+                    ? 'You have to confirm who you are to add a passkey.'
+                    : 'You have to confirm who you are to delete the passkey.'}
+                </p>
+                {passkeysSupported && !!passkeys?.length && (
+                  <div className="rw-button-group">
+                    <button
+                      type="button"
+                      className="rw-button rw-button-blue"
+                      onClick={() => confirmAndRun(unconfirmedAction)}
+                      disabled={pending}
+                    >
+                      Confirm with a passkey
+                    </button>
+                  </div>
+                )}
+                <div className="rw-button-group">
+                  <button
+                    type="button"
+                    className="rw-button"
+                    onClick={() => setUnconfirmedAction(undefined)}
+                    disabled={pending}
+                  >
+                    Cancel
+                  </button>
+                </div>
+
+                {/*
+                 * For users who have linked an OAuth account. Delete the ones
+                 * for providers you haven't configured in
+                 * \`cedar setup auth dbAuth --oauth\`. Each link is a full-page
+                 * navigation to the provider's authorize route — it must not
+                 * be turned into a fetch/XHR call. The provider sends the user
+                 * back to \`returnTo\`, also when they cancel
+                 */}
+                <p>
+                  You can also confirm with a linked account. When you come
+                  back, you have a minute to{' '}
+                  {unconfirmedAction.type === 'add'
+                    ? 'add the passkey.'
+                    : 'delete the passkey.'}
+                </p>
+                <div className="rw-button-group">
+                  <a
+                    href={getOAuthUrl('google', {
+                      flow: 'confirm',
+                      returnTo: routes.passkeys(),
+                    })}
+                    className="rw-button rw-button-blue"
+                  >
+                    Google
+                  </a>
+                  <a
+                    href={getOAuthUrl('github', {
+                      flow: 'confirm',
+                      returnTo: routes.passkeys(),
+                    })}
+                    className="rw-button rw-button-blue"
+                  >
+                    GitHub
+                  </a>
+                </div>
+              </div>
+            ) : (
+              <div className="rw-segment-main">
+                {passkeys?.length === 0 && (
+                  <p>You don&apos;t have any passkeys.</p>
+                )}
+                {!!passkeys?.length && (
+                  <table className="rw-table">
+                    <tbody>
+                      {passkeys.map(({ id, name, createdAt }, index) => {
+                        // \`createdAt\` is only there if it's in
+                        // \`webAuthn.allowedCredentialFields\` in
+                        // api/src/functions/auth.js
+                        const added = createdAt
+                          ? 'Added ' +
+                            new Date(String(createdAt)).toLocaleString()
+                          : 'Passkey ' + (index + 1)
+                        const title = name || added
+
+                        return (
+                          <tr key={id}>
+                            <td>{title}</td>
+                            <td>
+                              <nav className="rw-table-actions">
+                                {/*
+                                 * \`name\` is only there if it's in
+                                 * \`webAuthn.credentialFields\` in
+                                 * api/src/functions/auth.js
+                                 */}
+                                {name !== undefined && (
+                                  <button
+                                    type="button"
+                                    title={'Rename passkey: ' + title}
+                                    className="rw-button rw-button-small"
+                                    onClick={() => rename(id, name ?? '')}
+                                    disabled={pending}
+                                  >
+                                    Rename
+                                  </button>
+                                )}
+                                <button
+                                  type="button"
+                                  title={'Delete passkey: ' + title}
+                                  className="rw-button rw-button-small rw-button-red"
+                                  onClick={() => run({ type: 'delete', id })}
+                                  disabled={pending}
+                                >
+                                  Delete
+                                </button>
+                              </nav>
+                            </td>
+                          </tr>
+                        )
+                      })}
+                    </tbody>
+                  </table>
+                )}
+                {passkeysSupported && (
+                  <>
+                    <p>
+                      With a passkey you log in with your fingerprint, your face
+                      or your screen lock.
+                    </p>
+                    <div className="rw-button-group">
+                      <button
+                        type="button"
+                        className="rw-button rw-button-blue"
+                        onClick={() => run({ type: 'add' })}
+                        disabled={pending}
+                      >
+                        Add a passkey
+                      </button>
+                    </div>
+                    <div className="rw-button-group">
+                      <button
+                        type="button"
+                        className="rw-button"
+                        onClick={() => run({ type: 'add', device: 'other' })}
+                        disabled={pending}
+                      >
+                        Add a passkey on another device
+                      </button>
+                    </div>
+                  </>
+                )}
+                {passkeysSupported === false && (
+                  <p>This browser doesn&apos;t support passkeys.</p>
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </main>
+    </>
+  )
+}
+
+export default PasskeysPage
+",
+]
+`;

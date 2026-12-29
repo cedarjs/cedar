@@ -97,6 +97,8 @@ export interface DbAuthFilesOptions {
   skipSignup?: boolean
   webauthn?: boolean | null
   oauth?: boolean
+  /** Whether users can log in with a password. Defaults to `true` */
+  passwords?: boolean
   usernameLabel?: string
   passwordLabel?: string
 }
@@ -116,25 +118,32 @@ function getPostInstallMessage({
   isDbAuthSetup,
   hasDevicesPage,
   hasPasskeysPage,
+  hasPasswords,
 }: {
   isDbAuthSetup: boolean
   hasDevicesPage: boolean
   hasPasskeysPage: boolean
+  hasPasswords: boolean
 }) {
   return [
     `   ${c.warning("Pages created! But you're not done yet:")}\n`,
-    "   You'll need to tell your pages where to redirect after a user has logged in,",
-    '   signed up, or reset their password. Look in LoginPage, SignupPage,',
-    '   ForgotPasswordPage and ResetPasswordPage for these lines: \n',
+    hasPasswords
+      ? "   You'll need to tell your pages where to redirect after a user has logged in,\n" +
+        '   signed up, or reset their password. Look in LoginPage, SignupPage,\n' +
+        '   ForgotPasswordPage and ResetPasswordPage for these lines: \n'
+      : "   You'll need to tell your pages where to redirect after a user has logged in\n" +
+        '   or signed up. Look in LoginPage and SignupPage for these lines: \n',
     '     if (isAuthenticated) {',
     '       return <Redirect to={routes.home()} options={{ replace: true }} />',
     '     }\n',
     '   and change the route to where you want them to go if the user is already',
-    '   logged in. Also take a look in the onSubmit() functions in ForgotPasswordPage,',
-    '   ResetPasswordPage and ChangePasswordPage to change where the user redirects',
-    '   to after submitting those forms.\n',
-    '   ChangePasswordPage is for users who are already logged in. Link to it from',
-    '   wherever your app lets users manage their account.\n',
+    hasPasswords
+      ? '   logged in. Also take a look in the onSubmit() functions in ForgotPasswordPage,\n' +
+        '   ResetPasswordPage and ChangePasswordPage to change where the user redirects\n' +
+        '   to after submitting those forms.\n\n' +
+        '   ChangePasswordPage is for users who are already logged in. Link to it from\n' +
+        '   wherever your app lets users manage their account.\n'
+      : '   logged in.\n',
     hasDevicesPage &&
       '   DevicesPage is where logged in users see where they are logged in, and log\n' +
         '   out their other devices. Link to it too.\n',
@@ -162,6 +171,7 @@ export const files = async ({
   skipSignup,
   webauthn,
   oauth,
+  passwords = true,
   usernameLabel,
   passwordLabel,
 }: DbAuthFilesOptions): Promise<Record<string, string>> => {
@@ -172,7 +182,18 @@ export const files = async ({
 
   const oauthEnabled = oauth ?? isOAuthEnabled()
 
+  if (!passwords && !webauthn && !oauthEnabled && !(skipLogin && skipSignup)) {
+    throw new Error(
+      'Passwords are turned off in your auth function, and your app has no other ' +
+        'way to log in. Set up passkeys or OAuth first. See ' +
+        'https://cedarjs.com/docs/auth/dbauth#passwordsenabled',
+    )
+  }
+
   const templateVars = {
+    webauthn,
+    oauth: oauthEnabled,
+    passwords,
     usernameLowerCase: usernameLabel.toLowerCase(),
     usernameCamelCase: camelCase(usernameLabel),
     usernameTitleCase: titleCase(usernameLabel),
@@ -207,7 +228,9 @@ export const files = async ({
         extension: typescript ? '.tsx' : '.jsx',
         webPathSection: 'pages',
         generator: 'dbAuth',
-        templatePath: loginTemplatePath(webauthn, oauthEnabled),
+        templatePath: passwords
+          ? loginTemplatePath(webauthn, oauthEnabled)
+          : 'login.withoutPasswords.tsx.template',
         templateVars,
       }),
     )
@@ -296,7 +319,9 @@ export const files = async ({
         extension: typescript ? '.tsx' : '.jsx',
         webPathSection: 'pages',
         generator: 'dbAuth',
-        templatePath: signupTemplatePath(webauthn, oauthEnabled),
+        templatePath: passwords
+          ? signupTemplatePath(webauthn, oauthEnabled)
+          : 'signup.withoutPasswords.tsx.template',
         templateVars,
       }),
     )
@@ -359,12 +384,20 @@ const tasks = ({
   usernameLabel,
   passwordLabel,
 }: DbAuthTasksOptions) => {
+  const passwords = arePasswordsEnabled()
+
+  if (!passwords) {
+    skipChange = true
+    skipForgot = true
+    skipReset = true
+  }
+
   return new Listr<DbAuthCtx>(
     [
       {
         title: 'Determining UI labels...',
         skip: () => {
-          return !!(usernameLabel && passwordLabel)
+          return !!(usernameLabel && (passwordLabel || !passwords))
         },
         task: async (ctx, task) => {
           return task.newListr(
@@ -394,6 +427,7 @@ const tasks = ({
               },
               {
                 title: 'Password label',
+                enabled: passwords,
                 task: async (subCtx, subtask) => {
                   if (passwordLabel) {
                     subtask.skip(
@@ -489,6 +523,7 @@ const tasks = ({
             skipReset,
             skipSignup,
             webauthn,
+            passwords,
             usernameLabel,
             passwordLabel,
           })
@@ -573,6 +608,7 @@ export const handler = async (
         isDbAuthSetup: isDbAuthSetup(),
         hasDevicesPage: shouldAddDevicesPage(yargs.skipDevices),
         hasPasskeysPage: Boolean(t.ctx?.hasPasskeysPage),
+        hasPasswords: arePasswordsEnabled(),
       }),
     )
   } catch (e: unknown) {
@@ -617,6 +653,22 @@ function shouldAddDevicesPage(skipDevices?: boolean) {
       (file) =>
         fs.existsSync(file) &&
         /^export const sessions\b/m.test(fs.readFileSync(file, 'utf-8')),
+    )
+}
+
+/**
+ * Apps that only use passkeys or OAuth have `passwords: { enabled: false }` in the
+ * options for `DbAuthHandler`
+ */
+function arePasswordsEnabled() {
+  return !['auth.ts', 'auth.js']
+    .map((file) => path.join(getPaths().api.functions, file))
+    .some(
+      (file) =>
+        fs.existsSync(file) &&
+        /^\s*(const\s+)?passwords\s*[:=]\s*\{\s*enabled:\s*false\b/m.test(
+          fs.readFileSync(file, 'utf-8'),
+        ),
     )
 }
 
