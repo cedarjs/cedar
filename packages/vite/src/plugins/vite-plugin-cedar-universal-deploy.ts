@@ -62,7 +62,7 @@ function normaliseApiPrefix(apiPrefix: string): string {
  * manifest from them. The manifest is the single source of truth for both
  * Cedar's backend routing and UD store registration.
  */
-function discoverCedarRoutes(apiRootPath: string): CedarRouteRecord[] {
+function discoverCedarRoutes(apiPrefix: string): CedarRouteRecord[] {
   const srcFunctions = getPaths().api.functions
   const distFunctions = path.join(getPaths().api.base, 'dist', 'functions')
 
@@ -86,7 +86,6 @@ function discoverCedarRoutes(apiRootPath: string): CedarRouteRecord[] {
       continue
     }
 
-    const apiPrefix = normaliseApiPrefix(apiRootPath)
     const routePath =
       routeName === 'graphql'
         ? `${apiPrefix}/graphql`
@@ -148,7 +147,8 @@ export function cedarUniversalDeployPlugin(
   // config so CI/deploy can override without editing tracked files
   const effectiveApiRootPath =
     process.env.CEDAR_API_ROOT_PATH ?? options.apiRootPath
-  const routes = discoverCedarRoutes(effectiveApiRootPath ?? '/')
+  const apiPrefix = normaliseApiPrefix(effectiveApiRootPath ?? '/')
+  const routes = discoverCedarRoutes(apiPrefix)
 
   const api: CedarUniversalDeployPluginApi = { routes }
 
@@ -245,7 +245,7 @@ export function cedarUniversalDeployPlugin(
           return generateGraphQLModule(route.entry)
         }
 
-        return generateFunctionModule(route.entry)
+        return generateFunctionModule(route.entry, apiPrefix)
       }
 
       return undefined
@@ -407,7 +407,10 @@ async function generateGraphQLModule(distPath: string): Promise<string> {
   `
 }
 
-async function generateFunctionModule(distPath: string): Promise<string> {
+async function generateFunctionModule(
+  distPath: string,
+  apiPrefix: string,
+): Promise<string> {
   // Bundle the compiled function file so all relative imports are inlined.
   // See generateGraphQLModule for a full explanation.
   const bundledCode = await bundleDistFile(distPath)
@@ -443,7 +446,9 @@ async function generateFunctionModule(distPath: string): Promise<string> {
     ${__cedar_createFunctionFetch.toString()}
 
     export default {
-      fetch: __cedar_createFunctionFetch(__cedar_resolveCedarHandler(${notFoundMsg})),
+      fetch: __cedar_createFunctionFetch(
+        __cedar_resolveCedarHandler(${notFoundMsg}, ${JSON.stringify(apiPrefix)})
+      ),
     };
   `
 }
@@ -544,9 +549,13 @@ function __cedar_resolveLegacyHandler(): LegacyHandler | undefined {
 /**
  * Picks the handler to serve a function route with, preferring a Fetch-native
  * one and falling back to a legacy Lambda-shaped one. Throws `notFoundMessage`
- * when the bundle exports neither.
+ * when the bundle exports neither. `pathPrefix` is left out of the paths in the
+ * event a legacy handler gets.
  */
-function __cedar_resolveCedarHandler(notFoundMessage: string): CedarHandler {
+function __cedar_resolveCedarHandler(
+  notFoundMessage: string,
+  pathPrefix: string,
+): CedarHandler {
   const nativeHandler = __cedar_resolveNativeHandler()
 
   if (nativeHandler) {
@@ -559,7 +568,7 @@ function __cedar_resolveCedarHandler(notFoundMessage: string): CedarHandler {
     throw new Error(notFoundMessage)
   }
 
-  return __cedar_wrapLegacyHandler(legacyFn)
+  return __cedar_wrapLegacyHandler(legacyFn, { pathPrefix })
 }
 
 function __cedar_createFunctionFetch(cedarHandler: CedarHandler) {
