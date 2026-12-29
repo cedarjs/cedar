@@ -63,7 +63,7 @@ const LoginPage = () => {
     )
 
     return () => controller.abort()
-  }, [loading, isAuthenticated, passkeyFailures])
+  }, [loading, isAuthenticated, logIn, passkeyFailures])
 <% } %><% if (hasForm) { %>
   const ${usernameCamelCase}Ref = useRef<HTMLInputElement>(null)
   useEffect(() => {

@@ -12,7 +12,7 @@ import {
   installPackages,
 } from '../lib/installHelpers.js'
 
-import type { AuthGeneratorCtx } from './authTasks.js'
+import type { AuthGeneratorCtx, UserIdType } from './authTasks.js'
 import {
   addAuthConfigToGqlApi,
   addConfigToRoutes,
@@ -55,6 +55,8 @@ export interface AuthHandlerArgs {
   webAuthn?: boolean
   oauth?: boolean
   emailLinks?: boolean
+  /** The type of `id` on the user that `getCurrentUser()` returns */
+  userIdType?: UserIdType
   webPackages?: string[]
   apiPackages?: string[]
   extraTasks?: (ListrTask<AuthGeneratorCtx> | undefined)[]
@@ -81,6 +83,7 @@ export const standardAuthHandler = async ({
   webAuthn = false,
   oauth = false,
   emailLinks = false,
+  userIdType,
   webPackages = [],
   apiPackages = [],
   extraTasks,
@@ -96,7 +99,7 @@ export const standardAuthHandler = async ({
     [
       setAuthSetupMode(forceArg),
       generateAuthApiFiles(basedir, webAuthn, oauth, emailLinks),
-      updateRequireAuthTest(),
+      updateRequireAuthTest(userIdType),
 
       addConfigToWebApp(),
       createWebAuth(basedir, webAuthn),

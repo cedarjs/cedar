@@ -35,6 +35,7 @@ import {
 import {
   generateAuthPagesTask,
   getModelNames,
+  getUserIdType,
   hasAuthPages,
   hasModel,
 } from './shared.js'
@@ -142,6 +143,7 @@ export async function handler({
     webAuthn,
     oauth: includeOAuth,
     emailLinks,
+    userIdType: await getUserIdType(),
     webPackages: [
       `@cedarjs/auth-dbauth-web@${version}`,
       ...(webAuthn ? webAuthnWebPackages : []),
@@ -164,7 +166,7 @@ export async function handler({
         ? configureOAuthProvidersTask(oauthProviders, oneMoreThing)
         : undefined,
       generateDbAuthPages
-        ? generateAuthPagesTask(createDbUserModel, emailLinks)
+        ? generateAuthPagesTask(createDbUserModel)
         : undefined,
     ],
     notes: oneMoreThing,

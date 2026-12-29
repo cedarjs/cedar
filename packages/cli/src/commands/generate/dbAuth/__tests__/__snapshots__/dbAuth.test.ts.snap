@@ -218,7 +218,7 @@ const LoginPage = () => {
     )
 
     return () => controller.abort()
-  }, [loading, isAuthenticated, passkeyFailures])
+  }, [loading, isAuthenticated, logIn, passkeyFailures])
 
   const usernameRef = useRef(null)
   useEffect(() => {
@@ -2600,7 +2600,7 @@ const LoginPage = () => {
     )
 
     return () => controller.abort()
-  }, [loading, isAuthenticated, passkeyFailures])
+  }, [loading, isAuthenticated, logIn, passkeyFailures])
 
   const emailRef = useRef(null)
   useEffect(() => {
@@ -3235,7 +3235,7 @@ const LoginPage = () => {
     )
 
     return () => controller.abort()
-  }, [loading, isAuthenticated, passkeyFailures])
+  }, [loading, isAuthenticated, logIn, passkeyFailures])
 
   const emailRef = useRef(null)
   useEffect(() => {
@@ -8090,7 +8090,7 @@ const LoginPage = () => {
     )
 
     return () => controller.abort()
-  }, [loading, isAuthenticated, passkeyFailures])
+  }, [loading, isAuthenticated, logIn, passkeyFailures])
 
   const epostadressRef = useRef<HTMLInputElement>(null)
   useEffect(() => {

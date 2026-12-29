@@ -79,6 +79,7 @@ import {
   hasAuthProvider,
   removeAuthProvider,
   replaceStubRequireAuthTestCase,
+  replaceStubRequireAuthTestCase,
   updateRequireAuthTest,
   writesApiAuthLib,
 } from '../authTasks.js'
@@ -817,6 +818,17 @@ describe('authTasks', () => {
         expect(content).toMatchSnapshot()
       },
     )
+
+    it('mocks a user with the type of id that the app uses', async () => {
+      const stubTest = await readTemplateTest('ts')
+
+      expect(replaceStubRequireAuthTestCase(stubTest)).toContain(
+        "currentUser: { id: '1' }",
+      )
+      expect(replaceStubRequireAuthTestCase(stubTest, 'number')).toContain(
+        'currentUser: { id: 1 }',
+      )
+    })
 
     it('leaves a customized test alone', async () => {
       const testPath = requireAuthTestPath('ts')

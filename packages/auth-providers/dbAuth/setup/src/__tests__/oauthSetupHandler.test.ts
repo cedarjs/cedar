@@ -39,6 +39,7 @@ vi.mock('../shared', () => ({
   hasAuthPages: () => false,
   generateAuthPagesTask: () => undefined,
   getModelNames: () => ['ExampleUser'],
+  getUserIdType: () => 'string',
   functionsPath: () => cedarProjectPath + '/api/src/functions',
   libPath: () => cedarProjectPath + '/api/src/lib',
 }))
