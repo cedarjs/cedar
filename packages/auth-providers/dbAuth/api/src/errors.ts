@@ -146,21 +146,19 @@ export class NotLoggedInError extends DbAuthError {
   }
 }
 
+/** The user that the session belongs to doesn't exist */
 export class UserNotFoundError extends DbAuthError {
-  constructor(
-    username: string | undefined = undefined,
-    message: string | undefined = 'Username ${username} not found',
-  ) {
-    if (username) {
-      // The same code as for a wrong password. Apps can use the same message for
-      // both, to not reveal which usernames exist
-      super('invalid_credentials', message.replace(/\$\{username\}/g, username))
-    } else {
-      // The user that the session belongs to doesn't exist
-      super('not_authenticated', `User not found`)
-    }
-
+  constructor() {
+    super('not_authenticated', `User not found`)
     this.name = 'UserNotFoundError'
+  }
+}
+
+/** Doesn't tell if it's the username or the password that is wrong */
+export class InvalidCredentialsError extends DbAuthError {
+  constructor(message = 'Incorrect username or password') {
+    super('invalid_credentials', message)
+    this.name = 'InvalidCredentialsError'
   }
 }
 
@@ -213,6 +211,7 @@ export class DuplicateUsernameError extends Error {
   }
 }
 
+/** A logged in user has entered the wrong password */
 export class IncorrectPasswordError extends DbAuthError {
   constructor(
     username: string,
@@ -255,14 +254,6 @@ export class PasswordRequiredError extends DbAuthError {
   constructor(message = 'Password is required') {
     super('field_required', message)
     this.name = 'PasswordRequiredError'
-  }
-}
-
-// Doesn't have a code, because it would reveal that the username doesn't exist
-export class UsernameNotFoundError extends Error {
-  constructor(message = 'Username not found') {
-    super(message)
-    this.name = 'UsernameNotFoundError'
   }
 }
 

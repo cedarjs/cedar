@@ -421,12 +421,13 @@ const ForgotPasswordPage = () => {
     if (response.error) {
       toast.error(response.error)
     } else {
-      // The function \`forgotPassword.handler\` in api/src/functions/auth.js has
-      // been invoked, let the user know how to get the link to reset their
-      // password (sent in email, perhaps?)
-      const recipient =
-        typeof response.email === 'string' ? ' to ' + response.email : ''
-      toast.success('A link to reset your secret was sent' + recipient)
+      // The response is the same whether the user exists or not, so that nobody can
+      // use this page to find out who has an account
+      toast.success(
+        'If there is an account for ' +
+          data.username +
+          ', we have sent a link to reset your secret'
+      )
       navigate(routes.login())
     }
   }
@@ -934,12 +935,13 @@ const ForgotPasswordPage = () => {
     if (response.error) {
       toast.error(response.error)
     } else {
-      // The function \`forgotPassword.handler\` in api/src/functions/auth.js has
-      // been invoked, let the user know how to get the link to reset their
-      // password (sent in email, perhaps?)
-      const recipient =
-        typeof response.email === 'string' ? ' to ' + response.email : ''
-      toast.success('A link to reset your secret was sent' + recipient)
+      // The response is the same whether the user exists or not, so that nobody can
+      // use this page to find out who has an account
+      toast.success(
+        'If there is an account for ' +
+          data.username +
+          ', we have sent a link to reset your secret'
+      )
       navigate(routes.login())
     }
   }
@@ -1447,12 +1449,13 @@ const ForgotPasswordPage = () => {
     if (response.error) {
       toast.error(response.error)
     } else {
-      // The function \`forgotPassword.handler\` in api/src/functions/auth.js has
-      // been invoked, let the user know how to get the link to reset their
-      // password (sent in email, perhaps?)
-      const recipient =
-        typeof response.email === 'string' ? ' to ' + response.email : ''
-      toast.success('A link to reset your secret was sent' + recipient)
+      // The response is the same whether the user exists or not, so that nobody can
+      // use this page to find out who has an account
+      toast.success(
+        'If there is an account for ' +
+          data.email +
+          ', we have sent a link to reset your secret'
+      )
       navigate(routes.login())
     }
   }
@@ -1960,12 +1963,13 @@ const ForgotPasswordPage = () => {
     if (response.error) {
       toast.error(response.error)
     } else {
-      // The function \`forgotPassword.handler\` in api/src/functions/auth.js has
-      // been invoked, let the user know how to get the link to reset their
-      // password (sent in email, perhaps?)
-      const recipient =
-        typeof response.email === 'string' ? ' to ' + response.email : ''
-      toast.success('A link to reset your secret was sent' + recipient)
+      // The response is the same whether the user exists or not, so that nobody can
+      // use this page to find out who has an account
+      toast.success(
+        'If there is an account for ' +
+          data.email +
+          ', we have sent a link to reset your secret'
+      )
       navigate(routes.login())
     }
   }
@@ -2473,12 +2477,13 @@ const ForgotPasswordPage = () => {
     if (response.error) {
       toast.error(response.error)
     } else {
-      // The function \`forgotPassword.handler\` in api/src/functions/auth.js has
-      // been invoked, let the user know how to get the link to reset their
-      // password (sent in email, perhaps?)
-      const recipient =
-        typeof response.email === 'string' ? ' to ' + response.email : ''
-      toast.success('A link to reset your secret was sent' + recipient)
+      // The response is the same whether the user exists or not, so that nobody can
+      // use this page to find out who has an account
+      toast.success(
+        'If there is an account for ' +
+          data.email +
+          ', we have sent a link to reset your secret'
+      )
       navigate(routes.login())
     }
   }
@@ -3107,12 +3112,13 @@ const ForgotPasswordPage = () => {
     if (response.error) {
       toast.error(response.error)
     } else {
-      // The function \`forgotPassword.handler\` in api/src/functions/auth.js has
-      // been invoked, let the user know how to get the link to reset their
-      // password (sent in email, perhaps?)
-      const recipient =
-        typeof response.email === 'string' ? ' to ' + response.email : ''
-      toast.success('A link to reset your secret was sent' + recipient)
+      // The response is the same whether the user exists or not, so that nobody can
+      // use this page to find out who has an account
+      toast.success(
+        'If there is an account for ' +
+          data.email +
+          ', we have sent a link to reset your secret'
+      )
       navigate(routes.login())
     }
   }
@@ -3741,12 +3747,13 @@ const ForgotPasswordPage = () => {
     if (response.error) {
       toast.error(response.error)
     } else {
-      // The function \`forgotPassword.handler\` in api/src/functions/auth.js has
-      // been invoked, let the user know how to get the link to reset their
-      // password (sent in email, perhaps?)
-      const recipient =
-        typeof response.email === 'string' ? ' to ' + response.email : ''
-      toast.success('A link to reset your password was sent' + recipient)
+      // The response is the same whether the user exists or not, so that nobody can
+      // use this page to find out who has an account
+      toast.success(
+        'If there is an account for ' +
+          data.email +
+          ', we have sent a link to reset your password'
+      )
       navigate(routes.login())
     }
   }
@@ -4258,12 +4265,13 @@ const ForgotPasswordPage = () => {
     if (response.error) {
       toast.error(response.error)
     } else {
-      // The function \`forgotPassword.handler\` in api/src/functions/auth.js has
-      // been invoked, let the user know how to get the link to reset their
-      // password (sent in email, perhaps?)
-      const recipient =
-        typeof response.email === 'string' ? ' to ' + response.email : ''
-      toast.success('A link to reset your password was sent' + recipient)
+      // The response is the same whether the user exists or not, so that nobody can
+      // use this page to find out who has an account
+      toast.success(
+        'If there is an account for ' +
+          data.email +
+          ', we have sent a link to reset your password'
+      )
       navigate(routes.login())
     }
   }
@@ -4775,12 +4783,13 @@ const ForgotPasswordPage = () => {
     if (response.error) {
       toast.error(response.error)
     } else {
-      // The function \`forgotPassword.handler\` in api/src/functions/auth.js has
-      // been invoked, let the user know how to get the link to reset their
-      // password (sent in email, perhaps?)
-      const recipient =
-        typeof response.email === 'string' ? ' to ' + response.email : ''
-      toast.success('A link to reset your password was sent' + recipient)
+      // The response is the same whether the user exists or not, so that nobody can
+      // use this page to find out who has an account
+      toast.success(
+        'If there is an account for ' +
+          data.username +
+          ', we have sent a link to reset your password'
+      )
       navigate(routes.login())
     }
   }

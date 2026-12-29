@@ -139,9 +139,13 @@ interface ForgotPasswordFlowOptions<TUser = UserType> {
    * the message
    */
   beforeLookup?: (params: { username: string }) => void | Promise<void>
-  handler: (user: TUser, token: string) => any
+  /**
+   * Send the user a link with the token. Only called if the user exists. To not
+   * reveal that, what it returns isn't sent to the browser, and errors are only
+   * logged on the server
+   */
+  handler: (user: TUser, token: string) => unknown
   errors?: {
-    usernameNotFound?: string
     usernameRequired?: string
     flowNotEnabled?: string
   }
@@ -173,8 +177,11 @@ interface LoginFlowOptions<TUser = UserType> {
    */
   errors?: {
     usernameOrPasswordMissing?: string
-    usernameNotFound?: string
-    incorrectPassword?: string
+    /**
+     * Used both when the username doesn't exist and when the password is wrong, to
+     * not reveal which usernames exist
+     */
+    invalidCredentials?: string
   }
   /**
    * How long a user will remain logged in, in seconds
@@ -897,18 +904,12 @@ export class DbAuthHandler<
       throw new DbAuthError.PasswordNotSetError(options.errors?.passwordNotSet)
     }
 
-    try {
-      await this._verifyPassword(user, currentPassword)
-    } catch (e) {
-      if (e instanceof DbAuthError.IncorrectPasswordError) {
-        throw new DbAuthError.IncorrectPasswordError(
-          user[this.options.authFields.username],
-          options.errors?.incorrectCurrentPassword ||
-            'Current password is incorrect',
-        )
-      }
-
-      throw e
+    if (!(await this._verifyPassword(user, currentPassword))) {
+      throw new DbAuthError.IncorrectPasswordError(
+        user[this.options.authFields.username],
+        options.errors?.incorrectCurrentPassword ||
+          'Current password is incorrect',
+      )
     }
 
     if (
@@ -1008,48 +1009,43 @@ export class DbAuthHandler<
     }
 
     if (user) {
-      const tokenExpires = new Date()
-      tokenExpires.setSeconds(
-        tokenExpires.getSeconds() +
-          (this.options.forgotPassword as ForgotPasswordFlowOptions).expires,
-      )
-
-      // generate a token
-      let token = md5(uuidv4())
-      const buffer = Buffer.from(token)
-      token = buffer.toString('base64').replace('=', '').substring(0, 16)
-
-      // Store the token hash in the database so we can verify it later
-      const tokenHash = hashToken(token)
-
+      // An error here would reveal that the user exists
       try {
-        // set token and expires time
-        user = await this.dbAccessor.update({
-          where: {
-            [this.options.authFields.id]: user[this.options.authFields.id],
-          },
-          data: {
-            [this.options.authFields.resetToken]: tokenHash,
-            [this.options.authFields.resetTokenExpiresAt]: tokenExpires,
-          },
-        })
-      } catch {
-        throw new DbAuthError.GenericError()
+        await this._sendResetToken(user)
+      } catch (e) {
+        console.error('dbAuth could not send a password reset link', e)
       }
-
-      // call user-defined handler in their functions/auth.js
-      const response = await (
-        this.options.forgotPassword as ForgotPasswordFlowOptions
-      ).handler(this._sanitizeUser(user), token)
-
-      // The web side parses the body as JSON, so it can't be empty
-      return [JSON.stringify(response || {}), await this._endSession()]
-    } else {
-      throw new DbAuthError.UsernameNotFoundError(
-        (this.options.forgotPassword as ForgotPasswordFlowOptions)?.errors
-          ?.usernameNotFound || `Username '${username} not found`,
-      )
     }
+
+    // The same response whether the user exists or not. The web side parses the
+    // body as JSON, so it can't be empty
+    return [JSON.stringify({}), await this._endSession()]
+  }
+
+  // Saves a new reset token for the user, and lets the app send it to them
+  async _sendResetToken(user: Record<string, any>) {
+    const { id, resetToken, resetTokenExpiresAt } = this.options.authFields
+    const { expires, handler } = this.options
+      .forgotPassword as ForgotPasswordFlowOptions
+
+    const tokenExpires = new Date()
+    tokenExpires.setSeconds(tokenExpires.getSeconds() + expires)
+
+    // generate a token
+    let token = md5(uuidv4())
+    const buffer = Buffer.from(token)
+    token = buffer.toString('base64').replace('=', '').substring(0, 16)
+
+    const updatedUser = await this.dbAccessor.update({
+      where: { [id]: user[id] },
+      data: {
+        // Store the token hash in the database so we can verify it later
+        [resetToken]: hashToken(token),
+        [resetTokenExpiresAt]: tokenExpires,
+      },
+    })
+
+    await handler(this._sanitizeUser(updatedUser), token)
   }
 
   async getToken(): Promise<AuthMethodOutput> {
@@ -1620,7 +1616,11 @@ export class DbAuthHandler<
       throw new DbAuthError.PasswordNotSetError()
     }
 
-    await this._verifyPassword(user, password)
+    if (!(await this._verifyPassword(user, password))) {
+      throw new DbAuthError.IncorrectPasswordError(
+        user[this.options.authFields.username],
+      )
+    }
 
     return this._confirmedResponse()
   }
@@ -2564,14 +2564,15 @@ export class DbAuthHandler<
       throw new DbAuthError.GenericError()
     }
 
-    if (!user) {
-      throw new DbAuthError.UserNotFoundError(
-        username,
-        this.options.login.errors?.usernameNotFound,
+    // Also checks the password when there is no user, so that it takes as long
+    const isCorrect = await this._verifyPassword(user ?? {}, password)
+
+    if (!user || !isCorrect) {
+      throw new DbAuthError.InvalidCredentialsError(
+        this.options.login.errors?.invalidCredentials,
       )
     }
 
-    await this._verifyPassword(user, password)
     return user
   }
 
@@ -2580,7 +2581,7 @@ export class DbAuthHandler<
   // with the one in the database. Falls back to the legacy CryptoJS algorihtm
   // if no options are present. No password is correct for a user without a stored
   // hash, like one created through OAuth. When the password is correct, a hash
-  // that is weaker than the default is replaced.
+  // that is weaker than the default is replaced. Returns if it's correct.
   async _verifyPassword(user: Record<string, unknown>, password: string) {
     // The auth fields are strings in the database, and can be nullable
     const storedHash = user[this.options.authFields.hashedPassword] as
@@ -2604,7 +2605,7 @@ export class DbAuthHandler<
           await this._upgradePasswordHash(user, password)
         }
 
-        return user
+        return true
       }
     } else {
       // fallback to old CryptoJS hashing
@@ -2616,14 +2617,11 @@ export class DbAuthHandler<
       if (legacyHashedPassword === storedHash) {
         await this._upgradePasswordHash(user, password)
 
-        return user
+        return true
       }
     }
 
-    throw new DbAuthError.IncorrectPasswordError(
-      user[this.options.authFields.username] as string,
-      this.options.login.errors?.incorrectPassword,
-    )
+    return false
   }
 
   // Reads the user again, to see if `password` still is the user's password
@@ -2673,8 +2671,8 @@ export class DbAuthHandler<
 
   // compares a plain text password with the user's stored hash, using the
   // same algorithm and options the stored hash was created with. Unlike
-  // `_verifyPassword` this has no side effects and does not throw. No password
-  // matches a user without a stored hash, like one created through OAuth
+  // `_verifyPassword` this has no side effects. No password matches a user without
+  // a stored hash, like one created through OAuth
   async _passwordMatches(user: Record<string, unknown>, password: string) {
     // The auth fields are strings in the database, and can be nullable
     const storedHash = user[this.options.authFields.hashedPassword] as
@@ -2877,9 +2875,8 @@ export class DbAuthHandler<
 
         await sessions.end({ id, userId: session.userId })
 
-        throw new DbAuthError.IncorrectPasswordError(
-          passwordUser[this.options.authFields.username],
-          this.options.login.errors?.incorrectPassword,
+        throw new DbAuthError.InvalidCredentialsError(
+          this.options.login.errors?.invalidCredentials,
         )
       },
     })

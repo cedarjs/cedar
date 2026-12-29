@@ -170,7 +170,7 @@ const loginOptions = {
   },
   errors: {
     // here I modified the following, feel free to modify the other messages
-    incorrectPassword: 'Incorrect token',
+    invalidCredentials: 'Incorrect token',
   },
 }
 

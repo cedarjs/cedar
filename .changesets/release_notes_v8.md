@@ -989,6 +989,53 @@ dbAuth doesn't count the attempts for you. See
 [Limiting Attempts](https://cedarjs.com/docs/auth/dbauth#limiting-attempts) in the
 dbAuth docs for an example that counts them in your database.
 
+## dbAuth doesn't reveal who has an account when users log in
+
+The login and forgot password pages give the same answer whether a username
+exists or not. If your users log in with their email address, nobody can use
+those pages to find out who has an account:
+
+- A login with a username that doesn't exist fails with the same message as one
+  with a wrong password, and takes about as long.
+- `forgotPassword()` always gives the same answer. If the reset link can't be sent,
+  the error is only logged on the server. Send the link from a background job, or
+  the answer takes longer for users who exist.
+
+Signup still tells when a username is taken. See
+[Hiding Which Usernames Exist](https://cedarjs.com/docs/auth/dbauth#hiding-which-usernames-exist)
+in the dbAuth docs.
+
+### Upgrading
+
+TypeScript gives an error for everything below, except the last point.
+
+- In `api/src/functions/auth`, replace `usernameNotFound` and `incorrectPassword` in
+  `login.errors` with one message. `${username}` isn't replaced in it:
+
+  ```ts
+  errors: {
+    usernameOrPasswordMissing: 'Both username and password are required',
+    invalidCredentials: 'Incorrect username or password',
+  },
+  ```
+
+- Remove `usernameNotFound` from `forgotPassword.errors`.
+- `forgotPassword()` doesn't return what your `forgotPassword.handler()` returns. The
+  generated Forgot Password page used `response.email`. Show what the user entered
+  instead, and don't promise that there is an account:
+
+  ```tsx
+  toast.success(
+    'If there is an account for ' +
+      data.username +
+      ', we have sent a link to reset your password',
+  )
+  ```
+
+- Errors that you throw in `forgotPassword.handler()` don't reach the page. If you
+  throw one that the user should see, like "Too many attempts", move that check to
+  [`forgotPassword.beforeLookup()`](https://cedarjs.com/docs/auth/dbauth#forgotpasswordbeforelookup).
+
 ## New dbAuth apps require passwords with at least 15 characters
 
 The `api/src/functions/auth` file that `yarn cedar setup auth dbAuth` generates
@@ -1089,10 +1136,9 @@ in the dbAuth docs for all of them.
 
 ### Upgrading
 
-The functions above have a return type, `DbAuthResponse`. The user's fields, and what
-your `forgotPassword.handler()` returns, are `unknown` in it, because your app decides
-what they are. If you get type errors for them, check the type before you use the
-value:
+The functions above have a return type, `DbAuthResponse`. The user's fields are
+`unknown` in it, because your app decides what they are. If you get type errors for
+them, check the type before you use the value:
 
 ```tsx
 const response = await logIn({ username, password })

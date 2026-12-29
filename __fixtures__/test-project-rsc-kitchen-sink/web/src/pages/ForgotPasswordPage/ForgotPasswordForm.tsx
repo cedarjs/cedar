@@ -28,11 +28,12 @@ export const ForgotPasswordForm = () => {
     if (response.error) {
       toast.error(response.error)
     } else {
-      // The function `forgotPassword.handler` in api/src/functions/auth.js has
-      // been invoked, let the user know how to get the link to reset their
-      // password (sent in email, perhaps?)
+      // The response is the same whether the user exists or not, so that nobody can
+      // use this page to find out who has an account
       toast.success(
-        'A link to reset your password was sent to ' + response.email
+        'If there is an account for ' +
+          data.username +
+          ', we have sent a link to reset your password'
       )
       navigate(routes.login())
     }

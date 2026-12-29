@@ -151,7 +151,7 @@ Most of the auth handlers accept a `user` argument that you can reference in the
 
 :::info
 
-The `signup` and `forgotPassword` handlers return to the client whatever data is returned from their handlers, which can be used to display something like the email address that a verification email was just sent to. Without `allowedUserFields` it would be very easy to include the user's `hashedPassword` and `salt` in that response (just return `user` from those handlers) and then any customer could open the Web Inspector in their browser and see those values in plain text!
+The `signup` handler returns to the client whatever data is returned from it, which can be used to display something like the email address that a verification email was just sent to. Without `allowedUserFields` it would be very easy to include the user's `hashedPassword` and `salt` in that response (just return `user` from those handlers) and then any customer could open the Web Inspector in their browser and see those values in plain text!
 
 :::
 
@@ -340,7 +340,13 @@ If you changed the path to the Reset Password page in your routes you'll need to
 
 > Make sure to use the token from the second argument. The user table only has a hash of it, and `user` only has the fields listed in [`allowedUserFields`](#alloweduserfields).
 
-What you return from the handler is sent to the browser, and is what `forgotPassword()` from `useAuth()` resolves with. The generated Forgot Password page shows the `email` in it, if there is one. You don't have to return anything. `forgotPassword()` resolves with an empty object then.
+The browser gets the same answer whether the user exists or not, so that nobody can use the page to find out who has an account. This means that:
+
+- `forgotPassword()` from `useAuth()` resolves with an empty object. What you return from the handler isn't used.
+- If the handler throws, for example because the email couldn't be sent, the error is only logged on the server. To show a message like "Too many attempts", throw it in [`forgotPassword.beforeLookup()`](#forgotpasswordbeforelookup) instead. It's called for all usernames.
+- The answer takes longer for a user who exists if the handler waits for the email to be sent. Send it from a [background job](../background-jobs.md) to make the difference small.
+
+The handler that the setup command generates prints the link in the terminal during development. In production it throws an error until you replace it with code that sends the link.
 
 ### forgotPassword.expires
 
@@ -605,8 +611,7 @@ Some things to think about when you choose your limits:
 
 There are several error messages that can be displayed, including:
 
-- Username/email not found
-- Incorrect password
+- Incorrect username or password
 - Expired reset password token
 - Incorrect current password when changing password
 
@@ -649,7 +654,13 @@ if (response.errorCode === 'reset_token_expired') {
 
 The errors that the functions on the [WebAuthn client](#webauthn-client-api) throw have the same values in `code`.
 
-The codes don't reveal which usernames exist. A login with a username that doesn't exist gets the same code as one with the wrong password. A signup with a username that is taken, and a forgotten password for a username that doesn't exist, both get `failed`. The default messages do reveal it. To hide it for logins, set `usernameNotFound` and `incorrectPassword` to the same message.
+### Hiding Which Usernames Exist
+
+If your users log in with their email address, a page that tells if a username exists also tells who has an account in your app.
+
+- **Login** fails with the same message, `login.errors.invalidCredentials`, for a username that doesn't exist and for a wrong password. It also takes about as long.
+- **Forgot password** gives the same answer for all usernames. See [`forgotPassword.handler()`](#forgotpasswordhandler).
+- **Signup** does tell when a username is taken, because the user has to choose another one. Its `errorCode` is `failed`, like for other errors, but the message says why.
 
 ### WebAuthn Config
 
