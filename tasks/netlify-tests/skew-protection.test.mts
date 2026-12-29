@@ -61,6 +61,14 @@ describe.skipIf(!process.env.NETLIFY_SKEW_PROTECTION_E2E)(
         expect(aboutToken).toEqual(homeToken)
       })
 
+      it('sets the same skew cookie on pages that are not prerendered', async () => {
+        const homeToken = skewTokenFromResponse(await fetch(url('/')))
+        const postsToken = skewTokenFromResponse(await fetch(url('/posts')))
+
+        expect(postsToken).toBeTruthy()
+        expect(postsToken).toEqual(homeToken)
+      })
+
       it('does not set the skew cookie on API responses', async () => {
         const res = await fetch(url('/.api/functions/hello'))
 

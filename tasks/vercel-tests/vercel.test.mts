@@ -93,4 +93,25 @@ describe('Vercel deployment', () => {
     const text = await res.text()
     expect(text).toContain('<div id="cedar-app">')
   })
+
+  // `/posts` isn't prerendered, so there's no file for it. The SPA shell has to
+  // come from the server entry
+  it.each(['/posts', '/posts/1/edit'])(
+    'serves the SPA shell for %s, which is not prerendered',
+    async (pathname) => {
+      const res = await fetch(url(pathname))
+      expect(res.status).toEqual(200)
+      expect(res.headers.get('content-type')).toContain('text/html')
+      expect(await res.text()).toContain('<div id="cedar-app">')
+    },
+  )
+
+  it.each(['/.api/functions/doesNotExist', '/assets/doesNotExist-12ab34cd.js'])(
+    'responds with a 404 for %s',
+    async (pathname) => {
+      const res = await fetch(url(pathname))
+      expect(res.status).toEqual(404)
+      expect(await res.text()).not.toContain('<div id="cedar-app">')
+    },
+  )
 })

@@ -43,6 +43,7 @@ import { cedarGraphqlOptionsExtractPlugin } from './plugins/vite-plugin-cedar-gr
 import { cedarImportDirPlugin } from './plugins/vite-plugin-cedar-import-dir.js'
 import { cedarMockCellDataPlugin } from './plugins/vite-plugin-cedar-mock-cell-data.js'
 import { cedarOtelWrappingPlugin } from './plugins/vite-plugin-cedar-otel-wrapping.js'
+import { VIRTUAL_CEDAR_SPA_FALLBACK_ID } from './plugins/vite-plugin-cedar-universal-deploy.js'
 import { cedarjsJobPathInjectorPlugin } from './plugins/vite-plugin-cedarjs-job-path-injector.js'
 import { handlerAlsWrappingPlugin } from './plugins/vite-plugin-handler-als-wrapping.js'
 
@@ -293,13 +294,15 @@ export async function buildCedarApp({
     plugins.push({
       name: 'cedar-ud-verify-routes',
       configResolved() {
-        const entries = getAllEntries()
-        if (entries.length === 0) {
+        const apiEntries = getAllEntries().filter(
+          (entry) => entry.id !== VIRTUAL_CEDAR_SPA_FALLBACK_ID,
+        )
+        if (apiEntries.length === 0) {
           console.warn(
             '\n',
             ' Warning: No Universal Deploy API routes were registered.\n',
-            ' The built server entry will be an empty router (404 for all\n',
-            ' requests). Check that you have API functions under\n',
+            ' The built server entry will answer all API requests with a\n',
+            ' 404. Check that you have API functions under\n',
             ' `api/src/functions/` and that your vite config includes\n',
             ' `cedarUniversalDeployPlugin()`.\n',
           )

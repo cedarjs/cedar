@@ -215,6 +215,8 @@ This is the [WinterTC](https://wintertc.org/) minimum common API — the same in
 
 On the API side, GraphQL, auth, and your Cedar functions are all served through this single handler. On the web side, SSR (if configured) runs in the same process.
 
+When the app is built with an [API route prefix](#api-route-prefix), like it is for Netlify and Vercel, the same handler also answers page loads. The host serves the files in `web/dist` first: assets, and pages that are prerendered. For all other pages the handler returns your app's HTML, and the router in the browser shows the right page. Unknown API routes and missing files under `/assets/` get a 404.
+
 ## Troubleshooting
 
 **`Universal Deploy server entry not found`**
