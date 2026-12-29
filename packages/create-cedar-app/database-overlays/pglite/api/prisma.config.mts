@@ -25,13 +25,26 @@ async function isPortInUse(port: number, host: string): Promise<boolean> {
   })
 }
 
+/** The Prisma command, without any options that come before it */
+function getPrismaCommand() {
+  const args = process.argv.slice(2)
+
+  while (args[0]?.startsWith('-')) {
+    // These options are followed by a path
+    const hasValue = ['--config', '--schema'].includes(args[0])
+    args.splice(0, hasValue ? 2 : 1)
+  }
+
+  return args
+}
+
 /**
  * This config is also loaded by Cedar, and by Prisma commands like `generate`,
  * that don't use the database. `prisma db seed` runs the seed script, where
  * `api/src/lib/db.ts` starts its own server.
  */
 function commandNeedsDatabase() {
-  const [command, subcommand] = process.argv.slice(2)
+  const [command, subcommand] = getPrismaCommand()
 
   return (
     command === 'migrate' ||
@@ -73,7 +86,7 @@ async function startShadowDatabase() {
 }
 
 function commandNeedsShadowDatabase() {
-  const [command, subcommand] = process.argv.slice(2)
+  const [command, subcommand] = getPrismaCommand()
 
   return (
     command === 'migrate' && (subcommand === 'dev' || subcommand === 'diff')
