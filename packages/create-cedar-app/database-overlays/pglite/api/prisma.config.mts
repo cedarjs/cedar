@@ -83,6 +83,16 @@ async function startPglite(databaseUrl: string | undefined) {
   try {
     await startPgliteWorker({ databaseUrl })
   } catch (error) {
+    // Prisma would connect to the program that uses the port, which could be
+    // another app's database
+    if (
+      error instanceof Error &&
+      'code' in error &&
+      error.code === 'EADDRINUSE'
+    ) {
+      throw error
+    }
+
     console.error('Failed to start PGlite server:', error)
   }
 }

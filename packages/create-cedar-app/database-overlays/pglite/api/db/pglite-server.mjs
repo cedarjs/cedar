@@ -5,6 +5,7 @@
 import fs from 'node:fs'
 import net from 'node:net'
 import path from 'node:path'
+import process from 'node:process'
 import { URL } from 'node:url'
 import { parentPort, workerData } from 'node:worker_threads'
 
@@ -12,6 +13,7 @@ import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 
 const url = new URL(workerData.databaseUrl)
+const port = parseInt(url.port, 10)
 const databaseName = url.pathname.slice(1)
 
 // PGlite only has one database, so each database name gets a PGlite of its own.
@@ -19,6 +21,9 @@ const databaseName = url.pathname.slice(1)
 const dataDir = workerData.inMemory
   ? undefined
   : path.join(import.meta.dirname, 'pglite-data', databaseName)
+
+// Has the id of the process that runs the server for this database
+const pidFile = `${dataDir}-${port}.pid`
 
 /** Starts the server. Returns the host and port it listens on */
 async function startServer() {
@@ -29,7 +34,7 @@ async function startServer() {
   const pglite = await PGlite.create(dataDir)
   const pgliteServer = new PGLiteSocketServer({
     db: pglite,
-    port: parseInt(url.port, 10),
+    port,
     host: url.hostname,
     // The default is 1, but Prisma opens several connections. 100 is also
     // PostgreSQL's default
@@ -37,6 +42,10 @@ async function startServer() {
   })
 
   await pgliteServer.start()
+
+  if (dataDir) {
+    fs.writeFileSync(pidFile, String(process.pid))
+  }
 
   return pgliteServer.getServerConn()
 }
@@ -58,11 +67,36 @@ function isPortInUse(port, host) {
   })
 }
 
-// If the port is in use, it's most likely by another process that already runs
-// this server, like the dev server. That one is used then, because two PGlite
-// instances can't use the same data directory at the same time
-const address = (await isPortInUse(parseInt(url.port, 10), url.hostname))
-  ? url.host
-  : await startServer()
+/** Whether the process that last ran the server for this database still runs */
+function isServerRunning() {
+  try {
+    // Signal 0 only checks that the process exists
+    return process.kill(parseInt(fs.readFileSync(pidFile, 'utf8'), 10), 0)
+  } catch {
+    return false
+  }
+}
 
-parentPort.postMessage(address)
+/** Returns the host and port of the server to use */
+async function getServerAddress() {
+  if (!(await isPortInUse(port, url.hostname))) {
+    return startServer()
+  }
+
+  // Another process, like the dev server, already runs this server. That one is
+  // used then, because two PGlite instances can't use the same data directory
+  // at the same time
+  if (isServerRunning()) {
+    return url.host
+  }
+
+  // Using the port anyway could read and change another app's data
+  const error = new Error(
+    `Can't start PGlite, because another program uses port ${port}. Set ` +
+      `another port for the "${databaseName}" database in your .env file`,
+  )
+  error.code = 'EADDRINUSE'
+  throw error
+}
+
+parentPort.postMessage(await getServerAddress())
