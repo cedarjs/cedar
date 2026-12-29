@@ -36,9 +36,15 @@ vi.mock('execa', () => ({
   },
 }))
 
+vi.mock('../../lib/generatePrismaClient.js', () => ({
+  generatePrismaClient: vi.fn(),
+}))
+
+import { generatePrismaClient } from '../../lib/generatePrismaClient.js'
 import { handler } from '../prisma.js'
 
 beforeEach(() => {
+  vi.mocked(generatePrismaClient).mockClear()
   vi.spyOn(console, 'info').mockImplementation(() => {})
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(fs, 'existsSync').mockReturnValue(true)
@@ -104,4 +110,57 @@ test('the prisma command does not inherit stdin', async () => {
     expect.anything(),
     expect.objectContaining({ stdio: ['pipe', 'inherit', 'inherit'] }),
   )
+})
+
+test.each([
+  { commands: ['migrate', 'dev'], options: { name: 'add-bazingas' } },
+  { commands: ['db', 'push'], options: {} },
+])(
+  'generates the Prisma client after $commands',
+  async ({ commands, options }) => {
+    vi.mocked(generatePrismaClient).mockImplementation(async () => {
+      // The database has to be updated first
+      expect(execa.sync).toHaveBeenCalledOnce()
+    })
+
+    await handler({ _: ['prisma'], $0: 'cedar', commands, ...options })
+
+    expect(generatePrismaClient).toHaveBeenCalledExactlyOnceWith({
+      verbose: false,
+      force: true,
+    })
+  },
+)
+
+test.each([
+  { commands: ['migrate', 'dev'], options: { 'create-only': true } },
+  { commands: ['migrate', 'dev'], options: { help: true } },
+  { commands: ['migrate', 'dev', 'help'], options: {} },
+  { commands: ['migrate', 'deploy'], options: {} },
+  { commands: ['db', 'seed'], options: {} },
+  { commands: ['generate'], options: {} },
+])(
+  'does not generate the Prisma client after $commands $options',
+  async ({ commands, options }) => {
+    await handler({ _: ['prisma'], $0: 'cedar', commands, ...options })
+
+    expect(execa.sync).toHaveBeenCalledOnce()
+    expect(generatePrismaClient).not.toHaveBeenCalled()
+  },
+)
+
+test('does not generate the Prisma client when the migration fails', async () => {
+  const exit = vi.spyOn(process, 'exit').mockImplementation((code) => {
+    throw new Error(`exit ${code}`)
+  })
+  vi.mocked(execa.sync).mockImplementationOnce(() => {
+    throw Object.assign(new Error('migration failed'), { exitCode: 3 })
+  })
+
+  await expect(
+    handler({ _: ['prisma'], $0: 'cedar', commands: ['migrate', 'dev'] }),
+  ).rejects.toThrow('exit 3')
+
+  expect(generatePrismaClient).not.toHaveBeenCalled()
+  exit.mockRestore()
 })

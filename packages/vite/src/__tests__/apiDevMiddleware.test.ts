@@ -11,6 +11,7 @@ import {
   createApiFetchHandler,
   createApiViteServer,
   loadApiFunctions,
+  setupHmrHandlers,
 } from '../apiDevMiddleware.js'
 
 const FIXTURE_PATH = path.resolve(
@@ -236,4 +237,122 @@ describe('graphql.ts in the api Vite server', () => {
       await viteServer.close()
     }
   })
+})
+
+describe('reloading the Prisma client', () => {
+  let projectPath: string
+
+  function writeProjectFile(filePath: string, contents: string) {
+    const fullPath = path.join(projectPath, filePath)
+    fs.mkdirSync(path.dirname(fullPath), { recursive: true })
+    fs.writeFileSync(fullPath, contents)
+  }
+
+  function writeClient(version: string) {
+    writeProjectFile(
+      'api/db/generated/prisma/client.ts',
+      "export { version } from './internal/class'\n",
+    )
+    writeProjectFile(
+      'api/db/generated/prisma/internal/class.ts',
+      `export const version = '${version}'\n`,
+    )
+  }
+
+  async function getVersion() {
+    const response = await createApiFetchHandler()(
+      new Request('http://localhost/.api/functions/version'),
+    )
+
+    return response.text()
+  }
+
+  beforeEach(() => {
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    projectPath = fs.realpathSync(
+      fs.mkdtempSync(path.join(os.tmpdir(), 'cedar-api-dev-prisma-')),
+    )
+    writeProjectFile(
+      'cedar.toml',
+      '[web]\n  apiUrl = "/.api/functions"\n[api]\n',
+    )
+    writeProjectFile(
+      'api/prisma.config.cjs',
+      "module.exports = { schema: 'db/schema.prisma' }\n",
+    )
+    writeProjectFile(
+      'api/db/schema.prisma',
+      'datasource db {\n  provider = "sqlite"\n}\n' +
+        'generator client {\n  provider = "prisma-client"\n' +
+        '  output = "./generated/prisma"\n}\n',
+    )
+    writeProjectFile(
+      'api/src/functions/version.ts',
+      "import { version } from '../../db/generated/prisma/client'\n" +
+        'export const handleRequest = async () => new Response(version)\n',
+    )
+    writeClient('old')
+    vi.stubEnv('CEDAR_CWD', projectPath)
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+    fs.rmSync(projectPath, { recursive: true, force: true })
+  })
+
+  it('loads a new client once, when all of its files are written', async () => {
+    const viteServer = await createApiViteServer()
+
+    try {
+      await loadApiFunctions(viteServer)
+      setupHmrHandlers(viteServer)
+      expect(await getVersion()).toBe('old')
+
+      const ssrLoadModule = vi.spyOn(viteServer, 'ssrLoadModule')
+      const clientDir = path.join(projectPath, 'api/db/generated/prisma')
+
+      // Emitting the events keeps the test independent of how the file system
+      // reports them
+      writeClient('new')
+      viteServer.watcher.emit('unlink', path.join(clientDir, 'models/Old.ts'))
+      viteServer.watcher.emit('change', path.join(clientDir, 'client.ts'))
+      viteServer.watcher.emit(
+        'change',
+        path.join(clientDir, 'internal/class.ts'),
+      )
+      viteServer.watcher.emit('add', path.join(clientDir, 'models/New.ts'))
+
+      await vi.waitFor(async () => expect(await getVersion()).toBe('new'), {
+        timeout: 15_000,
+        interval: 50,
+      })
+      expect(ssrLoadModule).toHaveBeenCalledOnce()
+    } finally {
+      await viteServer.close()
+    }
+  }, 30_000)
+
+  it('does not reload for other files in the db directory', async () => {
+    const viteServer = await createApiViteServer()
+
+    try {
+      await loadApiFunctions(viteServer)
+      setupHmrHandlers(viteServer)
+
+      const ssrLoadModule = vi.spyOn(viteServer, 'ssrLoadModule')
+      const dbDir = path.join(projectPath, 'api/db')
+
+      viteServer.watcher.emit('change', path.join(dbDir, 'dev.db'))
+      viteServer.watcher.emit('change', path.join(dbDir, 'schema.prisma'))
+
+      // Longer than the wait for more changes to the client
+      await new Promise((resolve) => setTimeout(resolve, 1_500))
+
+      expect(ssrLoadModule).not.toHaveBeenCalled()
+    } finally {
+      await viteServer.close()
+    }
+  }, 30_000)
 })

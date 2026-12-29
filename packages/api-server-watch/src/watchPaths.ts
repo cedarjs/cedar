@@ -4,6 +4,7 @@ import path from 'node:path'
 import {
   getDbDir,
   getPaths,
+  getPrismaClientOutputDirsIsolated,
   importStatementPath,
 } from '@cedarjs/project-config'
 
@@ -97,7 +98,28 @@ async function apiIgnorePaths() {
   return ignoredApiPaths
 }
 
-export async function getIgnoreFunction() {
+/**
+ * Gets the directories that Prisma clients are generated into, as unix-style
+ * paths.
+ */
+export async function getPrismaClientDirs() {
+  const outputDirs = await getPrismaClientOutputDirsIsolated()
+
+  return outputDirs.map((dir) => importStatementPath(dir))
+}
+
+/**
+ * Reports whether `file` is one of the Prisma client directories, or is in one.
+ */
+export function isPrismaClientFile(file: string, prismaClientDirs: string[]) {
+  const unixFile = importStatementPath(file)
+
+  return prismaClientDirs.some(
+    (dir) => unixFile === dir || unixFile.startsWith(dir + '/'),
+  )
+}
+
+export async function getIgnoreFunction(prismaClientDirs: string[]) {
   const cedarPaths = getPaths()
   // The file with a detected change comes through as a unix path, even on
   // windows. So we need to convert all paths to unix-style paths to ensure
@@ -136,6 +158,12 @@ export async function getIgnoreFunction() {
       return true
     }
 
+    // The Prisma client is usually generated into the db directory, which is
+    // ignored below. The api server has to restart to load a new client.
+    if (isPrismaClientFile(file, prismaClientDirs)) {
+      return false
+    }
+
     if (ignoredApiPaths.some((ignoredPath) => file.includes(ignoredPath))) {
       return true
     }
@@ -144,9 +172,13 @@ export async function getIgnoreFunction() {
   }
 }
 
-export async function pathsToWatch() {
+export async function pathsToWatch(prismaClientDirs: string[]) {
   const cedarPaths = getPaths()
-  const watchPaths = [cedarPaths.api.src, ...(await workspacePackagesPaths())]
+  const watchPaths = [
+    cedarPaths.api.src,
+    ...(await workspacePackagesPaths()),
+    ...prismaClientDirs,
+  ]
 
   // For glob paths, which  `workspacePackages()` above might return, chokidar
   // needs unix-style `/` path separators also on Windows, which is exactly what

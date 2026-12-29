@@ -111,7 +111,7 @@ export async function generatePrismaClient({
     }
   }
 
-  await runCommandTask(
+  const isGenerated = await runCommandTask(
     [
       {
         title: 'Generating the Prisma client...',
@@ -124,7 +124,9 @@ export async function generatePrismaClient({
     },
   )
 
-  if (hash !== null) {
+  // The hash is what makes later calls skip generating the client, so it's only
+  // stored when there is a client for this schema
+  if (isGenerated && hash !== null) {
     storeSchemaHash(hash)
   }
 }
