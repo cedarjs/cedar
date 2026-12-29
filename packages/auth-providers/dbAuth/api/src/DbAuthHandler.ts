@@ -1413,13 +1413,20 @@ export class DbAuthHandler<
     let response: AuthMethodOutput
 
     if (newUser) {
-      response = await this._signupResponse(
-        await (this.options.signup as SignupFlowOptions).handler({
-          ...newUser,
-          userAttributes,
-          emailConfirmed: true,
-        }),
-      )
+      let userOrMessage
+
+      try {
+        userOrMessage = await (
+          this.options.signup as SignupFlowOptions
+        ).handler({ ...newUser, userAttributes, emailConfirmed: true })
+      } catch (e) {
+        // Lets the user correct what they entered, and try again with the same
+        // link
+        await model.create({ data: link })
+        throw e
+      }
+
+      response = await this._signupResponse(userOrMessage)
     } else {
       response = await this._loginResponse(
         await this._callLoginHandler(user, { emailConfirmed: true }),

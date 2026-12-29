@@ -630,6 +630,27 @@ describe('emailLinkLogin', () => {
     expect(db.user.rows).toHaveLength(1)
   })
 
+  it('lets the user try again when signup.handler() throws an error', async () => {
+    const createUser = signup.handler
+    signup.handler = (user) => {
+      if (user.userAttributes?.name === 'taken') {
+        throw new Error('That name is taken')
+      }
+
+      return createUser(user)
+    }
+
+    const token = await getLink('ada@example.com')
+
+    const rejected = await useLink(token, { name: 'taken' })
+    expect(rejected.body.error).toBe('That name is taken')
+    expect(rejected.cookie).toEqual(loggedOut)
+    expect(db.user.rows).toHaveLength(0)
+
+    expect((await useLink(token, { name: 'Ada' })).statusCode).toBe(201)
+    expect(db.emailLink.rows).toHaveLength(0)
+  })
+
   it('works when passwords are turned off', async () => {
     options.passwords = { enabled: false }
     const token = await getLink('ada@example.com')

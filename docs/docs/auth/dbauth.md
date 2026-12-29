@@ -979,6 +979,7 @@ import { useEffect, useState } from 'react'
 import { validateEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'
 import type { ValidateEmailLinkResponse } from '@cedarjs/auth-dbauth-web/emailLink'
 import { navigate, routes } from '@cedarjs/router'
+import { toast } from '@cedarjs/web/toast'
 
 import { useAuth } from 'src/auth'
 
@@ -995,6 +996,9 @@ const EmailLinkPage = ({ token }: { token: string }) => {
 
     if (response.error) {
       setLink({ error: response.error })
+    } else if (response.message) {
+      // `signup.handler()` returned a message instead of a user to log in
+      toast(response.message)
     } else {
       navigate(routes.home())
     }
@@ -1034,7 +1038,7 @@ If your auth function has another URL, pass the same `dbAuthUrl` as you do to `c
 await logIn({ emailLinkToken: token, password, name })
 ```
 
-A password that [`signup.passwordValidation()`](#signuppasswordvalidation) doesn't accept doesn't use up the link, so the user can try another one. These fields are ignored for users who already have an account.
+A password that [`signup.passwordValidation()`](#signuppasswordvalidation) doesn't accept doesn't use up the link, so the user can try another one. The same goes for errors that `signup.handler()` throws. These fields are ignored for users who already have an account.
 
 Using a link counts as [confirming who you are](#confirming-who-the-user-is). If you use [passkeys](#webauthn), the page can offer to add one right after `logIn()`, by calling `client.register()`.
 
@@ -1073,7 +1077,7 @@ const loginOptions: DbAuthHandlerOptions['login'] = {
 }
 ```
 
-Leave out the models you don't have. Set `emailConfirmedAt` in `signup.handler()` too, if `emailConfirmed` is `true` there.
+Leave out the models you don't have. If your app doesn't [save sessions](#ending-sessions), nothing ends the logins that already exist, so the other person can stay logged in until their cookie expires. Set `emailConfirmedAt` in `signup.handler()` too, if `emailConfirmed` is `true` there.
 
 This also removes the password and the passkeys of users who did own their address, but never confirmed it. Ask your users to confirm their address before you turn on email links, so that it happens to as few of them as possible.
 
