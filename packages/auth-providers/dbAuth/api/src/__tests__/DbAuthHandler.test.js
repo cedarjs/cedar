@@ -1399,14 +1399,15 @@ describe('dbAuth', () => {
       event.body = JSON.stringify({
         username: user.email,
       })
-      options.forgotPassword.handler = (handlerUser, token) => {
-        expect(handlerUser.id).toEqual(user.id)
-        expect(token).toMatch(/^[A-Za-z0-9/+]{16}$/)
-      }
+      const handler = vi.fn()
+      options.forgotPassword.handler = handler
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
       await dbAuth.forgotPassword()
-      expect.assertions(2)
+
+      const [handlerUser, token] = handler.mock.calls[0]
+      expect(handlerUser.id).toEqual(user.id)
+      expect(token).toMatch(/^[A-Za-z0-9/+]{16}$/)
     })
 
     it('invokes forgotPassword.handler() with the raw resetToken', async () => {
@@ -1414,16 +1415,17 @@ describe('dbAuth', () => {
       event.body = JSON.stringify({
         username: user.email,
       })
-      options.forgotPassword.handler = (handlerUser, token) => {
-        // Tokens should be the raw resetToken NOT the hash.
-        // resetToken consists of 16 base64 characters
-        expect(handlerUser.resetToken).toBeUndefined()
-        expect(token).toMatch(/^[A-Za-z0-9/+]{16}$/)
-      }
+      const handler = vi.fn()
+      options.forgotPassword.handler = handler
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
       await dbAuth.forgotPassword()
-      expect.assertions(2)
+
+      const [handlerUser, token] = handler.mock.calls[0]
+      // Tokens should be the raw resetToken NOT the hash.
+      // resetToken consists of 16 base64 characters
+      expect(handlerUser.resetToken).toBeUndefined()
+      expect(token).toMatch(/^[A-Za-z0-9/+]{16}$/)
     })
 
     describe('when the token expires', () => {

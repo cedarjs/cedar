@@ -3,6 +3,7 @@ import type {
   DbAuthCookieConfig,
   DbAuthSessions,
   IdentityConfirmationOptions,
+  LoginHandlerInfo,
 } from '@cedarjs/auth-dbauth-api'
 
 /**
@@ -218,8 +219,11 @@ export interface OAuthLoginOptions<TUser extends UserType = UserType> {
    * account logs in with a provider, before they are logged in. Return the
    * user to log them in, or throw to keep them out. The browser is then
    * redirected to `redirects.error` with the `login_rejected` code.
+   *
+   * `emailConfirmed` is always `false` for OAuth logins. It's only `true` for
+   * logins with an email link
    */
-  handler: (user: TUser) => any
+  handler: (user: TUser, info: LoginHandlerInfo) => any
 }
 
 export interface OAuthRedirects {

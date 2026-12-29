@@ -728,7 +728,9 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       setLogin({ handler, expires: 60 })
 
       expectLoggedIn(await logInWith(passkey), 1)
-      expect(handler.mock.calls).toEqual([[db.user.records[0]]])
+      expect(handler.mock.calls).toEqual([
+        [db.user.records[0], { emailConfirmed: false }],
+      ])
     })
 
     it('keeps the user out, with the message, when it throws', async () => {
@@ -1976,6 +1978,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
         hashedPassword: '',
         salt: expect.stringMatching(/^[0-9a-f]{64}$/),
         userAttributes: expect.objectContaining({ name: 'Seven' }),
+        emailConfirmed: false,
         passkey: {
           userHandle: expect.stringMatching(/^[\w-]{43}$/),
           credential: {

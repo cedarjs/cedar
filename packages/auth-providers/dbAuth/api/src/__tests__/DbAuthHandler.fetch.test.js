@@ -1435,13 +1435,14 @@ describe('dbAuth', () => {
         body,
       })
 
-      options.forgotPassword.handler = (handlerUser) => {
-        expect(handlerUser.id).toEqual(user.id)
-      }
+      const handler = vi.fn()
+      options.forgotPassword.handler = handler
       const dbAuth = new DbAuthHandler(req, context, options)
       await dbAuth.init()
       await dbAuth.forgotPassword()
-      expect.assertions(1)
+
+      const [handlerUser] = handler.mock.calls[0]
+      expect(handlerUser.id).toEqual(user.id)
     })
 
     it('invokes forgotPassword.handler() with the raw resetToken', async () => {
@@ -1455,16 +1456,17 @@ describe('dbAuth', () => {
         body,
       })
 
-      options.forgotPassword.handler = (handlerUser, token) => {
-        // tokens should be the raw resetToken NOT the hash
-        // resetToken consists of 16 base64 characters
-        expect(handlerUser.resetToken).toBeUndefined()
-        expect(token).toMatch(/^[A-Za-z0-9/+]{16}$/)
-      }
+      const handler = vi.fn()
+      options.forgotPassword.handler = handler
       const dbAuth = new DbAuthHandler(req, context, options)
       await dbAuth.init()
       await dbAuth.forgotPassword()
-      expect.assertions(2)
+
+      const [handlerUser, token] = handler.mock.calls[0]
+      // tokens should be the raw resetToken NOT the hash
+      // resetToken consists of 16 base64 characters
+      expect(handlerUser.resetToken).toBeUndefined()
+      expect(token).toMatch(/^[A-Za-z0-9/+]{16}$/)
     })
 
     it('throws a generic error for an invalid client', async () => {

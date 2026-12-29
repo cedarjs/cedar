@@ -156,11 +156,27 @@ export function createIdentityConfirmationCookie({
   cookie: DbAuthCookieConfig | undefined
   identityConfirmation: Pick<IdentityConfirmationOptions, 'expires'> | undefined
 }): string {
-  const encryptedSession = getSession(
-    extractCookie(request),
-    cookieConfig?.name,
-  )
+  return createIdentityConfirmationCookieForSession({
+    encryptedSession: getSession(extractCookie(request), cookieConfig?.name),
+    cookie: cookieConfig,
+    identityConfirmation,
+  })
+}
 
+/**
+ * Like `createIdentityConfirmationCookie()`, but for a session that isn't in the
+ * request, because the user is just being logged in
+ */
+export function createIdentityConfirmationCookieForSession({
+  encryptedSession,
+  cookie: cookieConfig,
+  identityConfirmation,
+}: {
+  /** The value of the session cookie */
+  encryptedSession: string | null
+  cookie: DbAuthCookieConfig | undefined
+  identityConfirmation: Pick<IdentityConfirmationOptions, 'expires'> | undefined
+}): string {
   if (!encryptedSession) {
     throw new IdentityNotConfirmedError()
   }

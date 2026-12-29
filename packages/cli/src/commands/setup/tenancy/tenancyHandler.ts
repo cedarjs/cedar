@@ -48,13 +48,14 @@ import type { EditSchemaResult, ModelsExistOutcome } from './schemaPrisma.js'
 
 const DEFAULT_TENANT_FIELD = 'organizationId'
 
-// The models that `setup auth dbAuth` creates for sessions, passkeys and OAuth
-// accounts. They belong to a user, and dbAuth reads them to find out who that is,
-// which is before it's known what organization a request is for
+// The models that dbAuth uses for sessions, passkeys, OAuth accounts and email
+// links. dbAuth reads them to find out who the user is, which is before it's known
+// what organization a request is for
 const DBAUTH_MODELS = [
   { model: 'UserSession', accessor: 'userSession' },
   { model: 'UserCredential', accessor: 'userCredential' },
   { model: 'OAuth', accessor: 'oAuth' },
+  { model: 'EmailLink', accessor: 'emailLink' },
 ]
 
 const AUTH_SNIPPET = `
@@ -759,7 +760,7 @@ export const handler = async ({ tenantField, force }: TenancyOptions) => {
              default organization.
           2. \`db.ts\`'s tenancy extension scopes every model except
              User/Organization/Membership (and dbAuth's UserSession,
-             UserCredential and OAuth, if you have them). For each existing model (e.g.
+             UserCredential, OAuth and EmailLink, if you have them). For each existing model (e.g.
              Contact) whose rows belong to one organization, add
              ${c.highlight('organizationId String')} plus ${c.highlight('@@index([organizationId])')} to it in
              schema.prisma, and switch its fields from ${c.highlight('@requireAuth')}

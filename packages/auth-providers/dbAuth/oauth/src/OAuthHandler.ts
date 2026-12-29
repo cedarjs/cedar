@@ -589,7 +589,9 @@ export class OAuthHandler<
     let handlerUser: UserType | null | undefined
 
     try {
-      handlerUser = await this.options.login.handler(user)
+      handlerUser = await this.options.login.handler(user, {
+        emailConfirmed: false,
+      })
     } catch (e) {
       // Only the code is sent to the browser, so without this there would be no
       // way to tell a user who is kept out from a bug in the handler
