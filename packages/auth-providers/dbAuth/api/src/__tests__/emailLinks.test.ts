@@ -703,7 +703,7 @@ describe('confirming who the user is', () => {
   it('lets a new user add a passkey, but only once', async () => {
     const login = await useLink(await getLink('ada@example.com'))
     const getOptions = (cookie: string) => {
-      return send('webAuthnRegOptions', cookie)
+      return send('passkeyRegOptions', cookie)
     }
 
     const first = await getOptions(login.cookie)
@@ -724,7 +724,7 @@ describe('confirming who the user is', () => {
     const { cookie } = await useLink(await getLink('ada@example.com'))
 
     const response = await send(
-      { method: 'webAuthnDeleteCredential', id: 'key' },
+      { method: 'passkeyDeleteCredential', id: 'key' },
       cookie,
     )
 
@@ -739,7 +739,7 @@ describe('confirming who the user is', () => {
     db.user.rows[0].email = 'ada'
 
     const response = await send(
-      { method: 'webAuthnDeleteCredential', id: 'key' },
+      { method: 'passkeyDeleteCredential', id: 'key' },
       cookie,
     )
 
@@ -758,7 +758,7 @@ describe('signing up without a link', () => {
   }
   const startPasskeySignup = () => {
     return send({
-      method: 'webAuthnSignupOptions',
+      method: 'passkeySignupOptions',
       username: 'ada@example.com',
     })
   }
@@ -774,7 +774,7 @@ describe('signing up without a link', () => {
       errorCode: 'flow_not_enabled',
     })
     expect(freePasskey.body).toEqual(free.body)
-    expect((await send({ method: 'webAuthnSignup' })).body).toEqual(free.body)
+    expect((await send({ method: 'passkeySignup' })).body).toEqual(free.body)
     expect(await signUp()).toEqual(free)
     expect(await startPasskeySignup()).toEqual(freePasskey)
     expect(signup.handler).not.toHaveBeenCalled()

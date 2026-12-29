@@ -1187,7 +1187,7 @@ describe('dbAuth', () => {
         createHandler({
           httpMethod: 'GET',
           query: { method: 'getToken' },
-          body: JSON.stringify({ method: 'webAuthnAuthOptions' }),
+          body: JSON.stringify({ method: 'passkeyAuthOptions' }),
         }),
         'getToken',
       )
@@ -3242,7 +3242,7 @@ describe('dbAuth', () => {
     })
   })
 
-  describe('webAuthnAuthenticate', () => {
+  describe('passkeyAuthenticate', () => {
     it('throws an error if the passkeys options are not defined', async () => {
       event = {
         headers: {},
@@ -3266,7 +3266,7 @@ describe('dbAuth', () => {
       await dbAuth.init()
 
       expect.assertions(1)
-      await expect(dbAuth.webAuthnAuthenticate()).rejects.toThrow(
+      await expect(dbAuth.passkeyAuthenticate()).rejects.toThrow(
         dbAuthError.FlowNotEnabledError,
       )
     })
@@ -3298,12 +3298,12 @@ describe('dbAuth', () => {
             '4EJvXudCemVXkW31AWUGUaKLPgdHEu0EpJjantR2FrY',
           ),
         },
-        body: '{"method":"webAuthnAuthenticate","id":"D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs","rawId":"D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs","response":{"authenticatorData":"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAA","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNEVKdlh1ZENlbVZYa1czMUFXVUdVYUtMUGdkSEV1MEVwSmphbnRSMkZyWSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZX0","signature":"MEYCIQCYlIvIr0BiYoF5GK5CX4XlpnwC5O0krNuusoeqguQFTwIhANiK9u-YKZ65eaiF_21bJWAyuDW0Zll3R0ob4oQ-KcNH","userHandle":"Mg"},"type":"public-key","clientExtensionResults":{}}',
+        body: '{"method":"passkeyAuthenticate","id":"D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs","rawId":"D0Bdvcfs58GAnq7ykMNqEfp4ZsRHORlLdG4x6tJweHs","response":{"authenticatorData":"SZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2MFAAAAAA","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiNEVKdlh1ZENlbVZYa1czMUFXVUdVYUtMUGdkSEV1MEVwSmphbnRSMkZyWSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZX0","signature":"MEYCIQCYlIvIr0BiYoF5GK5CX4XlpnwC5O0krNuusoeqguQFTwIhANiK9u-YKZ65eaiF_21bJWAyuDW0Zll3R0ob4oQ-KcNH","userHandle":"Mg"},"type":"public-key","clientExtensionResults":{}}',
       }
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
-      const [body, headers] = await dbAuth.webAuthnAuthenticate()
+      const [body, headers] = await dbAuth.passkeyAuthenticate()
       const cookies = headers.getSetCookie().join(';')
 
       expect(body).toEqual(true)
@@ -3311,7 +3311,7 @@ describe('dbAuth', () => {
     })
   })
 
-  describe('webAuthnAuthOptions', () => {
+  describe('passkeyAuthOptions', () => {
     it('throws an error if passkeys are disabled', async () => {
       event = {
         headers: {},
@@ -3321,7 +3321,7 @@ describe('dbAuth', () => {
       await dbAuth.init()
 
       try {
-        await dbAuth.webAuthnAuthOptions()
+        await dbAuth.passkeyAuthOptions()
       } catch (e) {
         expect(e instanceof dbAuthError.FlowNotEnabledError).toEqual(true)
       }
@@ -3329,7 +3329,7 @@ describe('dbAuth', () => {
     })
   })
 
-  describe('webAuthnRegOptions', () => {
+  describe('passkeyRegOptions', () => {
     beforeEach(() => {
       options.identityConfirmation = { isConfirmed: () => true }
     })
@@ -3342,7 +3342,7 @@ describe('dbAuth', () => {
       await dbAuth.init()
 
       try {
-        await dbAuth.webAuthnRegOptions()
+        await dbAuth.passkeyRegOptions()
       } catch (e) {
         expect(e instanceof dbAuthError.NotLoggedInError).toEqual(true)
       }
@@ -3358,7 +3358,7 @@ describe('dbAuth', () => {
       await dbAuth.init()
 
       try {
-        await dbAuth.webAuthnRegOptions()
+        await dbAuth.passkeyRegOptions()
       } catch (e) {
         expect(e instanceof dbAuthError.FlowNotEnabledError).toEqual(true)
       }
@@ -3376,7 +3376,7 @@ describe('dbAuth', () => {
       }
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
-      const response = await dbAuth.webAuthnRegOptions()
+      const response = await dbAuth.passkeyRegOptions()
       const regOptions = response[0]
 
       expect(regOptions.attestation).toEqual('none')
@@ -3410,7 +3410,7 @@ describe('dbAuth', () => {
       options.passkeys.timeout = null
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
-      const response = await dbAuth.webAuthnRegOptions()
+      const response = await dbAuth.passkeyRegOptions()
 
       expect(response[0].timeout).toEqual(60000)
     })
@@ -3426,7 +3426,7 @@ describe('dbAuth', () => {
       }
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
-      const response = await dbAuth.webAuthnRegOptions()
+      const response = await dbAuth.passkeyRegOptions()
       user = await db.user.findFirst({ where: { id: user.id } })
 
       expect(user.webAuthnChallenge).toEqual(
@@ -3435,7 +3435,7 @@ describe('dbAuth', () => {
     })
   })
 
-  describe('webAuthnRegister', () => {
+  describe('passkeyRegister', () => {
     it('saves a credential record to the database', async () => {
       const user = await createDbUser({
         webAuthnChallenge:
@@ -3448,12 +3448,12 @@ describe('dbAuth', () => {
             JSON.stringify({ id: user.id }) + ';' + 'token',
           ),
         },
-        body: '{"method":"webAuthnRegister","id":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","rawId":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","response":{"attestationObject":"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVisSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAK3OAAI1vMYKZIsLJfHwVQMAKBqo2TrmGKaTmwQ3lZJ263AS5GmvYpkuRCScLQle-NGrFM9uLHQJhhalAQIDJiABIVggGIipTQt-gcoDPOpW6Zje_Av9C0-jWb2R2PBmXJJL-c8iWCC76wxo3uzG8cPqb0A8Vij-dqMbrEytEHjuFOtiQ2dt8A","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiSHVHUHJRcUs3ZjUzTkx3TVpNc3RfREw5RGlnMkJCaXZEWVdXcGF3SVBWTSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","transports":["internal"]},"type":"public-key","clientExtensionResults":{}}',
+        body: '{"method":"passkeyRegister","id":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","rawId":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","response":{"attestationObject":"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVisSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAK3OAAI1vMYKZIsLJfHwVQMAKBqo2TrmGKaTmwQ3lZJ263AS5GmvYpkuRCScLQle-NGrFM9uLHQJhhalAQIDJiABIVggGIipTQt-gcoDPOpW6Zje_Av9C0-jWb2R2PBmXJJL-c8iWCC76wxo3uzG8cPqb0A8Vij-dqMbrEytEHjuFOtiQ2dt8A","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiSHVHUHJRcUs3ZjUzTkx3TVpNc3RfREw5RGlnMkJCaXZEWVdXcGF3SVBWTSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","transports":["internal"]},"type":"public-key","clientExtensionResults":{}}',
       }
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
-      await dbAuth.webAuthnRegister()
+      await dbAuth.passkeyRegister()
 
       const credential = db.userCredential.findFirst({
         where: { userId: user.id },
@@ -3479,14 +3479,14 @@ describe('dbAuth', () => {
           ),
         },
         body: Buffer.from(
-          `{"method":"webAuthnRegister","id":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","rawId":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","response":{"attestationObject":"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVisSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAK3OAAI1vMYKZIsLJfHwVQMAKBqo2TrmGKaTmwQ3lZJ263AS5GmvYpkuRCScLQle-NGrFM9uLHQJhhalAQIDJiABIVggGIipTQt-gcoDPOpW6Zje_Av9C0-jWb2R2PBmXJJL-c8iWCC76wxo3uzG8cPqb0A8Vij-dqMbrEytEHjuFOtiQ2dt8A","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiSHVHUHJRcUs3ZjUzTkx3TVpNc3RfREw5RGlnMkJCaXZEWVdXcGF3SVBWTSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","transports":["internal"]},"type":"public-key","clientExtensionResults":{}}`,
+          `{"method":"passkeyRegister","id":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","rawId":"GqjZOuYYppObBDeVknbrcBLkaa9imS5EJJwtCV740asUz24sdAmGFg","response":{"attestationObject":"o2NmbXRkbm9uZWdhdHRTdG10oGhhdXRoRGF0YVisSZYN5YgOjGh0NBcPZHZgW4_krrmihjLHmVzzuoMdl2NFAAAAAK3OAAI1vMYKZIsLJfHwVQMAKBqo2TrmGKaTmwQ3lZJ263AS5GmvYpkuRCScLQle-NGrFM9uLHQJhhalAQIDJiABIVggGIipTQt-gcoDPOpW6Zje_Av9C0-jWb2R2PBmXJJL-c8iWCC76wxo3uzG8cPqb0A8Vij-dqMbrEytEHjuFOtiQ2dt8A","clientDataJSON":"eyJ0eXBlIjoid2ViYXV0aG4uY3JlYXRlIiwiY2hhbGxlbmdlIjoiSHVHUHJRcUs3ZjUzTkx3TVpNc3RfREw5RGlnMkJCaXZEWVdXcGF3SVBWTSIsIm9yaWdpbiI6Imh0dHA6Ly9sb2NhbGhvc3Q6ODkxMCIsImNyb3NzT3JpZ2luIjpmYWxzZSwib3RoZXJfa2V5c19jYW5fYmVfYWRkZWRfaGVyZSI6ImRvIG5vdCBjb21wYXJlIGNsaWVudERhdGFKU09OIGFnYWluc3QgYSB0ZW1wbGF0ZS4gU2VlIGh0dHBzOi8vZ29vLmdsL3lhYlBleCJ9","transports":["internal"]},"type":"public-key","clientExtensionResults":{}}`,
           'utf8',
         ),
       }
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
-      await dbAuth.webAuthnRegister()
+      await dbAuth.passkeyRegister()
 
       const credential = db.userCredential.findFirst({
         where: { userId: user.id },

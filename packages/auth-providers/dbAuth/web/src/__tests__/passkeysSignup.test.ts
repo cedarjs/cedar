@@ -71,13 +71,13 @@ describe('signUp({ passkey: true })', () => {
       {
         url: AUTH_URL,
         method: 'POST',
-        body: { method: 'webAuthnSignupOptions', username: 'ada' },
+        body: { method: 'passkeySignupOptions', username: 'ada' },
       },
       {
         url: AUTH_URL,
         method: 'POST',
         body: {
-          method: 'webAuthnSignup',
+          method: 'passkeySignup',
           username: 'ada',
           name: 'Ada',
           passkey: PASSKEY,

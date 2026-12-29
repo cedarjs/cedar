@@ -226,7 +226,7 @@ auth function with a `POST` method in the query string, move it to the body:
   })
 ```
 
-`GET` methods, like `getToken` and `webAuthnAuthOptions`, are only read from the
+`GET` methods, like `getToken` and `passkeyAuthOptions`, are only read from the
 query string, where `method` can only be given once.
 
 ## The GraphQL server rejects requests from untrusted origins
@@ -740,6 +740,11 @@ don't need it. The options and the client are also called `passkeys`, and not
 
   The names of the errors that the client throws start with `Passkey` too, like
   `PasskeyAuthenticationError`.
+
+  So do the method names in the requests to the auth function, like
+  `passkeyAuthenticate` instead of `webAuthnAuthenticate`. Update code that looks
+  for them, for example a rate limit in a proxy. Users who have your app open when
+  you deploy the upgrade have to reload the page before they can use a passkey.
 
 - **The login page.** `client.isEnabled()` doesn't exist. Login pages generated
   with earlier versions call it while they render, so they crash. Generate the page

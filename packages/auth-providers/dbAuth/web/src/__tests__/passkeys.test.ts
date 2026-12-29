@@ -69,7 +69,7 @@ describe('passkeys', () => {
 
     expect(mockOpen).toBeCalledWith(
       'GET',
-      `${globalThis.RWJS_API_URL}/auth?method=webAuthnAuthOptions`,
+      `${globalThis.RWJS_API_URL}/auth?method=passkeyAuthOptions`,
       false,
     )
     expect(mockOpen).toBeCalledWith(
@@ -78,7 +78,7 @@ describe('passkeys', () => {
       false,
     )
     expect(mockSend).toBeCalledWith(
-      expect.stringMatching(/"method":"webAuthnAuthenticate"/),
+      expect.stringMatching(/"method":"passkeyAuthenticate"/),
     )
     expect(mockOpen).toHaveBeenCalledTimes(2)
   })
@@ -90,7 +90,7 @@ describe('passkeys', () => {
 
     expect(mockOpen).toBeCalledWith(
       'GET',
-      '/.redwood/functions/webauthn?method=webAuthnAuthOptions',
+      '/.redwood/functions/webauthn?method=passkeyAuthOptions',
       false,
     )
     expect(mockOpen).toBeCalledWith(
@@ -99,7 +99,7 @@ describe('passkeys', () => {
       false,
     )
     expect(mockSend).toBeCalledWith(
-      expect.stringMatching(/"method":"webAuthnAuthenticate"/),
+      expect.stringMatching(/"method":"passkeyAuthenticate"/),
     )
     expect(mockOpen).toHaveBeenCalledTimes(2)
   })
@@ -232,7 +232,7 @@ describe('passkeys', () => {
 
     expect(await dbAuthClient.login({ passkey: true })).toEqual({})
     expect(mockSend).toHaveBeenLastCalledWith(
-      JSON.stringify({ method: 'webAuthnAuthenticate' }),
+      JSON.stringify({ method: 'passkeyAuthenticate' }),
     )
   })
 
@@ -331,7 +331,7 @@ describe('passkeys', () => {
 
     expect(mockOpen).toBeCalledWith(
       'GET',
-      `${globalThis.RWJS_API_URL}/auth?method=webAuthnRegOptions`,
+      `${globalThis.RWJS_API_URL}/auth?method=passkeyRegOptions`,
       false,
     )
     expect(mockOpen).toBeCalledWith(
@@ -340,7 +340,7 @@ describe('passkeys', () => {
       false,
     )
     expect(mockSend).toBeCalledWith(
-      expect.stringMatching(/"method":"webAuthnRegister"/),
+      expect.stringMatching(/"method":"passkeyRegister"/),
     )
     expect(mockOpen).toHaveBeenCalledTimes(2)
   })
@@ -352,7 +352,7 @@ describe('passkeys', () => {
 
     expect(mockOpen).toBeCalledWith(
       'GET',
-      '/.redwood/functions/webauthn?method=webAuthnRegOptions',
+      '/.redwood/functions/webauthn?method=passkeyRegOptions',
       false,
     )
     expect(mockOpen).toBeCalledWith(
@@ -361,7 +361,7 @@ describe('passkeys', () => {
       false,
     )
     expect(mockSend).toBeCalledWith(
-      expect.stringMatching(/"method":"webAuthnRegister"/),
+      expect.stringMatching(/"method":"passkeyRegister"/),
     )
     expect(mockOpen).toHaveBeenCalledTimes(2)
   })

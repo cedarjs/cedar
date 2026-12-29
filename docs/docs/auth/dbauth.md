@@ -525,7 +525,7 @@ Setting `cors: { origin: true, credentials: true }` reflects any request's `Orig
 
 Every request to the auth function names the method it wants to call. The HTTP verb decides where dbAuth reads that name from:
 
-- `GET` requests (`getToken`, `webAuthnAuthOptions`, `webAuthnConfirmOptions`, `webAuthnCredentials` and `webAuthnRegOptions`) name it once in the query string: `GET /auth?method=getToken`
+- `GET` requests (`getToken`, `passkeyAuthOptions`, `passkeyConfirmOptions`, `passkeyCredentials` and `passkeyRegOptions`) name it once in the query string: `GET /auth?method=getToken`
 - `POST` requests (all other methods, like `login`, `signup` and `resetPassword`) name it in the JSON body: `{ "method": "login", "username": "...", "password": "..." }`
 
 A `method` in the other place is ignored, and a request without a valid method in the right place gets a 404 response.

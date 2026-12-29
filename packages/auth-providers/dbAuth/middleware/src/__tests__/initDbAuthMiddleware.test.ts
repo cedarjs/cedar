@@ -286,10 +286,10 @@ describe('dbAuthMiddleware', () => {
      * forgotPassword: 'POST',
      * getToken: 'GET',
      * validateResetToken: 'POST',
-     * webAuthnRegOptions: 'GET',
-     * webAuthnRegister: 'POST',
-     * webAuthnAuthOptions: 'GET',
-     * webAuthnAuthenticate: 'POST',
+     * passkeyRegOptions: 'GET',
+     * passkeyRegister: 'POST',
+     * passkeyAuthOptions: 'GET',
+     * passkeyAuthenticate: 'POST',
      */
 
     it('handles a login request', async () => {
@@ -578,7 +578,7 @@ describe('dbAuthMiddleware', () => {
       expect(serverAuthState.isAuthenticated).toBe(false)
     })
 
-    it('handles a webAuthnRegOptions request', async () => {
+    it('handles a passkeyRegOptions request', async () => {
       const regOptionsBody = JSON.stringify({
         r: { id: 1 },
         user: { user: { id: 100, email: 'user@example.com' } },
@@ -589,7 +589,7 @@ describe('dbAuthMiddleware', () => {
       })
 
       const request = new Request(
-        'http://localhost:8911/middleware/dbauth/auth?method=webAuthnRegOptions',
+        'http://localhost:8911/middleware/dbauth/auth?method=passkeyRegOptions',
         {
           method: 'GET',
         },
@@ -616,7 +616,7 @@ describe('dbAuthMiddleware', () => {
       expect(res?.body).toBe(regOptionsBody)
     })
 
-    it('keeps all cookies from a webAuthnAuthenticate request', async () => {
+    it('keeps all cookies from a passkeyAuthenticate request', async () => {
       const setCookies = [
         'auth-provider=dbAuth;HttpOnly;Path=/',
         'session_8911=abc|def|ghi;HttpOnly;Path=/',
@@ -637,7 +637,7 @@ describe('dbAuthMiddleware', () => {
         new MWRequest(
           new Request('http://localhost:8911/middleware/dbauth/auth', {
             method: 'POST',
-            body: JSON.stringify({ method: 'webAuthnAuthenticate' }),
+            body: JSON.stringify({ method: 'passkeyAuthenticate' }),
           }),
         ),
         MiddlewareResponse.next(),
@@ -693,7 +693,7 @@ describe('dbAuthMiddleware', () => {
       const res = await middleware(
         new MWRequest(
           new Request(
-            'http://localhost:8911/middleware/dbauth?method=webAuthnAuthOptions',
+            'http://localhost:8911/middleware/dbauth?method=passkeyAuthOptions',
           ),
         ),
         MiddlewareResponse.next(),
