@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 
 import klawSync from 'klaw-sync'
@@ -6,6 +7,35 @@ import { test, expect } from 'vitest'
 const TEMPLATES_DIR = path.join(import.meta.dirname, '../templates')
 const TS_TEMPLATE_DIR = path.join(TEMPLATES_DIR, 'ts')
 const JS_TEMPLATE_DIR = path.join(TEMPLATES_DIR, 'js')
+const DATABASE_OVERLAYS_DIR = path.join(
+  import.meta.dirname,
+  '../database-overlays',
+)
+
+// A database overlay's api/package.json replaces the one from the template, so
+// it has to list everything the template does, except for the SQLite packages
+test.each(fs.globSync('*/api/package.json', { cwd: DATABASE_OVERLAYS_DIR }))(
+  'database-overlays/%s has the api dependencies of the templates',
+  (overlayPkgPath) => {
+    const overlayPkg = readJson(
+      path.join(DATABASE_OVERLAYS_DIR, overlayPkgPath),
+    )
+
+    for (const templateDir of [TS_TEMPLATE_DIR, JS_TEMPLATE_DIR]) {
+      const templatePkg = readJson(
+        path.join(templateDir, 'api', 'package.json'),
+      )
+      const {
+        'better-sqlite3': _betterSqlite3,
+        '@prisma/adapter-better-sqlite3': _adapterBetterSqlite3,
+        ...dependencies
+      } = templatePkg.dependencies
+
+      expect(overlayPkg.dependencies).toMatchObject(dependencies)
+      expect(overlayPkg.devDependencies).toEqual(templatePkg.devDependencies)
+    }
+  },
+)
 
 test('files should not have changed unintentionally in TS template', () => {
   expect(getDirectoryStructure(TS_TEMPLATE_DIR)).toMatchInlineSnapshot(`
@@ -203,4 +233,8 @@ function getDirectoryStructure(dir: string) {
       file.path.replace(dir, '').split(path.sep).join(path.posix.sep),
     )
     .sort()
+}
+
+function readJson(filePath: string) {
+  return JSON.parse(fs.readFileSync(filePath, 'utf-8'))
 }
