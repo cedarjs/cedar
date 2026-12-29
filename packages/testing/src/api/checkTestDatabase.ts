@@ -230,6 +230,7 @@ export function checkTestDatabaseIdentity(
   testDatabaseUrl: string,
   mainDatabaseUrl: string | undefined,
   usedFallback: boolean,
+  variable = 'DATABASE_URL',
 ) {
   if (!mainDatabaseUrl) {
     if (usedFallback) {
@@ -239,9 +240,9 @@ export function checkTestDatabaseIdentity(
     const redactedTestUrl = redactDatabaseUrl(testDatabaseUrl)
     throw new Error(
       `TEST_DATABASE_URL (${redactedTestUrl}) is set, but there's no ` +
-        `DATABASE_URL to confirm it isn't the same database your app ` +
+        `${variable} to confirm it isn't the same database your app ` +
         `actually uses. Refusing to run a destructive reset without that ` +
-        `confirmation.\n\nSet DATABASE_URL (even to a placeholder) so ` +
+        `confirmation.\n\nSet ${variable} (even to a placeholder) so ` +
         `Cedar can verify TEST_DATABASE_URL points somewhere different.`,
     )
   }
@@ -258,7 +259,7 @@ export function checkTestDatabaseIdentity(
     const redactedTestUrl = redactDatabaseUrl(testDatabaseUrl)
     throw new Error(
       `TEST_DATABASE_URL (${redactedTestUrl}) points at the same database ` +
-        `as DATABASE_URL. Refusing to run a destructive reset against ` +
+        `as ${variable}. Refusing to run a destructive reset against ` +
         `your app's main database.\n\nSet TEST_DATABASE_URL to a ` +
         `dedicated test database.`,
     )

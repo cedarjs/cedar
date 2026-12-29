@@ -6,13 +6,11 @@ import { errorTelemetry, timedTelemetry } from '@cedarjs/telemetry'
 import { getPaths } from '../../lib/index.js'
 import * as project from '../../lib/project.js'
 
-import { warnIfNonStandardDatasourceUrl } from './datasourceWarning.js'
 import { assertSingleViteVersion } from './viteVersionCheck.js'
 
 type TestEsmHandlerArgs = Record<string, unknown> & {
   filter?: string[]
   dbPush?: boolean
-  force?: boolean
 }
 
 function hasStringMessage(value: unknown): value is { message: string } {
@@ -40,7 +38,6 @@ function getExitCode(value: unknown) {
 export const handler = async ({
   filter: filterParams = [],
   dbPush,
-  force = false,
   ...others
 }: TestEsmHandlerArgs) => {
   recordTelemetryAttributes({
@@ -139,10 +136,6 @@ export const handler = async ({
     } else if (dbPush === true) {
       process.env.CEDAR_FORCE_DB_PUSH = '1'
       process.env.CEDAR_SKIP_DB_PUSH = '0'
-    }
-
-    if (sides.includes('api')) {
-      await warnIfNonStandardDatasourceUrl({ force })
     }
 
     if (sides.includes('web')) {

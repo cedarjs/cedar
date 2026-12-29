@@ -74,6 +74,32 @@ function usesMigrateReset(env: NodeJS.ProcessEnv) {
   return env.TEST_DATABASE_STRATEGY === 'reset'
 }
 
+/**
+ * The environment variables that hold a database URL and are mentioned in
+ * prisma.config. The Prisma CLI connects to the URL in that file, which can be
+ * a different one than the app's own `DATABASE_URL` (Neon apps use
+ * `DIRECT_DATABASE_URL`).
+ *
+ * Looking for the names, instead of for the datasource's `url`, makes this work
+ * however the config is written. Shadow databases are left out, because Prisma
+ * requires them to be different from the main database.
+ */
+function getPrismaConfigUrlVars(prismaConfig: string, env: NodeJS.ProcessEnv) {
+  if (!fs.existsSync(prismaConfig)) {
+    return []
+  }
+
+  const words = new Set(fs.readFileSync(prismaConfig, 'utf-8').match(/\w+/g))
+
+  return Object.keys(env).filter(
+    (name) =>
+      words.has(name) &&
+      !['DATABASE_URL', 'TEST_DATABASE_URL'].includes(name) &&
+      !/shadow/i.test(name) &&
+      /^(file:|(?!https?:)[\w+.-]+:\/\/)/i.test(env[name] ?? ''),
+  )
+}
+
 interface PrepareTestDatabaseOptions {
   /** Reset the test database even when it is already up to date */
   force?: boolean
@@ -124,7 +150,17 @@ export async function prepareTestDatabase({
   const testConfig = getConfig().test
   checkTestDatabaseIdentity(testDatabaseUrl, mainDatabaseUrl, usedFallback)
 
-  const fingerprint = await getTestDatabaseFingerprint(testDatabaseUrl, env)
+  const urlVars = getPrismaConfigUrlVars(cedarPaths.api.prismaConfig, env)
+
+  for (const name of urlVars) {
+    checkTestDatabaseIdentity(testDatabaseUrl, env[name], usedFallback, name)
+  }
+
+  const fingerprint = await getTestDatabaseFingerprint(
+    testDatabaseUrl,
+    env,
+    urlVars,
+  )
 
   if (
     !force &&
@@ -162,7 +198,11 @@ export async function prepareTestDatabase({
 
   const commandEnv: NodeJS.ProcessEnv = {
     ...env,
+    // Stops the Cedar CLI from replacing the URLs below with the ones in
+    // .env.test
+    CEDAR_ENV_FILES_LOADED: 'true',
     DATABASE_URL: testDatabaseUrl,
+    ...Object.fromEntries(urlVars.map((name) => [name, testDatabaseUrl])),
   }
   // Cedar only fills this in when the human/agent running the command
   // hasn't already set it themselves, and only once the target above has
@@ -233,11 +273,13 @@ export async function prepareTestDatabase({
 async function getTestDatabaseFingerprint(
   testDatabaseUrl: string,
   env: NodeJS.ProcessEnv,
+  urlVars: string[],
 ) {
   try {
     const hash = createHash('sha256')
     hash.update(testDatabaseUrl)
     hash.update(usesMigrateReset(env) ? 'migrate reset' : 'db push')
+    hash.update(urlVars.join())
 
     const { schemas } = await getPrismaSchemas()
 

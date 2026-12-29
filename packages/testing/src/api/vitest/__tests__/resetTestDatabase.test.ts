@@ -63,7 +63,10 @@ beforeEach(() => {
   generatedBase = fs.mkdtempSync(path.join(os.tmpdir(), 'cedar-generated-'))
   getPaths.mockReturnValue({
     generated: { base: generatedBase },
-    api: { base: '/app/api', prismaConfig: '/app/api/prisma.config.cjs' },
+    api: {
+      base: '/app/api',
+      prismaConfig: path.join(generatedBase, 'prisma.config.cjs'),
+    },
   })
 
   delete process.env.TEST_DATABASE_URL
@@ -256,6 +259,62 @@ describe('prepareTestDatabase', () => {
     const [, , options] = vi.mocked(execa).mock.calls[0]
     expect(options?.env?.DATABASE_URL).toBe('postgres://host:5432/myapp_test')
     expect(process.env.DATABASE_URL).toBe('postgres://host:5432/myapp')
+  })
+
+  it('points the database URLs in the Prisma config at the test database', async () => {
+    fs.writeFileSync(
+      getPaths().api.prismaConfig,
+      `const direct = { url: env('DIRECT_DATABASE_URL') }
+      module.exports = defineConfig({
+        schema: process.env.SCHEMA_PATH,
+        datasource: {
+          ...direct,
+          shadowDatabaseUrl: env('SHADOW_DATABASE_URL'),
+        },
+      })`,
+    )
+    getPrismaDatasourceProvider.mockResolvedValue('postgresql')
+    const env = {
+      DATABASE_URL: 'postgres://pool/app',
+      DIRECT_DATABASE_URL: 'postgres://direct/app',
+      SHADOW_DATABASE_URL: 'postgres://direct/shadow',
+      OTHER_DATABASE_URL: 'postgres://other/app',
+      SCHEMA_PATH: 'db/schema.prisma',
+      TEST_DATABASE_URL: 'postgres://direct/test',
+    }
+    const prepareTestDatabase = await loadPrepareTestDatabase()
+
+    await prepareTestDatabase({ env })
+
+    expect(execa.mock.calls[0][2].env).toEqual({
+      ...env,
+      CEDAR_ENV_FILES_LOADED: 'true',
+      DATABASE_URL: env.TEST_DATABASE_URL,
+      DIRECT_DATABASE_URL: env.TEST_DATABASE_URL,
+    })
+    expect(env.DIRECT_DATABASE_URL).toBe('postgres://direct/app')
+  })
+
+  it('refuses a test database that is the one in the Prisma config', async () => {
+    fs.writeFileSync(
+      getPaths().api.prismaConfig,
+      `module.exports = defineConfig({
+        datasource: { url: env('DIRECT_DATABASE_URL') },
+      })`,
+    )
+    getPrismaDatasourceProvider.mockResolvedValue('postgresql')
+    const prepareTestDatabase = await loadPrepareTestDatabase()
+
+    await expect(
+      prepareTestDatabase({
+        env: {
+          DATABASE_URL: 'postgres://pool/app',
+          DIRECT_DATABASE_URL: 'postgresql://direct/app?sslmode=require',
+          TEST_DATABASE_URL: 'postgres://direct/app',
+        },
+      }),
+    ).rejects.toThrow(/points at the same database as DIRECT_DATABASE_URL/)
+    expect(execa).not.toHaveBeenCalled()
   })
 
   it('uses prisma migrate reset when TEST_DATABASE_STRATEGY is reset', async () => {
