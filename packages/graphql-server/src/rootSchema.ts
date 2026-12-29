@@ -42,21 +42,10 @@ export const schema = gql`
     prismaVersion: String
   }
 
-  type Redwood {
-    "The version of CedarJS."
-    version: String @deprecated(reason: "Use the Cedar type instead.")
-    "The current user."
-    currentUser: JSON @deprecated(reason: "Use the Cedar type instead.")
-    "The version of Prisma."
-    prismaVersion: String @deprecated(reason: "Use the Cedar type instead.")
-  }
-
   """
   About the Cedar queries.
   """
   type Query {
-    "Fetches the Cedar root schema."
-    redwood: Redwood @deprecated(reason: "Use 'cedar' instead.")
     "Fetches the Cedar root schema."
     cedar: Cedar
   }
@@ -88,15 +77,6 @@ export const resolvers: Resolvers = {
   JSON: JSONResolver,
   JSONObject: JSONObjectResolver,
   Query: {
-    // TODO: Remove this in the next major release. Don't forget to also update
-    // `rootFieldDirectives.ts`
-    redwood: () => ({
-      version: cedarVersion,
-      prismaVersion: prismaVersion,
-      currentUser: (_args: any, context: GlobalContext) => {
-        return context?.currentUser
-      },
-    }),
     cedar: () => ({
       version: cedarVersion,
       prismaVersion: prismaVersion,

@@ -84,32 +84,8 @@ export type Query = {
   /** Fetches the Cedar root schema. */
   cedar?: Maybe<Cedar>;
   currentUser?: Maybe<Scalars['JSON']['output']>;
-  /**
-   * Fetches the Cedar root schema.
-   * @deprecated Use 'cedar' instead.
-   */
-  redwood?: Maybe<Redwood>;
   todos?: Maybe<Array<Maybe<Todo>>>;
   todosCount: Scalars['Int']['output'];
-};
-
-export type Redwood = {
-  __typename?: 'Redwood';
-  /**
-   * The current user.
-   * @deprecated Use the Cedar type instead.
-   */
-  currentUser?: Maybe<Scalars['JSON']['output']>;
-  /**
-   * The version of Prisma.
-   * @deprecated Use the Cedar type instead.
-   */
-  prismaVersion?: Maybe<Scalars['String']['output']>;
-  /**
-   * The version of CedarJS.
-   * @deprecated Use the Cedar type instead.
-   */
-  version?: Maybe<Scalars['String']['output']>;
 };
 
 export type Todo = {
@@ -195,7 +171,6 @@ export type ResolversTypes = {
   JSONObject: ResolverTypeWrapper<Scalars['JSONObject']['output']>;
   Mutation: ResolverTypeWrapper<Record<PropertyKey, never>>;
   Query: ResolverTypeWrapper<Record<PropertyKey, never>>;
-  Redwood: ResolverTypeWrapper<Redwood>;
   String: ResolverTypeWrapper<Scalars['String']['output']>;
   Time: ResolverTypeWrapper<Scalars['Time']['output']>;
   Todo: ResolverTypeWrapper<MergePrismaWithSdlTypes<PrismaTodo, MakeRelationsOptional<Todo, AllMappedModels>, AllMappedModels>>;
@@ -215,7 +190,6 @@ export type ResolversParentTypes = {
   JSONObject: Scalars['JSONObject']['output'];
   Mutation: Record<PropertyKey, never>;
   Query: Record<PropertyKey, never>;
-  Redwood: Redwood;
   String: Scalars['String']['output'];
   Time: Scalars['Time']['output'];
   Todo: MergePrismaWithSdlTypes<PrismaTodo, MakeRelationsOptional<Todo, AllMappedModels>, AllMappedModels>;
@@ -286,7 +260,6 @@ export type MutationRelationResolvers<ContextType = CedarGraphQLContext, ParentT
 export type QueryResolvers<ContextType = CedarGraphQLContext, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
   cedar: OptArgsResolverFn<Maybe<ResolversTypes['Cedar']>, ParentType, ContextType>;
   currentUser: OptArgsResolverFn<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
-  redwood: OptArgsResolverFn<Maybe<ResolversTypes['Redwood']>, ParentType, ContextType>;
   todos: OptArgsResolverFn<Maybe<Array<Maybe<ResolversTypes['Todo']>>>, ParentType, ContextType>;
   todosCount: OptArgsResolverFn<ResolversTypes['Int'], ParentType, ContextType>;
 };
@@ -294,21 +267,8 @@ export type QueryResolvers<ContextType = CedarGraphQLContext, ParentType extends
 export type QueryRelationResolvers<ContextType = CedarGraphQLContext, ParentType extends ResolversParentTypes['Query'] = ResolversParentTypes['Query']> = {
   cedar?: RequiredResolverFn<Maybe<ResolversTypes['Cedar']>, ParentType, ContextType>;
   currentUser?: RequiredResolverFn<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
-  redwood?: RequiredResolverFn<Maybe<ResolversTypes['Redwood']>, ParentType, ContextType>;
   todos?: RequiredResolverFn<Maybe<Array<Maybe<ResolversTypes['Todo']>>>, ParentType, ContextType>;
   todosCount?: RequiredResolverFn<ResolversTypes['Int'], ParentType, ContextType>;
-};
-
-export type RedwoodResolvers<ContextType = CedarGraphQLContext, ParentType extends ResolversParentTypes['Redwood'] = ResolversParentTypes['Redwood']> = {
-  currentUser: OptArgsResolverFn<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
-  prismaVersion: OptArgsResolverFn<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  version: OptArgsResolverFn<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-};
-
-export type RedwoodRelationResolvers<ContextType = CedarGraphQLContext, ParentType extends ResolversParentTypes['Redwood'] = ResolversParentTypes['Redwood']> = {
-  currentUser?: RequiredResolverFn<Maybe<ResolversTypes['JSON']>, ParentType, ContextType>;
-  prismaVersion?: RequiredResolverFn<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
-  version?: RequiredResolverFn<Maybe<ResolversTypes['String']>, ParentType, ContextType>;
 };
 
 export interface TimeScalarConfig extends GraphQLScalarTypeConfig<ResolversTypes['Time'], any> {
@@ -338,7 +298,6 @@ export type Resolvers<ContextType = CedarGraphQLContext> = {
   JSONObject: GraphQLScalarType;
   Mutation: MutationResolvers<ContextType>;
   Query: QueryResolvers<ContextType>;
-  Redwood: RedwoodResolvers<ContextType>;
   Time: GraphQLScalarType;
   Todo: TodoResolvers<ContextType>;
 };
@@ -420,32 +379,8 @@ export type Query = {
   /** Fetches the Cedar root schema. */
   cedar?: Maybe<Cedar>;
   currentUser?: Maybe<Scalars['JSON']['output']>;
-  /**
-   * Fetches the Cedar root schema.
-   * @deprecated Use 'cedar' instead.
-   */
-  redwood?: Maybe<Redwood>;
   todos?: Maybe<Array<Maybe<Todo>>>;
   todosCount: Scalars['Int']['output'];
-};
-
-export type Redwood = {
-  __typename?: 'Redwood';
-  /**
-   * The current user.
-   * @deprecated Use the Cedar type instead.
-   */
-  currentUser?: Maybe<Scalars['JSON']['output']>;
-  /**
-   * The version of Prisma.
-   * @deprecated Use the Cedar type instead.
-   */
-  prismaVersion?: Maybe<Scalars['String']['output']>;
-  /**
-   * The version of CedarJS.
-   * @deprecated Use the Cedar type instead.
-   */
-  version?: Maybe<Scalars['String']['output']>;
 };
 
 export type Todo = {

@@ -10,9 +10,8 @@ export interface RootField {
   directives: readonly DirectiveNode[] | undefined
 }
 
-// TODO: Remove `redwood` and `cedarjs` when they're removed from the root
-// schema
-const EXEMPT_QUERIES = ['cedar', 'cedarjs', 'redwood', 'currentUser']
+// TODO: Remove `cedarjs` when it's removed from the root schema
+const EXEMPT_QUERIES = ['cedar', 'cedarjs', 'currentUser']
 
 const BUILT_IN_DIRECTIVES = specifiedDirectives.map(({ name }) => name)
 

@@ -135,7 +135,7 @@ test('listQueryTypeFieldsInProject', async () => {
   // Reimport, because rwjs/internal already calculates the paths
   const result = await listQueryTypeFieldsInProject()
 
-  expect(result).toContain('redwood')
+  expect(result).toContain('cedar')
   expect(result).toContain('currentUser')
   expect(result).toContain('todos')
   expect(result).toContain('todosCount')
