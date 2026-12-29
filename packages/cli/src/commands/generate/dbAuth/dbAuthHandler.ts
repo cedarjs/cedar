@@ -228,9 +228,7 @@ export const files = async ({
         extension: typescript ? '.tsx' : '.jsx',
         webPathSection: 'pages',
         generator: 'dbAuth',
-        templatePath: passwords
-          ? loginTemplatePath(webauthn, oauthEnabled)
-          : 'login.withoutPasswords.tsx.template',
+        templatePath: 'login.tsx.template',
         templateVars,
       }),
     )
@@ -303,9 +301,7 @@ export const files = async ({
         extension: typescript ? '.tsx' : '.jsx',
         webPathSection: 'pages',
         generator: 'dbAuth',
-        templatePath: oauthEnabled
-          ? 'passkeys.oauth.tsx.template'
-          : 'passkeys.tsx.template',
+        templatePath: 'passkeys.tsx.template',
         templateVars,
       }),
     )
@@ -319,9 +315,7 @@ export const files = async ({
         extension: typescript ? '.tsx' : '.jsx',
         webPathSection: 'pages',
         generator: 'dbAuth',
-        templatePath: passwords
-          ? signupTemplatePath(webauthn, oauthEnabled)
-          : 'signup.withoutPasswords.tsx.template',
+        templatePath: 'signup.tsx.template',
         templateVars,
       }),
     )
@@ -697,24 +691,4 @@ function isOAuthEnabled() {
   const apiPackageJson = fs.readFileSync(apiPackageJsonPath, 'utf-8')
 
   return apiPackageJson.includes('"@cedarjs/auth-dbauth-oauth": ')
-}
-
-function loginTemplatePath(webauthn?: boolean | null, oauth?: boolean) {
-  if (webauthn) {
-    return oauth
-      ? 'login.webAuthn.oauth.tsx.template'
-      : 'login.webAuthn.tsx.template'
-  }
-
-  return oauth ? 'login.oauth.tsx.template' : 'login.tsx.template'
-}
-
-function signupTemplatePath(webauthn?: boolean | null, oauth?: boolean) {
-  if (webauthn) {
-    return oauth
-      ? 'signup.webAuthn.oauth.tsx.template'
-      : 'signup.webAuthn.tsx.template'
-  }
-
-  return oauth ? 'signup.oauth.tsx.template' : 'signup.tsx.template'
 }

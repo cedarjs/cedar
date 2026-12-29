@@ -38,12 +38,9 @@ const mockFiles: Record<string, string> = {}
 const dbAuthTemplateFiles = [
   'forgotPassword.tsx.template',
   'login.tsx.template',
-  'login.webAuthn.tsx.template',
-  'login.oauth.tsx.template',
   'passkeys.tsx.template',
   'resetPassword.tsx.template',
   'signup.tsx.template',
-  'signup.oauth.tsx.template',
 ]
 dbAuthTemplateFiles.forEach((templateFilename) => {
   mockFiles[path.join(__dirname, `../templates/${templateFilename}`)] = actualFs
