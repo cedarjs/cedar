@@ -20,7 +20,7 @@ beforeEach(async () => {
 
   const [hashedPassword, salt] = await hashPassword(PASSWORD)
   user = {
-    id: 1,
+    id: 'ada;1',
     email: 'ada@example.com',
     hashedPassword,
     salt,
@@ -127,7 +127,7 @@ describe('login.secondFactor', () => {
 
     const right = await enterCode('123456', pending.cookie)
 
-    expect(right.body).toEqual({ id: 1, email: 'ada@example.com' })
+    expect(right.body).toEqual({ id: 'ada;1', email: 'ada@example.com' })
     expect(hasSession(right.cookie)).toBe(true)
     expect(right.cookie).toMatch(/pending-login=$/)
     expect(options.login.handler).toHaveBeenCalledOnce()

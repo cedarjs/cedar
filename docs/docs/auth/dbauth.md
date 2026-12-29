@@ -1963,8 +1963,9 @@ import { TOTP } from 'otpauth'
 import { clearAttempts, limitAttempts } from 'src/lib/attempts'
 import { db } from 'src/lib/db'
 
-export const verifyCode = async (userId: string, code: string) => {
-  await limitAttempts('twoFactor', userId)
+// Use the same type as `User.id` has in your schema
+export const verifyCode = async (userId: number, code: string) => {
+  await limitAttempts('twoFactor', String(userId))
 
   const user = await db.user.findUnique({ where: { id: userId } })
 
@@ -1993,7 +1994,7 @@ export const verifyCode = async (userId: string, code: string) => {
     return false
   }
 
-  await clearAttempts('twoFactor', userId)
+  await clearAttempts('twoFactor', String(userId))
 
   return true
 }

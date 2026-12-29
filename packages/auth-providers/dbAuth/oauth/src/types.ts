@@ -273,7 +273,8 @@ export interface OAuthHandlerOptions<
    * `DbAuthHandlerOptions.authFields.id`. `username` is matched against a
    * provider's returned email for the signup email-collision guard (it's
    * usually the same field dbAuth's own `authFields.username` points at,
-   * typically `'email'`). `hashedPassword` is used by the `unlink` guard to
+   * typically `'email'`). It has to be the same field if you use
+   * `login.secondFactor`. `hashedPassword` is used by the `unlink` guard to
    * tell a password-protected account from a provider-only one.
    */
   authFields: {

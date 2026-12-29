@@ -74,11 +74,12 @@ export function encodeChallenge(
   data: Record<string, string>,
   expiresAt: Date,
 ) {
+  // The parts are separated by `;`, so it has to be escaped in the data
   const payload = JSON.stringify({
     ...data,
     purpose,
     expiresAt: expiresAt.getTime(),
-  })
+  }).replaceAll(';', '\\u003b')
 
   return encryptSession(`null;${payload}`)
 }
