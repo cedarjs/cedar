@@ -93,12 +93,15 @@ export async function isSecondFactorRequired<TUser>(
 export async function startSecondFactor<TUser extends Record<string, any>>({
   user,
   loginMethod,
+  emailConfirmed = false,
   secondFactor,
   authFields,
   cookie,
 }: {
   user: TUser
   loginMethod: LoginMethod
+  /** What `login.handler()` gets when the user has entered the code */
+  emailConfirmed?: boolean
   secondFactor: SecondFactorOptions<TUser> | undefined
   authFields: AuthFields
   cookie: DbAuthCookieConfig | undefined
@@ -113,6 +116,7 @@ export async function startSecondFactor<TUser extends Record<string, any>>({
     userId: JSON.stringify(user[authFields.id]),
     userHash: hashUser(user, authFields),
     loginMethod,
+    emailConfirmed: String(emailConfirmed),
   }
 
   return createChallengeCookie({
@@ -126,6 +130,7 @@ export async function startSecondFactor<TUser extends Record<string, any>>({
 export interface PendingLogin {
   userId: string | number
   loginMethod: LoginMethod
+  emailConfirmed: boolean
   /** `false` if it's another user, or if the username or password has changed */
   isFor: (user: Record<string, unknown>) => boolean
 }
@@ -135,7 +140,7 @@ export function getPendingLogin(
   cookieHeader: string | undefined,
   authFields: AuthFields,
 ): PendingLogin | null {
-  const { userId, userHash, loginMethod } =
+  const { userId, userHash, loginMethod, emailConfirmed } =
     decodeChallenge(
       PURPOSE,
       getSession(cookieHeader, PENDING_LOGIN_COOKIE_NAME),
@@ -149,6 +154,7 @@ export function getPendingLogin(
   return {
     userId: JSON.parse(userId),
     loginMethod: method,
+    emailConfirmed: emailConfirmed === 'true',
     isFor: (user) => hashUser(user, authFields) === userHash,
   }
 }

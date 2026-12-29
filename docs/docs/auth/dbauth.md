@@ -219,7 +219,7 @@ login: {
 }
 ```
 
-The second argument is an object with `emailConfirmed`. It's `true` if the user logs in with an [email link](#email-links), which shows that the address is theirs, and `false` for all other logins.
+The second argument is an object with `emailConfirmed`. It's `true` if the user logs in with an [email link](#email-links) to the address they have as their username, which shows that the address is theirs. It's `false` for all other logins, also with a link to a [backup address](#backup-addresses).
 
 The function is called every time an existing user logs in, whichever way they do it. What happens when it throws depends on how they log in:
 
@@ -1069,6 +1069,92 @@ Using a link counts as [confirming who you are](#confirming-who-the-user-is). If
 #### signup.allowUnconfirmedEmail
 
 When email links are on, users can't sign up in any other way with `signUp()`, with or without a passkey. It would let people create accounts with addresses that aren't theirs, and tell visitors which addresses are taken. If you want that anyway, set `signup.allowUnconfirmedEmail` to `true`. [OAuth](#oauth) signups always work.
+
+### Backup Addresses
+
+Links only work for the address that users have as their username. Add `findUser()` to also let them log in with a link to another address, like a backup address that they can use if they lose access to the first one:
+
+```ts title="api/src/functions/auth.ts"
+const emailLinkOptions: DbAuthHandlerOptions['emailLink'] = {
+  findUser: async ({ email }) => {
+    const user = await db.user.findUnique({ where: { backupEmail: email } })
+
+    return user?.backupEmail ? { user, email: user.backupEmail } : null
+  },
+  // ...
+}
+```
+
+`findUser()` is called with an address that no user has as their username. `email` is in lower case, so save the addresses in lower case too. Return the user from the database, together with the address as it's saved. dbAuth checks that it's the same address, because some databases also find ones that only look the same.
+
+**Only return addresses that the user has shown are theirs.** Whoever gets the email can log in. This example saves the address when the user has opened a link that was sent to it. It uses a [signed token](../signed-tokens.md), so there's nothing to save until then:
+
+```graphql title="api/db/schema.prisma"
+model User {
+  // ...
+  backupEmail String? @unique
+}
+```
+
+```ts title="api/src/graphql/backupEmail.sdl.ts"
+export const schema = gql`
+  type Mutation {
+    addBackupEmail(email: String!): Boolean! @requireAuth
+    confirmBackupEmail(token: String!): Boolean! @requireAuth
+  }
+`
+```
+
+```ts title="api/src/services/backupEmail/backupEmail.ts"
+import { createSignedToken, verifySignedToken } from '@cedarjs/api'
+import { isIdentityConfirmed } from '@cedarjs/auth-dbauth-api'
+import { context } from '@cedarjs/context'
+import { ForbiddenError } from '@cedarjs/graphql-server'
+
+import { cookieName } from 'src/lib/auth'
+import { db } from 'src/lib/db'
+import { sendBackupEmailLink } from 'src/lib/email'
+
+const purpose = 'backup-email'
+
+interface BackupEmail {
+  // Use the same type as `User.id` has in your schema
+  userId: number
+  email: string
+}
+
+export const addBackupEmail = async ({ email }: { email: string }) => {
+  if (!isIdentityConfirmed(context.request, cookieName)) {
+    throw new ForbiddenError('Confirm who you are and try again')
+  }
+
+  const payload = {
+    userId: context.currentUser?.id,
+    email: email.toLowerCase(),
+  }
+  const token = createSignedToken({ payload, purpose, expiresIn: '1h' })
+  await sendBackupEmailLink(payload.email, token)
+
+  return true
+}
+
+export const confirmBackupEmail = async ({ token }: { token: string }) => {
+  const { userId, email } = verifySignedToken<BackupEmail>(token, { purpose })
+
+  // Someone else can have added the address of the user who opens the link
+  if (userId !== context.currentUser?.id) {
+    throw new ForbiddenError('Log in as the user who added the address')
+  }
+
+  await db.user.update({ where: { id: userId }, data: { backupEmail: email } })
+
+  return true
+}
+```
+
+Call `client.confirmIdentity()` before `addBackupEmail`, and `confirmBackupEmail` from the page that the link goes to. See [Your Own Sensitive Operations](#your-own-sensitive-operations).
+
+`login.handler()` gets `emailConfirmed: false` for a login with a backup address, because the link says nothing about the address that the user has as their username.
 
 ### Adding It to an Existing App
 
