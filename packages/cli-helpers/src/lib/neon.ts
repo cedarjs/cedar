@@ -78,12 +78,23 @@ export async function createClaimableNeonDatabase(): Promise<ClaimableNeonDataba
 
     return {
       ...project,
-      databaseUrl: env.DATABASE_URL,
-      directDatabaseUrl: env.DATABASE_URL_UNPOOLED,
+      databaseUrl: withVerifyFull(env.DATABASE_URL),
+      directDatabaseUrl: withVerifyFull(env.DATABASE_URL_UNPOOLED),
     }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true })
   }
+}
+
+/**
+ * Neon's connection strings have `sslmode=require`. `pg` handles that the same
+ * way as `verify-full`, but prints a security warning about it.
+ */
+function withVerifyFull(connectionString: string) {
+  return connectionString.replace(
+    /([?&]sslmode=)require(?=&|$)/,
+    '$1verify-full',
+  )
 }
 
 function parseProject(stdout: string) {
