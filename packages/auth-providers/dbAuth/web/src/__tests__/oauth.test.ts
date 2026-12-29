@@ -7,24 +7,24 @@ import {
   unlinkOAuthProvider,
 } from '../oauth.js'
 
-globalThis.RWJS_API_URL = '/.redwood/functions'
+globalThis.RWJS_API_URL = '/.api/functions'
 
 describe('getOAuthUrl', () => {
   it('defaults to the login flow using the default dbAuth URL', () => {
     expect(getOAuthUrl('google')).toBe(
-      '/.redwood/functions/auth/oauth/google/authorize?flow=login',
+      '/.api/functions/auth/oauth/google/authorize?flow=login',
     )
   })
 
   it('builds a signup flow URL', () => {
     expect(getOAuthUrl('google', { flow: 'signup' })).toBe(
-      '/.redwood/functions/auth/oauth/google/authorize?flow=signup',
+      '/.api/functions/auth/oauth/google/authorize?flow=signup',
     )
   })
 
   it('builds a link flow URL', () => {
     expect(getOAuthUrl('github', { flow: 'link' })).toBe(
-      '/.redwood/functions/auth/oauth/github/authorize?flow=link',
+      '/.api/functions/auth/oauth/github/authorize?flow=link',
     )
   })
 
@@ -32,19 +32,19 @@ describe('getOAuthUrl', () => {
     expect(
       getOAuthUrl('github', { flow: 'confirm', returnTo: '/account?a=b&c=d' }),
     ).toBe(
-      '/.redwood/functions/auth/oauth/github/authorize?flow=confirm&returnTo=%2Faccount%3Fa%3Db%26c%3Dd',
+      '/.api/functions/auth/oauth/github/authorize?flow=confirm&returnTo=%2Faccount%3Fa%3Db%26c%3Dd',
     )
   })
 
   it('uses a custom dbAuthUrl when provided', () => {
-    expect(
-      getOAuthUrl('github', { dbAuthUrl: '/.redwood/functions/dbauth' }),
-    ).toBe('/.redwood/functions/dbauth/oauth/github/authorize?flow=login')
+    expect(getOAuthUrl('github', { dbAuthUrl: '/.api/functions/dbauth' })).toBe(
+      '/.api/functions/dbauth/oauth/github/authorize?flow=login',
+    )
   })
 
   it('encodes the provider name', () => {
     expect(getOAuthUrl('my provider')).toBe(
-      '/.redwood/functions/auth/oauth/my%20provider/authorize?flow=login',
+      '/.api/functions/auth/oauth/my%20provider/authorize?flow=login',
     )
   })
 })
@@ -65,7 +65,7 @@ describe('unlinkOAuthProvider', () => {
     const result = await unlinkOAuthProvider('google')
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/.redwood/functions/auth/oauth/google/unlink',
+      '/.api/functions/auth/oauth/google/unlink',
       {
         method: 'POST',
         credentials: 'include',
@@ -80,11 +80,11 @@ describe('unlinkOAuthProvider', () => {
     })
 
     await unlinkOAuthProvider('github', {
-      dbAuthUrl: '/.redwood/functions/dbauth',
+      dbAuthUrl: '/.api/functions/dbauth',
     })
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/.redwood/functions/dbauth/oauth/github/unlink',
+      '/.api/functions/dbauth/oauth/github/unlink',
       {
         method: 'POST',
         credentials: 'include',
@@ -126,7 +126,7 @@ describe('confirmPassword', () => {
     fetchMock.mockResolvedValue(new Response('true'))
 
     expect(await confirmPassword('pw')).toEqual({ ok: true })
-    expect(fetchMock).toHaveBeenCalledWith('/.redwood/functions/auth', {
+    expect(fetchMock).toHaveBeenCalledWith('/.api/functions/auth', {
       method: 'POST',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },

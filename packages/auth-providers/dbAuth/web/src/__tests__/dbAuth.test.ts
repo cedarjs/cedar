@@ -6,8 +6,8 @@ import type { CustomProviderHooks, CurrentUser } from '@cedarjs/auth'
 import type { DbAuthClientArgs } from '../dbAuth.js'
 import { createDbAuthClient, createAuth } from '../dbAuth.js'
 
-globalThis.RWJS_API_URL = '/.redwood/functions'
-globalThis.RWJS_API_GRAPHQL_URL = '/.redwood/functions/graphql'
+globalThis.RWJS_API_URL = '/.api/functions'
+globalThis.RWJS_API_GRAPHQL_URL = '/.api/functions/graphql'
 
 vi.mock('@whatwg-node/fetch', () => {
   return ''
@@ -277,12 +277,12 @@ describe('dbAuth web client', () => {
   })
 
   it('allows you to configure the api side url', async () => {
-    const auth = getDbAuth({ dbAuthUrl: '/.redwood/functions/dbauth' }).current
+    const auth = getDbAuth({ dbAuthUrl: '/.api/functions/dbauth' }).current
 
     await act(async () => await auth.forgotPassword('username'))
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/.redwood/functions/dbauth',
+      '/.api/functions/dbauth',
       expect.objectContaining({
         credentials: 'same-origin',
       }),

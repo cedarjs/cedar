@@ -202,7 +202,7 @@ describe('dbAuth', () => {
 
     event = {
       queryStringParameters: {},
-      path: '/.redwood/functions/auth',
+      path: '/.api/functions/auth',
       headers: {},
     }
     context = {}
@@ -1072,7 +1072,7 @@ describe('dbAuth', () => {
     }) => {
       event = {
         httpMethod,
-        path: '/.redwood/functions/auth',
+        path: '/.api/functions/auth',
         queryStringParameters: query,
         body,
         headers: {},
@@ -1112,7 +1112,7 @@ describe('dbAuth', () => {
         new DbAuthHandler(
           {
             httpMethod: 'POST',
-            path: '/.redwood/functions/auth',
+            path: '/.api/functions/auth',
             queryStringParameters: query,
             body: JSON.stringify(body),
             headers: {},
@@ -4224,7 +4224,7 @@ describe('dbAuth', () => {
     it('gets methodName out of the query string', async () => {
       event = {
         httpMethod: 'GET',
-        path: '/.redwood/functions/auth',
+        path: '/.api/functions/auth',
         queryStringParameters: { method: 'getToken' },
         body: '',
         headers: {},
@@ -4238,7 +4238,7 @@ describe('dbAuth', () => {
     it('gets methodName out of a JSON body', async () => {
       event = {
         httpMethod: 'POST',
-        path: '/.redwood/functions/auth',
+        path: '/.api/functions/auth',
         queryStringParameters: {},
         body: '{"method":"signup"}',
         headers: {},
@@ -4253,7 +4253,7 @@ describe('dbAuth', () => {
     it('otherwise returns undefined', async () => {
       event = {
         httpMethod: 'POST',
-        path: '/.redwood/functions/auth',
+        path: '/.api/functions/auth',
         queryStringParameters: {},
         body: '',
         headers: {},

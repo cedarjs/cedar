@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createDbAuthClient } from '../dbAuth.js'
 import PasskeyClient from '../passkeys.js'
 
-globalThis.RWJS_API_URL = '/.redwood/functions'
+globalThis.RWJS_API_URL = '/.api/functions'
 
 const TIMEOUT = 600_000
 const REFRESH_AFTER = TIMEOUT * 0.8
@@ -118,7 +118,7 @@ describe('authenticateWithAutofill()', () => {
     const { login } = await startAutofill(passkeys)
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/.redwood/functions/auth?method=passkeyAuthOptions&autofill=true',
+      '/.api/functions/auth?method=passkeyAuthOptions&autofill=true',
       expect.objectContaining({ credentials: 'include' }),
     )
     expect(prompts[0].options).toEqual({
