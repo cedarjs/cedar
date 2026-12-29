@@ -46,8 +46,9 @@ export const parseFetchEventBody = async (event: Request) => {
 export interface RequestToEventOptions {
   /**
    * The URL path that all functions are served under, without a trailing slash,
-   * like `/.api/functions`. It's left out of the paths in the event, so that a function gets the same
-   * `event.path` whether or not something in front of it strips the prefix.
+   * like `/.api/functions`. It's left out of the paths in the event, so that a
+   * function gets the same `event.path` whether or not something in front of it
+   * strips the prefix.
    */
   pathPrefix?: string
 }
