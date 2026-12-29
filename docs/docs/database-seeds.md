@@ -40,30 +40,19 @@ When in doubt, `upsert`!
 
 ## When seeds run
 
-Seeds are automatically run the first time you migrate your database:
+Seeds run when you ask for it, with this command:
 
 ```bash
-yarn cedar prisma migrate dev
-```
-
-They are run _every_ time you reset your database:
-
-```bash
-yarn cedar prisma migrate reset
-```
-
-You can manually run seeds at any time with the following command:
-
-```
 yarn cedar prisma db seed
 ```
 
-You generally don't need to keep invoking your seeds over and over again, so it
-makes sense that Prisma only does it on a complete database reset, or when the
-database is created with the first `prisma migrate dev` execution. But as your
-schema evolves you may add a new model that requires some seeded data and so
-you can add it to your seed file and then manually run it to create those
-records.
+Prisma doesn't seed the database when you migrate or reset it. These are the
+times when you need to run the command yourself:
+
+- After the first `yarn cedar prisma migrate dev` on a new database
+- After `yarn cedar prisma migrate reset`, which leaves you with empty tables
+- When you've added something to the seed file, for example because a new model
+  needs some data
 
 ### Performance
 
@@ -96,8 +85,8 @@ export default async () => {
   try {
     // highlight-next-line
     const users: Prisma.UserCreateArgs['data'][] = [
-      { name: 'Alice', email: 'alice@cedarjs.com },
-      { name: 'Bob', email: 'bob@cedarjs.com },
+      { name: 'Alice', email: 'alice@cedarjs.com' },
+      { name: 'Bob', email: 'bob@cedarjs.com' },
     ]
 
     await db.user.createMany({ data: users })
@@ -120,8 +109,8 @@ export default async () => {
     // Create your database records here! For example, seed some users:
     //
     // const users = [
-    //   { name: 'Alice', email: 'alice@cedarjs.com },
-    //   { name: 'Bob', email: 'bob@cedarjs.com },
+    //   { name: 'Alice', email: 'alice@cedarjs.com' },
+    //   { name: 'Bob', email: 'bob@cedarjs.com' },
     // ]
     //
     // await db.user.createMany({ data: users })
@@ -143,12 +132,12 @@ commented example and add your code:
 export default async () => {
   try {
     const data = [
-      { name: 'Art', bisacCode: 'ART000000' },
-      { name: 'Biography', bisacCode: 'BIO000000' },
-      { name: 'Fiction', bisacCode: 'FIC000000' },
-      { name: 'Nature', bisacCode: 'NAT000000' },
-      { name: 'Travel', bisacCode: 'TRV000000' },
-      { name: 'World History', bisacCode: 'HIS037000' },
+      { name: 'Art', code: 'ART000000' },
+      { name: 'Biography', code: 'BIO000000' },
+      { name: 'Fiction', code: 'FIC000000' },
+      { name: 'Nature', code: 'NAT000000' },
+      { name: 'Travel', code: 'TRV000000' },
+      { name: 'World History', code: 'HIS037000' },
     ]
 
     for (const item of data) {
@@ -210,14 +199,18 @@ export default async () => {
 
 ## What if I don't need seeds?
 
-In order to stop automatically executing seeds with the `prisma migrate`
-commands you can remove the following lines from `package.json` in the root of
-your app:
+Seeds only run when you run `yarn cedar prisma db seed`, so you can leave
+everything as it is. If you'd rather not have the files around, delete
+`scripts/seed.js` and remove the `seed` line from `api/prisma.config.cjs`:
 
-```json
-"prisma": {
-  "seed": "yarn cedar exec seed"
-},
+```js title="api/prisma.config.cjs"
+module.exports = defineConfig({
+  // ...
+  migrations: {
+    path: 'db/migrations',
+    // highlight-next-line
+    seed: 'yarn cedar exec seed',
+  },
+  // ...
+})
 ```
-
-You can then delete the `scripts/seed.js` file.

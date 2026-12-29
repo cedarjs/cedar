@@ -131,7 +131,7 @@ module.exports = {
 }
 ```
 
-If you need to seed your production database during your first deployment, `yarn cedar prisma migrate dev` will do that for you.
+If you need to seed your production database during your first deployment, run `yarn cedar prisma db seed` once the migrations have been applied.
 
 > **Caveat:** the API seems to only work in fork mode in PM2, not [cluster mode](https://pm2.keymetrics.io/docs/usage/cluster-mode/).
 
