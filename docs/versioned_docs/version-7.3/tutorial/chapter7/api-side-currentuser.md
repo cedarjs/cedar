@@ -130,11 +130,7 @@ yarn cedar prisma migrate reset
 
 :::info[Database Seeds]
 
-<<<<<<< ours
-If you started the second half the tutorial from the [Cedar Tutorial repo](https://github.com/cedarjs/cedar-tutorial) you'll get an error after resetting the database—Prisma attempts to seed the database with a user and some posts to get you started, but the posts in that seed do not have the new required `userId` field! Open up `scripts/seed.js` and edit each post to add `userId: 1` to each:
-=======
-If you started the second half the tutorial from the [Cedar Tutorial repo](https://github.com/cedarjs/cedar-tutorial) you have a seed script that creates a user and some posts to get you started. The posts in that seed do not have the new required `userId` field! Before you run it, open up `scripts/seed.js`, change `id: 1` to `id: 'john-doe'` for the user it creates (in both `where` and `create`), and add `userId: 'john-doe'` to each post:
->>>>>>> theirs
+If you started the second half the tutorial from the [Cedar Tutorial repo](https://github.com/cedarjs/cedar-tutorial) you have a seed script that creates a user and some posts to get you started. The posts in that seed do not have the new required `userId` field! Before you run it, open up `scripts/seed.js` and edit each post to add `userId: 1` to each:
 
 ```javascript title="scripts/seed.js"
 {
