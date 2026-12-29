@@ -80,8 +80,8 @@ export const addRoutingLogic = {
         }, [])
         .join('\n')
       content = content.replace(
-        "import { useAuth } from './auth'",
-        "import { useAuth, PreBuiltUI } from './auth'",
+        /import \{ useAuth \} from '(\.\/auth(?:\.js)?)'/,
+        "import { useAuth, PreBuiltUI } from '$1'",
       )
 
       content = content.replace(
