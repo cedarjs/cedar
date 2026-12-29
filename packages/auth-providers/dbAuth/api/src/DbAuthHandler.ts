@@ -25,10 +25,20 @@ import {
   resolveRequestProtocol,
 } from '@cedarjs/api'
 
+import {
+  consumeEmailLink,
+  createEmailLink,
+  deleteEmailLink,
+  findEmailLink,
+  isEmailAddress,
+  isSameEmailAddress,
+} from './emailLinks.js'
+import type { EmailLinkModel } from './emailLinks.js'
 import * as DbAuthError from './errors.js'
 import type { DbAuthErrorCode } from './errors.js'
 import {
   createIdentityConfirmationCookie,
+  createIdentityConfirmationCookieForSession,
   requireIdentityConfirmation,
 } from './identityConfirmation.js'
 import type {
@@ -85,6 +95,13 @@ interface SignupFlowOptions<TUserAttributes = Record<string, unknown>> {
    * Needs to be explicitly set to false to disable the flow
    */
   enabled?: boolean
+  /**
+   * Only used together with `emailLink`. Users then have to use a link to sign up,
+   * which shows that the address is theirs. Set this to `true` to also let them
+   * sign up without a link. That reveals who has an account, because users are
+   * told if the username is taken. Defaults to `false`
+   */
+  allowUnconfirmedEmail?: boolean
   /**
    * Called before dbAuth checks if the username is taken. Throw an error to stop
    * the signup, for example when there have been too many attempts. `signUp()`
@@ -152,13 +169,50 @@ interface ForgotPasswordFlowOptions<TUser = UserType> {
   expires: number
 }
 
+/** What `login.handler()` gets to know about the login */
+export interface LoginHandlerInfo {
+  /**
+   * `true` if the user logs in with an email link, which shows that the address is
+   * theirs
+   */
+  emailConfirmed: boolean
+}
+
+interface EmailLinkFlowOptions {
+  /**
+   * Let users log in, and sign up, with a link that they get by email. Defaults to
+   * true. Needs to be explicitly set to false to disable the flow
+   */
+  enabled?: boolean
+  /**
+   * Called before a link is created. Throw an error to stop it, for example when
+   * there have been too many attempts. `sendEmailLink()` returns the message
+   */
+  beforeSend?: (params: { email: string }) => void | Promise<void>
+  /**
+   * Send the email. This is called for all addresses, also those that don't have
+   * an account, because using the link creates one. `token` is `undefined` if the
+   * address doesn't have an account and signup is turned off.
+   *
+   * `sendEmailLink()` returns the message of errors that are thrown here. Don't
+   * throw just because `token` is `undefined`. That would reveal who has an
+   * account
+   */
+  handler: (params: { email: string; token: string | undefined }) => unknown
+  /** How long a link can be used, in seconds */
+  expires: number
+}
+
 interface LoginFlowOptions<TUser = UserType> {
   /**
    * Called before dbAuth looks for the user. Throw an error to stop the login, for
    * example when there have been too many attempts. `logIn()` returns the message.
    *
    * Called for both username/password logins and passkey logins. `username` is
-   * `undefined` for passkey logins, because the passkey tells who the user is
+   * `undefined` for passkey logins, because the passkey tells who the user is.
+   *
+   * Not called for logins with an email link. Limit those with
+   * `emailLink.beforeSend()`
    */
   beforeLookup?: (params: { username?: string }) => void | Promise<void>
   /**
@@ -168,10 +222,10 @@ interface LoginFlowOptions<TUser = UserType> {
    * in, containing at least an `id` field (whatever named field was provided
    * for `authFields.id`). For example: `return { id: user.id }`
    *
-   * Called for both username/password logins and passkey logins. Pass the same
+   * Called for logins with a password, a passkey or an email link. Pass the same
    * function to `OAuthHandler` to also have it called for OAuth logins.
    */
-  handler: (user: TUser) => any
+  handler: (user: TUser, info: LoginHandlerInfo) => any
   /**
    * Object containing error strings
    */
@@ -353,6 +407,17 @@ export interface DbAuthHandlerOptions<
    */
   cookie?: DbAuthCookieConfig
   /**
+   * Lets users log in and sign up with a link that they get by email.
+   * `authFields.username` has to be the email address
+   */
+  emailLink?: EmailLinkFlowOptions | { enabled: false }
+  /**
+   * The name of the property you'd call on `db` to access the model that holds
+   * the email links. If your Prisma model is named `EmailLink` it's `emailLink`,
+   * as in `db.emailLink`. Required together with `emailLink`
+   */
+  emailLinkModelAccessor?: keyof TDb
+  /**
    * Object containing forgot password options
    */
   forgotPassword: ForgotPasswordFlowOptions<TUser> | { enabled: false }
@@ -432,6 +497,12 @@ export interface SignupHandlerOptions<TUserAttributes> {
   hashedPassword: string
   salt: string
   userAttributes?: TUserAttributes
+  /**
+   * `true` if the user signs up with an email link, which shows that the address in
+   * `username` is theirs. `hashedPassword` is then an empty string if they didn't
+   * choose a password
+   */
+  emailConfirmed: boolean
   /** Only set when the user signs up with a passkey */
   passkey?: SignupPasskey
 }
@@ -458,11 +529,13 @@ export interface SignupPasskey {
 export type AuthMethodNames =
   | 'changePassword'
   | 'confirmPassword'
+  | 'emailLinkLogin'
   | 'forgotPassword'
   | 'getToken'
   | 'login'
   | 'logout'
   | 'resetPassword'
+  | 'sendEmailLink'
   | 'signup'
   | 'webAuthnAuthenticate'
   | 'webAuthnAuthOptions'
@@ -475,6 +548,7 @@ export type AuthMethodNames =
   | 'webAuthnRenameCredential'
   | 'webAuthnSignup'
   | 'webAuthnSignupOptions'
+  | 'validateEmailLink'
   | 'validateResetToken'
 
 // The methods that are refused when passwords are turned off. `signup` is only for
@@ -562,12 +636,15 @@ export class DbAuthHandler<
     return [
       'changePassword',
       'confirmPassword',
+      'emailLinkLogin',
       'forgotPassword',
       'getToken',
       'login',
       'logout',
       'resetPassword',
+      'sendEmailLink',
       'signup',
+      'validateEmailLink',
       'validateResetToken',
       'webAuthnRegOptions',
       'webAuthnRegister',
@@ -588,12 +665,15 @@ export class DbAuthHandler<
     return {
       changePassword: 'POST',
       confirmPassword: 'POST',
+      emailLinkLogin: 'POST',
       forgotPassword: 'POST',
       getToken: 'GET',
       login: 'POST',
       logout: 'POST',
       resetPassword: 'POST',
+      sendEmailLink: 'POST',
       signup: 'POST',
+      validateEmailLink: 'POST',
       validateResetToken: 'POST',
       webAuthnRegOptions: 'GET',
       webAuthnRegister: 'POST',
@@ -1093,13 +1173,14 @@ export class DbAuthHandler<
   // Returns the user to log in, and throws if they should be kept out
   async _callLoginHandler(
     user: Record<string, any>,
+    { emailConfirmed }: LoginHandlerInfo = { emailConfirmed: false },
   ): Promise<Record<string, any>> {
     const { handler } = this.options.login as LoginFlowOptions
 
     let handlerUser: Awaited<ReturnType<typeof handler>>
 
     try {
-      handlerUser = await handler(user)
+      handlerUser = await handler(user, { emailConfirmed })
     } catch (e) {
       throw new DbAuthError.LoginRejectedError(
         e instanceof Error ? e.message : String(e),
@@ -1201,13 +1282,7 @@ export class DbAuthHandler<
   }
 
   async signup(): Promise<AuthMethodOutput> {
-    const { enabled = true } = this.options.signup
-    if (!enabled) {
-      throw new DbAuthError.FlowNotEnabledError(
-        (this.options.signup as SignupFlowOptions)?.errors?.flowNotEnabled ||
-          `Signup flow is not enabled`,
-      )
-    }
+    this._requireSignupWithoutLink()
 
     const { username, password } = this.normalizedRequest.jsonBody || {}
 
@@ -1219,8 +1294,37 @@ export class DbAuthHandler<
       ;(this.options.signup as SignupFlowOptions).passwordValidation?.(password)
     }
 
-    const userOrMessage = await this._createUser()
+    return this._signupResponse(await this._createUser())
+  }
 
+  // Throws if users can't sign up
+  _requireSignup() {
+    const { enabled = true } = this.options.signup
+
+    if (!enabled) {
+      throw new DbAuthError.FlowNotEnabledError(
+        (this.options.signup as SignupFlowOptions)?.errors?.flowNotEnabled ||
+          `Signup flow is not enabled`,
+      )
+    }
+  }
+
+  // Throws if users can't sign up, or if they need an email link to do it
+  _requireSignupWithoutLink() {
+    this._requireSignup()
+
+    if (
+      this._emailLinksEnabled() &&
+      !(this.options.signup as SignupFlowOptions).allowUnconfirmedEmail
+    ) {
+      throw new DbAuthError.UnconfirmedEmailError()
+    }
+  }
+
+  // Takes what `signup.handler()` returned
+  _signupResponse(
+    userOrMessage: any,
+  ): AuthMethodOutput | Promise<AuthMethodOutput> {
     // at this point `user` is either an actual user, in which case log the
     // user in automatically, or it's a string, which is a message to show
     // the user (something like "please verify your email")
@@ -1231,6 +1335,189 @@ export class DbAuthHandler<
       const message = userOrMessage
       return [JSON.stringify({ message }), new Headers(), { statusCode: 201 }]
     }
+  }
+
+  // Sends a link that logs the user in, or signs them up. The response is the same
+  // whether or not there is an account
+  async sendEmailLink(): Promise<AuthMethodOutput> {
+    const model = this._emailLinkModel()
+    // `_emailLinkModel()` has checked that email links are enabled
+    const { beforeSend, expires, handler } = this.options
+      .emailLink as EmailLinkFlowOptions
+
+    const { email } = this.normalizedRequest.jsonBody || {}
+
+    if (!isEmailAddress(email)) {
+      throw new DbAuthError.InvalidEmailAddressError()
+    }
+
+    await beforeSend?.({ email })
+
+    const token = await createEmailLink(model, { email, expires })
+    const canUseLink =
+      this.options.signup.enabled !== false ||
+      Boolean(await this._findUserByEmail(email))
+
+    try {
+      await handler({ email, token: canUseLink ? token : undefined })
+    } catch (e) {
+      // Links that were never sent shouldn't count towards the limit
+      await deleteEmailLink(model, token)
+      throw e
+    }
+
+    return [JSON.stringify({}), new Headers()]
+  }
+
+  // Tells who a link is for, without using it up. Email scanners open links, so
+  // the page that a link goes to can't log the user in before they click a button
+  async validateEmailLink(): Promise<AuthMethodOutput> {
+    const { email } = await findEmailLink(
+      this._emailLinkModel(),
+      this.normalizedRequest.jsonBody?.emailLinkToken,
+    )
+    const user = await this._findUserByEmail(email)
+
+    return [JSON.stringify({ email, isNewUser: !user }), new Headers()]
+  }
+
+  // Uses up the link and logs the user in. Creates them first if they don't have
+  // an account
+  async emailLinkLogin(): Promise<AuthMethodOutput> {
+    const model = this._emailLinkModel()
+    const {
+      method: _method,
+      emailLinkToken,
+      // The link decides who the user is
+      username: _username,
+      password,
+      ...userAttributes
+    } = this.normalizedRequest.jsonBody || {}
+
+    const link = await findEmailLink(model, emailLinkToken)
+    const user = await this._findUserByEmail(link.email)
+
+    // Done before the link is used up, so that a user who chooses a password that
+    // isn't accepted can try again
+    const newUser = user
+      ? undefined
+      : await this._newEmailLinkUser(link.email, password)
+
+    await consumeEmailLink(model, link)
+
+    let response: AuthMethodOutput
+
+    if (newUser) {
+      response = await this._signupResponse(
+        await (this.options.signup as SignupFlowOptions).handler({
+          ...newUser,
+          userAttributes,
+          emailConfirmed: true,
+        }),
+      )
+    } else {
+      response = await this._loginResponse(
+        await this._callLoginHandler(user, { emailConfirmed: true }),
+      )
+    }
+
+    await model.deleteMany({ where: { email: link.email } })
+
+    const [body, headers = new Headers(), options] = response
+    const encryptedSession = this._sessionFromHeaders(headers)
+
+    // `signup.handler()` can return a message instead of a user to log in
+    if (encryptedSession) {
+      // The user has just shown that the address is theirs. On a new device that
+      // can be the only way they have to confirm who they are
+      headers.append(
+        'set-cookie',
+        createIdentityConfirmationCookieForSession({
+          encryptedSession,
+          cookie: this.options.cookie,
+          identityConfirmation: this.options.identityConfirmation,
+        }),
+      )
+    }
+
+    return [body, headers, options]
+  }
+
+  _emailLinksEnabled() {
+    return !!this.options.emailLink && this.options.emailLink.enabled !== false
+  }
+
+  // Throws if email links are turned off
+  _emailLinkModel() {
+    if (!this._emailLinksEnabled()) {
+      throw new DbAuthError.FlowNotEnabledError('Email links are not enabled')
+    }
+
+    // `keyof TDb` is all that's known about the models. `_validateOptions()` has
+    // checked that this one exists, and the documentation tells which fields it
+    // has to have
+    return this.db[
+      this.options.emailLinkModelAccessor as keyof TDb
+    ] as EmailLinkModel
+  }
+
+  async _findUserByEmail(email: string) {
+    const user = await this.dbAccessor.findFirst({
+      where: this._getUserMatchCriteriaOptions(
+        email,
+        this.options.login.usernameMatch,
+      ),
+    })
+
+    return isSameEmailAddress(user?.[this.options.authFields.username], email)
+      ? user
+      : null
+  }
+
+  // Returns what `signup.handler()` needs. Throws if the user can't sign up
+  async _newEmailLinkUser(email: string, password: unknown) {
+    this._requireSignup()
+
+    // Users don't have to choose a password
+    if (password === undefined) {
+      return {
+        username: await this._validateNewUsername(email),
+        // No password matches the empty hash. The user can still set a password
+        // with the forgot password flow, which uses the salt
+        hashedPassword: '',
+        salt: crypto.randomBytes(32).toString('hex'),
+      }
+    }
+
+    if (!this._passwordsEnabled()) {
+      throw new DbAuthError.FlowNotEnabledError('Passwords are not enabled')
+    }
+
+    // This throws if it isn't a string. The fallback is only for the type
+    const newPassword = this._validateField('password', password)
+      ? password
+      : ''
+
+    ;(this.options.signup as SignupFlowOptions).passwordValidation?.(
+      newPassword,
+    )
+
+    const username = await this._validateNewUsername(email)
+    const [hashedPassword, salt] = await hashPassword(newPassword)
+
+    return { username, hashedPassword, salt }
+  }
+
+  // Returns the value of the session cookie in the response, or `null` if it
+  // doesn't log anyone in
+  _sessionFromHeaders(headers: Headers) {
+    const setCookies = headers.getSetCookie()
+
+    return (
+      setCookies
+        .map((setCookie) => getSession(setCookie, this.options.cookie?.name))
+        .find(Boolean) ?? null
+    )
   }
 
   async validateResetToken(): Promise<AuthMethodOutput> {
@@ -1762,6 +2049,7 @@ export class DbAuthHandler<
         hashedPassword,
         salt,
         userAttributes,
+        emailConfirmed: false,
         // The handler saves this together with the user, in one write. If dbAuth
         // did it afterwards, and it failed, there would be a user that nobody can
         // log in as
@@ -1858,14 +2146,7 @@ export class DbAuthHandler<
 
   // Returns the WebAuthn options, or throws if users can't sign up with a passkey
   _passkeySignupOptions() {
-    const { enabled = true } = this.options.signup
-
-    if (!enabled) {
-      throw new DbAuthError.FlowNotEnabledError(
-        (this.options.signup as SignupFlowOptions)?.errors?.flowNotEnabled ||
-          `Signup flow is not enabled`,
-      )
-    }
+    this._requireSignupWithoutLink()
 
     if (!this.options.webAuthn?.enabled) {
       throw new DbAuthError.FlowNotEnabledError('WebAuthn is not enabled')
@@ -2080,6 +2361,14 @@ export class DbAuthHandler<
     const user = await this._findFullUser(currentUser)
 
     if (this._passwordsEnabled() && user?.[authFields.hashedPassword]) {
+      return true
+    }
+
+    // A username that isn't an email address can't get a link
+    if (
+      this._emailLinksEnabled() &&
+      isEmailAddress(user?.[authFields.username])
+    ) {
       return true
     }
 
@@ -2348,6 +2637,21 @@ export class DbAuthHandler<
         !this.options?.webAuthn?.credentialFields)
     ) {
       throw new DbAuthError.MissingWebAuthnConfigError()
+    }
+
+    if (this._emailLinksEnabled()) {
+      const { emailLinkModelAccessor } = this.options
+      const { handler, expires } = this.options
+        .emailLink as EmailLinkFlowOptions
+
+      if (
+        !handler ||
+        !expires ||
+        !emailLinkModelAccessor ||
+        !this.options.db?.[emailLinkModelAccessor]
+      ) {
+        throw new DbAuthError.MissingEmailLinkConfigError()
+      }
     }
   }
 
@@ -2752,6 +3056,7 @@ export class DbAuthHandler<
         hashedPassword,
         salt,
         userAttributes,
+        emailConfirmed: false,
       })
 
       return newUser

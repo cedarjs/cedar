@@ -522,7 +522,9 @@ describe('OAuthHandler guards', () => {
 
           const response = await callback(flow, { handler })
 
-          expect(handler.mock.calls).toEqual([[user]])
+          expect(handler.mock.calls).toEqual([
+            [user, { emailConfirmed: false }],
+          ])
           expect(locationOf(response)).toBe('/dashboard')
           expect(decryptedSessionFrom(response)?.id).toBe(user.id)
         })

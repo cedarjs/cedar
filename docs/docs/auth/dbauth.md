@@ -159,7 +159,7 @@ The `signup` handler returns to the client whatever data is returned from it, wh
 
 ### passwords.enabled
 
-Set this to `false` if your users only log in with passkeys or [OAuth](#oauth). Defaults to `true`.
+Set this to `false` if your users only log in with passkeys, [email links](#email-links) or [OAuth](#oauth). Defaults to `true`.
 
 ```javascript
 passwords: {
@@ -181,7 +181,7 @@ dbAuth then refuses everything that uses a password: logging in, signing up with
 
 If you use OAuth, pass the same `passwords` object to `OAuthHandler`. A password then doesn't count as a way to log in, so users can't unlink their last provider.
 
-Users can't get back into their account with the forgot password flow, so give them some other way if they lose their passkey.
+Users can't get back into their account with the forgot password flow, so give them some other way if they lose their passkey, like [email links](#email-links).
 
 [`yarn cedar g dbAuth`](#scaffolding-loginsignupforgot-password-pages) looks for this option in `api/src/functions/auth`. When passwords are turned off, the login, signup and passkeys pages have no password fields, and the pages for forgot, reset and change password aren't generated. If you already have pages with password fields, generate them again with `--force`, which overwrites the changes you've made to them. Then delete the forgot, reset and change password pages and their routes.
 
@@ -199,11 +199,11 @@ login: {
 }
 ```
 
-It's also called for [passkey](#signing-in-with-a-passkey) logins. `username` is `undefined` then, because the passkey tells who the user is. It isn't called for [OAuth](#oauth) logins.
+It's also called for [passkey](#signing-in-with-a-passkey) logins. `username` is `undefined` then, because the passkey tells who the user is. It isn't called for [OAuth](#oauth) logins, or when someone uses an [email link](#email-links).
 
 ### login.handler()
 
-If you want to do something other than immediately let a user log in if their credentials are correct, you can add additional logic in `login.handler()`. For example, if a user's credentials are correct, but they haven't verified their email address yet, you can throw an error in this function with the appropriate message and then display it to the user. If the login should proceed, simply return the user that was passed as the only argument to the function:
+If you want to do something other than immediately let a user log in if their credentials are correct, you can add additional logic in `login.handler()`. For example, if a user's credentials are correct, but they haven't verified their email address yet, you can throw an error in this function with the appropriate message and then display it to the user. If the login should proceed, simply return the user that was passed as the first argument to the function:
 
 ```javascript
 login: {
@@ -217,12 +217,15 @@ login: {
 }
 ```
 
+The second argument is an object with `emailConfirmed`. It's `true` if the user logs in with an [email link](#email-links), which shows that the address is theirs, and `false` for all other logins.
+
 The function is called every time an existing user logs in, whichever way they do it. What happens when it throws depends on how they log in:
 
 | Login                                 | When `login.handler()` throws                                                                                                                                        |
 | ------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Username and password                 | `logIn()` returns the message in `error`, and `login_rejected` in [`errorCode`](#telling-errors-apart).                                                              |
 | [Passkey](#signing-in-with-a-passkey) | `logIn({ webAuthn: true })` returns the same.                                                                                                                        |
+| [Email link](#email-links)            | `logIn({ emailLinkToken })` returns the same. The link is used up.                                                                                                   |
 | [OAuth](#oauth)                       | The browser is redirected to `redirects.error` with the [`login_rejected`](#error-codes) code. The message isn't sent to the browser, but it's logged on the server. |
 
 It isn't called for the automatic logins after a signup or a password reset. Use [`signup.handler()`](#signuphandler) and [`resetPassword.handler()`](#resetpasswordhandler) to control those. If you use `login.handler()` to keep someone out, make sure that `resetPassword.handler()` returns `false` for them, or they can get in by resetting their password.
@@ -262,7 +265,7 @@ signup: {
 }
 ```
 
-If users can [sign up with a passkey](#signing-up-with-a-passkey), the handler also gets a `passkey` to save.
+If users can [sign up with a passkey](#signing-up-with-a-passkey), the handler also gets a `passkey` to save. If they can sign up with an [email link](#new-users), it gets `emailConfirmed`.
 
 Before `signup.handler()` is invoked, dbAuth will check that the username is unique in the database and throw an error if not.
 
@@ -605,6 +608,7 @@ Some things to think about when you choose your limits:
 
 - A limit for each username doesn't stop someone who tries one common password for lots of users, or who signs up with a new username every time. Limit the attempts from each IP address too. You have the request in `event`, but how you get the IP address from it depends on where you deploy.
 - Anyone can use up the attempts for someone else's username, and keep them from logging in with their password. Use a short time window, so that they don't have to wait for long.
+- [Email links](#email-links) have a limit for each address, and a `beforeSend()` option for your own limits.
 - Don't count attempts in a variable. Your app can run in several processes, and serverless functions don't keep their memory.
 
 ### Error Messages
@@ -643,6 +647,9 @@ if (response.errorCode === 'reset_token_expired') {
 | `password_not_set`           | The logged in user doesn't have a password                                                                                                          |
 | `reset_token_invalid`        | The reset token is missing or wrong, or it has already been used                                                                                    |
 | `reset_token_expired`        | The reset token is too old                                                                                                                          |
+| `email_link_invalid`         | The [email link](#email-links) is wrong, or it has already been used                                                                                |
+| `email_link_expired`         | The email link is too old                                                                                                                           |
+| `too_many_email_links`       | The address already has three email links that can be used                                                                                          |
 | `canceled`                   | The user closed the passkey prompt, or it timed out. Browsers don't tell which, and they can also give this error when there is no passkey to use   |
 | `passkey_not_found`          | The passkey isn't in your database, for example because it has been deleted there. When a user confirms who they are, they might not have a passkey |
 | `cannot_delete_last_passkey` | The user couldn't log in without the passkey                                                                                                        |
@@ -660,7 +667,7 @@ If your users log in with their email address, a page that tells if a username e
 
 - **Login** fails with the same message, `login.errors.invalidCredentials`, for a username that doesn't exist and for a wrong password. It also takes about as long.
 - **Forgot password** gives the same answer for all usernames. See [`forgotPassword.handler()`](#forgotpasswordhandler).
-- **Signup** does tell when a username is taken, because the user has to choose another one. Its `errorCode` is `failed`, like for other errors, but the message says why.
+- **Signup** does tell when a username is taken, because the user has to choose another one. Its `errorCode` is `failed`, like for other errors, but the message says why. With [email links](#email-links), signup gives the same answer for all addresses.
 
 ### WebAuthn Config
 
@@ -889,6 +896,185 @@ To add it:
 6. Generate the [page where users see their devices](#listing-and-ending-sessions), if you want one.
 
 When you deploy this, everyone has to log in again once, because their cookies don't belong to a saved session.
+
+## Email Links
+
+Users can log in with a link that they get by email. If they don't have an account, using the link creates one, so it's the same flow for login and signup. This is also how users who only have a passkey can log in on a new device.
+
+1. The user enters their email address, and you send them a link.
+2. The link opens a page in your app that shows which address it's for, and has a button.
+3. The button logs the user in, in the browser that opened the link. New users get their account at this point, so every account has an address that belongs to the user.
+
+You need a way to [send emails](../how-to/sending-emails.md), and `authFields.username` has to be the user's email address.
+
+### Setting It Up
+
+Add a model for the links, and run `yarn cedar prisma migrate dev`:
+
+```graphql title="api/db/schema.prisma"
+model EmailLink {
+  tokenHash String   @id
+  email     String
+  expiresAt DateTime
+
+  @@index([email])
+  @@index([expiresAt])
+}
+```
+
+Then turn on email links in your `auth` function:
+
+```ts title="api/src/functions/auth.ts"
+const emailLinkOptions: DbAuthHandlerOptions['emailLink'] = {
+  handler: async ({ email, token }) => {
+    if (token) {
+      await sendLoginEmail(
+        email,
+        `https://example.com/email-link?token=${token}`
+      )
+    } else {
+      await sendNoAccountEmail(email)
+    }
+  },
+  // How long a link can be used, in seconds
+  expires: 60 * 15,
+}
+
+const authHandler = new DbAuthHandler(event, context, {
+  emailLink: emailLinkOptions,
+  // The model is named `EmailLink`, so it's `db.emailLink`
+  emailLinkModelAccessor: 'emailLink',
+  // ...
+})
+```
+
+- `handler()` is called for every address, also those that don't have an account. `token` is only `undefined` if the address doesn't have an account and [`signup.enabled`](#signupenabled) is `false`.
+- If `handler()` throws an error, `sendEmailLink()` returns the message, so that the user knows that the email wasn't sent. Don't throw an error because `token` is `undefined`. That would tell the visitor that the address doesn't have an account. Send an email that says so instead.
+- An address can have three links that haven't been used or expired. After that `sendEmailLink()` fails with `too_many_email_links`, and the links that the user already has keep working. To also limit how many emails each visitor can make you send, add a `beforeSend({ email })` option. It works like [`beforeLookup()`](#limiting-attempts) does for the other methods. `login.beforeLookup()` isn't called when someone uses a link.
+
+### The Pages
+
+On the page where users ask for a link, call `sendEmailLink()`. It gives the same answer whether or not there is an account:
+
+```tsx title="web/src/pages/LoginPage/LoginPage.tsx"
+import { sendEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'
+
+const onSubmit = async ({ email }: { email: string }) => {
+  const { error } = await sendEmailLink(email)
+
+  if (error) {
+    toast.error(error)
+  } else {
+    toast.success(`We have sent a link to ${email}`)
+  }
+}
+```
+
+The page that the link goes to calls `validateEmailLink()` to find out who the link is for, and then `logIn()` when the user clicks the button. This page is for a route with the path `/email-link`:
+
+```tsx title="web/src/pages/EmailLinkPage/EmailLinkPage.tsx"
+import { useEffect, useState } from 'react'
+
+import { validateEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'
+import type { ValidateEmailLinkResponse } from '@cedarjs/auth-dbauth-web/emailLink'
+import { navigate, routes } from '@cedarjs/router'
+
+import { useAuth } from 'src/auth'
+
+const EmailLinkPage = ({ token }: { token: string }) => {
+  const { logIn } = useAuth()
+  const [link, setLink] = useState<ValidateEmailLinkResponse>()
+
+  useEffect(() => {
+    validateEmailLink(token).then(setLink)
+  }, [token])
+
+  const onClick = async () => {
+    const response = await logIn({ emailLinkToken: token })
+
+    if (response.error) {
+      setLink({ error: response.error })
+    } else {
+      navigate(routes.home())
+    }
+  }
+
+  if (!link) {
+    return null
+  }
+
+  if (link.error) {
+    return <p>{link.error}</p>
+  }
+
+  return (
+    <button onClick={onClick}>
+      {link.isNewUser ? 'Sign up' : 'Log in'} as {link.email}
+    </button>
+  )
+}
+
+export default EmailLinkPage
+```
+
+:::warning
+
+Don't log the user in when the page opens. Email scanners open links to check them, and that would use up the link. Always show the address too. Otherwise someone could send a link to their own account to another person, who might not notice whose account they're in.
+
+:::
+
+If your auth function has another URL, pass the same `dbAuthUrl` as you do to `createDbAuthClient()`, like `sendEmailLink(email, { dbAuthUrl })`.
+
+### New Users
+
+[`signup.handler()`](#signuphandler) creates the user, with the address in `username`. It gets `emailConfirmed: true`, which it doesn't for other signups. `hashedPassword` is an empty string, unless you let new users choose a password on the page and pass it to `logIn()`. You can pass other fields too, and they end up in `userAttributes`:
+
+```tsx
+await logIn({ emailLinkToken: token, password, name })
+```
+
+A password that [`signup.passwordValidation()`](#signuppasswordvalidation) doesn't accept doesn't use up the link, so the user can try another one. These fields are ignored for users who already have an account.
+
+Using a link counts as [confirming who you are](#confirming-who-the-user-is). If you use [passkeys](#webauthn), the page can offer to add one right after `logIn()`, by calling `client.register()`.
+
+#### signup.allowUnconfirmedEmail
+
+When email links are on, users can't sign up in any other way with `signUp()`, with or without a passkey. It would let people create accounts with addresses that aren't theirs, and tell visitors which addresses are taken. If you want that anyway, set `signup.allowUnconfirmedEmail` to `true`. [OAuth](#oauth) signups always work.
+
+The signup page that `yarn cedar g dbAuth` generates uses `signUp()`. Replace its form with one that calls `sendEmailLink()`.
+
+### Adding It to an Existing App
+
+If your app hasn't checked who owns the addresses, someone can have created an account with an address that isn't theirs. When the real owner logs in with a link, the person who created the account can still log in with their password or passkey.
+
+dbAuth can't tell which accounts that is, but you can. [`login.handler()`](#loginhandler) gets `emailConfirmed: true` in its second argument when the user logs in with a link. If you save when an address was confirmed, you can remove everything else that gives access to the account the first time:
+
+```ts title="api/src/functions/auth.ts"
+const loginOptions: DbAuthHandlerOptions['login'] = {
+  handler: async (user, { emailConfirmed }) => {
+    if (emailConfirmed && !user.emailConfirmedAt) {
+      const where = { userId: user.id }
+
+      await db.$transaction([
+        db.userCredential.deleteMany({ where }),
+        db.oAuth.deleteMany({ where }),
+        db.userSession.deleteMany({ where }),
+        db.user.update({
+          where: { id: user.id },
+          data: { hashedPassword: '', emailConfirmedAt: new Date() },
+        }),
+      ])
+    }
+
+    return user
+  },
+  // ...
+}
+```
+
+Leave out the models you don't have. Set `emailConfirmedAt` in `signup.handler()` too, if `emailConfirmed` is `true` there.
+
+This also removes the password and the passkeys of users who did own their address, but never confirmed it. Ask your users to confirm their address before you turn on email links, so that it happens to as few of them as possible.
 
 ## WebAuthn
 
@@ -1560,7 +1746,7 @@ A few things to know:
 - Users have to [confirm who they are](#confirming-who-the-user-is) every time they add or delete a passkey. If they haven't, `client.register()` and `client.deletePasskey()` throw an error that has `confirmation_required` as its `code`. A user who closes the prompt that creates the passkey has to confirm again.
 - Users can only see and delete their own passkeys. The public key and the signature counter aren't sent to the browser.
 - `client.register()` throws if the device already has a passkey for the user. Credentials registered with Cedar v7 or earlier don't count, because they might not work for logins.
-- `client.deletePasskey()` throws if the user has no password and this is their last passkey, because then they couldn't log in. They can add another passkey first, or set a password with the [forgot password](#forgotpasswordhandler) flow. Credentials registered with Cedar v7 or earlier don't count here either.
+- `client.deletePasskey()` throws if the user has no password and this is their last passkey, because then they couldn't log in. This doesn't apply if your app uses [email links](#email-links). They can add another passkey first, or set a password with the [forgot password](#forgotpasswordhandler) flow. Credentials registered with Cedar v7 or earlier don't count here either.
 - Users who can log in some other way, like with [OAuth](#oauth), don't need a passkey. dbAuth asks `webAuthn.hasOtherLoginMethod()`. `yarn cedar setup auth dbAuth --webauthn --oauth google` generates one, or you can add it yourself:
 
   ```ts title="api/src/functions/auth.ts"
@@ -1584,15 +1770,16 @@ Logged in users have to confirm who they are every time they:
 
 Without this, anyone who gets hold of a logged in session could add a login method of their own, and keep access to the account for good.
 
-Users can confirm in three ways:
+Users can confirm in these ways:
 
 | The user has     | On the web side                                                                                                                                                |
 | ---------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | A passkey        | `await client.confirmIdentity()`                                                                                                                               |
 | A password       | `await client.confirmIdentity({ password })`, or [`confirmPassword(password)`](../how-to/oauth.md#confirming-who-the-user-is) if your app doesn't use WebAuthn |
+| An email address | `await logIn({ emailLinkToken })`, if your app uses [email links](#email-links)                                                                                |
 | An OAuth account | Navigate to `getOAuthUrl('google', { flow: 'confirm', returnTo })`. See [the OAuth how-to](../how-to/oauth.md#confirming-who-the-user-is)                      |
 
-Then do what the user asked for. One confirmation is for one operation, and it has to be used within a minute. Logging in doesn't count as a confirmation.
+Then do what the user asked for. One confirmation is for one operation, and it has to be used within a minute. Logging in doesn't count as a confirmation, unless it's with an email link.
 
 #### Your Own Sensitive Operations
 

@@ -921,9 +921,10 @@ await client?.register()
 
 The upgrade script lists the files that call `client.register()`.
 
-One confirmation is for one operation, and logging in doesn't count. To use some
-other rule, like not asking users who have logged in during the last five minutes,
-pass `identityConfirmation.isConfirmed()` to `DbAuthHandler` and `OAuthHandler`.
+One confirmation is for one operation, and logging in doesn't count, unless it's
+with an email link. To use some other rule, like not asking users who have logged in
+during the last five minutes, pass `identityConfirmation.isConfirmed()` to
+`DbAuthHandler` and `OAuthHandler`.
 
 You can ask for the same confirmation before your own sensitive operations. Check it
 on the api side:
@@ -989,6 +990,40 @@ dbAuth doesn't count the attempts for you. See
 [Limiting Attempts](https://cedarjs.com/docs/auth/dbauth#limiting-attempts) in the
 dbAuth docs for an example that counts them in your database.
 
+## Users can log in and sign up with an email link in dbAuth
+
+Users can enter their email address and get a link that logs them in. If they don't
+have an account, using the link creates one. Users who only have a passkey can use
+this to log in on a new device, and add a passkey there.
+
+It's off until you add the `EmailLink` model and the `emailLink` option, and build
+the page that the link goes to. See
+[Email Links](https://cedarjs.com/docs/auth/dbauth#email-links) in the dbAuth docs.
+
+```tsx
+import {
+  sendEmailLink,
+  validateEmailLink,
+} from '@cedarjs/auth-dbauth-web/emailLink'
+
+await sendEmailLink(email)
+
+// On the page that the link goes to
+const { email, isNewUser, error } = await validateEmailLink(token)
+
+// When the user clicks the button on that page
+await logIn({ emailLinkToken: token })
+```
+
+- `sendEmailLink()` gives the same answer whether or not there is an account.
+- When email links are on, `signUp()` is refused, so every new account has an address
+  that belongs to the user. Set `signup.allowUnconfirmedEmail` to `true` to allow
+  both.
+- Using a link counts as confirming who you are, so the user can add a passkey right
+  after.
+- `login.handler()` gets a second argument, and `signup.handler()` a new field, with
+  `emailConfirmed`. It's `true` when the user has used a link.
+
 ## dbAuth doesn't reveal who has an account when users log in
 
 The login and forgot password pages give the same answer whether a username
@@ -1001,7 +1036,8 @@ those pages to find out who has an account:
   the error is only logged on the server. Send the link from a background job, or
   the answer takes longer for users who exist.
 
-Signup still tells when a username is taken. See
+Signup still tells when a username is taken, unless your app uses
+[email links](https://cedarjs.com/docs/auth/dbauth#email-links). See
 [Hiding Which Usernames Exist](https://cedarjs.com/docs/auth/dbauth#hiding-which-usernames-exist)
 in the dbAuth docs.
 

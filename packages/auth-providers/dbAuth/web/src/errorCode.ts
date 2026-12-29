@@ -8,6 +8,9 @@ const ERROR_CODES = [
   'password_not_set',
   'reset_token_invalid',
   'reset_token_expired',
+  'email_link_invalid',
+  'email_link_expired',
+  'too_many_email_links',
   'passkey_not_found',
   'cannot_delete_last_passkey',
   'confirmation_required',
@@ -31,6 +34,10 @@ const ERROR_CODES = [
  * - `password_not_set`: the logged in user doesn't have a password
  * - `reset_token_invalid`: the reset token is missing or wrong, or has been used
  * - `reset_token_expired`: the reset token is too old
+ * - `email_link_invalid`: the email link is wrong, or has been used
+ * - `email_link_expired`: the email link is too old
+ * - `too_many_email_links`: the address already has three links that haven't been
+ *   used, and has to use one of them or wait until they expire
  * - `passkey_not_found`: the server doesn't have the passkey, or the user doesn't
  *   have any
  * - `cannot_delete_last_passkey`: the user couldn't log in without the passkey

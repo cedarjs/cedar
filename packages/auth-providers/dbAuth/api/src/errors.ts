@@ -14,6 +14,9 @@ export type DbAuthErrorCode =
   | 'password_not_set'
   | 'reset_token_invalid'
   | 'reset_token_expired'
+  | 'email_link_invalid'
+  | 'email_link_expired'
+  | 'too_many_email_links'
   | 'passkey_not_found'
   | 'cannot_delete_last_passkey'
   | 'confirmation_required'
@@ -346,6 +349,61 @@ export class LastPasskeyError extends WebAuthnError {
   ) {
     super(message, 'cannot_delete_last_passkey')
     this.name = 'LastPasskeyError'
+  }
+}
+
+export class MissingEmailLinkConfigError extends Error {
+  constructor() {
+    super(
+      'To use email links in dbAuth, `emailLink` needs a `handler` and `expires`, ' +
+        'and `emailLinkModelAccessor` has to be the name of a model in your ' +
+        'database. If you just added the model to `schema.prisma`, run `yarn ' +
+        'cedar prisma migrate dev`. See ' +
+        'https://cedarjs.com/docs/auth/dbauth#email-links',
+    )
+    this.name = 'MissingEmailLinkConfigError'
+  }
+}
+
+export class InvalidEmailAddressError extends DbAuthError {
+  constructor(message = 'Enter a valid email address') {
+    super('failed', message)
+    this.name = 'InvalidEmailAddressError'
+  }
+}
+
+export class EmailLinkInvalidError extends DbAuthError {
+  constructor(message = 'The link is wrong, or has already been used') {
+    super('email_link_invalid', message)
+    this.name = 'EmailLinkInvalidError'
+  }
+}
+
+export class EmailLinkExpiredError extends DbAuthError {
+  constructor(message = 'The link is too old') {
+    super('email_link_expired', message)
+    this.name = 'EmailLinkExpiredError'
+  }
+}
+
+export class TooManyEmailLinksError extends DbAuthError {
+  constructor(
+    message = 'Use one of the links you have already received, or try again later',
+  ) {
+    super('too_many_email_links', message)
+    this.name = 'TooManyEmailLinksError'
+  }
+}
+
+/** Thrown when someone signs up without a link in an app that uses email links */
+export class UnconfirmedEmailError extends DbAuthError {
+  constructor() {
+    super(
+      'flow_not_enabled',
+      'Signing up requires an email link. Use `sendEmailLink()`, or set ' +
+        '`signup.allowUnconfirmedEmail` to `true` to allow both',
+    )
+    this.name = 'UnconfirmedEmailError'
   }
 }
 

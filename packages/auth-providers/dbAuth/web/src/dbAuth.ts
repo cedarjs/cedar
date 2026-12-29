@@ -50,6 +50,16 @@ export interface WebAuthnAutofillLoginAttributes {
   signal?: AbortSignal
 }
 
+/**
+ * Log in with a link that the user got by email. If they don't have an account,
+ * this creates one, with the password and the other fields that you pass here
+ */
+export type EmailLinkLoginAttributes = Record<string, unknown> & {
+  /** The token in the link */
+  emailLinkToken: string
+  password?: string
+}
+
 export interface ResetPasswordAttributes {
   resetToken: string
   password: string
@@ -80,6 +90,12 @@ function toErrorResponse(e: unknown): DbAuthResponse {
       e instanceof Error && 'code' in e ? e.code : undefined,
     ),
   }
+}
+
+function isEmailLinkLogin(
+  attributes: object,
+): attributes is EmailLinkLoginAttributes {
+  return 'emailLinkToken' in attributes
 }
 
 function isWebAuthnSignup(
@@ -288,18 +304,25 @@ export function createDbAuthClient({
     attributes:
       | LoginAttributes
       | WebAuthnLoginAttributes
-      | WebAuthnAutofillLoginAttributes,
+      | WebAuthnAutofillLoginAttributes
+      | EmailLinkLoginAttributes,
   ): Promise<DbAuthResponse> => {
-    if ('webAuthn' in attributes) {
+    let body
+
+    if (isEmailLinkLogin(attributes)) {
+      body = { ...attributes, method: 'emailLinkLogin' }
+    } else if ('webAuthn' in attributes) {
       return webAuthnLogin(attributes)
+    } else {
+      const { username, password } = attributes
+      body = { username, password, method: 'login' }
     }
 
-    const { username, password } = attributes
     const response = await resetAndFetch(getDbAuthUrl(), {
       credentials,
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ username, password, method: 'login' }),
+      body: JSON.stringify(body),
     })
 
     return response.json()
