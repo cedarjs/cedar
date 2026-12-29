@@ -1,29 +1,7 @@
 import { once } from 'node:events'
-import net from 'node:net'
 import { Worker } from 'node:worker_threads'
 
 import { defineConfig, env } from 'prisma/config'
-
-async function isPortInUse(port: number, host: string): Promise<boolean> {
-  return new Promise((resolve) => {
-    const server = net.createServer()
-
-    server.once('error', (err: NodeJS.ErrnoException) => {
-      if (err.code === 'EADDRINUSE') {
-        resolve(true)
-      } else {
-        // Don't block on unexpected errors
-        resolve(false)
-      }
-    })
-
-    server.once('listening', () => {
-      server.close(() => resolve(false))
-    })
-
-    server.listen(port, host)
-  })
-}
 
 /** The Prisma command, without any options that come before it */
 function getPrismaCommand() {
@@ -103,15 +81,6 @@ async function startPglite(databaseUrl: string | undefined) {
   }
 
   try {
-    const url = new URL(databaseUrl)
-    const port = parseInt(url.port, 10)
-
-    if (await isPortInUse(port, url.hostname)) {
-      // Port is in use, skip PGlite server start as it's most likely already
-      // running
-      return
-    }
-
     await startPgliteWorker({ databaseUrl })
   } catch (error) {
     console.error('Failed to start PGlite server:', error)
