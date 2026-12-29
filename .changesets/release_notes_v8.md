@@ -1056,6 +1056,9 @@ await logIn({ emailLinkToken: token })
   both.
 - Using a link counts as confirming who you are, so the user can add a passkey right
   after.
+- `emailLink.findUser()` lets users log in with a link to
+  [another address](https://cedarjs.com/docs/auth/dbauth#backup-addresses) that you
+  have saved for them, like a backup address.
 - `login.handler()` gets a second argument, and `signup.handler()` a new field, with
   `emailConfirmed`. It's `true` when the user has used a link.
 

@@ -181,13 +181,18 @@ interface ForgotPasswordFlowOptions<TUser = UserType> {
 /** What `login.handler()` gets to know about the login */
 export interface LoginHandlerInfo {
   /**
-   * `true` if the user logs in with an email link, which shows that the address is
-   * theirs
+   * `true` if the user logs in with an email link to the address in
+   * `authFields.username`, which shows that the address is theirs
    */
   emailConfirmed: boolean
 }
 
-interface EmailLinkFlowOptions {
+interface EmailOwner<TUser = UserType> {
+  user: TUser
+  email: string
+}
+
+interface EmailLinkFlowOptions<TUser = UserType> {
   /**
    * Let users log in, and sign up, with a link that they get by email. Defaults to
    * true. Needs to be explicitly set to false to disable the flow
@@ -198,6 +203,18 @@ interface EmailLinkFlowOptions {
    * there have been too many attempts. `sendEmailLink()` returns the message
    */
   beforeSend?: (params: { email: string }) => void | Promise<void>
+  /**
+   * Lets users log in with a link to another address than the one in
+   * `authFields.username`, like a backup address. Called with an address that no
+   * user has as their username, in lower case. Return the user it belongs to, and
+   * the address as it's saved.
+   *
+   * Only return addresses that the user has shown are theirs. Whoever gets the
+   * email can log in
+   */
+  findUser?: (params: {
+    email: string
+  }) => EmailOwner<TUser> | null | Promise<EmailOwner<TUser> | null>
   /**
    * Send the email. This is called for all addresses, also those that don't have
    * an account, because using the link creates one. `token` is `undefined` if the
@@ -424,7 +441,7 @@ export interface DbAuthHandlerOptions<
    * Lets users log in and sign up with a link that they get by email.
    * `authFields.username` has to be the email address
    */
-  emailLink?: EmailLinkFlowOptions | { enabled: false }
+  emailLink?: EmailLinkFlowOptions<TUser> | { enabled: false }
   /**
    * The name of the property you'd call on `db` to access the model that holds
    * the email links. If your Prisma model is named `EmailLink` it's `emailLink`,
@@ -1192,10 +1209,15 @@ export class DbAuthHandler<
   // Returns the user to log in, when they have shown who they are with
   // `loginMethod`. Throws if they should be kept out, or have to enter a code first.
   // Everything that logs in an existing user has to go through here
-  async _approveLogin(user: Record<string, any>, loginMethod: LoginMethod) {
+  async _approveLogin(
+    user: Record<string, any>,
+    loginMethod: LoginMethod,
+    emailConfirmed = false,
+  ) {
     const cookie = await startSecondFactor({
       user,
       loginMethod,
+      emailConfirmed,
       secondFactor: (this.options.login as LoginFlowOptions).secondFactor,
       authFields: this.options.authFields,
       cookie: this.options.cookie,
@@ -1205,7 +1227,7 @@ export class DbAuthHandler<
       throw new DbAuthError.SecondFactorRequiredError(cookie)
     }
 
-    return this._callLoginHandler(user, loginMethod)
+    return this._callLoginHandler(user, { emailConfirmed })
   }
 
   // Finishes a login that needs a code
@@ -1235,8 +1257,8 @@ export class DbAuthHandler<
       throw new DbAuthError.SecondFactorInvalidError()
     }
 
-    const { loginMethod } = pendingLogin
-    const handlerUser = await this._callLoginHandler(user, loginMethod)
+    const { loginMethod, emailConfirmed } = pendingLogin
+    const handlerUser = await this._callLoginHandler(user, { emailConfirmed })
     const [body, headers, options] = await this._loginResponseIf(
       handlerUser,
       async () => pendingLogin.isFor((await findUser()) ?? {}),
@@ -1278,16 +1300,14 @@ export class DbAuthHandler<
   // Returns the user to log in, and throws if they should be kept out
   async _callLoginHandler(
     user: Record<string, any>,
-    loginMethod: LoginMethod,
+    info: LoginHandlerInfo,
   ): Promise<Record<string, any>> {
     const { handler } = this.options.login as LoginFlowOptions
 
     let handlerUser: Awaited<ReturnType<typeof handler>>
 
     try {
-      handlerUser = await handler(user, {
-        emailConfirmed: loginMethod === 'emailLink',
-      })
+      handlerUser = await handler(user, info)
     } catch (e) {
       throw new DbAuthError.LoginRejectedError(
         e instanceof Error ? e.message : String(e),
@@ -1470,14 +1490,13 @@ export class DbAuthHandler<
 
     await beforeSend?.({ email: typedEmail })
 
-    const user = await this._findUserByEmail(typedEmail)
+    const owner = await this._findEmailOwner(typedEmail)
     // `Ada@example.com` and `ada@example.com` get links for the same account, and
     // share the limit for how many links there can be
-    const email: string =
-      user?.[this.options.authFields.username] ?? lowerCaseEmail(typedEmail)
+    const email = owner?.email ?? lowerCaseEmail(typedEmail)
 
     const token = await createEmailLink(model, { email, expires })
-    const canUseLink = this.options.signup.enabled !== false || Boolean(user)
+    const canUseLink = this.options.signup.enabled !== false || Boolean(owner)
 
     try {
       await handler({ email, token: canUseLink ? token : undefined })
@@ -1497,9 +1516,9 @@ export class DbAuthHandler<
       this._emailLinkModel(),
       this.normalizedRequest.jsonBody?.emailLinkToken,
     )
-    const user = await this._findUserByEmail(email)
+    const owner = await this._findEmailOwner(email)
 
-    return [JSON.stringify({ email, isNewUser: !user }), new Headers()]
+    return [JSON.stringify({ email, isNewUser: !owner }), new Headers()]
   }
 
   // Uses up the link and logs the user in. Creates them first if they don't have
@@ -1516,11 +1535,11 @@ export class DbAuthHandler<
     } = this.normalizedRequest.jsonBody || {}
 
     const link = await findEmailLink(model, emailLinkToken)
-    const user = await this._findUserByEmail(link.email)
+    const owner = await this._findEmailOwner(link.email)
 
     // Done before the link is used up, so that a user who chooses a password that
     // isn't accepted can try again
-    const newUser = user
+    const newUser = owner
       ? undefined
       : await this._newEmailLinkUser(link.email, password)
 
@@ -1545,8 +1564,11 @@ export class DbAuthHandler<
 
       response = await this._signupResponse(userOrMessage)
     } else {
+      // There's always an owner when there's no new user
+      const { user, isUsername } = owner as NonNullable<typeof owner>
+
       response = await this._loginResponse(
-        await this._approveLogin(user, 'emailLink'),
+        await this._approveLogin(user, 'emailLink', isUsername),
       )
     }
 
@@ -1595,7 +1617,9 @@ export class DbAuthHandler<
     ] as EmailLinkModel
   }
 
-  async _findUserByEmail(email: string) {
+  // `isUsername` is `false` for another address than the one the user has as their
+  // username
+  async _findEmailOwner(email: string) {
     // Not all databases ignore case. New users get their address in lower case, so
     // that finds the ones who type it differently when they log in
     for (const username of new Set([email, lowerCaseEmail(email)])) {
@@ -1606,12 +1630,20 @@ export class DbAuthHandler<
         ),
       })
 
-      if (isSameEmailAddress(user?.[this.options.authFields.username], email)) {
-        return user
+      const savedEmail = user?.[this.options.authFields.username]
+
+      if (isSameEmailAddress(savedEmail, email)) {
+        return { user, email: savedEmail, isUsername: true }
       }
     }
 
-    return null
+    const { findUser } = this.options.emailLink as EmailLinkFlowOptions
+    const owner = await findUser?.({ email: lowerCaseEmail(email) })
+
+    // The app's database can find an address that only looks the same
+    return owner && isSameEmailAddress(owner.email, email)
+      ? { ...owner, isUsername: false }
+      : null
   }
 
   // Returns what `signup.handler()` needs. Throws if the user can't sign up

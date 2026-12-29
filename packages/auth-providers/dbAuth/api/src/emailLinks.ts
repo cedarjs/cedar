@@ -57,7 +57,7 @@ export function lowerCaseEmail(email: string) {
  * treat letters like `é` and `e` as the same, but those are different addresses,
  * which can belong to different people
  */
-export function isSameEmailAddress(a: unknown, b: string): boolean {
+export function isSameEmailAddress(a: unknown, b: string): a is string {
   return typeof a === 'string' && lowerCaseEmail(a) === lowerCaseEmail(b)
 }
 

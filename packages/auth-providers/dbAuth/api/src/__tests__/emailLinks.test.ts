@@ -221,6 +221,10 @@ const useLink = (emailLinkToken: unknown, attributes: Row = {}) => {
   return send({ method: 'emailLinkLogin', emailLinkToken, ...attributes })
 }
 
+const requestWith = (cookie: string) => {
+  return new Request('http://localhost:8910', { headers: { cookie } })
+}
+
 const loggedOut = expect.not.stringContaining('session=')
 
 describe('sendEmailLink', () => {
@@ -664,11 +668,53 @@ describe('emailLinkLogin', () => {
   })
 })
 
-describe('confirming who the user is', () => {
-  const requestWith = (cookie: string) => {
-    return new Request('http://localhost:8910', { headers: { cookie } })
-  }
+describe('emailLink.findUser', () => {
+  beforeEach(async () => {
+    const user = await addUser({ backupEmail: 'ada@backup.example' })
 
+    // Finds `adá@backup.example` too, like MySQL does by default
+    emailLink.findUser = vi.fn(async ({ email }) => {
+      return collate(email) === collate(user.backupEmail)
+        ? { user, email: user.backupEmail }
+        : null
+    })
+  })
+
+  it('logs in the user that the address belongs to', async () => {
+    const token = await getLink('Ada@Backup.example')
+    expect(emails).toEqual([{ email: 'ada@backup.example', token }])
+
+    const { body, cookie } = await useLink(token)
+    expect(body).toMatchObject({ email: 'ada@example.com' })
+    expect(isIdentityConfirmed(requestWith(cookie), 'session')).toBe(true)
+    // The link wasn't sent to the address in `authFields.username`
+    expect(options.login.handler).toHaveBeenCalledWith(expect.anything(), {
+      emailConfirmed: false,
+    })
+  })
+
+  it('is not used for usernames, or for addresses that only look the same', async () => {
+    await getLink('ada@example.com')
+    expect(emailLink.findUser).not.toHaveBeenCalled()
+
+    const token = await getLink('adá@backup.example')
+    const { body } = await send({
+      method: 'validateEmailLink',
+      emailLinkToken: token,
+    })
+    expect(body).toEqual({ email: 'adá@backup.example', isNewUser: true })
+  })
+
+  it('has to find the user when the link is used too', async () => {
+    const token = await getLink('ada@backup.example')
+    emailLink.findUser = () => null
+    signup.enabled = false
+
+    expect((await useLink(token)).cookie).toEqual(loggedOut)
+  })
+})
+
+describe('confirming who the user is', () => {
   it.each([true, false])(
     'is done by using a link (existing user: %s)',
     async (isExistingUser) => {
@@ -700,6 +746,9 @@ describe('confirming who the user is', () => {
       pending.cookie,
     )
     expect(isIdentityConfirmed(requestWith(cookie), 'session')).toBe(true)
+    expect(options.login.handler).toHaveBeenCalledWith(expect.anything(), {
+      emailConfirmed: true,
+    })
   })
 
   it('is only for the new session', async () => {
