@@ -27,7 +27,7 @@ export const createUserModelTask = {
 
     addModels(`
 model User {
-  id                  String    @id @default(uuid())
+  id                  String    @id @default(uuid(7))
   email               String    @unique
   hashedPassword      String
   salt                String
@@ -65,7 +65,7 @@ export const notes = [
   'passkeys:',
   '',
   '  model User {',
-  '    id                  String  @id @default(uuid())',
+  '    id                  String  @id @default(uuid(7))',
   '    email               String  @unique',
   '    hashedPassword      String',
   '    salt                String',

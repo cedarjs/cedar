@@ -231,7 +231,7 @@ describe('setupData createUserModelTask', () => {
 
     const schema = memfs.readFileSync(dbSchemaPath, 'utf-8')
     expect(schema).toMatch(
-      /^model User {$.*id\s+String\s+@id\s+@default\(uuid\(\)\)/ms,
+      /^model User {$.*id\s+String\s+@id\s+@default\(uuid\(7\)\)/ms,
     )
     expect(schema).toMatch(/^model User {$.*hashedPassword\s+String/ms)
   })

@@ -34,7 +34,7 @@ If you followed the tutorial you'll have a `User` model. Here's is what it looks
 
 ```jsx {4-6}
 model User {
-  id                  String    @id @default(uuid())
+  id                  String    @id @default(uuid(7))
   name                String?
   email               String    @unique
   loginToken          String

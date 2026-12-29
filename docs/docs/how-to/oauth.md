@@ -31,7 +31,7 @@ Setup prints the exact model to add — it looks like this:
 
 ```prisma title="api/db/schema.prisma"
 model OAuth {
-  id               String   @id @default(uuid())
+  id               String   @id @default(uuid(7))
   provider         String
   providerUserId   String
   providerUsername String?
@@ -50,7 +50,7 @@ Add the inverse relation and make the password fields optional on `User`:
 
 ```prisma title="api/db/schema.prisma"
 model User {
-  id                  String    @id @default(uuid())
+  id                  String    @id @default(uuid(7))
   email               String    @unique
   // highlight-start
   hashedPassword      String?

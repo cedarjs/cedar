@@ -22,7 +22,7 @@ generator client {
 }
 
 model User {
-  id    String @id @default(uuid())
+  id    String @id @default(uuid(7))
   email String @unique
 }
 
@@ -68,7 +68,7 @@ describe('hasIntegerUserId', () => {
 
       model User {
         // id Int @id
-        id     String @id @default(uuid())
+        id     String @id @default(uuid(7))
         idCard Int
         age    Int
       }
@@ -116,7 +116,7 @@ describe('editSchema', () => {
     'throws CEDAR_TENANCY_ERR_INTEGER_USER_ID for an Int User.id when force is %s',
     (force) => {
       const schema = BASE_SCHEMA.replace(
-        'id    String @id @default(uuid())',
+        'id    String @id @default(uuid(7))',
         'id    Int    @id @default(autoincrement())',
       )
 
@@ -245,10 +245,29 @@ describe('editSchema after prisma format', () => {
   })
 })
 
+describe('editSchema with other string id defaults', () => {
+  it.each(['cuid()', 'cuid(2)', 'uuid()'])(
+    'recognizes its own models with %s ids',
+    (idFunction) => {
+      const { schema: once } = editSchema(BASE_SCHEMA, { force: false })
+      const schema = once.replaceAll('uuid(7)', idFunction)
+
+      expect(schema).toContain(`@default(${idFunction})`)
+
+      for (const force of [false, true]) {
+        expect(editSchema(schema, { force })).toEqual({
+          schema,
+          outcome: 'added',
+        })
+      }
+    },
+  )
+})
+
 describe('requiredUserFields', () => {
   const schema = dedent`
     model User {
-      id             String    @id @default(uuid())
+      id             String    @id @default(uuid(7))
       email          String    @unique
       hashedPassword String
       salt           String

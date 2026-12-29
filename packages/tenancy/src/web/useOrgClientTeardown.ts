@@ -39,7 +39,7 @@ export function getUserId(currentUser: unknown): string | undefined {
     throw new Error(
       `Tenancy needs string user ids, but \`currentUser.id\` is a ${typeof currentUser.id}. ` +
         'If `User.id` is an `Int` in your Prisma schema, change it to ' +
-        '`String @id @default(uuid())`, and the fields that relate to it to ' +
+        '`String @id @default(uuid(7))`, and the fields that relate to it to ' +
         '`String`. If it already is a `String`, return it unchanged from ' +
         '`getCurrentUser` in `api/src/lib/auth`. See ' +
         'https://cedarjs.com/docs/tenancy#string-user-ids',

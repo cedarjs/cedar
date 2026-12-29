@@ -8,7 +8,7 @@ generator client {
 }
 
 model Upload {
-  id             String   @id @default(cuid())
+  id             String   @id @default(uuid(7))
   target         String
   status         String   @default("pending")
   filename       String
@@ -24,7 +24,7 @@ model Upload {
 }
 
 model DerivedFile {
-  id        String   @id @default(cuid())
+  id        String   @id @default(uuid(7))
   source    String
   variant   String
   uploadId  String?

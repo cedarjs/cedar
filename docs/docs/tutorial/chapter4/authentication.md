@@ -167,7 +167,7 @@ model Contact {
 
 // highlight-start
 model User {
-  id                  String    @id @default(uuid())
+  id                  String    @id @default(uuid(7))
   name                String?
   email               String    @unique
   hashedPassword      String
@@ -190,7 +190,7 @@ model UserSession {
 // highlight-end
 ```
 
-Notice that a user's `id` is a `String` with a random `uuid()`, not an `Int` that counts up like the ones on `Post` and `Contact`. Nobody can guess another user's id, or tell from their own how many users we have.
+Notice that a user's `id` is a `String` with a `uuid(7)`, not an `Int` that counts up like the ones on `Post` and `Contact`. Nobody can guess another user's id, or tell from their own how many users we have.
 
 This gives us a user with a name and email, as well as four fields that dbAuth will control:
 

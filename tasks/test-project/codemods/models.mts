@@ -16,7 +16,7 @@ export const contact = `model Contact {
 }`
 
 export const user = `model User {
-  id                  String    @id @default(uuid())
+  id                  String    @id @default(uuid(7))
   email               String    @unique
   hashedPassword      String
   fullName            String
@@ -40,7 +40,7 @@ export const userSession = `model UserSession {
 }`
 
 export const produce = `model Produce {
-  id                 String   @id @default(cuid())
+  id                 String   @id @default(uuid(7))
   name               String   @unique
   quantity           Int
   price              Int
@@ -59,7 +59,7 @@ export const produce = `model Produce {
 }`
 
 export const stall = `model Stall {
-  id          String    @id @default(cuid())
+  id          String    @id @default(uuid(7))
   name        String
   stallNumber String    @unique
   produce     Produce[]

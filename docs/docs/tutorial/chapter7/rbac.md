@@ -12,7 +12,7 @@ We've got a User model so let's add a `roles` property to that:
 
 ```javascript title="api/db/schema.prisma"
 model User {
-  id                  String @id @default(uuid())
+  id                  String @id @default(uuid(7))
   name                String?
   email               String @unique
   hashedPassword      String
@@ -25,7 +25,7 @@ model User {
 }
 ```
 
-If the `id` of your `User` model is an `Int` (for example because you started from the [Cedar Tutorial repo](https://github.com/cedarjs/cedar-tutorial)), change it to `String @id @default(uuid())` as above, so that the ids of new users can't be guessed or counted. If you have a `UserSession` model, change its `userId` to a `String` too. Once the migration below has been applied, log in again, since your current session holds the numeric id.
+If the `id` of your `User` model is an `Int` (for example because you started from the [Cedar Tutorial repo](https://github.com/cedarjs/cedar-tutorial)), change it to `String @id @default(uuid(7))` as above, so that the ids of new users can't be guessed or counted. If you have a `UserSession` model, change its `userId` to a `String` too. Once the migration below has been applied, log in again, since your current session holds the numeric id.
 
 Next we'll (try) to migrate the database:
 
@@ -45,7 +45,7 @@ For now let's have two roles, `admin` and `moderator`. `admin` can create/edit/d
 
 ```javascript title="api/db/schema.prisma"
 model User {
-  id                  String @id @default(uuid())
+  id                  String @id @default(uuid(7))
   name                String?
   email               String @unique
   hashedPassword      String

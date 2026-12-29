@@ -8,7 +8,7 @@ generator client {
 }
 
 model User {
-  id          String       @id @default(cuid())
+  id          String       @id @default(uuid(7))
   email       String       @unique
   memberships Membership[]
 }
@@ -21,7 +21,7 @@ model User {
 // `parseListFieldsFromSchema.test.ts` and the "still scopes...after a
 // braced default/comment" tests in `prismaExtension.include.test.ts`).
 model Organization {
-  id          String       @id @default(cuid())
+  id          String       @id @default(uuid(7))
   config      String       @default("{}")
   name        String
   slug        String       @unique // e.g. "acme", never "{acme}"
@@ -32,7 +32,7 @@ model Organization {
 }
 
 model Membership {
-  id              String       @id @default(cuid())
+  id              String       @id @default(uuid(7))
   role            String
   // Null while the membership is a pending invitation.
   userId          String?
@@ -53,7 +53,7 @@ model Membership {
 }
 
 model Project {
-  id             String           @id @default(cuid())
+  id             String           @id @default(uuid(7))
   organizationId String
   name           String
   organization   Organization     @relation(fields: [organizationId], references: [id])
@@ -75,7 +75,7 @@ model Project {
 // under the naming heuristic, since only a to-one relation to a
 // *tenant-owned* model can get a `where` wrongly merged into its include.
 model Document {
-  id                 String      @id @default(cuid())
+  id                 String      @id @default(uuid(7))
   organizationId     String
   title              String
   ownerMembershipId  String?
@@ -89,7 +89,7 @@ model Document {
 // The foreign-key-owning side of the `Project.settings` one-to-one
 // relation above.
 model ProjectSettings {
-  id             String  @id @default(cuid())
+  id             String  @id @default(uuid(7))
   organizationId String
   projectId      String  @unique
   project        Project @relation(fields: [projectId], references: [id])
@@ -99,7 +99,7 @@ model ProjectSettings {
 }
 
 model Task {
-  id             String      @id @default(cuid())
+  id             String      @id @default(uuid(7))
   organizationId String
   title          String
   projectId      String
@@ -111,7 +111,7 @@ model Task {
 }
 
 model Tag {
-  id       String    @id @default(cuid())
+  id       String    @id @default(uuid(7))
   name     String
   projects Project[]
 }
