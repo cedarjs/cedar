@@ -5,6 +5,7 @@ import path from 'node:path'
 import Enquirer from 'enquirer'
 import { vol } from 'memfs'
 import { vi, describe, it, expect, afterEach, beforeEach } from 'vitest'
+import yargs from 'yargs/yargs'
 
 // Capture __dirname during hoisted mock setup phase
 const testDir = vi.hoisted(() => import.meta.dirname)
@@ -19,6 +20,7 @@ vi.mock('execa')
 import '../../../../lib/test'
 
 import { getPaths } from '../../../../lib/index.js'
+import { builder } from '../dbAuth.js'
 import * as dbAuth from '../dbAuthHandler.js'
 
 const actualFs = await vi.importActual<typeof NodeFs>('node:fs')
@@ -72,6 +74,24 @@ mockFiles[getPaths().web.app] = actualFs
     ),
   )
   .toString()
+
+describe('the option for passkeys', () => {
+  it.each([
+    ['--passkeys', true],
+    ['--webauthn', true],
+    ['-w', true],
+    ['--no-passkeys', false],
+    ['--no-webauthn', false],
+  ])('can be written as %s', (option, webauthn) => {
+    expect(
+      builder(yargs([option]))
+        .strict()
+        .parseSync(),
+    ).toMatchObject({
+      webauthn,
+    })
+  })
+})
 
 describe('dbAuth', () => {
   beforeEach(() => {
@@ -695,7 +715,7 @@ describe('dbAuth', () => {
 
       const customEnquirer = new Enquirer({ show: false })
       customEnquirer.on('prompt', (prompt) => {
-        if (prompt.state.message.includes('Enable WebAuthn')) {
+        if (prompt.state.message.includes('with passkeys')) {
           correctPrompt = true
         }
         prompt.submit()
@@ -724,7 +744,7 @@ describe('dbAuth', () => {
 
       const customEnquirer = new Enquirer()
       customEnquirer.on('prompt', (prompt) => {
-        if (prompt.state.message.includes('Enable WebAuthn')) {
+        if (prompt.state.message.includes('with passkeys')) {
           prompt.on('run', () => {
             return prompt.keypress('y')
           })
@@ -753,7 +773,7 @@ describe('dbAuth', () => {
 
       const customEnquirer = new Enquirer({ show: false })
       customEnquirer.on('prompt', (prompt) => {
-        if (prompt.state.message.includes('Enable WebAuthn')) {
+        if (prompt.state.message.includes('with passkeys')) {
           correctPrompt = true
         }
         prompt.submit()
@@ -1215,7 +1235,7 @@ describe('dbAuth', () => {
     it('produces the correct files with custom username and password set via prompt and with webauthn enabled via prompt', async () => {
       const customEnquirer = new Enquirer()
       customEnquirer.on('prompt', (prompt) => {
-        if (prompt.state.message.includes('Enable WebAuthn')) {
+        if (prompt.state.message.includes('with passkeys')) {
           prompt.on('run', () => {
             return prompt.keypress('y')
           })

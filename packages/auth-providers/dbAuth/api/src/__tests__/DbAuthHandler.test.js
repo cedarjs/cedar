@@ -256,9 +256,9 @@ describe('dbAuth', () => {
           usernameTaken: 'Username `${username}` already in use',
         },
       },
-      webAuthn: {
+      passkeys: {
         enabled: true,
-        name: 'Webauthn Test',
+        name: 'Passkey Test',
         domain: 'localhost',
         origin: 'http://localhost:8910',
         type: 'platform',
@@ -3243,25 +3243,25 @@ describe('dbAuth', () => {
   })
 
   describe('webAuthnAuthenticate', () => {
-    it('throws an error if WebAuthn options are not defined', async () => {
+    it('throws an error if the passkeys options are not defined', async () => {
       event = {
         headers: {},
       }
-      options.webAuthn = undefined
+      options.passkeys = undefined
 
       try {
         const _dbAuth = new DbAuthHandler(event, context, options)
       } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.NoWebAuthnConfigError)
+        expect(e).toBeInstanceOf(dbAuthError.NoPasskeysConfigError)
       }
       expect.assertions(1)
     })
 
-    it('throws an error if WebAuthn is disabled', async () => {
+    it('throws an error if passkeys are disabled', async () => {
       event = {
         headers: {},
       }
-      options.webAuthn.enabled = false
+      options.passkeys.enabled = false
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
@@ -3312,11 +3312,11 @@ describe('dbAuth', () => {
   })
 
   describe('webAuthnAuthOptions', () => {
-    it('throws an error if WebAuthn is disabled', async () => {
+    it('throws an error if passkeys are disabled', async () => {
       event = {
         headers: {},
       }
-      options.webAuthn.enabled = false
+      options.passkeys.enabled = false
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
@@ -3349,11 +3349,11 @@ describe('dbAuth', () => {
       expect.assertions(1)
     })
 
-    it('throws an error if WebAuthn is disabled', async () => {
+    it('throws an error if passkeys are disabled', async () => {
       event = {
         headers: {},
       }
-      options.webAuthn.enabled = false
+      options.passkeys.enabled = false
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
 
@@ -3365,7 +3365,7 @@ describe('dbAuth', () => {
       expect.assertions(1)
     })
 
-    it('returns options needed for webAuthn registration', async () => {
+    it('returns options needed for passkeys registration', async () => {
       const user = await createDbUser()
       event = {
         headers: {
@@ -3381,16 +3381,16 @@ describe('dbAuth', () => {
 
       expect(regOptions.attestation).toEqual('none')
       expect(regOptions.authenticatorSelection.authenticatorAttachment).toEqual(
-        options.webAuthn.type,
+        options.passkeys.type,
       )
       expect(regOptions.authenticatorSelection.residentKey).toEqual('required')
       expect(regOptions.authenticatorSelection.userVerification).toEqual(
         'required',
       )
       expect(regOptions.excludeCredentials).toEqual([])
-      expect(regOptions.rp.name).toEqual(options.webAuthn.name)
-      expect(regOptions.rp.id).toEqual(options.webAuthn.domain)
-      expect(regOptions.timeout).toEqual(options.webAuthn.timeout)
+      expect(regOptions.rp.name).toEqual(options.passkeys.name)
+      expect(regOptions.rp.id).toEqual(options.passkeys.domain)
+      expect(regOptions.timeout).toEqual(options.passkeys.timeout)
       expect(regOptions.user.id).toEqual(
         Buffer.from(String(user.id)).toString('base64url'),
       )
@@ -3407,7 +3407,7 @@ describe('dbAuth', () => {
           ),
         },
       }
-      options.webAuthn.timeout = null
+      options.passkeys.timeout = null
       const dbAuth = new DbAuthHandler(event, context, options)
       await dbAuth.init()
       const response = await dbAuth.webAuthnRegOptions()
@@ -3499,22 +3499,22 @@ describe('dbAuth', () => {
   })
 
   describe('_validateOptions', () => {
-    it('throws an error if credentialModelAccessor is defined but not webAuthn options', () => {
-      delete options.webAuthn
+    it('throws an error if credentialModelAccessor is defined but not passkeys options', () => {
+      delete options.passkeys
       try {
         const _instance = new DbAuthHandler({ headers: {} }, context, options)
       } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.NoWebAuthnConfigError)
+        expect(e).toBeInstanceOf(dbAuthError.NoPasskeysConfigError)
       }
       expect.assertions(1)
     })
 
-    it('throws an error if credentialModelAccessor is undefined but webAuthn options exist', () => {
+    it('throws an error if credentialModelAccessor is undefined but passkeys options exist', () => {
       delete options.credentialModelAccessor
       try {
         const _instance = new DbAuthHandler({ headers: {} }, context, options)
       } catch (e) {
-        expect(e).toBeInstanceOf(dbAuthError.NoWebAuthnConfigError)
+        expect(e).toBeInstanceOf(dbAuthError.NoPasskeysConfigError)
       }
       expect.assertions(1)
     })

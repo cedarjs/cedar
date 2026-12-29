@@ -21,10 +21,10 @@
         "default": "./dist/emailLink.js"
       }
     },
-    "./webAuthn": {
+    "./passkeys": {
       "default": {
-        "types": "./dist/webAuthn.d.ts",
-        "default": "./dist/webAuthn.js"
+        "types": "./dist/passkeys.d.ts",
+        "default": "./dist/passkeys.js"
       }
     },
     "./oauth": {

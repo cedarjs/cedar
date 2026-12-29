@@ -614,27 +614,27 @@ Generate log in, sign up, forgot password, password reset, change password, devi
 yarn cedar generate dbAuth
 ```
 
-| Arguments & Options | Description                                                                                                                                 |
-| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--username-label`  | The label to give the username field on the auth forms, e.g. "Email". Defaults to "Username". If not specified you will be prompted         |
-| `--password-label`  | The label to give the password field on the auth forms, e.g. "Secret". Defaults to "Password". If not specified you will be prompted        |
-| `--webAuthn`        | Whether or not to add webAuthn support to the log in and sign up pages, and generate a Passkeys page. If not specified you will be prompted |
-| `--skip-change`     | Skip generating the Change Password page                                                                                                    |
-| `--skip-devices`    | Skip generating the Devices page. It's only generated if your app saves sessions                                                            |
-| `--skip-email-link` | Skip generating the Email Link page. It's only generated if your app uses email links                                                       |
-| `--skip-forgot`     | Skip generating the Forgot Password page                                                                                                    |
-| `--skip-login`      | Skip generating the log in page                                                                                                             |
-| `--skip-passkeys`   | Skip generating the Passkeys page. It's only generated with webAuthn support                                                                |
-| `--skip-reset`      | Skip generating the Reset Password page                                                                                                     |
-| `--skip-signup`     | Skip generating the sign up page                                                                                                            |
-| `--rollback`        | Rollback changes if an error occurs [default: true]                                                                                         |
+| Arguments & Options | Description                                                                                                                                                     |
+| ------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--username-label`  | The label to give the username field on the auth forms, e.g. "Email". Defaults to "Username". If not specified you will be prompted                             |
+| `--password-label`  | The label to give the password field on the auth forms, e.g. "Secret". Defaults to "Password". If not specified you will be prompted                            |
+| `--passkeys, -w`    | Whether or not to add passkeys to the log in and sign up pages, and generate a Passkeys page. If not specified you will be prompted. `--webauthn` does the same |
+| `--skip-change`     | Skip generating the Change Password page                                                                                                                        |
+| `--skip-devices`    | Skip generating the Devices page. It's only generated if your app saves sessions                                                                                |
+| `--skip-email-link` | Skip generating the Email Link page. It's only generated if your app uses email links                                                                           |
+| `--skip-forgot`     | Skip generating the Forgot Password page                                                                                                                        |
+| `--skip-login`      | Skip generating the log in page                                                                                                                                 |
+| `--skip-passkeys`   | Skip generating the Passkeys page. It's only generated if your app uses passkeys                                                                                |
+| `--skip-reset`      | Skip generating the Reset Password page                                                                                                                         |
+| `--skip-signup`     | Skip generating the sign up page                                                                                                                                |
+| `--rollback`        | Rollback changes if an error occurs [default: true]                                                                                                             |
 
 If you don't want to create your own log in, sign up, forgot password, password
 reset and change password pages from scratch you can use this generator. The
 pages will be available at /login, /signup, /forgot-password, /reset-password
 and /change-password. If your app
 [saves sessions](./auth/dbauth.md#ending-sessions) there's also a page at /devices,
-where logged in users log out their other devices. With webAuthn support there's one
+where logged in users log out their other devices. With passkeys there's one
 at /passkeys, where they manage their passkeys. If your app uses
 [email links](./auth/dbauth.md#email-links), the page that they go to is at /email-link,
 and the log in and sign up pages can send them. Check the post-install
@@ -1140,7 +1140,7 @@ export default PostsScaffoldLayout
 </TabItem>
 </Tabs>
 
-Like [generate sdl](#generate-sdl), the scaffold generator never includes dbAuth's sensitive fields (`hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `webAuthnChallenge`, `webAuthnUserHandle`) in the generated SDL, forms, cells or display pages. As with `generate sdl`, `salt` is only excluded when the model has at least one of the other auth fields too — a standalone `salt` field is kept.
+Like [generate sdl](#generate-sdl), the scaffold generator never includes dbAuth's sensitive fields (`hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `passkeyChallenge`, `passkeyUserHandle`) in the generated SDL, forms, cells or display pages. As with `generate sdl`, `salt` is only excluded when the model has at least one of the other auth fields too — a standalone `salt` field is kept.
 
 Also like `generate sdl`, if the model has relations to models that don't have
 SDL files of their own yet, read-only stub SDLs (and services) are generated for
@@ -1360,7 +1360,7 @@ The sdl will inspect your `schema.prisma` and will do its best with relations. S
 
 If the model has relations to models that don't have SDL files of their own yet, read-only stub SDLs (and services) are generated for those models too — without them, GraphQL type generation would fail with an `Unknown type` error. Replace a stub by running `generate sdl` for that model; unedited stubs are overwritten without needing `--force`. See [Troubleshooting Generators](./schema-relations#troubleshooting-generators) for details.
 
-Fields that Cedar's [dbAuth](auth/dbauth.md) setup uses for authentication (`hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `webAuthnChallenge` and `webAuthnUserHandle`) are never included in the generated SDL — they should not be queryable or settable through your GraphQL API. (Since `salt` is a generic word that can be totally benign on other models, it's only excluded when the model has at least one of the other auth fields too.) The generator prints a note naming any fields it excluded. If you really do want one of them exposed, add it to the generated SDL file manually.
+Fields that Cedar's [dbAuth](auth/dbauth.md) setup uses for authentication (`hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `passkeyChallenge` and `passkeyUserHandle`) are never included in the generated SDL — they should not be queryable or settable through your GraphQL API. (Since `salt` is a generic word that can be totally benign on other models, it's only excluded when the model has at least one of the other auth fields too.) The generator prints a note naming any fields it excluded. If you really do want one of them exposed, add it to the generated SDL file manually.
 
 | Arguments & Options  | Description                                                                                                                                                                                            |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1963,7 +1963,7 @@ yarn cedar setup auth <provider>
 
 | Options                   | Description                                                                                                                                                      |
 | :------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--webauthn, -w`          | Include [WebAuthn](auth/dbauth.md#webauthn) support (TouchID/FaceID)                                                                                             |
+| `--passkeys, -w`          | Let users log in with [passkeys](auth/dbauth.md#passkeys) (TouchID/FaceID). `--webauthn` does the same                                                           |
 | `--oauth, -o`             | Include [OAuth](auth/dbauth.md#oauth) support for the given comma-separated providers. Choices are `google` and `github`. Without this option OAuth isn't set up |
 | `--email-links`           | Let users log in and sign up with a link that you send by [email](auth/dbauth.md#email-links)                                                                    |
 | `--createUserModel, -u`   | Create a `User` database model                                                                                                                                   |

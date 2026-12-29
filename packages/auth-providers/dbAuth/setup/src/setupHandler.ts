@@ -173,16 +173,17 @@ export async function handler({
 
 /**
  * Prompt the user (unless already specified on the command line) if they want
- * to enable WebAuthn support
+ * passkeys
  */
 async function shouldIncludeWebAuthn(webauthn: boolean | null) {
   if (webauthn === null) {
-    requireTTYOrExit('--webauthn or --webauthn=false')
+    requireTTYOrExit('--passkeys or --passkeys=false')
 
     const webAuthnResponse = await prompts({
       type: 'confirm',
       name: 'answer',
-      message: `Enable WebAuthn support (TouchID/FaceID)? See https://cedarjs.com/docs/auth/dbAuth#webAuthn`,
+      message:
+        'Let users log in with passkeys (TouchID/FaceID)? See https://cedarjs.com/docs/auth/dbauth#passkeys',
       initial: false,
     })
 

@@ -673,7 +673,7 @@ describe('dbAuthMiddleware', () => {
             passwords: disabled,
             login: { handler: (user) => user, expires: 60 },
             signup: disabled,
-            webAuthn: {
+            passkeys: {
               enabled: true,
               expires: 60,
               name: 'Test',

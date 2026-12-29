@@ -74,6 +74,20 @@ describe('setup auth dbAuth', () => {
     },
   )
 
+  it.each([
+    ['--passkeys', true],
+    ['--webauthn', true],
+    ['-w', true],
+    ['--no-passkeys', false],
+    ['--no-webauthn', false],
+  ])('passes %s to the setup handler', async (option, webauthn) => {
+    await run(option)
+
+    expect(setupHandler).toHaveBeenCalledWith(
+      expect.objectContaining({ webauthn }),
+    )
+  })
+
   it('passes `null` for the options that are left out', async () => {
     await run()
 

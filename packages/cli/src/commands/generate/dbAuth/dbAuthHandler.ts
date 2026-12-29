@@ -495,13 +495,13 @@ const tasks = ({
         },
       },
       {
-        title: 'Querying WebAuthn addition...',
+        title: 'Querying passkeys addition...',
         task: async (ctx, task) => {
           if (webauthn != null) {
-            // We enter here if the user passed the `--webauthn` flag. The flag
+            // We enter here if the user passed the `--passkeys` flag. The flag
             // always takes precedence.
             task.skip(
-              `Querying WebAuthn addition: argument webauthn passed, WebAuthn${
+              `Querying passkeys addition: argument passkeys passed, passkeys${
                 webauthn ? '' : ' not'
               } included`,
             )
@@ -513,14 +513,14 @@ const tasks = ({
               webauthn = true
 
               task.skip(
-                'Querying WebAuthn addition: WebAuthn setup detected - ' +
+                'Querying passkeys addition: passkeys setup detected - ' +
                   'support will be included in pages',
               )
             } else {
               webauthn = false
 
               task.skip(
-                'Querying WebAuthn addition: No WebAuthn setup detected - ' +
+                'Querying passkeys addition: No passkeys setup detected - ' +
                   'support will not be included in pages',
               )
             }
@@ -534,8 +534,8 @@ const tasks = ({
               type: 'confirm',
               name: 'answer',
               message:
-                'Enable WebAuthn support (TouchID/FaceID) on LoginPage? See ' +
-                'https://cedarjs.com/docs/auth/dbAuth#webAuthn',
+                'Let users log in with passkeys (TouchID/FaceID)? See ' +
+                'https://cedarjs.com/docs/auth/dbauth#passkeys',
               default: false,
             },
             { enquirer: ctx.enquirer },
@@ -543,7 +543,7 @@ const tasks = ({
 
           webauthn = response
 
-          task.title = `Querying WebAuthn addition: WebAuthn addition${
+          task.title = `Querying passkeys addition: passkeys${
             webauthn ? '' : ' not'
           } included`
         },

@@ -37,7 +37,7 @@ export const builder = (yargs: Argv) => {
     })
     .option('skip-passkeys', {
       description:
-        'Skip generating the Passkeys page, which is only generated with WebAuthn support',
+        'Skip generating the Passkeys page, which is only generated if your app uses passkeys',
       type: 'boolean',
       default: false,
     })
@@ -51,10 +51,10 @@ export const builder = (yargs: Argv) => {
       type: 'boolean',
       default: false,
     })
-    .option('webauthn', {
-      alias: 'w',
+    .option('passkeys', {
+      alias: ['webauthn', 'w'],
       default: null,
-      description: 'Include WebAuthn support (TouchID/FaceID)',
+      description: 'Let users log in with passkeys (TouchID/FaceID)',
       type: 'boolean',
     })
     .option('username-label', {

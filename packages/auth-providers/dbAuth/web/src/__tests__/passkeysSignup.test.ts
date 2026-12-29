@@ -2,7 +2,7 @@ import { startRegistration } from '@simplewebauthn/browser'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createDbAuthClient } from '../dbAuth.js'
-import WebAuthnClient from '../webAuthn.js'
+import PasskeyClient from '../passkeys.js'
 
 vi.mock('@simplewebauthn/browser', () => ({ startRegistration: vi.fn() }))
 
@@ -47,20 +47,20 @@ afterEach(() => {
 
 const createClient = () => {
   return createDbAuthClient({
-    webAuthn: new WebAuthnClient(),
+    passkeys: new PasskeyClient(),
     dbAuthUrl: AUTH_URL,
     middleware: false,
   })
 }
 
-describe('signUp({ webAuthn: true })', () => {
+describe('signUp({ passkey: true })', () => {
   it('creates a passkey and then the user', async () => {
     respondWith([200, OPTIONS], [201, { id: 7 }])
 
     const response = await createClient().signup({
       username: 'ada',
       name: 'Ada',
-      webAuthn: true,
+      passkey: true,
     })
 
     expect(response).toEqual({ id: 7 })
@@ -90,7 +90,7 @@ describe('signUp({ webAuthn: true })', () => {
     respondWith([200, OPTIONS], [201, { message: 'Verify your email' }])
 
     expect(
-      await createClient().signup({ username: 'ada', webAuthn: true }),
+      await createClient().signup({ username: 'ada', passkey: true }),
     ).toEqual({ message: 'Verify your email' })
   })
 
@@ -98,7 +98,7 @@ describe('signUp({ webAuthn: true })', () => {
     respondWith([400, { error: 'Taken' }])
 
     expect(
-      await createClient().signup({ username: 'ada', webAuthn: true }),
+      await createClient().signup({ username: 'ada', passkey: true }),
     ).toEqual({ error: 'Taken', errorCode: 'failed' })
     expect(startRegistration).not.toHaveBeenCalled()
   })
@@ -121,7 +121,7 @@ describe('signUp({ webAuthn: true })', () => {
       vi.mocked(startRegistration).mockRejectedValue(browserError)
 
       expect(
-        await createClient().signup({ username: 'ada', webAuthn: true }),
+        await createClient().signup({ username: 'ada', passkey: true }),
       ).toEqual({ error, errorCode })
       expect(mockFetch).toHaveBeenCalledTimes(1)
     },
@@ -131,7 +131,7 @@ describe('signUp({ webAuthn: true })', () => {
     respondWith([200, OPTIONS], [400, { error: 'No more users' }])
 
     expect(
-      await createClient().signup({ username: 'ada', webAuthn: true }),
+      await createClient().signup({ username: 'ada', passkey: true }),
     ).toEqual({ error: 'No more users', errorCode: 'failed' })
   })
 
@@ -141,17 +141,17 @@ describe('signUp({ webAuthn: true })', () => {
     expect(await client.getToken()).toBeNull()
 
     respondWith([200, OPTIONS], [201, { id: 7 }])
-    await client.signup({ username: 'ada', webAuthn: true })
+    await client.signup({ username: 'ada', passkey: true })
 
     mockFetch.mockResolvedValueOnce(new Response('7'))
     expect(await client.getToken()).toBe('7')
   })
 
-  it('throws when there is no WebAuthn client', async () => {
+  it('throws when there is no passkey client', async () => {
     const client = createDbAuthClient({ middleware: false })
 
     await expect(
-      client.signup({ username: 'ada', webAuthn: true }),
+      client.signup({ username: 'ada', passkey: true }),
     ).rejects.toThrow('To sign up with a passkey you have to pass')
   })
 

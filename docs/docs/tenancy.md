@@ -144,7 +144,7 @@ the ones you have. If you add one of them later, add it to the list too:
 | Model            | Used for                                          | In `allExcept`     |
 | ---------------- | ------------------------------------------------- | ------------------ |
 | `UserSession`    | [Ending sessions](auth/dbauth.md#ending-sessions) | `'userSession'`    |
-| `UserCredential` | [Passkeys](auth/dbauth.md#webauthn)               | `'userCredential'` |
+| `UserCredential` | [Passkeys](auth/dbauth.md#passkeys)               | `'userCredential'` |
 | `EmailLink`      | [Email links](auth/dbauth.md#email-links)         | `'emailLink'`      |
 | `OAuth`          | [OAuth logins](auth/dbauth.md#oauth)              | `'oAuth'`          |
 

@@ -21,7 +21,7 @@ import { useAuth } from 'src/auth'
 const WELCOME_MESSAGE = 'Welcome back!'
 <% } %>
 const LoginPage = () => {
-  const { isAuthenticated, <% if (webauthn) { %>client: webAuthn, <% } %>loading<% if (passwords || webauthn) { %>, logIn<% } %> } = useAuth()<% if (passwords && emailLinks) { %>
+  const { isAuthenticated, <% if (webauthn) { %>client: passkeyClient, <% } %>loading<% if (passwords || webauthn) { %>, logIn<% } %> } = useAuth()<% if (passwords && emailLinks) { %>
   const formMethods = useForm<Record<string, string>>()<% } %><% if (emailLinks) { %>
   const [linkPending, setLinkPending] = useState(false)
   const [linkSentTo, setLinkSentTo] = useState<string>()<% } %><% if (webauthn) { %><% if (hasForm) { %>
@@ -42,8 +42,8 @@ const LoginPage = () => {
   }, [])
 <% } %><% if (webauthn) { %>
   useEffect(() => {
-    webAuthn?.isSupported().then(setPasskeysSupported)
-  }, [webAuthn])
+    passkeyClient?.isSupported().then(setPasskeysSupported)
+  }, [passkeyClient])
 <% } %><% if (hasForm && webauthn) { %>
   // offer the user's passkeys in the browser's autofill, and again after a
   // passkey login that failed
@@ -54,7 +54,7 @@ const LoginPage = () => {
 
     const controller = new AbortController()
 
-    logIn({ webAuthn: 'autofill', signal: controller.signal }).then(
+    logIn({ passkey: 'autofill', signal: controller.signal }).then(
       onPasskeyResponse,
       () => {
         // the browser doesn't support this, or it was stopped. The user can
@@ -109,7 +109,7 @@ const LoginPage = () => {
     setPasskeyPending(true)
 
     try {
-      onPasskeyResponse(await logIn({ webAuthn: true }))
+      onPasskeyResponse(await logIn({ passkey: true }))
     } finally {
       setPasskeyPending(false)
     }

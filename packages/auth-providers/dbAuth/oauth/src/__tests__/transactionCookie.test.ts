@@ -109,7 +109,7 @@ describe('the transaction cookie and the passkey login challenge cookie', () => 
         forgotPassword: { enabled: false },
         resetPassword: { enabled: false },
         changePassword: { enabled: false },
-        webAuthn: {
+        passkeys: {
           enabled: true,
           expires: 60,
           name: 'Test',

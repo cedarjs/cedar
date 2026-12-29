@@ -591,7 +591,7 @@ export const handler = createGraphQLHandler({
         const firstLogMessage = vi.mocked(console).log.mock.calls[0][0]
 
         // Included exactly once
-        expect(firstLogMessage.match(/and WebAuthn prompts/g)).toHaveLength(1)
+        expect(firstLogMessage.match(/pages with passkeys/g)).toHaveLength(1)
         expect(
           firstLogMessage.match(/yarn cedar generate dbAuth/g),
         ).toHaveLength(1)

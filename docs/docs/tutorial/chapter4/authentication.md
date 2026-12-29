@@ -129,7 +129,7 @@ Run this setup command to get the internals of dbAuth added to our app:
 yarn cedar setup auth dbAuth
 ```
 
-When prompted to "Enable WebAuthn support", pick no—this is a separate piece of functionality we won't need for the tutorial. Pick no for email links too. They need a way to send emails, which our app doesn't have. You'll see that the process creates several files and includes some post-install instructions for the last couple of customizations you'll need to make. Let's go through them now.
+When asked if you want to let users log in with passkeys, pick no—this is a separate piece of functionality we won't need for the tutorial. Pick no for email links too. They need a way to send emails, which our app doesn't have. You'll see that the process creates several files and includes some post-install instructions for the last couple of customizations you'll need to make. Let's go through them now.
 
 ### Create a User Model
 
@@ -498,7 +498,7 @@ yarn cedar g dbAuth
 
 :::warning
 
-In the dbAuth setup steps you will see the option for "Querying WebAuthn addition..." For now, either press enter to keep the default as 'false' or type 'no'. WebAuthn works, and is great, but we do not want to add it as part of the tutorial.
+In the dbAuth setup steps you will see the option for "Querying passkeys addition..." For now, either press enter to keep the default as 'false' or type 'no'. Passkeys work, and are great, but we do not want to add them as part of the tutorial.
 
 :::
 

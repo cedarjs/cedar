@@ -98,10 +98,10 @@ export async function builder(yargs: Argv) {
       'Set up auth for dbAuth',
       (yargs: Argv) => {
         return standardAuthBuilder(yargs)
-          .option('webauthn', {
-            alias: 'w',
+          .option('passkeys', {
+            alias: ['webauthn', 'w'],
             default: null,
-            description: 'Include WebAuthn support (TouchID/FaceID)',
+            description: 'Let users log in with passkeys (TouchID/FaceID)',
             type: 'boolean',
           })
           .option('oauth', {
@@ -138,8 +138,8 @@ export async function builder(yargs: Argv) {
           command: 'setup auth dbAuth',
           force: args.force,
           verbose: args.verbose,
-          // `--webauthn` defaults to `null`, which isn't a telemetry value
-          webauthn: args.webauthn ?? undefined,
+          // `--passkeys` defaults to `null`, which isn't a telemetry value
+          webauthn: args.passkeys ?? undefined,
           // Only records that OAuth is used. The value is free-form text. It's
           // `null` without the option, and `false` for `--no-oauth`
           oauth: args.oauth ? true : undefined,

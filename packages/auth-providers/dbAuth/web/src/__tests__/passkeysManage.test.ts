@@ -1,7 +1,7 @@
 import { startAuthentication } from '@simplewebauthn/browser'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
-import WebAuthnClient from '../webAuthn.js'
+import PasskeyClient from '../passkeys.js'
 
 vi.mock('@simplewebauthn/browser', () => ({ startAuthentication: vi.fn() }))
 
@@ -16,7 +16,7 @@ const respondWith = (status: number, body: unknown) => {
 }
 
 const createClient = () => {
-  const client = new WebAuthnClient()
+  const client = new PasskeyClient()
   client.setAuthApiUrl(AUTH_URL)
   return client
 }
@@ -165,7 +165,7 @@ describe('confirmIdentity()', () => {
     await expect(
       createClient().confirmIdentity({ password: 'pw' }),
     ).rejects.toMatchObject({
-      name: 'WebAuthnConfirmError',
+      name: 'PasskeyConfirmError',
       message: 'You are not logged in',
       code: 'not_authenticated',
     })
@@ -210,14 +210,14 @@ describe('confirmIdentity()', () => {
     for (const failure of [offline, htmlPage]) {
       failure()
       await expect(createClient().confirmIdentity()).rejects.toMatchObject({
-        name: 'WebAuthnConfirmError',
+        name: 'PasskeyConfirmError',
         code: 'failed',
       })
 
       respondWith(200, OPTIONS)
       failure()
       await expect(createClient().confirmIdentity()).rejects.toMatchObject({
-        name: 'WebAuthnConfirmError',
+        name: 'PasskeyConfirmError',
         code: 'failed',
       })
     }

@@ -73,6 +73,8 @@ export const SENSITIVE_FIELDS = [
   'salt',
   'resetToken',
   'resetTokenExpiresAt',
+  'passkeyChallenge',
+  'passkeyUserHandle',
   'webAuthnChallenge',
   'webAuthnUserHandle',
 ]

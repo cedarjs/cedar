@@ -20,7 +20,7 @@ import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {
-  const { isAuthenticated, <% if (webauthn) { %>client: webAuthn, <% } %>loading<% if (passwords || webauthn) { %>, signUp<% } %> } = useAuth()<% if (emailLinks) { %>
+  const { isAuthenticated, <% if (webauthn) { %>client: passkeyClient, <% } %>loading<% if (passwords || webauthn) { %>, signUp<% } %> } = useAuth()<% if (emailLinks) { %>
   const [linkPending, setLinkPending] = useState(false)
   const [linkSentTo, setLinkSentTo] = useState<string>()<% } %><% if (webauthn) { %><% if (passwords) { %>
   const formMethods = useForm<Record<string, string>>()
@@ -30,8 +30,8 @@ const SignupPage = () => {
   const [passkeyPending, setPasskeyPending] = useState(false)<% } %>
 <% if (webauthn) { %>
   useEffect(() => {
-    webAuthn?.isSupported().then(setPasskeysSupported)
-  }, [webAuthn])
+    passkeyClient?.isSupported().then(setPasskeysSupported)
+  }, [passkeyClient])
 <% } %><% if (hasForm) { %>
   // focus on ${usernameLowerCase} box on page load
   const ${usernameCamelCase}Ref = useRef<HTMLInputElement>(null)
@@ -83,7 +83,7 @@ const SignupPage = () => {
     try {
       const username = data.${usernameCamelCase}
 <% } %>
-      onResponse(await signUp({ username, webAuthn: true }))
+      onResponse(await signUp({ username, passkey: true }))
     } finally {
       setPasskeyPending(false)
     }
