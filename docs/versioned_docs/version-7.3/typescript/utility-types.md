@@ -123,18 +123,20 @@ export const standard = defineScenario<Prisma.PostCreateArgs, 'post', 'one'>({
   post: {
     // 👇 TKey
     one: {
-      // 👇 PrismaCreateType. Notice how we import the type from @prisma/client
+      // 👇 PrismaCreateType. Notice how we import the type from the generated Prisma client
       data: { title: 'String', body: 'String', metadata: { foo: 'bar' } },
     },
   },
 })
 ```
 
-If you have more than one model in a single scenario, you can use unions:
+If you have more than one model in a single scenario, use unions:
 
 ```ts
 defineScenario<Prisma.PostCreateArgs | Prisma.UserCreateArgs, 'post' | 'user'>
 ```
+
+See [Typing Scenarios With Several Models](../testing.md#typing-scenarios-with-several-models) for a complete example.
 
 ### `ScenarioData<TModel, TName, TKeys>`
 
