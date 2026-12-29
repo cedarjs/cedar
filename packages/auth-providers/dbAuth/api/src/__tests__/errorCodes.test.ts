@@ -121,7 +121,7 @@ beforeEach(async () => {
       handler: () => {
         throw prismaError()
       },
-      passwordValidation: (password) => {
+      passwordValidation: async (password) => {
         if (password.trim() === 'weak') {
           throw new PasswordValidationError('Too weak')
         }

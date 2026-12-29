@@ -316,6 +316,8 @@ signup: {
 }
 ```
 
+The function can be async, for example to look up the password in a list of leaked passwords. If the lookup itself fails, any error you don't catch stops the user from setting the password.
+
 For the best user experience you should include the same checks on the client side and avoid the roundtrip to the server altogether if the password is invalid. However, having the checks here makes sure that someone can't submit a user signup programmatically and skirt your password requirements.
 
 ### forgotPassword.enabled
