@@ -41,10 +41,10 @@ in the how-to for the full list of generated and modified files.
 ### String user ids
 
 Tenancy only works with string user ids, such as
-`id String @id @default(uuid())` or `@default(cuid())`. `Membership.userId` is
-a `String` that relates to `User.id`, and the web side keys each organization's
-Apollo client by `currentUser.id`. Ids that count up would also tell people how
-many users you have, and can be guessed.
+`id String @id @default(uuid(7))`. `Membership.userId` is a `String` that
+relates to `User.id`, and the web side keys each organization's Apollo client by
+`currentUser.id`. Ids that count up would also tell people how many users you
+have, and can be guessed.
 
 An integer id is refused rather than worked around: `setup tenancy` stops
 before it changes anything when `User.id` is an `Int` or a `BigInt`, and on the
@@ -54,7 +54,7 @@ integer ids.
 To change an `Int` `User.id` to a string:
 
 1. In `api/db/schema.prisma`, make `User.id` a
-   `String @id @default(uuid())`, and every field that relates to it (such as
+   `String @id @default(uuid(7))`, and every field that relates to it (such as
    `Post.userId`, and dbAuth's `UserCredential.userId`) a `String`.
 2. If you have no users to keep, reset the database with
    `yarn cedar prisma migrate reset`, which deletes all its data, and run

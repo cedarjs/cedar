@@ -4,7 +4,7 @@
  */
 
 export const UPLOAD_MODEL = `model Upload {
-  id             String   @id @default(cuid())
+  id             String   @id @default(uuid(7))
   /// Name of the storage target, as configured in api/src/lib/uploads
   target         String
   /// "pending" | "completed" | "failed"

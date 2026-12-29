@@ -57,11 +57,13 @@ This says that we want a table called `Post` and it should have:
 
 :::info[Integer vs. String IDs]
 
-For the tutorial we're keeping things simple and using an integer for the ID columns of our content. (Users will get string IDs when we add them in [chapter 4](../chapter4/authentication.md#create-a-user-model).) Some apps may want to use a CUID or a UUID, which Prisma supports. In that case you would use `String` for the datatype instead of `Int` and use `cuid()` or `uuid()` instead of `autoincrement()`:
+For the tutorial we're keeping things simple and using an integer for the ID columns of our content. (Users will get string IDs when we add them in [chapter 4](../chapter4/authentication.md#create-a-user-model).) Some apps may want to use a UUID, which Prisma supports. In that case you would use `String` for the datatype instead of `Int` and use `uuid(7)` instead of `autoincrement()`:
 
-`id String @id @default(cuid())`
+`id String @id @default(uuid(7))`
 
-Integers make for nicer URLs like https://cedarblog.com/posts/123 instead of https://cedarblog.com/posts/eebb026c-b661-42fe-93bf-f1a373421a13.
+The `7` is the UUID version. Version 7 UUIDs start with the time they were created, so new rows end up last in the database's index, like they do with `autoincrement()`. Version 4, which is what you get with `uuid()`, is completely random.
+
+Integers make for nicer URLs like https://cedarblog.com/posts/123 instead of https://cedarblog.com/posts/01a2c343-2adb-76ca-a4d9-47e9e275d60a.
 
 Take a look at the [official Prisma documentation](https://www.prisma.io/docs/reference/tools-and-interfaces/prisma-schema/data-model#defining-an-id-field) for more on ID fields.
 

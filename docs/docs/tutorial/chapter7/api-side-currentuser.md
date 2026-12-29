@@ -44,7 +44,7 @@ model Post {
 }
 
 model User {
-  id                  String @id @default(uuid())
+  id                  String @id @default(uuid(7))
   name                String?
   email               String @unique
   hashedPassword      String

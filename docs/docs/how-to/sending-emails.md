@@ -24,7 +24,7 @@ Now, fire up your editor of choice and find the `schema.prisma` file and remove 
 
 ```graphql
 model User {
-  id        String   @id @default(uuid())
+  id        String   @id @default(uuid(7))
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
   email     String   @unique
@@ -33,7 +33,7 @@ model User {
 }
 
 model Audit {
-  id        String   @id @default(uuid())
+  id        String   @id @default(uuid(7))
   createdAt DateTime @default(now())
   updatedAt DateTime @default(now()) @updatedAt
   userId    String

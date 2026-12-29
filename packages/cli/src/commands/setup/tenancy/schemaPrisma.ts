@@ -11,7 +11,7 @@
  */
 
 export const ORGANIZATION_MODEL = `model Organization {
-  id          String       @id @default(cuid())
+  id          String       @id @default(uuid(7))
   name        String
   slug        String       @unique
   createdAt   DateTime     @default(now())
@@ -20,7 +20,7 @@ export const ORGANIZATION_MODEL = `model Organization {
 }`
 
 export const MEMBERSHIP_MODEL = `model Membership {
-  id                  String       @id @default(cuid())
+  id                  String       @id @default(uuid(7))
   role                String
   // Null while the membership is a pending invitation.
   userId              String?
@@ -54,15 +54,23 @@ export const RW_DATA_MIGRATION_MODEL = `model RW_DataMigration {
   finishedAt DateTime
 }`
 
-/** `text` with each run of whitespace as one space */
-const collapseWhitespace = (text: string) => text.replace(/\s+/g, ' ').trim()
+/**
+ * `text` with each run of whitespace as one space, and every `cuid()` and
+ * `uuid()` default as `uuid(7)`
+ */
+const normalize = (text: string) =>
+  text
+    .replace(/@default\([cu]uid\(\d*\)\)/g, '@default(uuid(7))')
+    .replace(/\s+/g, ' ')
+    .trim()
 
 /**
  * True when `schema` contains `model` as this command writes it, however
- * `prisma format` has aligned it since
+ * `prisma format` has aligned it since. Which function generates the ids makes
+ * no difference to tenancy, so a model with `cuid()` ids counts too.
  */
 export function hasCanonicalModel(schema: string, model: string): boolean {
-  return collapseWhitespace(schema).includes(collapseWhitespace(model))
+  return normalize(schema).includes(normalize(model))
 }
 
 /**

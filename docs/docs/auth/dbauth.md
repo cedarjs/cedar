@@ -57,8 +57,8 @@ Read the post-install instructions carefully as they contain instructions for ad
 >
 > ```
 > model User {
->   id             Int @id @default(autoincrement())
->   email          String  @unique
+>   id                  String  @id @default(uuid(7))
+>   email               String  @unique
 >   hashedPassword      String    // <─┐
 >   salt                String    // <─┼─ add these lines
 >   resetToken          String?   // <─┤
@@ -1119,7 +1119,7 @@ const purpose = 'backup-email'
 
 interface BackupEmail {
   // Use the same type as `User.id` has in your schema
-  userId: number
+  userId: string
   email: string
 }
 
@@ -1299,7 +1299,7 @@ generator client {
 }
 
 model User {
-  id                  Int @id @default(autoincrement())
+  id                  String  @id @default(uuid(7))
   email               String  @unique
   hashedPassword      String
   salt                String
@@ -1315,7 +1315,7 @@ model User {
 // highlight-start
 model UserCredential {
   id         String @id
-  userId     Int
+  userId     String
   user       User   @relation(fields: [userId], references: [id])
   publicKey  Bytes
   transports String?
@@ -1326,6 +1326,8 @@ model UserCredential {
 }
 // highlight-end
 ```
+
+If the `id` of your `User` model is an `Int`, `userId` has to be an `Int` too.
 
 Run `yarn cedar prisma migrate dev` to apply the changes to your database.
 
@@ -2050,7 +2052,7 @@ import { clearAttempts, limitAttempts } from 'src/lib/attempts'
 import { db } from 'src/lib/db'
 
 // Use the same type as `User.id` has in your schema
-export const verifyCode = async (userId: number, code: string) => {
+export const verifyCode = async (userId: string, code: string) => {
   await limitAttempts('twoFactor', String(userId))
 
   const user = await db.user.findUnique({ where: { id: userId } })

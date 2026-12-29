@@ -54,7 +54,7 @@ existing `User` model:
 
 ```prisma title="api/db/schema.prisma"
 model Organization {
-  id          String       @id @default(cuid())
+  id          String       @id @default(uuid(7))
   name        String
   slug        String       @unique
   createdAt   DateTime     @default(now())
@@ -63,7 +63,7 @@ model Organization {
 }
 
 model Membership {
-  id                  String       @id @default(cuid())
+  id                  String       @id @default(uuid(7))
   role                String
   // Null while the membership is a pending invitation.
   userId              String?
@@ -374,14 +374,14 @@ Finally, `Organization` and `Membership` are appended to `schema.prisma`, and
 
 ```diff title="api/db/schema.prisma"
  model User {
-   id    String @id @default(cuid())
+   id    String @id @default(uuid(7))
    email String @unique
    // ...your existing fields
 +  memberships Membership[]
  }
 +
 +model Organization {
-+  id          String       @id @default(cuid())
++  id          String       @id @default(uuid(7))
 +  name        String
 +  slug        String       @unique
 +  createdAt   DateTime     @default(now())
@@ -389,7 +389,7 @@ Finally, `Organization` and `Membership` are appended to `schema.prisma`, and
 +}
 +
 +model Membership {
-+  id                  String       @id @default(cuid())
++  id                  String       @id @default(uuid(7))
 +  role                String
 +  userId              String?
 +  organizationId      String
@@ -1064,7 +1064,7 @@ instead:
 
 ```prisma
 model Project {
-  id             String @default(cuid())
+  id             String @default(uuid(7))
   organizationId String
   name           String
 
@@ -1122,7 +1122,7 @@ Add a nullable self-relation to `Organization`:
 
 ```prisma title="api/db/schema.prisma"
 model Organization {
-  id          String         @id @default(cuid())
+  id          String         @id @default(uuid(7))
   name        String
   slug        String         @unique
   createdAt   DateTime       @default(now())
@@ -1202,7 +1202,7 @@ membership was derived from:
 
 ```prisma title="api/db/schema.prisma"
 model Membership {
-  id                  String       @id @default(cuid())
+  id                  String       @id @default(uuid(7))
   role                String
   userId              String?
   organizationId      String

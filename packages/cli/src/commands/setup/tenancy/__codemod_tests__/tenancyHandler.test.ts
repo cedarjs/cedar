@@ -74,7 +74,7 @@ describe('setup tenancy with an Int User.id', () => {
         `\`User.id\` in ${path.join('api', 'db', 'schema.prisma')} is an integer`,
       )
       expect(output).toContain('Tenancy needs string user ids')
-      expect(output).toContain('id String @id @default(uuid())')
+      expect(output).toContain('id String @id @default(uuid(7))')
       expect(output).toContain('migrate dev --create-only')
       expect(fs.readFileSync(schemaPath, 'utf-8')).toBe(INT_ID_SCHEMA)
     },

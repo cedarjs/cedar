@@ -85,7 +85,7 @@ export const apiPackages = ['oauth4webapi@^3']
 
 const OAUTH_MODEL = `
 model OAuth {
-  id               String   @id @default(uuid())
+  id               String   @id @default(uuid(7))
   provider         String
   providerUserId   String
   providerUsername String?
@@ -111,7 +111,7 @@ export const createUserModelTask = {
 
     addModels(`
 model User {
-  id                  String    @id @default(uuid())
+  id                  String    @id @default(uuid(7))
   email               String    @unique
   hashedPassword      String?
   salt                String?
@@ -137,7 +137,7 @@ export const webAuthnCreateUserModelTask = {
 
     addModels(`
 model User {
-  id                  String    @id @default(uuid())
+  id                  String    @id @default(uuid(7))
   email               String    @unique
   hashedPassword      String?
   salt                String?
@@ -192,7 +192,7 @@ function schemaNotes() {
     'keep track of linked provider accounts:',
     '',
     '  model OAuth {',
-    '    id               String   @id @default(uuid())',
+    '    id               String   @id @default(uuid(7))',
     '    provider         String',
     '    providerUserId   String',
     '    providerUsername String?',
@@ -230,7 +230,7 @@ export function notes() {
     'to store a hashed password and salt:',
     '',
     '  model User {',
-    '    id                  String  @id @default(uuid())',
+    '    id                  String  @id @default(uuid(7))',
     '    email               String  @unique',
     '    hashedPassword      String?   // <─┐',
     '    salt                String?   // <─┴─ add these lines',
@@ -284,7 +284,7 @@ export function webAuthnOauthNotes() {
     'passkeys:',
     '',
     '  model User {',
-    '    id                  String  @id @default(uuid())',
+    '    id                  String  @id @default(uuid(7))',
     '    email               String  @unique',
     '    hashedPassword      String?',
     '    salt                String?',
