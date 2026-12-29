@@ -7,7 +7,10 @@ import prompts from 'prompts'
 
 import { colors } from '@cedarjs/cli-helpers/colors'
 import { installPackages } from '@cedarjs/cli-helpers/installHelpers'
+import type { ClaimableNeonDatabase } from '@cedarjs/cli-helpers/neon'
+import { createClaimableNeonDatabase } from '@cedarjs/cli-helpers/neon'
 import { prettyPrintCedarCommand } from '@cedarjs/cli-helpers/packageManager'
+import { formatDlxCommand } from '@cedarjs/cli-helpers/packageManager/display'
 import { getPaths } from '@cedarjs/cli-helpers/paths'
 import { requireTTYOrExit } from '@cedarjs/cli-helpers/tty'
 import { errorTelemetry } from '@cedarjs/telemetry'
@@ -20,10 +23,7 @@ import {
 import type { Args } from './neon.js'
 
 interface NeonCtx {
-  databaseUrl?: string
-  databaseUrlDirect?: string
-  neonClaimUrl?: string
-  neonClaimExpiry?: string
+  database?: ClaimableNeonDatabase
   directDatabaseUrlNotSet?: boolean
 }
 
@@ -179,40 +179,7 @@ export async function handler({ force, migrations, verbose }: Args) {
         title: 'Provisioning Neon database',
         skip: () => skipProvisioning,
         task: async (ctx) => {
-          const res = await fetch('https://neon.new/api/v1/database', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ ref: 'cedarjs' }),
-          })
-
-          if (!res.ok) {
-            throw new Error(`Neon API returned ${res.status} ${res.statusText}`)
-          }
-
-          const data = await res.json()
-
-          if (!data.connection_string || !data.expires_at || !data.claim_url) {
-            throw new Error(
-              'Neon API returned an invalid response\n\n' +
-                JSON.stringify(data, null, 2),
-            )
-          }
-
-          ctx.databaseUrl = data.connection_string
-          ctx.databaseUrlDirect = data.connection_string.replace(
-            '-pooler.',
-            '.',
-          )
-
-          if (ctx.databaseUrlDirect === ctx.databaseUrl) {
-            throw new Error(
-              'Could not derive a direct (non-pooler) connection string from the Neon response. ' +
-                'Expected the connection string to contain "-pooler." in the hostname.',
-            )
-          }
-
-          ctx.neonClaimUrl = data.claim_url
-          ctx.neonClaimExpiry = new Date(data.expires_at).toUTCString()
+          ctx.database = await createClaimableNeonDatabase()
         },
       },
       installPackages,
@@ -254,7 +221,7 @@ export async function handler({ force, migrations, verbose }: Args) {
               reject: false,
               env: {
                 ...process.env,
-                DIRECT_DATABASE_URL: ctx.databaseUrlDirect,
+                DIRECT_DATABASE_URL: ctx.database?.directDatabaseUrl,
               },
             },
           )
@@ -306,8 +273,8 @@ export async function handler({ force, migrations, verbose }: Args) {
             }
           }
 
-          envContent += `DATABASE_URL=${ctx.databaseUrl}\n`
-          envContent += `DIRECT_DATABASE_URL=${ctx.databaseUrlDirect}\n`
+          envContent += `DATABASE_URL=${ctx.database?.databaseUrl}\n`
+          envContent += `DIRECT_DATABASE_URL=${ctx.database?.directDatabaseUrl}\n`
 
           fs.writeFileSync(envPath, envContent)
         },
@@ -315,20 +282,28 @@ export async function handler({ force, migrations, verbose }: Args) {
       {
         title: 'One more thing...',
         task: (ctx, task) => {
-          if (skipProvisioning) {
+          if (!ctx.database) {
             task.output = 'Skipped — DATABASE_URL already configured'
             return
           }
+
+          const { projectId, expiresAt } = ctx.database
 
           const claimMsg = [
             colors.important(
               'Your Neon database has been created and is ready to use!',
             ),
             '',
-            `Claim URL:  ${colors.underline(ctx.neonClaimUrl || 'N/A')}`,
-            `Expires:    ${ctx.neonClaimExpiry || 'N/A'}`,
+            `It expires on ${expiresAt.toUTCString()}.`,
+            'To keep it, run this command to claim it:',
             '',
-            'Claim your database to keep it beyond the expiration date.',
+            '  ' +
+              formatDlxCommand('neon@latest', ['claim', 'accept', projectId]),
+            '',
+            'Claiming the database changes its password. Afterwards, copy the new',
+            'connection strings from the Neon Console to .env: the one with',
+            'connection pooling to DATABASE_URL, and the one without it to',
+            'DIRECT_DATABASE_URL.',
           ]
 
           notes.push(...claimMsg)

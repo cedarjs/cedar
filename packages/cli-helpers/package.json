@@ -105,6 +105,12 @@
         "default": "./dist/lib/installHelpers.js"
       }
     },
+    "./neon": {
+      "default": {
+        "types": "./dist/lib/neon.d.ts",
+        "default": "./dist/lib/neon.js"
+      }
+    },
     "./telemetry": {
       "default": {
         "types": "./dist/telemetry/index.d.ts",

@@ -9,7 +9,7 @@ export interface ReplacementValues {
   databaseUrl: string
   directDatabaseUrl: string
   neonClaimExpiry: string
-  neonClaimUrl: string
+  neonClaimCommand: string
 }
 
 /** String replace of placeholders in template files */
@@ -27,7 +27,7 @@ export async function replacePlaceholders(
     '{{DATABASE_URL}}': values.databaseUrl,
     '{{DIRECT_DATABASE_URL}}': values.directDatabaseUrl,
     '{{NEON_CLAIM_EXPIRY}}': values.neonClaimExpiry,
-    '{{NEON_CLAIM_URL}}': values.neonClaimUrl,
+    '{{NEON_CLAIM_COMMAND}}': values.neonClaimCommand,
   }
 
   const patterns = [

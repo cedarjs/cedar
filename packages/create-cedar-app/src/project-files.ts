@@ -3,6 +3,7 @@ import path from 'node:path'
 
 import untildify from 'untildify'
 
+import { createClaimableNeonDatabase } from '@cedarjs/cli-helpers/neon'
 import { ReactiveTUIContent, RedwoodStyling } from '@cedarjs/tui'
 
 import { handleNewDirectoryNamePreference } from './handle-args.js'
@@ -59,7 +60,7 @@ export async function createProjectFiles(
   let databaseUrl = ''
   let directDatabaseUrl = ''
   let neonClaimExpiry = ''
-  let neonClaimUrl = ''
+  let neonClaimCommand = ''
 
   // Apply database overlay if pglite is selected
   if (database === 'pglite') {
@@ -98,71 +99,43 @@ export async function createProjectFiles(
       force: true,
     })
 
-    // curl -X POST https://neon.new/api/v1/database \
-    //   -H 'Content-Type: application/json' \
-    //   -d '{"ref": "your-app-name"}'
-    //
-    // Response: {
-    //   "id": "01abc123-def4-5678-9abc-def012345678",
-    //   "status": "UNCLAIMED",
-    //   "neon_project_id": "cool-breeze-12345678",
-    //   "connection_string": "postgresql://neondb_owner:npg_xxxx@ep-cool-breeze-pooler.c-2...",
-    //   "claim_url": "https://neon.new/claim/01abc123-def4-5678-9abc-def012345678",
-    //   "expires_at": "2026-02-01T12:00:00.000Z",
-    //   "created_at": "2026-01-29T12:00:00.000Z",
-    //   "updated_at": "2026-01-29T12:00:00.000Z"
-    // }
+    const neonClaim = `${getDlx(packageManager)} neon@latest claim`
+
     try {
-      const res = await fetch('https://neon.new/api/v1/database', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-        },
-        body: JSON.stringify({ ref: 'cedarjs' }),
-      })
+      const database = await createClaimableNeonDatabase()
 
-      if (!res.ok) {
-        // Throw error that we'll catch below
-        throw new Error(`Neon API returned ${res.status} ${res.statusText}`)
-      }
-
-      const data = await res.json()
-
-      if (!data.connection_string || !data.expires_at || !data.claim_url) {
-        throw new Error(
-          'Neon API returned an invalid response\n\n' +
-            JSON.stringify(data, null, 2),
-        )
-      }
-
-      // https://neon.com/docs/reference/glossary#pooled-connection-string
-      databaseUrl = data.connection_string
-      directDatabaseUrl = data.connection_string.replace('-pooler.', '.')
-      neonClaimExpiry = new Date(data.expires_at).toUTCString()
-      neonClaimUrl = data.claim_url
-
-      const d = new Date(data.expires_at)
-      const yy = d.getFullYear()
-      const mm = `0${d.getMonth() + 1}`.slice(-2)
-      const dd = `0${d.getDate()}`.slice(-2)
-      const expiresAt = `${yy}-${mm}-${dd}`
+      databaseUrl = database.databaseUrl
+      directDatabaseUrl = database.directDatabaseUrl
+      neonClaimExpiry = database.expiresAt.toUTCString()
+      neonClaimCommand = `${neonClaim} accept ${database.projectId}`
 
       tui.drawText('  Database created successfully')
-      tui.drawText('  Claim your Neon database by visiting the url below:')
-      tui.drawText('    ' + neonClaimUrl)
+      tui.drawText(`  It expires on ${neonClaimExpiry}`)
+      tui.drawText("  To keep it, run this command in your app's directory:")
+      tui.drawText('    ' + neonClaimCommand)
       tui.drawText(
-        `  You can use the database until ${expiresAt} without claiming it`,
+        '  Claiming the database changes its password. Afterwards, copy the new',
       )
+      tui.drawText(
+        '  connection strings from the Neon Console to .env: the one with',
+      )
+      tui.drawText(
+        '  connection pooling to DATABASE_URL, and the one without it to',
+      )
+      tui.drawText('  DIRECT_DATABASE_URL')
       tui.drawText('')
     } catch (e) {
-      databaseUrl = ''
+      // These values make the comment in the generated `.env` correct for a
+      // database that's created manually in the app's directory
+      neonClaimExpiry = '72 hours after it was created'
+      neonClaimCommand = `${neonClaim} accept`
 
       const errorMessage = e instanceof Error ? e.message : String(e)
       tui.displayWarning(
         'Could not create database',
-        `Run \`${getDlx(packageManager)} neon@latest claim create\` to ` +
-          `manually create one, then \`${getDlx(packageManager)} neon@latest claim accept\` ` +
-          `for a link to claim it.\n\n${errorMessage}`,
+        `Run \`${neonClaim} create --file .env\` in your app's directory to ` +
+          'manually create one. Then copy the value of DATABASE_URL_UNPOOLED ' +
+          `to DIRECT_DATABASE_URL in .env.\n\n${errorMessage}`,
       )
     }
   }
@@ -186,7 +159,7 @@ export async function createProjectFiles(
     databaseUrl,
     directDatabaseUrl,
     neonClaimExpiry,
-    neonClaimUrl,
+    neonClaimCommand,
   })
 
   // Write the uid
