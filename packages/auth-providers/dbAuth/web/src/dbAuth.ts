@@ -19,11 +19,16 @@ export interface DbAuthResponse {
   /** What `signup.handler()` returned, if it didn't return a user to log in */
   message?: string
   /**
-   * The user's fields, or what `forgotPassword.handler()` returned. Your app
-   * decides what's in them
+   * The user's fields. Your app decides what's in them
    */
   [field: string]: unknown
 }
+
+/**
+ * What `forgotPassword()` resolves with. It's the same whether the user exists or
+ * not, and whether the reset link could be sent or not
+ */
+export type ForgotPasswordResponse = Pick<DbAuthResponse, 'error' | 'errorCode'>
 
 export interface LoginAttributes {
   username: string
@@ -189,7 +194,9 @@ export function createDbAuthClient({
     return response.json()
   }
 
-  const forgotPassword = async (username: string): Promise<DbAuthResponse> => {
+  const forgotPassword = async (
+    username: string,
+  ): Promise<ForgotPasswordResponse> => {
     const response = await resetAndFetch(getDbAuthUrl(), {
       credentials,
       method: 'POST',

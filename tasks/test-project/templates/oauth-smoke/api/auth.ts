@@ -71,8 +71,7 @@ export const handler = async (
     },
     errors: {
       usernameOrPasswordMissing: 'Both username and password are required',
-      usernameNotFound: 'Username ${username} not found',
-      incorrectPassword: 'Incorrect password for ${username}',
+      invalidCredentials: 'Incorrect username or password',
     },
     expires: 60 * 60 * 24 * 365 * 10,
   }
@@ -151,12 +150,9 @@ export const handler = async (
   }
 
   const forgotPasswordOptions: DbAuthHandlerOptions['forgotPassword'] = {
-    handler: (user, _resetToken) => {
-      return user
-    },
+    handler: () => {},
     expires: 60 * 60 * 24,
     errors: {
-      usernameNotFound: 'Username not found',
       usernameRequired: 'Username is required',
     },
   }
