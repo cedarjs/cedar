@@ -841,10 +841,12 @@ describe('8.x: the dbAuth names for passkeys', () => {
     const { status, stdout, stderr } = runWithFiles({
       'api/src/functions/auth.ts':
         'const authHandler = new DbAuthHandler(event, context, {\n' +
-        '  webAuthn: { enabled: true },\n' +
+        "  credentialModelAccessor: 'userCredential', webAuthn: { enabled: true },\n" +
         '})\n',
       'web/src/auth.ts':
         "import WebAuthnClient from '@cedarjs/auth-dbauth-web/webAuthn'\n",
+      'web/src/pages/LoginPage/LoginPage.tsx':
+        "const isUnknown = (e) => e.name === 'WebAuthnDeviceNotFoundError'\n",
     })
 
     assert.equal(stderr, '')
@@ -852,6 +854,7 @@ describe('8.x: the dbAuth names for passkeys', () => {
     assert.match(stdout, TITLE)
     assert.match(stdout, /^ {2}api\/src\/functions\/auth\.ts$/m)
     assert.match(stdout, /^ {2}web\/src\/auth\.ts$/m)
+    assert.match(stdout, /^ {2}web\/src\/pages\/LoginPage\/LoginPage\.tsx$/m)
   })
 
   test('reports nothing for the new names and database fields', () => {

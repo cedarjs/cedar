@@ -600,13 +600,14 @@ async function findWebAuthnNames() {
       dir: projectPaths.api.src,
       patterns: apiFunctionPatterns,
       isMatch: (code: string) =>
-        code.includes('DbAuthHandler') && /^\s*webAuthn\s*[:,]/m.test(code),
+        code.includes('DbAuthHandler') && /\bwebAuthn\s*[:,]/.test(code),
     },
     {
       dir: projectPaths.web.src,
       patterns: webSrcPatterns,
       isMatch: (code: string) =>
-        code.includes('@cedarjs/auth-dbauth-web/webAuthn'),
+        code.includes('@cedarjs/auth-dbauth-web/webAuthn') ||
+        /\bWebAuthn\w+Error\b/.test(code),
     },
   ]
 
@@ -1116,6 +1117,8 @@ async function main() {
         '    const dbAuthClient = createDbAuthClient({\n' +
         '      passkeys: new PasskeyClient(),\n' +
         '    })',
+      'The names of the errors that the client throws start with `Passkey`,\n' +
+        'like `PasskeyDeviceNotFoundError`. Update code that checks them.',
       'Keep the names of your database fields, like `webAuthnChallenge`.\n' +
         '`authFields` tells dbAuth what they are called.',
     ])
