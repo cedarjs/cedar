@@ -2,6 +2,7 @@ import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
+import type { APIGatewayProxyEvent } from 'aws-lambda'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { createLogger } from '@cedarjs/api/logger'
@@ -144,6 +145,45 @@ describe('GraphQL in the api dev middleware', () => {
 
     expect(response.status).toBe(503)
     expect(body.errors[0].message).toContain('There is no GraphQL server')
+  })
+})
+
+describe('functions in the api dev middleware', () => {
+  beforeEach(() => {
+    vi.stubEnv('CEDAR_CWD', FIXTURE_PATH)
+    vi.stubEnv('LOG_LEVEL', 'silent')
+    vi.spyOn(console, 'log').mockImplementation(() => {})
+  })
+
+  afterEach(() => {
+    vi.unstubAllEnvs()
+    vi.restoreAllMocks()
+  })
+
+  it('gives legacy handlers the path without apiUrl, and native ones the full URL', async () => {
+    const viteServer = {
+      ssrLoadModule: async (url: string) =>
+        url.endsWith('/legacyHello.ts')
+          ? {
+              handler: async (event: APIGatewayProxyEvent) => ({
+                statusCode: 200,
+                body: event.path,
+              }),
+            }
+          : { handleRequest: (request: Request) => new Response(request.url) },
+    }
+
+    // This is the only part of the Vite server that loading functions uses
+    await loadApiFunctions(viteServer as never)
+
+    const get = async (url: string) => {
+      const response = await createApiFetchHandler()(new Request(url))
+      return response.text()
+    }
+
+    const apiUrl = 'http://localhost/.api/functions'
+    expect(await get(`${apiUrl}/legacyHello/a/b`)).toBe('/legacyHello/a/b')
+    expect(await get(`${apiUrl}/hello/a/b`)).toBe(`${apiUrl}/hello/a/b`)
   })
 })
 

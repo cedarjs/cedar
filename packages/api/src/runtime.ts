@@ -11,6 +11,7 @@ import type { AuthContextPayload } from './auth/index.js'
 import type { Logger } from './logger/index.js'
 import { redactQueryString } from './logger/redactQueryString.js'
 import { requestToBaseEvent } from './transforms.js'
+import type { RequestToEventOptions } from './transforms.js'
 
 export interface CedarRequestContext {
   params: Record<string, string>
@@ -53,6 +54,9 @@ export interface BuildCedarContextOptions {
   params?: Record<string, string>
   lambdaContext?: LambdaContext
 }
+
+export interface WrapLegacyHandlerOptions
+  extends BuildCedarContextOptions, RequestToEventOptions {}
 
 export interface LegacyHandlerContext {
   event: APIGatewayProxyEvent
@@ -293,11 +297,13 @@ export function routeManifestToJSON(routes: CedarRouteRecord[]): string {
 
 export function wrapLegacyHandler(
   legacyHandler: LegacyHandler,
-  options: BuildCedarContextOptions = {},
+  options: WrapLegacyHandlerOptions = {},
 ): CedarHandler {
   return async (request, ctx) => {
     const lambdaContext = options.lambdaContext ?? DEFAULT_LAMBDA_CONTEXT
-    const event = await requestToLegacyEvent(request, ctx)
+    const event = await requestToLegacyEvent(request, ctx, {
+      pathPrefix: options.pathPrefix,
+    })
     const result = await legacyHandler(event, lambdaContext)
 
     return legacyResultToResponse(result)
@@ -307,9 +313,10 @@ export function wrapLegacyHandler(
 export async function requestToLegacyEvent(
   request: Request,
   ctx: CedarRequestContext,
+  options: RequestToEventOptions = {},
 ): Promise<APIGatewayProxyEvent> {
   const url = new URL(request.url)
-  const base = await requestToBaseEvent(request)
+  const base = await requestToBaseEvent(request, options)
   // @ts-expect-error - picoquery returns nested objects and arrays for
   // bracket-notation params (e.g. ids[]=1&ids[]=2, user[name]=alice).
   // APIGatewayProxyEventQueryStringParameters is too narrow for this richer

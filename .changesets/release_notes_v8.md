@@ -1281,6 +1281,22 @@ keeps running. GraphQL requests get a 503 response that says what's wrong. Fix t
 file and save it, and GraphQL works again. It's the same if the schema already has
 an error when you start the dev server.
 
+## `event.path` is the same with and without `--ud`
+
+Functions that export a Lambda-style `handler` get an `event.path` without the
+`/.api/functions` prefix when they run with Universal Deploy, both in
+`yarn cedar dev --ud` and in apps built with `--apiRootPath`. A request to
+`/.api/functions/auth/oauth/github/authorize` has the path
+`/auth/oauth/github/authorize`, like in `yarn cedar dev`. SuperTokens and dbAuth's
+OAuth routes need this to work with Universal Deploy.
+
+### Upgrading
+
+This matters if you use Universal Deploy and have a function that looks for the
+prefix in `event.path`, or a dbAuth OAuth `basePath` that includes it. Remove the
+prefix there. Functions that export `handleRequest` get the full URL in
+`request.url`.
+
 ## `mockCurrentUser()` only lasts for one web test
 
 A user you mock with `mockCurrentUser()` in a web test is logged out again when
