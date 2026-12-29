@@ -682,6 +682,24 @@ describe('confirming who the user is', () => {
     },
   )
 
+  it('is done when the user has entered the code for a two-factor login', async () => {
+    await addUser()
+    options.login.secondFactor = {
+      isRequired: ({ loginMethod }) => loginMethod === 'emailLink',
+      verify: ({ code }) => code === '123456',
+    }
+
+    const pending = await useLink(await getLink('ada@example.com'))
+    expect(pending.body.errorCode).toBe('second_factor_required')
+    expect(pending.cookie).toEqual(loggedOut)
+
+    const { cookie } = await send(
+      { method: 'secondFactorLogin', secondFactorCode: '123456' },
+      pending.cookie,
+    )
+    expect(isIdentityConfirmed(requestWith(cookie), 'session')).toBe(true)
+  })
+
   it('is only for the new session', async () => {
     await addUser()
     const first = await useLink(await getLink('ada@example.com'))

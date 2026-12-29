@@ -1059,6 +1059,28 @@ await logIn({ emailLinkToken: token })
 - `login.handler()` gets a second argument, and `signup.handler()` a new field, with
   `emailConfirmed`. It's `true` when the user has used a link.
 
+## Two-factor login in dbAuth
+
+dbAuth can ask users for a code before it logs them in, whichever way they log in.
+Your app decides who has to enter a code, and checks it:
+
+```ts
+login: {
+  secondFactor: {
+    isRequired: ({ user, loginMethod }) => {
+      return user.twoFactorEnabled && loginMethod !== 'passkey'
+    },
+    verify: ({ user, code }) => verifyCode(user.id, code),
+  },
+  // ...
+},
+```
+
+`logIn()` returns `errorCode: 'second_factor_required'` when a code is needed, and
+`logIn({ secondFactorCode })` finishes the login. The
+[docs](https://cedarjs.com/docs/auth/dbauth#two-factor-login) have a complete example
+with codes from an authenticator app.
+
 ## dbAuth doesn't reveal who has an account when users log in
 
 The login and forgot password pages give the same answer whether a username

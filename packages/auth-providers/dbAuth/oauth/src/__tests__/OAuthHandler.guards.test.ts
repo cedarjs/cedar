@@ -550,6 +550,23 @@ describe('OAuthHandler guards', () => {
           }
         })
 
+        it('is not called before the user has entered a code', async () => {
+          createLinkedUser()
+          const handler = vi.fn((user) => user)
+          const secondFactor = { isRequired: () => true, verify: () => true }
+
+          const response = await callback(flow, { handler, secondFactor })
+
+          expect(locationOf(response)).toBe(
+            '/auth/error?error=second_factor_required&provider=mock',
+          )
+          expect(setCookiesOf(response)).toEqual([
+            expect.stringMatching(/^pending-login=[^;].*;Path=\/;/),
+            expect.stringMatching(/^oauth-transaction=;/),
+          ])
+          expect(handler).not.toHaveBeenCalled()
+        })
+
         it('redirects with server_error when it does not return a user', async () => {
           createLinkedUser()
 

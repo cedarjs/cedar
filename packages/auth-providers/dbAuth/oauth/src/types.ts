@@ -4,6 +4,7 @@ import type {
   DbAuthSessions,
   IdentityConfirmationOptions,
   LoginHandlerInfo,
+  SecondFactorOptions,
 } from '@cedarjs/auth-dbauth-api'
 
 /**
@@ -224,6 +225,12 @@ export interface OAuthLoginOptions<TUser extends UserType = UserType> {
    * logins with an email link
    */
   handler: (user: TUser, info: LoginHandlerInfo) => any
+  /**
+   * Makes users enter a code before they are logged in. The browser is redirected
+   * to `redirects.error` with the `second_factor_required` code, and the page there
+   * finishes the login with `logIn({ secondFactorCode })`
+   */
+  secondFactor?: SecondFactorOptions<TUser>
 }
 
 export interface OAuthRedirects {

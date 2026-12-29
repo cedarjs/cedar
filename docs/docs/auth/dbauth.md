@@ -376,6 +376,8 @@ This handler is invoked after the password has been successfully changed in the 
 
 [`login.handler()`](#loginhandler) isn't called for this automatic login. If you use it to keep users out, return `false` for them here as well.
 
+Users who need a code to log in are never logged in automatically. See [Two-Factor Login](#two-factor-login).
+
 ### changePassword
 
 Lets a user who is already logged in change their password by entering their current password along with the new one. This is a different flow from `forgotPassword`/`resetPassword`: a reset proves that the user controls their email inbox, while a change proves that they know their current password. Requiring the current password means that someone who gets hold of a logged in session (an unlocked device, a leaked session cookie) can't use it to lock the real owner out of their account.
@@ -641,27 +643,30 @@ if (response.errorCode === 'reset_token_expired') {
 }
 ```
 
-| `errorCode`                  | Why it failed                                                                                                                                       |
-| ---------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `invalid_credentials`        | The username or the password is wrong. For a logged in user, their current password is wrong                                                        |
-| `login_rejected`             | [`login.beforeLookup()`](#loginbeforelookup) or [`login.handler()`](#loginhandler) threw an error                                                   |
-| `field_required`             | A username or a password is missing                                                                                                                 |
-| `password_rejected`          | [`signup.passwordValidation()`](#signuppasswordvalidation) threw a `PasswordValidationError`                                                        |
-| `password_reused`            | The new password is the same as the old one                                                                                                         |
-| `password_not_set`           | The logged in user doesn't have a password                                                                                                          |
-| `reset_token_invalid`        | The reset token is missing or wrong, or it has already been used                                                                                    |
-| `reset_token_expired`        | The reset token is too old                                                                                                                          |
-| `email_link_invalid`         | The [email link](#email-links) is wrong, or it has already been used                                                                                |
-| `email_link_expired`         | The email link is too old                                                                                                                           |
-| `too_many_email_links`       | The address already has three email links that can be used                                                                                          |
-| `canceled`                   | The user closed the passkey prompt, or it timed out. Browsers don't tell which, and they can also give this error when there is no passkey to use   |
-| `passkey_not_found`          | The passkey isn't in your database, for example because it has been deleted there. When a user confirms who they are, they might not have a passkey |
-| `cannot_delete_last_passkey` | The user couldn't log in without the passkey                                                                                                        |
-| `confirmation_required`      | The user has to [confirm who they are](#confirming-who-the-user-is) first                                                                           |
-| `not_authenticated`          | The user isn't logged in                                                                                                                            |
-| `flow_not_enabled`           | You have turned this off, for example with `signup.enabled`                                                                                         |
-| `untrusted_origin`           | The request came from a site that isn't one of your [`trustedOrigins`](#trustedorigins)                                                             |
-| `failed`                     | Anything else                                                                                                                                       |
+| `errorCode`                  | Why it failed                                                                                                                                          |
+| ---------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| `invalid_credentials`        | The username or the password is wrong. For a logged in user, their current password is wrong                                                           |
+| `login_rejected`             | [`login.beforeLookup()`](#loginbeforelookup), [`login.handler()`](#loginhandler) or [`login.secondFactor.verify()`](#loginsecondfactor) threw an error |
+| `second_factor_required`     | The user has to [enter a code](#two-factor-login) to finish logging in                                                                                 |
+| `second_factor_invalid`      | The code is wrong. The user can try again                                                                                                              |
+| `second_factor_expired`      | It took too long to enter the code, or the username or the password was changed. The user has to log in again                                          |
+| `field_required`             | A username or a password is missing                                                                                                                    |
+| `password_rejected`          | [`signup.passwordValidation()`](#signuppasswordvalidation) threw a `PasswordValidationError`                                                           |
+| `password_reused`            | The new password is the same as the old one                                                                                                            |
+| `password_not_set`           | The logged in user doesn't have a password                                                                                                             |
+| `reset_token_invalid`        | The reset token is missing or wrong, or it has already been used                                                                                       |
+| `reset_token_expired`        | The reset token is too old                                                                                                                             |
+| `email_link_invalid`         | The [email link](#email-links) is wrong, or it has already been used                                                                                   |
+| `email_link_expired`         | The email link is too old                                                                                                                              |
+| `too_many_email_links`       | The address already has three email links that can be used                                                                                             |
+| `canceled`                   | The user closed the passkey prompt, or it timed out. Browsers don't tell which, and they can also give this error when there is no passkey to use      |
+| `passkey_not_found`          | The passkey isn't in your database, for example because it has been deleted there. When a user confirms who they are, they might not have a passkey    |
+| `cannot_delete_last_passkey` | The user couldn't log in without the passkey                                                                                                           |
+| `confirmation_required`      | The user has to [confirm who they are](#confirming-who-the-user-is) first                                                                              |
+| `not_authenticated`          | The user isn't logged in                                                                                                                               |
+| `flow_not_enabled`           | You have turned this off, for example with `signup.enabled`                                                                                            |
+| `untrusted_origin`           | The request came from a site that isn't one of your [`trustedOrigins`](#trustedorigins)                                                                |
+| `failed`                     | Anything else                                                                                                                                          |
 
 The errors that the functions on the [passkey client](#passkey-client-api) throw have the same values in `code`.
 
@@ -1896,6 +1901,266 @@ A few things to know:
 - It doesn't protect against someone who can run code in the user's browser. They can wait for the user to confirm.
 - The confirmation is stored in an encrypted, `HttpOnly` cookie named `identity-confirmation`. It has the attributes you configure in [`cookie`](#cookie-config), and `Path` defaults to `/`. The browser is told to remove it when it has been used, but the server doesn't keep track of used confirmations. Someone who copies both this cookie and the session cookie could use them until the confirmation expires.
 
+## Two-Factor Login
+
+dbAuth can ask users for a code before it logs them in, for example one from an authenticator app. dbAuth takes care of the step between the password and the login. Your app decides who has to enter a code, and checks it.
+
+When a user has to enter a code, `logIn()` returns an error with [`errorCode`](#telling-errors-apart) set to `second_factor_required`. The user isn't logged in. The browser gets an encrypted, `HttpOnly` cookie named `pending-login`, which only says who has to enter a code. You ask for the code, and finish the login with `logIn({ secondFactorCode })`. It works the same for every way to log in.
+
+A passkey is two factors on its own: the device it's on, and the fingerprint, face or PIN that unlocks it. If you only want to offer something stronger than a password, [passkeys](#passkeys) are easier for your users, and can't be phished like a code can.
+
+### login.secondFactor
+
+```ts title="api/src/functions/auth.ts"
+import { verifyCode } from 'src/lib/twoFactor'
+
+const loginOptions: DbAuthHandlerOptions['login'] = {
+  secondFactor: {
+    isRequired: ({ user, loginMethod }) => {
+      return user.twoFactorEnabled && loginMethod !== 'passkey'
+    },
+    verify: ({ user, code }) => verifyCode(user.id, code),
+  },
+  // ...
+}
+```
+
+| Option         | What it does                                                                                                                                                                                             |
+| -------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `isRequired()` | Decides if the user has to enter a code. They only get in without one if it returns `false`. `loginMethod` is `'password'`, `'passkey'`, `'emailLink'` or `'oauth'`.                                     |
+| `verify()`     | Checks the code. The user is only logged in if it returns `true`. If it returns `false` they can try again. If it throws, `logIn()` returns the message, and `login_rejected` in `errorCode`.            |
+| `sendCode()`   | Optional. Called when the user has to enter a code, so that you can send them one. You don't need it for authenticator apps. Limit how many codes you send. If it throws, `logIn()` returns the message. |
+| `expires`      | Optional. How long the user has to enter the code, in seconds. Defaults to five minutes.                                                                                                                 |
+
+If you use [OAuth](#oauth), pass the same `login` options to `OAuthHandler`. If you don't, users get in without a code when they log in with a provider. The same goes for code of your own that logs users in with `createLoginResponse()`.
+
+[`login.handler()`](#loginhandler) is called when the user has entered the code.
+
+### Codes from an Authenticator App
+
+This example uses [`otpauth`](https://github.com/hectorm/otpauth) to check the codes. Add it to your api side:
+
+```bash
+yarn workspace api add otpauth
+```
+
+Users need three more fields. Don't add them to your GraphQL types:
+
+```graphql title="api/db/schema.prisma"
+model User {
+  // ...
+  twoFactorEnabled Boolean @default(false)
+  twoFactorSecret  String?
+  twoFactorCounter Int     @default(0)
+}
+```
+
+There are only a million codes, so you have to limit how many times someone can guess. This uses `limitAttempts()` and `clearAttempts()` from [Limiting Attempts](#limiting-attempts):
+
+```ts title="api/src/lib/twoFactor.ts"
+import { TOTP } from 'otpauth'
+
+import { clearAttempts, limitAttempts } from 'src/lib/attempts'
+import { db } from 'src/lib/db'
+
+export const verifyCode = async (userId: string, code: string) => {
+  await limitAttempts('twoFactor', userId)
+
+  const user = await db.user.findUnique({ where: { id: userId } })
+
+  if (!user?.twoFactorSecret) {
+    return false
+  }
+
+  const totp = new TOTP({ secret: user.twoFactorSecret })
+  // Also accepts the code before and after the current one, because the clock on
+  // the user's phone can be a bit off
+  const delta = totp.validate({ token: code.replace(/\s/g, ''), window: 1 })
+
+  if (delta === null) {
+    return false
+  }
+
+  // A code can only be used once. This checks and saves it in a single query, so
+  // that two requests can't use the same code at the same time
+  const counter = totp.counter() + delta
+  const { count } = await db.user.updateMany({
+    where: { id: userId, twoFactorCounter: { lt: counter } },
+    data: { twoFactorCounter: counter },
+  })
+
+  if (count === 0) {
+    return false
+  }
+
+  await clearAttempts('twoFactor', userId)
+
+  return true
+}
+```
+
+Users turn it on by adding your app to their authenticator app, and then entering a code from it. They have to [confirm who they are](#your-own-sensitive-operations) first, so call `client.confirmIdentity()` before `startTwoFactor` and `disableTwoFactor`:
+
+```ts title="api/src/graphql/twoFactor.sdl.ts"
+export const schema = gql`
+  type Mutation {
+    startTwoFactor: String! @requireAuth
+    enableTwoFactor(code: String!): Boolean! @requireAuth
+    disableTwoFactor: Boolean! @requireAuth
+  }
+`
+```
+
+```ts title="api/src/services/twoFactor/twoFactor.ts"
+import { Secret, TOTP } from 'otpauth'
+
+import { isIdentityConfirmed } from '@cedarjs/auth-dbauth-api'
+import { context } from '@cedarjs/context'
+import { ForbiddenError, UserInputError } from '@cedarjs/graphql-server'
+
+import { cookieName } from 'src/lib/auth'
+import { db } from 'src/lib/db'
+import { verifyCode } from 'src/lib/twoFactor'
+
+const getConfirmedUser = () => {
+  if (!isIdentityConfirmed(context.request, cookieName)) {
+    throw new ForbiddenError('Confirm who you are and try again')
+  }
+
+  return getUser()
+}
+
+const getUser = () => {
+  return db.user.findUniqueOrThrow({ where: { id: context.currentUser?.id } })
+}
+
+// Returns the address to show as a QR code. Two-factor login isn't on until the
+// user has entered a code, which shows that their app works
+export const startTwoFactor = async () => {
+  const { id, email, twoFactorEnabled } = await getConfirmedUser()
+
+  if (twoFactorEnabled) {
+    throw new UserInputError('Two-factor login is already on')
+  }
+
+  const secret = new Secret().base32
+  await db.user.update({ where: { id }, data: { twoFactorSecret: secret } })
+
+  return new TOTP({ issuer: 'My App', label: email, secret }).toString()
+}
+
+export const enableTwoFactor = async ({ code }: { code: string }) => {
+  const user = await getUser()
+
+  if (!(await verifyCode(user.id, code))) {
+    throw new UserInputError('The code is not correct')
+  }
+
+  await db.user.update({
+    where: { id: user.id },
+    data: { twoFactorEnabled: true },
+  })
+
+  return true
+}
+
+export const disableTwoFactor = async () => {
+  const { id } = await getConfirmedUser()
+
+  await db.user.update({
+    where: { id },
+    data: { twoFactorEnabled: false, twoFactorSecret: null },
+  })
+
+  return true
+}
+```
+
+Show what `startTwoFactor` returns as a QR code. Make the QR code in the browser, and don't send the address to a service that makes them, because it contains the secret.
+
+### The Page for the Code
+
+Add a page where users enter the code, with a route named `twoFactor`:
+
+```tsx title="web/src/pages/TwoFactorPage/TwoFactorPage.tsx"
+import { Form, Label, Submit, TextField } from '@cedarjs/forms'
+import { navigate, routes } from '@cedarjs/router'
+import { Metadata } from '@cedarjs/web'
+import { toast, Toaster } from '@cedarjs/web/toast'
+
+import { useAuth } from 'src/auth'
+
+const TwoFactorPage = () => {
+  const { logIn } = useAuth()
+
+  const onSubmit = async ({ code }: { code: string }) => {
+    const response = await logIn({ secondFactorCode: code })
+
+    if (response.error) {
+      toast.error(response.error)
+
+      if (response.errorCode === 'second_factor_expired') {
+        navigate(routes.login())
+      }
+    } else {
+      navigate(routes.home())
+    }
+  }
+
+  return (
+    <main>
+      <Metadata title="Enter your code" />
+      <Toaster />
+      <h1>Enter the code from your authenticator app</h1>
+      <Form onSubmit={onSubmit}>
+        <Label name="code">Code</Label>
+        <TextField
+          name="code"
+          autoComplete="one-time-code"
+          inputMode="numeric"
+          validation={{ required: true }}
+          autoFocus
+        />
+        <Submit>Log in</Submit>
+      </Form>
+    </main>
+  )
+}
+
+export default TwoFactorPage
+```
+
+Then send users there from the pages that call `logIn()`, which are the login page and the page for [email links](#email-links):
+
+```tsx
+const response = await logIn({ username: data.email, password: data.password })
+
+if (response.errorCode === 'second_factor_required') {
+  navigate(routes.twoFactor())
+}
+```
+
+OAuth logins go to `redirects.error` with the `second_factor_required` code. If that's your login page, send them on from there:
+
+```tsx title="web/src/pages/LoginPage/LoginPage.tsx"
+const LoginPage = ({ error }: { error?: string }) => {
+  // ...
+
+  if (error === 'second_factor_required') {
+    return <Redirect to={routes.twoFactor()} />
+  }
+```
+
+### Good to Know
+
+- Users who [reset their password](#resetpasswordhandler) aren't logged in automatically if they need a code. They log in with their new password and a code.
+- New users aren't asked for a code when they sign up.
+- If the user's username or password is changed before they enter the code, they have to start over.
+- Someone who keeps guessing already knows the user's password. Email the user when `verifyCode()` stops them, and ask them to choose a new password.
+- If people can sign up with an address that they haven't confirmed, don't let them turn on two-factor login until they have. Otherwise, someone who signs up with another person's address can keep that person from ever using it.
+- Users lose their phones. Decide how they get back in before you turn this on. They can add a [passkey](#passkeys), or you can give them recovery codes. `verify()` can accept those as well. Save them hashed, and delete them when they have been used.
+- Turning on two-factor login doesn't log out the user's other browsers. If you [save sessions in the database](#ending-sessions), you can end them with `sessions.endOthers()`.
+
 ## OAuth
 
 dbAuth ships built-in OAuth login (Google, GitHub, and any OpenID Connect provider) as an opt-in feature, in the `@cedarjs/auth-dbauth-oauth` package. It's invisible to apps that don't enable it, and lives outside `DbAuthHandler`'s `login`/`signup`/etc dispatch table entirely — OAuth is a redirect flow, not a JSON API call, so it gets its own routes under `/auth/oauth`.
@@ -1981,7 +2246,7 @@ The web client (`@cedarjs/auth-dbauth-web/oauth`) builds these URLs for you — 
 
 Every `OAuthErrorCode` that can appear on the error redirect's `?error=` param, or in the `unlink` route's JSON body:
 
-`unknown_provider`, `invalid_state`, `provider_error`, `unknown_identity`, `login_rejected`, `email_in_use`, `identity_in_use`, `not_authenticated`, `account_changed`, `confirmation_required`, `flow_not_enabled`, `cannot_unlink_last_identity`, `untrusted_origin`, `server_error`.
+`unknown_provider`, `invalid_state`, `provider_error`, `unknown_identity`, `login_rejected`, `second_factor_required`, `email_in_use`, `identity_in_use`, `not_authenticated`, `account_changed`, `confirmation_required`, `flow_not_enabled`, `cannot_unlink_last_identity`, `untrusted_origin`, `server_error`.
 
 Exception text from a strategy, `login.handler()` or an unexpected error is never sent to the client — only one of these stable codes is. See the [how-to's error table](../how-to/oauth.md#how-the-flows-work) for what triggers each one.
 

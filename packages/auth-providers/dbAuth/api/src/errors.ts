@@ -8,6 +8,9 @@
 export type DbAuthErrorCode =
   | 'invalid_credentials'
   | 'login_rejected'
+  | 'second_factor_required'
+  | 'second_factor_invalid'
+  | 'second_factor_expired'
   | 'field_required'
   | 'password_rejected'
   | 'password_reused'
@@ -181,6 +184,35 @@ export class LoginRejectedError extends DbAuthError {
     // empty one for a login that worked
     super('login_rejected', message || 'You are not allowed to log in')
     this.name = 'LoginRejectedError'
+  }
+}
+
+/** The user has to enter a code to finish logging in */
+export class SecondFactorRequiredError extends DbAuthError {
+  /** The `Set-Cookie` header that has to be in the response */
+  cookie: string
+
+  constructor(cookie: string) {
+    super('second_factor_required', 'Enter your code to finish logging in')
+    this.name = 'SecondFactorRequiredError'
+    this.cookie = cookie
+  }
+}
+
+export class SecondFactorInvalidError extends DbAuthError {
+  constructor() {
+    super('second_factor_invalid', 'The code is not correct')
+    this.name = 'SecondFactorInvalidError'
+  }
+}
+
+export class SecondFactorExpiredError extends DbAuthError {
+  constructor() {
+    super(
+      'second_factor_expired',
+      'It took too long to enter the code. Please log in again',
+    )
+    this.name = 'SecondFactorExpiredError'
   }
 }
 

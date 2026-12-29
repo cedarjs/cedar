@@ -10,6 +10,7 @@ export type OAuthErrorCode =
   | 'provider_error'
   | 'unknown_identity'
   | 'login_rejected'
+  | 'second_factor_required'
   | 'email_in_use'
   | 'identity_in_use'
   | 'not_authenticated'
