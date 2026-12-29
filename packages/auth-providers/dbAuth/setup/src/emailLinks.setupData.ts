@@ -64,6 +64,8 @@ function authFunctionUsesEmailLinks() {
     .some(
       (file) =>
         fs.existsSync(file) &&
-        /^\s*emailLink\s*[:,]/m.test(fs.readFileSync(file, 'utf-8')),
+        /^\s*emailLink\s*[:,](?!\s*\{\s*enabled:\s*false\b)/m.test(
+          fs.readFileSync(file, 'utf-8'),
+        ),
     )
 }

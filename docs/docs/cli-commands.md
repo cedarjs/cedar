@@ -1959,7 +1959,7 @@ yarn cedar setup auth <provider>
 | `--force, -f`       | Overwrite existing configuration                                                                                                                                              |
 | `--verbose, -v`     | Log each setup step on its own line as it starts and finishes                                                                                                                 |
 
-`dbAuth` takes these additional options. You'll be prompted for the ones that apply to your project if you leave them out, except for `--oauth`.
+`dbAuth` takes these additional options. You'll be prompted for the ones that apply to your project if you leave them out, except for `--oauth`. The question about email links is only asked in a terminal, so scripts have to use `--email-links` to get them.
 
 | Options                   | Description                                                                                                                                                      |
 | :------------------------ | :--------------------------------------------------------------------------------------------------------------------------------------------------------------- |

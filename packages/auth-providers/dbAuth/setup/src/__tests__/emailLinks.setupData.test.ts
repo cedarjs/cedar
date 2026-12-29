@@ -98,10 +98,11 @@ describe('createEmailLinkModelTask', () => {
     expect(notes).not.toContain('prisma migrate')
   })
 
-  it('tells users who kept their auth function to turn on email links', async () => {
-    vol.fromJSON({
-      [authFunctionPath]: 'new DbAuthHandler(event, context, { db })',
-    })
+  it.each([
+    'new DbAuthHandler(event, context, { db })',
+    'const options = {\n  emailLink: { enabled: false },\n}',
+  ])('tells users to turn on email links in: %s', async (authFunction) => {
+    vol.fromJSON({ [authFunctionPath]: authFunction })
 
     expect(await run()).toContain('Your auth function was not overwritten')
   })

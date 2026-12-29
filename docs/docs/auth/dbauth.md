@@ -917,7 +917,7 @@ When you set up dbAuth, answer yes to the question about email links, or use `--
 yarn cedar setup auth dbAuth --email-links
 ```
 
-This does everything that's described here, except for sending the email. During development, `handler()` prints the links in the terminal. In production it throws an error until you have changed it.
+This sets up everything that's described here, except for sending the email. Run `yarn cedar prisma migrate dev` afterwards, and `yarn cedar g dbAuth` if you didn't let the command generate the pages. During development, `handler()` prints the links in the terminal. In production it throws an error until you have changed it.
 
 To add email links to an app that already uses dbAuth, add a model for the links, and run `yarn cedar prisma migrate dev`:
 

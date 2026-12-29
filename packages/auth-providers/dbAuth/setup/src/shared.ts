@@ -51,11 +51,10 @@ export async function addModels(models: string, fileName = 'user.prisma') {
   const schemaPath = await getSchemaPath(getPaths().api.prismaConfig)
   const isDirectory = fs.statSync(schemaPath).isDirectory()
 
-  if (isDirectory) {
-    fs.writeFileSync(path.join(schemaPath, fileName), models)
-  } else {
-    fs.appendFileSync(schemaPath, models)
-  }
+  fs.appendFileSync(
+    isDirectory ? path.join(schemaPath, fileName) : schemaPath,
+    models,
+  )
 }
 
 export function hasAuthPages() {
