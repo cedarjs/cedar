@@ -6,6 +6,7 @@ import { parentPort, workerData } from 'node:worker_threads'
 import { PGlite } from '@electric-sql/pglite'
 import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 
+// Without a `dataDir` the database is kept in memory
 const pglite = await PGlite.create(workerData.dataDir)
 const pgliteServer = new PGLiteSocketServer({
   db: pglite,
@@ -18,4 +19,4 @@ const pgliteServer = new PGLiteSocketServer({
 
 await pgliteServer.start()
 
-parentPort.postMessage('ready')
+parentPort.postMessage(pgliteServer.getServerConn())

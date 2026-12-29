@@ -41,6 +41,44 @@ function commandNeedsDatabase() {
   )
 }
 
+/** Starts PGlite in a worker thread. Returns the host and port it listens on */
+async function startPgliteWorker(workerData: {
+  dataDir?: string
+  port: number
+  host: string
+}): Promise<string> {
+  const worker = new Worker(new URL('./pglite-server.mjs', import.meta.url), {
+    workerData,
+  })
+
+  const [address] = await once(worker, 'message')
+
+  // Lets the process exit when Prisma is done, even though PGlite is still
+  // running
+  worker.unref()
+
+  return address
+}
+
+/**
+ * Prisma applies all migrations to an empty "shadow" database to find out what
+ * a new migration should contain. PGlite only has one database, so the shadow
+ * database needs a PGlite of its own. It's kept in memory, on any free port.
+ */
+async function startShadowDatabase() {
+  const address = await startPgliteWorker({ port: 0, host: '127.0.0.1' })
+
+  return `postgresql://postgres:postgres@${address}/shadow`
+}
+
+function commandNeedsShadowDatabase() {
+  const [command, subcommand] = process.argv.slice(2)
+
+  return (
+    command === 'migrate' && (subcommand === 'dev' || subcommand === 'diff')
+  )
+}
+
 async function startPglite(databaseUrl: string | undefined) {
   if (!databaseUrl) {
     console.error('DATABASE_URL environment variable is not set')
@@ -57,19 +95,11 @@ async function startPglite(databaseUrl: string | undefined) {
       return
     }
 
-    const worker = new Worker(new URL('./pglite-server.mjs', import.meta.url), {
-      workerData: {
-        dataDir: path.join(import.meta.dirname, 'db', 'pglite-data'),
-        port,
-        host: url.hostname,
-      },
+    await startPgliteWorker({
+      dataDir: path.join(import.meta.dirname, 'db', 'pglite-data'),
+      port,
+      host: url.hostname,
     })
-
-    await once(worker, 'message')
-
-    // Lets the process exit when Prisma is done, even though PGlite is still
-    // running
-    worker.unref()
   } catch (error) {
     console.error('Failed to start PGlite server:', error)
   }
@@ -83,6 +113,9 @@ const config = defineConfig({
   },
   datasource: {
     url: env('DATABASE_URL'),
+    shadowDatabaseUrl: commandNeedsShadowDatabase()
+      ? await startShadowDatabase()
+      : undefined,
   },
 })
 
