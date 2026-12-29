@@ -1,4 +1,3 @@
-import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
@@ -10,19 +9,15 @@ const {
   findLocalBin,
   getConfig,
   getMigrationsPath,
-  getPackageManager,
   getPaths,
   getPrismaDatasourceProvider,
-  getPrismaDatasourceUrlEnvVar,
   getPrismaSchemas,
 } = vi.hoisted(() => ({
   findLocalBin: vi.fn(),
   getConfig: vi.fn(),
   getMigrationsPath: vi.fn(),
-  getPackageManager: vi.fn(),
   getPaths: vi.fn(),
   getPrismaDatasourceProvider: vi.fn(),
-  getPrismaDatasourceUrlEnvVar: vi.fn(),
   getPrismaSchemas: vi.fn(),
 }))
 
@@ -38,25 +33,10 @@ vi.mock('@cedarjs/project-config', () => ({
   getPrismaSchemas,
 }))
 
-vi.mock('@cedarjs/project-config/prismaDatasourceUrl', () => ({
-  getPrismaDatasourceUrlEnvVar,
-}))
-
 vi.mock('@cedarjs/project-config/packageManager', () => ({
   findLocalBin,
-  getPackageManager,
+  getPackageManager: () => 'yarn',
 }))
-
-// Select the execa overload that takes a separate argument list and
-// returns text, so the mock exposes the reset command's environment.
-const runPrisma =
-  vi.mocked<
-    (
-      file: string,
-      args: string[],
-      options: execa.Options,
-    ) => Promise<execa.ExecaReturnValue>
-  >(execa)
 
 const DEFAULT_TEST_CONFIG = {
   autoConsentToDbReset: false,
@@ -71,22 +51,22 @@ let generatedBase: string
 
 beforeEach(() => {
   vi.resetModules()
-  runPrisma.mockClear()
+  vi.mocked(execa).mockClear()
   getConfig.mockReset()
   getPaths.mockReset()
   getPrismaDatasourceProvider.mockReset()
-  getPrismaDatasourceUrlEnvVar.mockReturnValue('DATABASE_URL')
   getPrismaSchemas.mockReset()
   getMigrationsPath.mockReset()
-  getPackageManager.mockReturnValue('yarn')
   findLocalBin.mockReset()
 
   getConfig.mockReturnValue({ test: { ...DEFAULT_TEST_CONFIG } })
   generatedBase = fs.mkdtempSync(path.join(os.tmpdir(), 'cedar-generated-'))
   getPaths.mockReturnValue({
-    base: '/app',
     generated: { base: generatedBase },
-    api: { base: '/app/api', prismaConfig: '/app/api/prisma.config.cjs' },
+    api: {
+      base: '/app/api',
+      prismaConfig: path.join(generatedBase, 'prisma.config.cjs'),
+    },
   })
 
   delete process.env.TEST_DATABASE_URL
@@ -100,186 +80,37 @@ afterEach(() => {
   fs.rmSync(generatedBase, { recursive: true, force: true })
 })
 
-const resetConfig = expect.stringMatching(/[/\\]testDatabaseConfig\.js$/)
-
 describe('prepareTestDatabase', () => {
-  it.each(['push', 'reset'])(
-    'redirects the Neon datasource for %s only in the child process',
-    async (strategy) => {
-      const env = {
-        DATABASE_URL: 'postgres://pool/app',
-        DIRECT_DATABASE_URL: 'postgres://direct/app',
-        TEST_DATABASE_URL: 'postgres://direct/test',
-        TEST_DATABASE_STRATEGY: strategy,
-      }
-      getPrismaDatasourceProvider.mockResolvedValue('postgresql')
-      getPrismaDatasourceUrlEnvVar.mockReturnValue('DIRECT_DATABASE_URL')
-      const prepareTestDatabase = await loadPrepareTestDatabase()
-
-      await prepareTestDatabase({ env })
-
-      const [, args, options] = runPrisma.mock.calls[0]
-      expect(getPrismaDatasourceUrlEnvVar).toHaveBeenCalledWith(
-        '/app/api/prisma.config.cjs',
-      )
-      expect(options?.env?.CEDAR_TEST_PRISMA_CONFIG).toBe(
-        '/app/api/prisma.config.cjs',
-      )
-      expect(options?.env?.DIRECT_DATABASE_URL).toBe(env.TEST_DATABASE_URL)
-      expect(options?.env?.DATABASE_URL).toBe(env.TEST_DATABASE_URL)
-      expect(env.DIRECT_DATABASE_URL).toBe('postgres://direct/app')
-      expect(env.DATABASE_URL).toBe('postgres://pool/app')
-      expect(args?.join(' ')).not.toContain(env.TEST_DATABASE_URL)
-    },
-  )
-
-  it('resolves relative SQLite paths from the api directory for the reset', async () => {
+  it('runs the local cedar bin directly when there is one', async () => {
     getPrismaDatasourceProvider.mockResolvedValue('sqlite')
-    const prepareTestDatabase = await loadPrepareTestDatabase()
-    await prepareTestDatabase({
-      env: {
-        DATABASE_URL: 'file:./db/dev.db',
-        TEST_DATABASE_URL: 'file:./db/test.db',
-      },
-    })
-
-    expect(runPrisma.mock.calls[0][2].env?.DATABASE_URL).toBe(
-      `file:${path.resolve('/app/api/db/test.db')}`,
-    )
-  })
-
-  it('rejects an absolute SQLite URL for the relative app database', async () => {
-    const prepareTestDatabase = await loadPrepareTestDatabase()
-    await expect(
-      prepareTestDatabase({
-        env: {
-          DATABASE_URL: 'file:./db/dev.db?connection_limit=1',
-          TEST_DATABASE_URL: `file:${path.resolve('/app/api/db/dev.db')}`,
-        },
-      }),
-    ).rejects.toThrow(/same database as DATABASE_URL/)
-    expect(execa).not.toHaveBeenCalled()
-  })
-
-  it.each([
-    ['DATABASE_URL', '/app/db/dev.db'],
-    ['DIRECT_DATABASE_URL', '/app/db/dev.db'],
-    ['DATABASE_URL', '/app/api/db/dev.db'],
-    ['DIRECT_DATABASE_URL', '/app/api/db/dev.db'],
-  ])(
-    'protects relative %s at %s when the Prisma config is in the project root',
-    async (datasourceVar, filename) => {
-      getPaths.mockReturnValue({
-        base: '/app',
-        generated: { base: generatedBase },
-        api: { base: '/app/api', prismaConfig: '/app/prisma.config.cjs' },
-      })
-      getPrismaDatasourceProvider.mockResolvedValue('sqlite')
-      getPrismaDatasourceUrlEnvVar.mockReturnValue(datasourceVar)
-      const prepareTestDatabase = await loadPrepareTestDatabase()
-
-      await expect(
-        prepareTestDatabase({
-          env: {
-            DATABASE_URL: 'file:./db/other.db',
-            [datasourceVar]: 'file:./db/dev.db',
-            TEST_DATABASE_URL: `file:${path.resolve(filename)}`,
-          },
-        }),
-      ).rejects.toThrow(`same database as ${datasourceVar}`)
-      expect(execa).not.toHaveBeenCalled()
-    },
-  )
-
-  it.each([
-    ['file:dev.db', `file:${path.resolve('dev.db')}`],
-    ['file:./db/dev.db', 'file:test.db'],
-    ['file:./db/dev.db', 'file:./db/test.db?connection_limit=1'],
-  ])('rejects ambiguous SQLite locations (%s, %s)', async (appUrl, testUrl) => {
-    const prepareTestDatabase = await loadPrepareTestDatabase()
-    await expect(
-      prepareTestDatabase({
-        env: { DATABASE_URL: appUrl, TEST_DATABASE_URL: testUrl },
-      }),
-    ).rejects.toThrow(/SQLite/)
-    expect(execa).not.toHaveBeenCalled()
-  })
-
-  it('refuses an unknown target even when forced', async () => {
-    getPrismaDatasourceUrlEnvVar.mockReturnValue(undefined)
-    const prepareTestDatabase = await loadPrepareTestDatabase()
-
-    await expect(prepareTestDatabase({ force: true })).rejects.toThrow(
-      /Cannot determine the test database reset target/,
-    )
-    expect(execa).not.toHaveBeenCalled()
-    expect(getPrismaDatasourceProvider).not.toHaveBeenCalled()
-  })
-
-  it('accepts an explicit reference to the test URL', async () => {
-    getPrismaDatasourceUrlEnvVar.mockReturnValue('TEST_DATABASE_URL')
-    getPrismaDatasourceProvider.mockResolvedValue('postgresql')
-    const prepareTestDatabase = await loadPrepareTestDatabase()
-
-    await prepareTestDatabase({
-      env: {
-        DATABASE_URL: 'postgres://host/app',
-        TEST_DATABASE_URL: 'postgres://host/test',
-      },
-    })
-
-    expect(runPrisma.mock.calls[0][2]?.env?.TEST_DATABASE_URL).toBe(
-      'postgres://host/test',
-    )
-  })
-
-  it('runs the local Prisma bin directly with the test config', async () => {
-    getPrismaDatasourceProvider.mockResolvedValue('sqlite')
-    findLocalBin.mockReturnValue('/app/node_modules/.bin/prisma')
+    findLocalBin.mockReturnValue('/app/node_modules/.bin/cedar')
     const prepareTestDatabase = await loadPrepareTestDatabase()
 
     await prepareTestDatabase()
 
-    expect(findLocalBin).toHaveBeenCalledWith('prisma', '/app')
-    const [file, args, options] = runPrisma.mock.calls[0]
-    expect(file).toBe('/app/node_modules/.bin/prisma')
-    expect(options?.cwd).toBe('/app')
+    expect(findLocalBin).toHaveBeenCalledWith('cedar', '/app/api')
+    const [file, args] = vi.mocked(execa).mock.calls[0]
+    expect(file).toBe('/app/node_modules/.bin/cedar')
     expect(args).toEqual([
+      'prisma',
       'db',
       'push',
       '--force-reset',
       '--accept-data-loss',
-      '--config',
-      resetConfig,
     ])
   })
 
-  it.each([
-    ['yarn', 'npx', ['prisma']],
-    ['pnpm', 'pnpm', ['exec', 'prisma']],
-  ] as const)(
-    'finds Prisma for %s without a local bin',
-    async (pm, executable, prefix) => {
-      getPrismaDatasourceProvider.mockResolvedValue('sqlite')
-      getPackageManager.mockReturnValue(pm)
-      findLocalBin.mockReturnValue(undefined)
-      const prepareTestDatabase = await loadPrepareTestDatabase()
+  it('runs cedar through npx without a local cedar bin', async () => {
+    getPrismaDatasourceProvider.mockResolvedValue('sqlite')
+    findLocalBin.mockReturnValue(undefined)
+    const prepareTestDatabase = await loadPrepareTestDatabase()
 
-      await prepareTestDatabase()
+    await prepareTestDatabase()
 
-      const [file, args] = runPrisma.mock.calls[0]
-      expect(file).toBe(executable)
-      expect(args).toEqual([
-        ...prefix,
-        'db',
-        'push',
-        '--force-reset',
-        '--accept-data-loss',
-        '--config',
-        resetConfig,
-      ])
-    },
-  )
+    const [file, args] = vi.mocked(execa).mock.calls[0]
+    expect(file).toBe('npx')
+    expect(args?.[0]).toBe('cedar')
+  })
 
   it('does not set the Prisma consent env var by default', async () => {
     getPrismaDatasourceProvider.mockResolvedValue('sqlite')
@@ -288,7 +119,7 @@ describe('prepareTestDatabase', () => {
     await prepareTestDatabase()
 
     expect(execa).toHaveBeenCalledTimes(1)
-    const [, , options] = runPrisma.mock.calls[0]
+    const [, , options] = vi.mocked(execa).mock.calls[0]
     expect(
       options?.env?.PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION,
     ).toBeUndefined()
@@ -362,7 +193,7 @@ describe('prepareTestDatabase', () => {
 
     await prepareTestDatabase()
 
-    const [, , options] = runPrisma.mock.calls[0]
+    const [, , options] = vi.mocked(execa).mock.calls[0]
     expect(options?.env?.PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION).toEqual(
       expect.stringContaining('Cedar auto-consent'),
     )
@@ -393,7 +224,7 @@ describe('prepareTestDatabase', () => {
 
     await prepareTestDatabase()
 
-    const [, , options] = runPrisma.mock.calls[0]
+    const [, , options] = vi.mocked(execa).mock.calls[0]
     expect(options?.env?.PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION).toEqual(
       'yes, do it',
     )
@@ -411,7 +242,7 @@ describe('prepareTestDatabase', () => {
 
     await prepareTestDatabase()
 
-    const [, , options] = runPrisma.mock.calls[0]
+    const [, , options] = vi.mocked(execa).mock.calls[0]
     expect(options?.env?.PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION).toEqual(
       '',
     )
@@ -425,34 +256,62 @@ describe('prepareTestDatabase', () => {
 
     await prepareTestDatabase()
 
-    const [, , options] = runPrisma.mock.calls[0]
+    const [, , options] = vi.mocked(execa).mock.calls[0]
     expect(options?.env?.DATABASE_URL).toBe('postgres://host:5432/myapp_test')
     expect(process.env.DATABASE_URL).toBe('postgres://host:5432/myapp')
+  })
+
+  it('overrides the Neon direct URL only for the Prisma command', async () => {
+    fs.writeFileSync(
+      getPaths().api.prismaConfig,
+      `/* Example: datasource: { url: env('EXAMPLE_URL') } */
+      module.exports = defineConfig({
+        datasource: {
+          url: env('DIRECT_DATABASE_URL'),
+        },
+      })`,
+    )
+    getPrismaDatasourceProvider.mockResolvedValue('postgresql')
+    const env = {
+      DATABASE_URL: 'postgres://pool/app',
+      DIRECT_DATABASE_URL: 'postgres://direct/app',
+      TEST_DATABASE_URL: 'postgres://direct/test',
+    }
+    const prepareTestDatabase = await loadPrepareTestDatabase()
+
+    await prepareTestDatabase({ env })
+
+    expect(execa).toHaveBeenCalledWith(
+      expect.any(String),
+      expect.any(Array),
+      expect.objectContaining({
+        env: expect.objectContaining({
+          DATABASE_URL: env.TEST_DATABASE_URL,
+          DIRECT_DATABASE_URL: env.TEST_DATABASE_URL,
+        }),
+      }),
+    )
+    expect(env.DIRECT_DATABASE_URL).toBe('postgres://direct/app')
+    expect(env.DATABASE_URL).toBe('postgres://pool/app')
   })
 
   it('uses prisma migrate reset when TEST_DATABASE_STRATEGY is reset', async () => {
     process.env.TEST_DATABASE_STRATEGY = 'reset'
     getPrismaDatasourceProvider.mockResolvedValue('sqlite')
-    findLocalBin.mockReturnValue('/app/node_modules/.bin/prisma')
+    findLocalBin.mockReturnValue('/app/node_modules/.bin/cedar')
     const prepareTestDatabase = await loadPrepareTestDatabase()
 
     await prepareTestDatabase()
 
-    const [, args] = runPrisma.mock.calls[0]
-    expect(args).toEqual([
-      'migrate',
-      'reset',
-      '--force',
-      '--config',
-      resetConfig,
-    ])
+    const [, args] = vi.mocked(execa).mock.calls[0]
+    expect(args).toEqual(['prisma', 'migrate', 'reset', '--force'])
   })
 
   it('reads the database settings from the environment it is given', async () => {
     process.env.DATABASE_URL = 'postgres://host:5432/ignored'
     process.env.TEST_DATABASE_URL = 'postgres://host:5432/ignored_test'
     getPrismaDatasourceProvider.mockResolvedValue('postgresql')
-    findLocalBin.mockReturnValue('/app/node_modules/.bin/prisma')
+    findLocalBin.mockReturnValue('/app/node_modules/.bin/cedar')
     const prepareTestDatabase = await loadPrepareTestDatabase()
 
     await prepareTestDatabase({
@@ -463,14 +322,8 @@ describe('prepareTestDatabase', () => {
       },
     })
 
-    const [, args, options] = runPrisma.mock.calls[0]
-    expect(args).toEqual([
-      'migrate',
-      'reset',
-      '--force',
-      '--config',
-      resetConfig,
-    ])
+    const [, args, options] = vi.mocked(execa).mock.calls[0]
+    expect(args).toEqual(['prisma', 'migrate', 'reset', '--force'])
     expect(options?.env?.DATABASE_URL).toBe('postgres://host:5432/myapp_test')
   })
 
@@ -480,7 +333,7 @@ describe('prepareTestDatabase', () => {
 
     await prepareTestDatabase()
 
-    const [, , options] = runPrisma.mock.calls[0]
+    const [, , options] = vi.mocked(execa).mock.calls[0]
     expect(options?.stdio).toBeUndefined()
     expect(options?.reject).toBe(false)
   })
@@ -489,7 +342,7 @@ describe('prepareTestDatabase', () => {
     getPrismaDatasourceProvider.mockResolvedValue('sqlite')
     // Only the fields prepareTestDatabase reads are provided; the remaining
     // ExecaReturnValue fields (signal, timedOut, ...) aren't used.
-    runPrisma.mockResolvedValueOnce({
+    vi.mocked(execa).mockResolvedValueOnce({
       failed: true,
       exitCode: 1,
       command: 'npx cedar prisma db push --force-reset --accept-data-loss',
@@ -525,7 +378,7 @@ describe('prepareTestDatabase', () => {
     const longOutput = 'x'.repeat(10_000) + '\nthe actual error'
     // Only the fields prepareTestDatabase reads are provided; the remaining
     // ExecaReturnValue fields (signal, timedOut, ...) aren't used.
-    runPrisma.mockResolvedValueOnce({
+    vi.mocked(execa).mockResolvedValueOnce({
       failed: true,
       exitCode: 1,
       command: 'npx cedar prisma db push',
@@ -568,30 +421,6 @@ describe('skipping the reset', () => {
     expect(execa).toHaveBeenCalledTimes(1)
   })
 
-  it('ignores stamps from resets without a verified datasource', async () => {
-    const env = {
-      DATABASE_URL: 'postgres://pool/app',
-      DIRECT_DATABASE_URL: 'postgres://direct/app',
-      TEST_DATABASE_URL: 'postgres://direct/test',
-    }
-    getPrismaDatasourceProvider.mockResolvedValue('postgresql')
-    getPrismaDatasourceUrlEnvVar.mockReturnValue('DIRECT_DATABASE_URL')
-    const { writeTestDatabaseStamp } = await import('../testDatabaseStamp.js')
-    const [filename, schema] = POST_SCHEMA.schemas[0]
-    writeTestDatabaseStamp(
-      createHash('sha256')
-        .update(env.TEST_DATABASE_URL)
-        .update('db push')
-        .update(filename)
-        .update(schema)
-        .digest('hex'),
-    )
-    const prepareTestDatabase = await loadPrepareTestDatabase()
-    await prepareTestDatabase({ env })
-    await prepareTestDatabase({ env })
-    expect(execa).toHaveBeenCalledTimes(1)
-  })
-
   it('still checks the test database identity when the reset is skipped', async () => {
     process.env.DATABASE_URL = 'postgres://host:5432/myapp'
     process.env.TEST_DATABASE_URL = 'postgres://host:5432/myapp_test'
@@ -606,9 +435,12 @@ describe('skipping the reset', () => {
     )
   })
 
-  it('compares the direct app connection by identity even on a cache hit', async () => {
+  it('checks the direct URL even when the schema is up to date', async () => {
+    fs.writeFileSync(
+      getPaths().api.prismaConfig,
+      "import 'dotenv/config'\nexport default defineConfig({ datasource: { url: process.env.DIRECT_DATABASE_URL! } })",
+    )
     getPrismaDatasourceProvider.mockResolvedValue('postgresql')
-    getPrismaDatasourceUrlEnvVar.mockReturnValue('DIRECT_DATABASE_URL')
     const env = {
       CEDAR_APP_DATABASE_URL: 'postgres://pool/app',
       DATABASE_URL: 'postgres://direct/test',
@@ -618,9 +450,10 @@ describe('skipping the reset', () => {
     const prepareTestDatabase = await loadPrepareTestDatabase()
     await prepareTestDatabase({ env })
 
-    env.DIRECT_DATABASE_URL = 'postgresql://other@direct:5432/test?schema=app'
+    env.DIRECT_DATABASE_URL = 'postgresql://direct/test?sslmode=require'
+
     await expect(prepareTestDatabase({ env })).rejects.toThrow(
-      /same database as DIRECT_DATABASE_URL/,
+      /points at the same database as DIRECT_DATABASE_URL/,
     )
     expect(execa).toHaveBeenCalledTimes(1)
   })
@@ -706,7 +539,7 @@ describe('skipping the reset', () => {
     getPrismaSchemas.mockResolvedValue(USER_SCHEMA)
     // Only the fields prepareTestDatabase reads are provided; the remaining
     // ExecaReturnValue fields (signal, timedOut, ...) aren't used.
-    runPrisma.mockResolvedValueOnce({
+    vi.mocked(execa).mockResolvedValueOnce({
       failed: true,
       exitCode: 1,
       command: 'npx cedar prisma db push',

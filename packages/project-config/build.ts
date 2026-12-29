@@ -7,7 +7,6 @@ await build({
     entryPoints: [
       './src/index.ts',
       './src/packageManager.ts',
-      './src/prismaDatasourceUrl.ts',
       './src/prismaClientOutputDirsWorker.ts',
       './src/prismaClientOutputDirsWorkerUrl.ts',
       './src/workspaces.ts',

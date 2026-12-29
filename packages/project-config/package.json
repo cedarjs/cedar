@@ -17,10 +17,6 @@
       "types": "./dist/packageManager.d.ts",
       "default": "./dist/packageManager.js"
     },
-    "./prismaDatasourceUrl": {
-      "types": "./dist/prismaDatasourceUrl.d.ts",
-      "default": "./dist/prismaDatasourceUrl.js"
-    },
     "./workspaces": {
       "types": "./dist/workspaces.d.ts",
       "default": "./dist/workspaces.js"
@@ -41,8 +37,6 @@
     "test:watch": "vitest watch"
   },
   "dependencies": {
-    "@babel/parser": "catalog:",
-    "@babel/types": "catalog:",
     "@prisma/internals": "catalog:prisma",
     "deepmerge": "catalog:",
     "fast-glob": "catalog:",

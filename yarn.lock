@@ -3808,8 +3808,6 @@ __metadata:
   resolution: "@cedarjs/project-config@workspace:packages/project-config"
   dependencies:
     "@arethetypeswrong/cli": "catalog:"
-    "@babel/parser": "catalog:"
-    "@babel/types": "catalog:"
     "@cedarjs/framework-tools": "workspace:*"
     "@prisma/internals": "catalog:prisma"
     concurrently: "catalog:"

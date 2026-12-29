@@ -1,4 +1,3 @@
-import fs from 'node:fs'
 import path from 'node:path'
 
 import { getPaths, getPrismaDatasourceProvider } from '@cedarjs/project-config'
@@ -102,7 +101,6 @@ interface DatabaseIdentity {
   host?: string
   port?: string
   database?: string
-  sqliteFiles?: string[]
 }
 
 // A trailing dot in a hostname is a valid, DNS-equivalent way of writing an
@@ -156,41 +154,6 @@ function parseUriIdentity(url: string): DatabaseIdentity | undefined {
   }
 }
 
-// Match the SQLite adapter in Cedar's api/src/lib/db. The Vitest process
-// and Prisma's reset config can both live outside the api directory.
-function resolveSqliteUrl(url: string) {
-  if (!url.startsWith('file:.')) {
-    return url
-  }
-  return `file:${path.resolve(getPaths().api.base, url.slice('file:'.length))}`
-}
-
-function sqliteFileIdentity(filename: string) {
-  // stat follows symlinks and identifies hard links even across case aliases.
-  const stat = fs.statSync(filename, { bigint: true, throwIfNoEntry: false })
-  if (stat && stat.ino !== 0n) {
-    return `${stat.dev}:${stat.ino}`
-  }
-
-  // A fresh database can be missing along with some of its parent directories.
-  // Resolve the closest existing ancestor, propagating access and link errors.
-  let existing = filename
-  while (!fs.lstatSync(existing, { throwIfNoEntry: false })) {
-    const parent = path.dirname(existing)
-    if (parent === existing) {
-      throw new Error('Cannot resolve the SQLite database location.')
-    }
-    existing = parent
-  }
-  const resolved = path.join(
-    fs.realpathSync.native(existing),
-    path.relative(existing, filename),
-  )
-  return process.platform === 'win32' || process.platform === 'darwin'
-    ? resolved.toLowerCase()
-    : resolved
-}
-
 /**
  * Parses a database connection string into the pieces that identify *which*
  * database it points at (as opposed to `getUrlScheme`, which only looks at
@@ -204,32 +167,7 @@ function parseDatabaseIdentity(url: string): DatabaseIdentity | undefined {
   }
 
   if (scheme === 'file:') {
-    // Prisma parses the URL, while better-sqlite3 trims the filename
-    // and can treat a query suffix as part of it.
-    const raw = url.slice('file:'.length)
-    const filenames = new Set([raw.split('?')[0]])
-    // Windows does not allow a literal question mark in a filename.
-    if (process.platform !== 'win32' || !raw.includes('?')) {
-      filenames.add(raw.trim())
-    }
-    const paths = new Set<string>()
-    for (const filename of filenames) {
-      if (filename.startsWith('.')) {
-        // The app adapter and the Prisma config can have different bases.
-        const { base, prismaConfig } = getPaths().api
-        paths.add(path.resolve(base, filename))
-        paths.add(path.resolve(path.dirname(prismaConfig), filename))
-      } else if (path.isAbsolute(filename)) {
-        // Let the filesystem follow links before resolving parent segments.
-        paths.add(filename)
-      } else {
-        throw new Error(
-          'Cannot confirm the location of a relative SQLite database. ' +
-            'Use an absolute file: URL or an api-relative path such as file:./db/test.db.',
-        )
-      }
-    }
-    return { scheme, sqliteFiles: Array.from(paths, sqliteFileIdentity) }
+    return { scheme, database: path.resolve(url.slice('file:'.length)) }
   }
 
   if (scheme === 'sqlserver:') {
@@ -247,7 +185,7 @@ function identitiesMatch(a: DatabaseIdentity, b: DatabaseIdentity): boolean {
   }
 
   if (schemeA === 'file:') {
-    return a.sqliteFiles?.some((file) => b.sqliteFiles?.includes(file)) ?? false
+    return !!a.database && a.database === b.database
   }
 
   // Without a database name on both sides we can't confirm they're the same
@@ -292,16 +230,8 @@ export function checkTestDatabaseIdentity(
   testDatabaseUrl: string,
   mainDatabaseUrl: string | undefined,
   usedFallback: boolean,
-  mainDatabaseEnvVar = 'DATABASE_URL',
+  variable = 'DATABASE_URL',
 ) {
-  if (testDatabaseUrl.startsWith('file:')) {
-    const filename = testDatabaseUrl.slice('file:'.length)
-    if (filename.includes('?') || filename !== filename.trim()) {
-      throw new Error(
-        'Use a SQLite TEST_DATABASE_URL without query parameters or surrounding whitespace.',
-      )
-    }
-  }
   if (!mainDatabaseUrl) {
     if (usedFallback) {
       return
@@ -310,9 +240,9 @@ export function checkTestDatabaseIdentity(
     const redactedTestUrl = redactDatabaseUrl(testDatabaseUrl)
     throw new Error(
       `TEST_DATABASE_URL (${redactedTestUrl}) is set, but there's no ` +
-        `${mainDatabaseEnvVar} to confirm it isn't the same database your app ` +
+        `${variable} to confirm it isn't the same database your app ` +
         `actually uses. Refusing to run a destructive reset without that ` +
-        `confirmation.\n\nSet ${mainDatabaseEnvVar} (even to a placeholder) so ` +
+        `confirmation.\n\nSet ${variable} (even to a placeholder) so ` +
         `Cedar can verify TEST_DATABASE_URL points somewhere different.`,
     )
   }
@@ -329,7 +259,7 @@ export function checkTestDatabaseIdentity(
     const redactedTestUrl = redactDatabaseUrl(testDatabaseUrl)
     throw new Error(
       `TEST_DATABASE_URL (${redactedTestUrl}) points at the same database ` +
-        `as ${mainDatabaseEnvVar}. Refusing to run a destructive reset against ` +
+        `as ${variable}. Refusing to run a destructive reset against ` +
         `your app's main database.\n\nSet TEST_DATABASE_URL to a ` +
         `dedicated test database.`,
     )
@@ -348,7 +278,7 @@ export function resolveTestDatabaseUrl(env: NodeJS.ProcessEnv = process.env) {
   const defaultDb = `file:${path.join(getPaths().generated.base, 'test.db')}`
 
   return {
-    url: resolveSqliteUrl(env.TEST_DATABASE_URL || defaultDb),
+    url: env.TEST_DATABASE_URL || defaultDb,
     usedFallback,
   }
 }

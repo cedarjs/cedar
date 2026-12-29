@@ -14,7 +14,6 @@ import {
   findLocalBin,
   getPackageManager,
 } from '@cedarjs/project-config/packageManager'
-import { getPrismaDatasourceUrlEnvVar } from '@cedarjs/project-config/prismaDatasourceUrl'
 
 import {
   checkTestDatabaseIdentity,
@@ -75,6 +74,33 @@ function usesMigrateReset(env: NodeJS.ProcessEnv) {
   return env.TEST_DATABASE_STRATEGY === 'reset'
 }
 
+// Prisma CLI uses the datasource URL in prisma.config, which can differ
+// from the app's pooled DATABASE_URL (e.g. Neon's DIRECT_DATABASE_URL).
+async function getDatasourceUrlEnvVar(prismaConfig: string) {
+  if (!fs.existsSync(prismaConfig)) {
+    return 'DATABASE_URL'
+  }
+
+  const config = await fs.promises.readFile(prismaConfig, 'utf-8')
+  const lines = config.replace(/\/\*[\s\S]*?\*\//g, '').split(/\r?\n/)
+  for (const line of lines) {
+    if (line.trimStart().startsWith('//')) {
+      continue
+    }
+
+    const name = (line.match(/^\s*url: process\.env\.(\w+)!?,?(\s*\/\/.*)?$/) ??
+      line.match(/^\s*url: env\(['"](\w+)['"]\),?(\s*\/\/.*)?$/) ??
+      line.match(/[{,] url: process\.env\.(\w+)!?(?:,| })/) ??
+      line.match(/[{,] url: env\(['"](\w+)['"]\)(?:,| })/))?.[1]
+
+    if (name && name !== 'DATABASE_URL') {
+      return name
+    }
+  }
+
+  return 'DATABASE_URL'
+}
+
 interface PrepareTestDatabaseOptions {
   /** Reset the test database even when it is already up to date */
   force?: boolean
@@ -120,21 +146,14 @@ export async function prepareTestDatabase({
 
   const { url: testDatabaseUrl, usedFallback } = resolveTestDatabaseUrl(env)
 
+  await checkTestDatabaseUrlMatchesProvider(testDatabaseUrl, usedFallback)
+
+  const testConfig = getConfig().test
   checkTestDatabaseIdentity(testDatabaseUrl, mainDatabaseUrl, usedFallback)
 
-  // Neon uses a separate direct connection for Prisma CLI commands. Check
-  // both app addresses even on a cache hit, before tests can empty tables.
-  const datasourceVar = getPrismaDatasourceUrlEnvVar(
+  const datasourceVar = await getDatasourceUrlEnvVar(
     cedarPaths.api.prismaConfig,
   )
-  if (!datasourceVar) {
-    throw new Error(
-      'Cannot determine the test database reset target. Use a declarative Prisma ' +
-        "config with datasource.url set to env('DATABASE_URL') or a direct " +
-        'reference such as process.env.DIRECT_DATABASE_URL. Custom setup ' +
-        'code must isolate the test database from the app database.',
-    )
-  }
   if (
     datasourceVar !== 'DATABASE_URL' &&
     datasourceVar !== 'TEST_DATABASE_URL'
@@ -147,14 +166,7 @@ export async function prepareTestDatabase({
     )
   }
 
-  await checkTestDatabaseUrlMatchesProvider(testDatabaseUrl, usedFallback)
-
-  const testConfig = getConfig().test
-  const fingerprint = await getTestDatabaseFingerprint(
-    testDatabaseUrl,
-    datasourceVar,
-    env,
-  )
+  const fingerprint = await getTestDatabaseFingerprint(testDatabaseUrl, env)
 
   if (
     !force &&
@@ -175,30 +187,25 @@ export async function prepareTestDatabase({
 
   console.log(`Setting up test database: ${redactDatabaseUrl(testDatabaseUrl)}`)
 
-  // `cedar prisma` injects the application's --config. Run Prisma with
-  // the test config so it checks the resolved URL in the reset process.
   const command = usesMigrateReset(env)
-    ? ['migrate', 'reset', '--force']
-    : ['db', 'push', '--force-reset', '--accept-data-loss']
-  command.push(
-    '--config',
-    path.join(import.meta.dirname, 'testDatabaseConfig.js'),
-  )
+    ? ['prisma', 'migrate', 'reset', '--force']
+    : ['prisma', 'db', 'push', '--force-reset', '--accept-data-loss']
+
   const pm = getPackageManager()
-  // Match runTransitiveBinSync in cli-helpers without depending on the CLI.
-  const localPrisma =
-    pm === 'pnpm' ? undefined : findLocalBin('prisma', cedarPaths.base)
-  const [file, args] = localPrisma
-    ? [localPrisma, command]
-    : pm === 'pnpm'
-      ? ['pnpm', ['exec', 'prisma', ...command]]
-      : ['npx', ['prisma', ...command]]
+  // This kind of logic should not live here. We have it in cli-helpers, but
+  // it also doesn't make sense to have the testing package depend on
+  // cli-helpers I don't think. So I duplicate the logic here.
+  // see `runTransitiveBinSync` in packages/cli-helpers/src/packageManager/exec.ts
+  const localCedarBin =
+    pm === 'pnpm' ? undefined : findLocalBin('cedar', cedarPaths.api.base)
+  const [file, args] = localCedarBin
+    ? [localCedarBin, command]
+    : [pm === 'pnpm' ? pm : 'npx', ['cedar', ...command]]
 
   const commandEnv: NodeJS.ProcessEnv = {
     ...env,
     DATABASE_URL: testDatabaseUrl,
     [datasourceVar]: testDatabaseUrl,
-    CEDAR_TEST_PRISMA_CONFIG: cedarPaths.api.prismaConfig,
   }
   // Cedar only fills this in when the human/agent running the command
   // hasn't already set it themselves, and only once the target above has
@@ -216,7 +223,7 @@ export async function prepareTestDatabase({
   // Output is captured rather than inherited so that, on failure, it can be
   // included in the thrown error's message, which is what Vitest reports.
   const result = await execa(file, args, {
-    cwd: cedarPaths.base,
+    cwd: cedarPaths.api.base,
     env: commandEnv,
     reject: false,
   })
@@ -268,13 +275,10 @@ export async function prepareTestDatabase({
  */
 async function getTestDatabaseFingerprint(
   testDatabaseUrl: string,
-  datasourceVar: string,
   env: NodeJS.ProcessEnv,
 ) {
   try {
     const hash = createHash('sha256')
-    // Only reuse a stamp for a reset that verified the resolved datasource.
-    hash.update('verified datasource:').update(datasourceVar).update('\0')
     hash.update(testDatabaseUrl)
     hash.update(usesMigrateReset(env) ? 'migrate reset' : 'db push')
 

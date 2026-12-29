@@ -34,11 +34,9 @@ export const builder = (yargs: Argv) => {
       type: 'boolean',
     })
     .option('force', {
-      describe:
-        'Skip any confirmation prompts and run tests without interruption. ' +
-        'Useful in CI or scripted environments.',
+      // Keep --force compatible with existing CI scripts.
       type: 'boolean',
-      default: false,
+      hidden: true,
     })
     .epilogue(
       `For all available flags, run vitest cli directly ${vitestTip}\n\n` +
