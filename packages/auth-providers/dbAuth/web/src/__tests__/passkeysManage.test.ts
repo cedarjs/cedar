@@ -38,7 +38,7 @@ describe('getPasskeys()', () => {
 
     expect(await createClient().getPasskeys()).toEqual(passkeys)
     expect(mockFetch).toHaveBeenCalledExactlyOnceWith(
-      `${AUTH_URL}?method=webAuthnCredentials`,
+      `${AUTH_URL}?method=passkeyCredentials`,
       { credentials: 'include' },
     )
   })
@@ -61,7 +61,7 @@ describe('renamePasskey()', () => {
       AUTH_URL,
       expect.objectContaining({
         method: 'POST',
-        body: '{"id":"the-passkey","name":"Pixel","method":"webAuthnRenameCredential"}',
+        body: '{"id":"the-passkey","name":"Pixel","method":"passkeyRenameCredential"}',
       }),
     )
   })
@@ -84,7 +84,7 @@ describe('deletePasskey()', () => {
       credentials: 'include',
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: '{"id":"the-passkey","method":"webAuthnDeleteCredential"}',
+      body: '{"id":"the-passkey","method":"passkeyDeleteCredential"}',
     })
   })
 
@@ -126,12 +126,12 @@ describe('confirmIdentity()', () => {
       optionsJSON: OPTIONS,
     })
     expect(mockFetch.mock.calls).toEqual([
-      [`${AUTH_URL}?method=webAuthnConfirmOptions`, { credentials: 'include' }],
+      [`${AUTH_URL}?method=passkeyConfirmOptions`, { credentials: 'include' }],
       [
         AUTH_URL,
         expect.objectContaining({
           method: 'POST',
-          body: '{"id":"the-passkey","method":"webAuthnConfirm"}',
+          body: '{"id":"the-passkey","method":"passkeyConfirm"}',
         }),
       ],
     ])

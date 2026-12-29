@@ -118,7 +118,7 @@ describe('authenticateWithAutofill()', () => {
     const { login } = await startAutofill(passkeys)
 
     expect(fetchMock).toHaveBeenCalledWith(
-      '/.redwood/functions/auth?method=webAuthnAuthOptions&autofill=true',
+      '/.redwood/functions/auth?method=passkeyAuthOptions&autofill=true',
       expect.objectContaining({ credentials: 'include' }),
     )
     expect(prompts[0].options).toEqual({
@@ -131,7 +131,7 @@ describe('authenticateWithAutofill()', () => {
 
     expect(await login).toBe(true)
     expect(xhr.send).toHaveBeenCalledWith(
-      JSON.stringify({ method: 'webAuthnAuthenticate', id: 'passkey-id' }),
+      JSON.stringify({ method: 'passkeyAuthenticate', id: 'passkey-id' }),
     )
   })
 

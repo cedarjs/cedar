@@ -154,7 +154,7 @@ export default class PasskeyClient {
       xhr.withCredentials = true
       xhr.open(
         'GET',
-        `${this.getAuthApiUrl()}?method=webAuthnAuthOptions`,
+        `${this.getAuthApiUrl()}?method=passkeyAuthOptions`,
         false,
       )
       xhr.setRequestHeader('content-type', 'application/json')
@@ -300,7 +300,7 @@ export default class PasskeyClient {
     // This runs when the page loads, so it can't block the page like the
     // synchronous requests do
     const response = await fetch(
-      `${this.getAuthApiUrl()}?method=webAuthnAuthOptions&autofill=true`,
+      `${this.getAuthApiUrl()}?method=passkeyAuthOptions&autofill=true`,
       { credentials: 'include', signal },
     )
     const options = await response.json()
@@ -326,7 +326,7 @@ export default class PasskeyClient {
       xhr.setRequestHeader('content-type', 'application/json')
       xhr.send(
         JSON.stringify({
-          method: 'webAuthnAuthenticate',
+          method: 'passkeyAuthenticate',
           ...browserResponse,
         }),
       )
@@ -377,11 +377,7 @@ export default class PasskeyClient {
     try {
       const xhr = new XMLHttpRequest()
       xhr.withCredentials = true
-      xhr.open(
-        'GET',
-        `${this.getAuthApiUrl()}?method=webAuthnRegOptions`,
-        false,
-      )
+      xhr.open('GET', `${this.getAuthApiUrl()}?method=passkeyRegOptions`, false)
       xhr.setRequestHeader('content-type', 'application/json')
       xhr.send(null)
 
@@ -461,7 +457,7 @@ export default class PasskeyClient {
       xhr.withCredentials = true
       xhr.open('POST', this.getAuthApiUrl(), false)
       xhr.setRequestHeader('content-type', 'application/json')
-      xhr.send(JSON.stringify({ method: 'webAuthnRegister', ...regResponse }))
+      xhr.send(JSON.stringify({ method: 'passkeyRegister', ...regResponse }))
 
       const options = JSON.parse(xhr.responseText)
 
@@ -496,7 +492,7 @@ export default class PasskeyClient {
 
     const optionsJSON = await this.postSignup({
       username: attributes.username,
-      method: 'webAuthnSignupOptions',
+      method: 'passkeySignupOptions',
     })
     const { startRegistration } = await import('@simplewebauthn/browser')
 
@@ -518,7 +514,7 @@ export default class PasskeyClient {
     const response = await this.postSignup({
       ...attributes,
       passkey,
-      method: 'webAuthnSignup',
+      method: 'passkeySignup',
     })
 
     this.onAuthenticated?.()
@@ -566,7 +562,7 @@ export default class PasskeyClient {
       }
 
       const optionsResponse = await fetch(
-        `${this.getAuthApiUrl()}?method=webAuthnConfirmOptions`,
+        `${this.getAuthApiUrl()}?method=passkeyConfirmOptions`,
         { credentials: 'include' },
       )
       const optionsJSON = await optionsResponse.json()
@@ -583,7 +579,7 @@ export default class PasskeyClient {
 
       const response = await this.post({
         ...assertion,
-        method: 'webAuthnConfirm',
+        method: 'passkeyConfirm',
       })
       const json = await response.json()
 
@@ -614,7 +610,7 @@ export default class PasskeyClient {
   /** Gets the logged in user's passkeys */
   async getPasskeys(): Promise<Passkey[]> {
     const response = await fetch(
-      `${this.getAuthApiUrl()}?method=webAuthnCredentials`,
+      `${this.getAuthApiUrl()}?method=passkeyCredentials`,
       { credentials: 'include' },
     )
     const json = await response.json()
@@ -634,7 +630,7 @@ export default class PasskeyClient {
     const response = await this.post({
       id,
       name,
-      method: 'webAuthnRenameCredential',
+      method: 'passkeyRenameCredential',
     })
     const json = await response.json()
 
@@ -651,7 +647,7 @@ export default class PasskeyClient {
    * `confirmIdentity()`. Throws if it's the only way the user can log in.
    */
   async deletePasskey(id: string) {
-    const response = await this.post({ id, method: 'webAuthnDeleteCredential' })
+    const response = await this.post({ id, method: 'passkeyDeleteCredential' })
     const json = await response.json()
 
     if (!response.ok) {

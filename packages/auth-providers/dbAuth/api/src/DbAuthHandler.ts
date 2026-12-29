@@ -535,25 +535,25 @@ export type AuthMethodNames =
   | 'getToken'
   | 'login'
   | 'logout'
+  | 'passkeyAuthenticate'
+  | 'passkeyAuthOptions'
+  | 'passkeyConfirm'
+  | 'passkeyConfirmOptions'
+  | 'passkeyCredentials'
+  | 'passkeyDeleteCredential'
+  | 'passkeyRegOptions'
+  | 'passkeyRegister'
+  | 'passkeyRenameCredential'
+  | 'passkeySignup'
+  | 'passkeySignupOptions'
   | 'resetPassword'
   | 'sendEmailLink'
   | 'signup'
-  | 'webAuthnAuthenticate'
-  | 'webAuthnAuthOptions'
-  | 'webAuthnConfirm'
-  | 'webAuthnConfirmOptions'
-  | 'webAuthnCredentials'
-  | 'webAuthnDeleteCredential'
-  | 'webAuthnRegOptions'
-  | 'webAuthnRegister'
-  | 'webAuthnRenameCredential'
-  | 'webAuthnSignup'
-  | 'webAuthnSignupOptions'
   | 'validateEmailLink'
   | 'validateResetToken'
 
 // The methods that are refused when passwords are turned off. `signup` is only for
-// signups with a password. `webAuthnSignup` is for the ones with a passkey
+// signups with a password. `passkeySignup` is for the ones with a passkey
 const PASSWORD_METHODS: AuthMethodNames[] = [
   'changePassword',
   'confirmPassword',
@@ -647,17 +647,17 @@ export class DbAuthHandler<
       'signup',
       'validateEmailLink',
       'validateResetToken',
-      'webAuthnRegOptions',
-      'webAuthnRegister',
-      'webAuthnSignup',
-      'webAuthnSignupOptions',
-      'webAuthnAuthOptions',
-      'webAuthnAuthenticate',
-      'webAuthnConfirm',
-      'webAuthnConfirmOptions',
-      'webAuthnCredentials',
-      'webAuthnDeleteCredential',
-      'webAuthnRenameCredential',
+      'passkeyRegOptions',
+      'passkeyRegister',
+      'passkeySignup',
+      'passkeySignupOptions',
+      'passkeyAuthOptions',
+      'passkeyAuthenticate',
+      'passkeyConfirm',
+      'passkeyConfirmOptions',
+      'passkeyCredentials',
+      'passkeyDeleteCredential',
+      'passkeyRenameCredential',
     ]
   }
 
@@ -676,17 +676,17 @@ export class DbAuthHandler<
       signup: 'POST',
       validateEmailLink: 'POST',
       validateResetToken: 'POST',
-      webAuthnRegOptions: 'GET',
-      webAuthnRegister: 'POST',
-      webAuthnSignup: 'POST',
-      webAuthnSignupOptions: 'POST',
-      webAuthnAuthOptions: 'GET',
-      webAuthnAuthenticate: 'POST',
-      webAuthnConfirm: 'POST',
-      webAuthnConfirmOptions: 'GET',
-      webAuthnCredentials: 'GET',
-      webAuthnDeleteCredential: 'POST',
-      webAuthnRenameCredential: 'POST',
+      passkeyRegOptions: 'GET',
+      passkeyRegister: 'POST',
+      passkeySignup: 'POST',
+      passkeySignupOptions: 'POST',
+      passkeyAuthOptions: 'GET',
+      passkeyAuthenticate: 'POST',
+      passkeyConfirm: 'POST',
+      passkeyConfirmOptions: 'GET',
+      passkeyCredentials: 'GET',
+      passkeyDeleteCredential: 'POST',
+      passkeyRenameCredential: 'POST',
     }
   }
 
@@ -1553,9 +1553,9 @@ export class DbAuthHandler<
     return [JSON.stringify(this._sanitizeUser(user)), await this._endSession()]
   }
 
-  // Completes a login that was started by `webAuthnAuthOptions`. The credential
+  // Completes a login that was started by `passkeyAuthOptions`. The credential
   // decides who the user is
-  async webAuthnAuthenticate(): Promise<AuthMethodOutput> {
+  async passkeyAuthenticate(): Promise<AuthMethodOutput> {
     if (!this.options.passkeys?.enabled) {
       throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
@@ -1616,7 +1616,7 @@ export class DbAuthHandler<
 
   // finds the credential in the request, and the user it belongs to
   async _findAssertionOwner() {
-    // `webAuthnAuthenticate` has already checked that passkeys are enabled
+    // `passkeyAuthenticate` has already checked that passkeys are enabled
     const { credentialFields } = this.options.passkeys as PasskeyFlowOptions
 
     const { rawId } = this.normalizedRequest.jsonBody || {}
@@ -1781,7 +1781,7 @@ export class DbAuthHandler<
   //
   // With `autofill=true` in the query string the options are for passkeys in the
   // browser's autofill
-  async webAuthnAuthOptions(): Promise<AuthMethodOutput> {
+  async passkeyAuthOptions(): Promise<AuthMethodOutput> {
     const { generateAuthenticationOptions } =
       await import('@simplewebauthn/server')
 
@@ -1814,7 +1814,7 @@ export class DbAuthHandler<
 
   // Get options for a logged in user who confirms who they are, before they do
   // something sensitive. The browser only offers the passkeys that belong to them
-  async webAuthnConfirmOptions(): Promise<AuthMethodOutput> {
+  async passkeyConfirmOptions(): Promise<AuthMethodOutput> {
     if (!this.options.passkeys?.enabled) {
       throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
@@ -1858,7 +1858,7 @@ export class DbAuthHandler<
 
   // Verifies that the logged in user has used one of their own passkeys. The
   // cookie in the response is what lets them do something sensitive
-  async webAuthnConfirm(): Promise<AuthMethodOutput> {
+  async passkeyConfirm(): Promise<AuthMethodOutput> {
     if (!this.options.passkeys?.enabled) {
       throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
@@ -1905,7 +1905,7 @@ export class DbAuthHandler<
   }
 
   // Verifies the password of the logged in user. Does the same as
-  // `webAuthnConfirm` for users who have a password
+  // `passkeyConfirm` for users who have a password
   async confirmPassword(): Promise<AuthMethodOutput> {
     const { password } = this.normalizedRequest.jsonBody || {}
 
@@ -1968,11 +1968,11 @@ export class DbAuthHandler<
   }
 
   // Get options for creating a passkey for a user that doesn't exist yet. The
-  // user is created by `webAuthnSignup`, when the browser has created the passkey
-  async webAuthnSignupOptions(): Promise<AuthMethodOutput> {
+  // user is created by `passkeySignup`, when the browser has created the passkey
+  async passkeySignupOptions(): Promise<AuthMethodOutput> {
     const passkeyOptions = this._passkeySignupOptions()
 
-    // `webAuthnSignup` checks this too, but then the browser has already created a
+    // `passkeySignup` checks this too, but then the browser has already created a
     // passkey, which the visitor would have to delete
     const username = await this._validateNewUsername(
       this.normalizedRequest.jsonBody?.username,
@@ -2004,7 +2004,7 @@ export class DbAuthHandler<
   // Creates a user that has a passkey and no password. The passkey is already
   // created and is verified first, so a signup that the visitor cancels doesn't
   // leave a user behind that nobody can log in as
-  async webAuthnSignup(): Promise<AuthMethodOutput> {
+  async passkeySignup(): Promise<AuthMethodOutput> {
     // Sent whether it works or fails, so that every attempt starts with a new
     // challenge
     const clearChallengeCookie = this._httpOnlyCookie(
@@ -2176,7 +2176,7 @@ export class DbAuthHandler<
   }
 
   // get options for passkey registration
-  async webAuthnRegOptions(): Promise<AuthMethodOutput> {
+  async passkeyRegOptions(): Promise<AuthMethodOutput> {
     if (!this.options?.passkeys?.enabled) {
       throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
@@ -2243,7 +2243,7 @@ export class DbAuthHandler<
   }
 
   // Lists the passkeys of the logged in user
-  async webAuthnCredentials(): Promise<AuthMethodOutput> {
+  async passkeyCredentials(): Promise<AuthMethodOutput> {
     if (!this.options.passkeys?.enabled) {
       throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
@@ -2273,7 +2273,7 @@ export class DbAuthHandler<
 
   // Saves the logged in user's own name for one of their passkeys. An empty name
   // removes it. It's only for display, so they don't have to confirm who they are
-  async webAuthnRenameCredential(): Promise<AuthMethodOutput> {
+  async passkeyRenameCredential(): Promise<AuthMethodOutput> {
     if (!this.options.passkeys?.enabled) {
       throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
@@ -2316,7 +2316,7 @@ export class DbAuthHandler<
   }
 
   // Deletes one of the logged in user's passkeys
-  async webAuthnDeleteCredential(): Promise<AuthMethodOutput> {
+  async passkeyDeleteCredential(): Promise<AuthMethodOutput> {
     if (!this.options.passkeys?.enabled) {
       throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
@@ -2438,7 +2438,7 @@ export class DbAuthHandler<
   }
 
   // browser submits passkey credentials for the first time on a new device
-  async webAuthnRegister(): Promise<AuthMethodOutput> {
+  async passkeyRegister(): Promise<AuthMethodOutput> {
     if (!this.options.passkeys?.enabled) {
       throw new DbAuthError.FlowNotEnabledError('Passkeys are not enabled')
     }
@@ -2449,7 +2449,7 @@ export class DbAuthHandler<
     const savedChallenge: string =
       user[this.options.authFields.challenge as string] ?? ''
 
-    // `webAuthnRegOptions` only saves this challenge, and sends it to the browser,
+    // `passkeyRegOptions` only saves this challenge, and sends it to the browser,
     // when the user has confirmed who they are. That's why it isn't checked again
     // here. The user has already created the passkey, so it would be too late
     if (!savedChallenge.startsWith(REGISTRATION_CHALLENGE_PREFIX)) {

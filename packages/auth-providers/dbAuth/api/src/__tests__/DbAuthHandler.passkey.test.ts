@@ -255,14 +255,14 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     getOptions(query: Record<string, string> = {}) {
       return this.send({
         method: 'GET',
-        query: { method: 'webAuthnAuthOptions', ...query },
+        query: { method: 'passkeyAuthOptions', ...query },
       })
     }
 
     logIn(assertion: object) {
       return this.send({
         method: 'POST',
-        body: { method: 'webAuthnAuthenticate', ...assertion },
+        body: { method: 'passkeyAuthenticate', ...assertion },
       })
     }
   }
@@ -298,7 +298,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
 
     const regOptions = await browser.send({
       method: 'GET',
-      query: { method: 'webAuthnRegOptions' },
+      query: { method: 'passkeyRegOptions' },
     })
     expect(regOptions.body.authenticatorSelection).toMatchObject({
       residentKey: 'required',
@@ -309,7 +309,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     const registration = await browser.send({
       method: 'POST',
       body: {
-        method: 'webAuthnRegister',
+        method: 'passkeyRegister',
         ...passkey.register(regOptions.body),
       },
     })
@@ -564,7 +564,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
 
       const regOptions = await browser.send({
         method: 'GET',
-        query: { method: 'webAuthnRegOptions' },
+        query: { method: 'passkeyRegOptions' },
       })
       expect(regOptions.statusCode).toBe(400)
     })
@@ -690,7 +690,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     })
 
     // The challenge is only stored in the cookie, so this is the limit of what
-    // the server can detect. See the comment in `webAuthnAuthenticate`
+    // the server can detect. See the comment in `passkeyAuthenticate`
     it('accepts a replay from a synced passkey, but only until the challenge expires', async () => {
       vi.useFakeTimers({ toFake: ['Date'] })
       const passkey = await registerPasskey()
@@ -887,7 +887,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       browser.confirmIdentity()
       return browser.send({
         method: 'GET',
-        query: { method: 'webAuthnRegOptions' },
+        query: { method: 'passkeyRegOptions' },
       })
     }
 
@@ -897,7 +897,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       const response = await browser.send({
         method: 'POST',
         body: {
-          method: 'webAuthnRegister',
+          method: 'passkeyRegister',
           ...passkey.register(regOptions.body),
         },
       })
@@ -908,7 +908,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     const list = (browser: Browser) => {
       return browser.send({
         method: 'GET',
-        query: { method: 'webAuthnCredentials' },
+        query: { method: 'passkeyCredentials' },
       })
     }
 
@@ -919,7 +919,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
 
       return browser.send({
         method: 'POST',
-        body: { method: 'webAuthnDeleteCredential', id },
+        body: { method: 'passkeyDeleteCredential', id },
       })
     }
 
@@ -1000,7 +1000,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       const rename = (browser: Browser, id: unknown, name: unknown) => {
         return browser.send({
           method: 'POST',
-          body: { method: 'webAuthnRenameCredential', id, name },
+          body: { method: 'passkeyRenameCredential', id, name },
         })
       }
 
@@ -1268,14 +1268,14 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     const getConfirmOptions = (browser: Browser) => {
       return browser.send({
         method: 'GET',
-        query: { method: 'webAuthnConfirmOptions' },
+        query: { method: 'passkeyConfirmOptions' },
       })
     }
 
     const confirm = (browser: Browser, assertion: object) => {
       return browser.send({
         method: 'POST',
-        body: { method: 'webAuthnConfirm', ...assertion },
+        body: { method: 'passkeyConfirm', ...assertion },
       })
     }
 
@@ -1533,7 +1533,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       browser.confirmIdentity()
       const regOptions = await browser.send({
         method: 'GET',
-        query: { method: 'webAuthnRegOptions' },
+        query: { method: 'passkeyRegOptions' },
       })
       expect(regOptions.statusCode).toBe(200)
 
@@ -1587,21 +1587,21 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     const startAdding = (browser: Browser) => {
       return browser.send({
         method: 'GET',
-        query: { method: 'webAuthnRegOptions' },
+        query: { method: 'passkeyRegOptions' },
       })
     }
 
     const finishAdding = (browser: Browser, registration: object) => {
       return browser.send({
         method: 'POST',
-        body: { method: 'webAuthnRegister', ...registration },
+        body: { method: 'passkeyRegister', ...registration },
       })
     }
 
     const remove = (browser: Browser, id: string) => {
       return browser.send({
         method: 'POST',
-        body: { method: 'webAuthnDeleteCredential', id },
+        body: { method: 'passkeyDeleteCredential', id },
       })
     }
 
@@ -1673,7 +1673,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       const browser = logInAs(1)
       const { body } = await browser.send({
         method: 'GET',
-        query: { method: 'webAuthnConfirmOptions' },
+        query: { method: 'passkeyConfirmOptions' },
       })
       const saved = db.user.records[0].webAuthnChallenge
 
@@ -1857,13 +1857,13 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
     const getSignupOptions = (browser: Browser, username?: string) =>
       browser.send({
         method: 'POST',
-        body: { method: 'webAuthnSignupOptions', username },
+        body: { method: 'passkeySignupOptions', username },
       })
 
     const signUp = (browser: Browser, body: object) =>
       browser.send({
         method: 'POST',
-        body: { method: 'webAuthnSignup', ...body },
+        body: { method: 'passkeySignup', ...body },
       })
 
     const signUpWith = async (
@@ -2046,7 +2046,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
 
       const regOptions = await browser.send({
         method: 'GET',
-        query: { method: 'webAuthnRegOptions' },
+        query: { method: 'passkeyRegOptions' },
       })
       expect(regOptions.body.user.id).toBe(signupOptions.body.user.id)
 
@@ -2054,7 +2054,7 @@ describe.each(Object.entries(eventTypes))('with a %s', (_name, createEvent) => {
       await browser.send({
         method: 'POST',
         body: {
-          method: 'webAuthnRegister',
+          method: 'passkeyRegister',
           ...secondPasskey.register(regOptions.body),
         },
       })
