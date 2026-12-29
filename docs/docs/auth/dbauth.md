@@ -1050,6 +1050,8 @@ The signup page that `yarn cedar g dbAuth` generates uses `signUp()`. Replace it
 
 ### Adding It to an Existing App
 
+Your users can have signed up with capital letters in their address, like `Ada@example.com`. If your database is case-sensitive, a user who types `ada@example.com` isn't found, and gets a new account. With PostgreSQL and MongoDB, set [`usernameMatch`](#usernamematch) to `'insensitive'` for both login and signup. With SQLite, change the addresses to lower case before you turn on email links.
+
 If your app hasn't checked who owns the addresses, someone can have created an account with an address that isn't theirs. When the real owner logs in with a link, the person who created the account can still log in with their password or passkey.
 
 dbAuth can't tell which accounts that is, but you can. [`login.handler()`](#loginhandler) gets `emailConfirmed: true` in its second argument when the user logs in with a link. If you save when an address was confirmed, you can remove everything else that gives access to the account the first time:
