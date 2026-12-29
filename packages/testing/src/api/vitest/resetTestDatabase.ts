@@ -81,9 +81,9 @@ async function getDatasourceUrlEnvVar(prismaConfig: string) {
     return 'DATABASE_URL'
   }
 
-  const config = await fs.promises.readFile(prismaConfig, 'utf-8')
+  const contents = await fs.promises.readFile(prismaConfig, 'utf-8')
   // Skip comments and keep template substitutions out of the object match.
-  const source = config.replace(
+  const source = contents.replace(
     /'[^'\n]*'|"[^"\n]*"|`[^`]*`|\/\*[\s\S]*?\*\/|\/\/.*/g,
     (match) => {
       if (match.startsWith('/')) {
@@ -93,12 +93,18 @@ async function getDatasourceUrlEnvVar(prismaConfig: string) {
       return match.startsWith('`') ? '``' : match
     },
   )
-  const datasource =
-    source.match(/(?:^|[{,])\s*['"]?datasource['"]?\s*:\s*\{([^{}]*)\}/) ??
-    source.match(/\bconst\s+datasource\s*=\s*\{([^{}]*)\}/)
-  const url = datasource?.[1]
-    .match(/(?:^|,)\s*['"]?url['"]?\s*:\s*([^,]+)/)?.[1]
-    .trim()
+  const config =
+    source.match(
+      /(?:module\.exports\s*=|export\s+default)\s*defineConfig\s*\(\s*\{[\s\S]*/,
+    )?.[0] ?? source
+  const datasource = config.match(
+    /(?:^|[{,])\s*(?:['"]?datasource['"]?\s*:\s*(?:\{([^{}]*)\}|([\w$]+)\s*[,}])|(datasource)\s*[,}])/,
+  )
+  const reference = datasource?.[2] ?? datasource?.[3]
+  const objects = source.matchAll(/\bconst\s+([\w$]+)\s*=\s*\{([^{}]*)\}/g)
+  const body =
+    datasource?.[1] ?? [...objects].find((match) => match[1] === reference)?.[2]
+  const url = body?.match(/(?:^|,)\s*['"]?url['"]?\s*:\s*([^,]+)/)?.[1].trim()
   const name = url?.match(
     /^(?:process\.env\.(\w+)|env\(\s*['"](\w+)['"]\s*\))!?(?:\s*\?\?\s*(?:''|""))?$/,
   )

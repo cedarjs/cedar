@@ -261,17 +261,19 @@ describe('prepareTestDatabase', () => {
     expect(process.env.DATABASE_URL).toBe('postgres://host:5432/myapp')
   })
 
-  it('overrides the Neon direct URL only for the Prisma command', async () => {
-    fs.writeFileSync(
-      getPaths().api.prismaConfig,
-      `/* Example: datasource: { url: env('EXAMPLE_URL') } */
+  it.each([
+    `/* Example: datasource: { url: env('EXAMPLE_URL') } */
       const seedConnection = { url: process.env.SEED_DATABASE_URL }
       module.exports = defineConfig({
         datasource: {
           'url': env('DIRECT_DATABASE_URL'), // Neon
         },
       })`,
-    )
+    `const datasource = { url: process.env.SEED_DATABASE_URL }
+      const directDatasource = { url: env('DIRECT_DATABASE_URL') }
+      module.exports = defineConfig({ datasource: directDatasource })`,
+  ])('overrides the direct URL only for Prisma (%#)', async (config) => {
+    fs.writeFileSync(getPaths().api.prismaConfig, config)
     getPrismaDatasourceProvider.mockResolvedValue('postgresql')
     const env = {
       DATABASE_URL: 'postgres://pool/app',
