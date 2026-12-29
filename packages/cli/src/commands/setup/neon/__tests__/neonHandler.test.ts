@@ -34,6 +34,14 @@ vi.mock('@cedarjs/cli-helpers/packageManager/packages', () => ({
   addWorkspacePackages: vi.fn(async () => {}),
 }))
 
+const createClaimableNeonDatabase = vi.hoisted(() => vi.fn())
+vi.mock('@cedarjs/cli-helpers/neon', () => ({ createClaimableNeonDatabase }))
+
+vi.mock('@cedarjs/cli-helpers/packageManager/display', () => ({
+  formatDlxCommand: (command: string, args: string[] = []) =>
+    `yarn dlx ${command} ${args.join(' ')}`,
+}))
+
 vi.mock('@cedarjs/cli-helpers/packageManager', () => ({
   prettyPrintCedarCommand: (args: string[] = []) =>
     `yarn cedar ${args.join(' ')}`,
@@ -119,7 +127,6 @@ function seedSqliteProject() {
   )
 }
 
-const originalFetch = global.fetch
 const originalDatabaseUrl = process.env.DATABASE_URL
 
 let logSpy: ReturnType<typeof vi.spyOn>
@@ -132,18 +139,15 @@ beforeEach(() => {
   // so test output isn't cluttered with the Neon claim message and similar.
   logSpy = vi.spyOn(console, 'log').mockImplementation(() => {})
 
-  global.fetch = vi.fn(async () => ({
-    ok: true,
-    json: async () => ({
-      connection_string: 'postgresql://user:pass@ep-abc-pooler.neon.tech/db',
-      expires_at: '2027-01-01T00:00:00.000Z',
-      claim_url: 'https://neon.new/claim/abc',
-    }),
-  })) as unknown as typeof fetch
+  createClaimableNeonDatabase.mockResolvedValue({
+    projectId: 'quiet-fog-12345678',
+    expiresAt: new Date('2027-01-01T00:00:00.000Z'),
+    databaseUrl: 'postgresql://user:pass@ep-abc-pooler.neon.tech/db',
+    directDatabaseUrl: 'postgresql://user:pass@ep-abc.neon.tech/db',
+  })
 })
 
 afterEach(() => {
-  global.fetch = originalFetch
   logSpy.mockRestore()
 
   if (originalDatabaseUrl === undefined) {
@@ -195,7 +199,7 @@ describe('neon handler', () => {
 
     await handler({ force: false, migrations: true, verbose: false })
 
-    expect(global.fetch).toHaveBeenCalled()
+    expect(createClaimableNeonDatabase).toHaveBeenCalled()
     expect(Listr2Mock.skippedTaskTitles).toContain(
       'Skipping migrations — could not confirm prisma.config is reading ' +
         'DIRECT_DATABASE_URL, so migrations could target the wrong ' +
@@ -227,11 +231,9 @@ describe('neon handler', () => {
       'DATABASE_URL=postgresql://existing/db\n',
     )
 
-    global.fetch = vi.fn()
-
     await handler({ force: false, verbose: false })
 
-    expect(global.fetch).not.toHaveBeenCalled()
+    expect(createClaimableNeonDatabase).not.toHaveBeenCalled()
     expect(Listr2Mock.skippedTaskTitles).toContain('Provisioning Neon database')
     expect(Listr2Mock.skippedTaskTitles).toContain('Running Prisma migrations')
     expect(Listr2Mock.skippedTaskTitles).toContain(
@@ -275,7 +277,7 @@ describe('neon handler', () => {
 
     await handler({ force: false, migrations: true, verbose: false })
 
-    expect(global.fetch).toHaveBeenCalled()
+    expect(createClaimableNeonDatabase).toHaveBeenCalled()
     expect(Listr2Mock.skippedTaskTitles).not.toContain(
       'Provisioning Neon database',
     )
@@ -299,7 +301,7 @@ describe('neon handler', () => {
 
     await handler({ force: false, migrations: true, verbose: false })
 
-    expect(global.fetch).toHaveBeenCalled()
+    expect(createClaimableNeonDatabase).toHaveBeenCalled()
     expect(Listr2Mock.skippedTaskTitles).not.toContain(
       'Provisioning Neon database',
     )
@@ -326,7 +328,7 @@ describe('neon handler', () => {
 
     await handler({ force: false, migrations: true, verbose: false })
 
-    expect(global.fetch).toHaveBeenCalled()
+    expect(createClaimableNeonDatabase).toHaveBeenCalled()
     expect(Listr2Mock.skippedTaskTitles).not.toContain(
       'Provisioning Neon database',
     )
@@ -352,11 +354,9 @@ describe('neon handler', () => {
       'DATABASE_URL="postgresql://existing/db"\n',
     )
 
-    global.fetch = vi.fn()
-
     await handler({ force: false, verbose: false })
 
-    expect(global.fetch).not.toHaveBeenCalled()
+    expect(createClaimableNeonDatabase).not.toHaveBeenCalled()
     expect(Listr2Mock.skippedTaskTitles).toContain('Provisioning Neon database')
   })
 
@@ -367,18 +367,16 @@ describe('neon handler', () => {
       'DATABASE_URL=postgresql://existing/db\n',
     )
 
-    global.fetch = vi.fn(async () => ({
-      ok: true,
-      json: async () => ({
-        connection_string: 'postgresql://user:pass@ep-new-pooler.neon.tech/db',
-        expires_at: '2027-01-01T00:00:00.000Z',
-        claim_url: 'https://neon.new/claim/new',
-      }),
-    })) as unknown as typeof fetch
+    createClaimableNeonDatabase.mockResolvedValueOnce({
+      projectId: 'new-project-12345678',
+      expiresAt: new Date('2027-01-01T00:00:00.000Z'),
+      databaseUrl: 'postgresql://user:pass@ep-new-pooler.neon.tech/db',
+      directDatabaseUrl: 'postgresql://user:pass@ep-new.neon.tech/db',
+    })
 
     await handler({ force: true, migrations: true, verbose: false })
 
-    expect(global.fetch).toHaveBeenCalled()
+    expect(createClaimableNeonDatabase).toHaveBeenCalled()
     const envContent = memfsFs.readFileSync(
       path.join(BASE_PATH, '.env'),
       'utf-8',
@@ -389,6 +387,47 @@ describe('neon handler', () => {
     expect(envContent).not.toContain('postgresql://existing/db')
   })
 
+  it('tells the user how to keep the database', async () => {
+    seedSqliteProject()
+
+    await handler({ force: false, migrations: true, verbose: false })
+
+    const output = logSpy.mock.calls.flat().join('\n')
+
+    expect(output).toContain('It expires on Fri, 01 Jan 2027 00:00:00 GMT')
+    expect(output).toContain(
+      'yarn dlx neon@latest claim accept quiet-fog-12345678',
+    )
+    expect(output).toContain('Claiming the database changes its password')
+    expect(output).toContain('connection pooling to DATABASE_URL')
+    expect(output).not.toContain('user:pass')
+  })
+
+  it('exits with an error, and never writes .env, when provisioning fails', async () => {
+    seedSqliteProject()
+
+    createClaimableNeonDatabase.mockRejectedValueOnce(
+      new Error('Could not reach Claimable Neon'),
+    )
+
+    const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => {
+      throw new Error('process.exit called')
+    })
+    const errorSpy = vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    await expect(
+      handler({ force: false, migrations: true, verbose: false }),
+    ).rejects.toThrow('process.exit called')
+
+    expect(exitSpy).toHaveBeenCalledWith(1)
+    expect(errorSpy).toHaveBeenCalledWith('Could not reach Claimable Neon')
+    expect(commandSync).not.toHaveBeenCalled()
+    expect(memfsFs.existsSync(path.join(BASE_PATH, '.env'))).toBe(false)
+
+    exitSpy.mockRestore()
+    errorSpy.mockRestore()
+  })
+
   it('bails on an unsupported provider and does nothing else', async () => {
     seedSqliteProject()
     memfsFs.writeFileSync(
@@ -396,7 +435,6 @@ describe('neon handler', () => {
       'datasource db {\n  provider = "mysql"\n}\n',
     )
 
-    global.fetch = vi.fn()
     const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => {
       throw new Error('process.exit called')
     })
@@ -407,7 +445,7 @@ describe('neon handler', () => {
     )
 
     expect(exitSpy).toHaveBeenCalledWith(1)
-    expect(global.fetch).not.toHaveBeenCalled()
+    expect(createClaimableNeonDatabase).not.toHaveBeenCalled()
     expect(memfsFs.existsSync(path.join(BASE_PATH, '.env'))).toBe(false)
 
     exitSpy.mockRestore()
@@ -425,7 +463,6 @@ describe('neon handler', () => {
       'import { PrismaPg } from "@prisma/adapter-pg"',
     )
 
-    global.fetch = vi.fn()
     const exitSpy = vi.spyOn(process, 'exit').mockImplementation(() => {
       throw new Error('process.exit called')
     })
@@ -436,7 +473,7 @@ describe('neon handler', () => {
     expect(logSpy).toHaveBeenCalledWith(
       expect.stringContaining('already configured for PostgreSQL'),
     )
-    expect(global.fetch).not.toHaveBeenCalled()
+    expect(createClaimableNeonDatabase).not.toHaveBeenCalled()
 
     exitSpy.mockRestore()
   })
@@ -497,7 +534,7 @@ describe('neon handler', () => {
     expect(commandSync).not.toHaveBeenCalled()
     // Provisioning itself never got a chance to run either, since the
     // guard fires before the task list is even built.
-    expect(global.fetch).not.toHaveBeenCalled()
+    expect(createClaimableNeonDatabase).not.toHaveBeenCalled()
 
     exitSpy.mockRestore()
     errorSpy.mockRestore()
@@ -508,7 +545,7 @@ describe('neon handler', () => {
 
     await handler({ force: false, migrations: false, verbose: false })
 
-    expect(global.fetch).toHaveBeenCalled()
+    expect(createClaimableNeonDatabase).toHaveBeenCalled()
     expect(commandSync).not.toHaveBeenCalled()
     expect(Listr2Mock.skippedTaskTitles).toContain('Skipped (--no-migrations)')
 

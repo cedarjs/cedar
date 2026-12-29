@@ -13,7 +13,7 @@ const DEFAULT_VALUES: ReplacementValues = {
   databaseUrl: 'file:./dev.db',
   directDatabaseUrl: 'file:./dev.db',
   neonClaimExpiry: '3600',
-  neonClaimUrl: 'https://example.com/claim',
+  neonClaimCommand: 'yarn dlx neon@latest claim accept project-id',
 }
 
 const TEST_DIR = '/test'
@@ -72,23 +72,23 @@ it('replaces database URL placeholders in a .env file', async () => {
 
 it('replaces Neon claim placeholders in a ts file', async () => {
   const neonClaimExpiry = '7200'
-  const neonClaimUrl = 'https://neon.tech/claim/abc-123'
+  const neonClaimCommand = 'npx neon@latest claim accept quiet-fog-12345678'
 
   vol.fromJSON({
     [path.join(TEST_DIR, 'neon.ts')]: [
       'const claimExpiry = "{{NEON_CLAIM_EXPIRY}}"',
-      'const claimUrl = "{{NEON_CLAIM_URL}}"',
+      'const claimCommand = "{{NEON_CLAIM_COMMAND}}"',
     ].join('\n'),
   })
 
   await replacePlaceholders(TEST_DIR, {
     ...DEFAULT_VALUES,
     neonClaimExpiry,
-    neonClaimUrl,
+    neonClaimCommand,
   })
 
   const content = vol.readFileSync(path.join(TEST_DIR, 'neon.ts'), 'utf-8')
 
   expect(content).toContain(`"${neonClaimExpiry}"`)
-  expect(content).toContain(`"${neonClaimUrl}"`)
+  expect(content).toContain(`"${neonClaimCommand}"`)
 })
