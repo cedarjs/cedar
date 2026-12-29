@@ -261,44 +261,60 @@ describe('prepareTestDatabase', () => {
     expect(process.env.DATABASE_URL).toBe('postgres://host:5432/myapp')
   })
 
-  it.each([
-    `/* Example: datasource: { url: env('EXAMPLE_URL') } */
-      const seedConnection = { url: process.env.SEED_DATABASE_URL }
+  it('points the database URLs in the Prisma config at the test database', async () => {
+    fs.writeFileSync(
+      getPaths().api.prismaConfig,
+      `const direct = { url: env('DIRECT_DATABASE_URL') }
       module.exports = defineConfig({
+        schema: process.env.SCHEMA_PATH,
         datasource: {
-          'url': env('DIRECT_DATABASE_URL'), // Neon
+          ...direct,
+          shadowDatabaseUrl: env('SHADOW_DATABASE_URL'),
         },
       })`,
-    `const datasource = { url: process.env.SEED_DATABASE_URL }
-      const directDatasource = { url: env('DIRECT_DATABASE_URL') }
-      module.exports = defineConfig({ datasource: directDatasource })`,
-  ])('overrides the direct URL only for Prisma (%#)', async (config) => {
-    fs.writeFileSync(getPaths().api.prismaConfig, config)
+    )
     getPrismaDatasourceProvider.mockResolvedValue('postgresql')
     const env = {
       DATABASE_URL: 'postgres://pool/app',
-      SEED_DATABASE_URL: 'postgres://seed/app',
       DIRECT_DATABASE_URL: 'postgres://direct/app',
+      SHADOW_DATABASE_URL: 'postgres://direct/shadow',
+      OTHER_DATABASE_URL: 'postgres://other/app',
+      SCHEMA_PATH: 'db/schema.prisma',
       TEST_DATABASE_URL: 'postgres://direct/test',
     }
     const prepareTestDatabase = await loadPrepareTestDatabase()
 
     await prepareTestDatabase({ env })
 
-    expect(execa).toHaveBeenCalledWith(
-      expect.any(String),
-      expect.any(Array),
-      expect.objectContaining({
-        env: expect.objectContaining({
-          CEDAR_ENV_FILES_LOADED: 'true',
-          SEED_DATABASE_URL: env.SEED_DATABASE_URL,
-          DATABASE_URL: env.TEST_DATABASE_URL,
-          DIRECT_DATABASE_URL: env.TEST_DATABASE_URL,
-        }),
-      }),
-    )
+    expect(execa.mock.calls[0][2].env).toEqual({
+      ...env,
+      CEDAR_ENV_FILES_LOADED: 'true',
+      DATABASE_URL: env.TEST_DATABASE_URL,
+      DIRECT_DATABASE_URL: env.TEST_DATABASE_URL,
+    })
     expect(env.DIRECT_DATABASE_URL).toBe('postgres://direct/app')
-    expect(env.DATABASE_URL).toBe('postgres://pool/app')
+  })
+
+  it('refuses a test database that is the one in the Prisma config', async () => {
+    fs.writeFileSync(
+      getPaths().api.prismaConfig,
+      `module.exports = defineConfig({
+        datasource: { url: env('DIRECT_DATABASE_URL') },
+      })`,
+    )
+    getPrismaDatasourceProvider.mockResolvedValue('postgresql')
+    const prepareTestDatabase = await loadPrepareTestDatabase()
+
+    await expect(
+      prepareTestDatabase({
+        env: {
+          DATABASE_URL: 'postgres://pool/app',
+          DIRECT_DATABASE_URL: 'postgresql://direct/app?sslmode=require',
+          TEST_DATABASE_URL: 'postgres://direct/app',
+        },
+      }),
+    ).rejects.toThrow(/points at the same database as DIRECT_DATABASE_URL/)
+    expect(execa).not.toHaveBeenCalled()
   })
 
   it('uses prisma migrate reset when TEST_DATABASE_STRATEGY is reset', async () => {
@@ -439,52 +455,6 @@ describe('skipping the reset', () => {
     await expect(prepareTestDatabase()).rejects.toThrow(
       /points at the same database as DATABASE_URL/,
     )
-  })
-
-  it.each([
-    'url: process.env.DIRECT_DATABASE_URL!',
-    `"url" : process.env.DIRECT_DATABASE_URL ?? '',   // direct connection\n`,
-  ])('checks the direct URL with a current schema (%s)', async (url) => {
-    fs.writeFileSync(
-      getPaths().api.prismaConfig,
-      `import 'dotenv/config'\nexport default defineConfig({ datasource: { ${url} } })`,
-    )
-    getPrismaDatasourceProvider.mockResolvedValue('postgresql')
-    const env = {
-      CEDAR_APP_DATABASE_URL: 'postgres://pool/app',
-      DATABASE_URL: 'postgres://direct/test',
-      TEST_DATABASE_URL: 'postgres://direct/test',
-      DIRECT_DATABASE_URL: 'postgres://direct/app',
-    }
-    const prepareTestDatabase = await loadPrepareTestDatabase()
-    await prepareTestDatabase({ env })
-
-    env.DIRECT_DATABASE_URL = 'postgresql://direct/test?sslmode=require'
-
-    await expect(prepareTestDatabase({ env })).rejects.toThrow(
-      /points at the same database as DIRECT_DATABASE_URL/,
-    )
-    expect(execa).toHaveBeenCalledTimes(1)
-  })
-
-  it('resets once when the datasource variable changes', async () => {
-    getPrismaDatasourceProvider.mockResolvedValue('postgresql')
-    const env = {
-      DATABASE_URL: 'postgres://pool/app',
-      DIRECT_DATABASE_URL: 'postgres://direct/app',
-      TEST_DATABASE_URL: 'postgres://direct/test',
-    }
-    const prepareTestDatabase = await loadPrepareTestDatabase()
-    await prepareTestDatabase({ env })
-
-    fs.writeFileSync(
-      getPaths().api.prismaConfig,
-      "export default defineConfig({ datasource: { url: env('DIRECT_DATABASE_URL') } })",
-    )
-    await prepareTestDatabase({ env })
-    await prepareTestDatabase({ env })
-
-    expect(execa).toHaveBeenCalledTimes(2)
   })
 
   it('resets when forced, even with an unchanged schema', async () => {

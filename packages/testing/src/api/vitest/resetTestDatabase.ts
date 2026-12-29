@@ -74,42 +74,30 @@ function usesMigrateReset(env: NodeJS.ProcessEnv) {
   return env.TEST_DATABASE_STRATEGY === 'reset'
 }
 
-// Prisma CLI uses the datasource URL in prisma.config, which can differ
-// from the app's pooled DATABASE_URL (e.g. Neon's DIRECT_DATABASE_URL).
-async function getDatasourceUrlEnvVar(prismaConfig: string) {
+/**
+ * The environment variables that hold a database URL and are mentioned in
+ * prisma.config. The Prisma CLI connects to the URL in that file, which can be
+ * a different one than the app's own `DATABASE_URL` (Neon apps use
+ * `DIRECT_DATABASE_URL`).
+ *
+ * Looking for the names, instead of for the datasource's `url`, makes this work
+ * however the config is written. Shadow databases are left out, because Prisma
+ * requires them to be different from the main database.
+ */
+function getPrismaConfigUrlVars(prismaConfig: string, env: NodeJS.ProcessEnv) {
   if (!fs.existsSync(prismaConfig)) {
-    return 'DATABASE_URL'
+    return []
   }
 
-  const contents = await fs.promises.readFile(prismaConfig, 'utf-8')
-  // Skip comments and keep template substitutions out of the object match.
-  const source = contents.replace(
-    /'[^'\n]*'|"[^"\n]*"|`[^`]*`|\/\*[\s\S]*?\*\/|\/\/.*/g,
-    (match) => {
-      if (match.startsWith('/')) {
-        return ' '
-      }
+  const words = new Set(fs.readFileSync(prismaConfig, 'utf-8').match(/\w+/g))
 
-      return match.startsWith('`') ? '``' : match
-    },
+  return Object.keys(env).filter(
+    (name) =>
+      words.has(name) &&
+      !['DATABASE_URL', 'TEST_DATABASE_URL'].includes(name) &&
+      !/shadow/i.test(name) &&
+      /^(file:|(?!https?:)[\w+.-]+:\/\/)/i.test(env[name] ?? ''),
   )
-  const config =
-    source.match(
-      /(?:module\.exports\s*=|export\s+default)\s*defineConfig\s*\(\s*\{[\s\S]*/,
-    )?.[0] ?? source
-  const datasource = config.match(
-    /(?:^|[{,])\s*(?:['"]?datasource['"]?\s*:\s*(?:\{([^{}]*)\}|([\w$]+)\s*[,}])|(datasource)\s*[,}])/,
-  )
-  const reference = datasource?.[2] ?? datasource?.[3]
-  const objects = source.matchAll(/\bconst\s+([\w$]+)\s*=\s*\{([^{}]*)\}/g)
-  const body =
-    datasource?.[1] ?? [...objects].find((match) => match[1] === reference)?.[2]
-  const url = body?.match(/(?:^|,)\s*['"]?url['"]?\s*:\s*([^,]+)/)?.[1].trim()
-  const name = url?.match(
-    /^(?:process\.env\.(\w+)|env\(\s*['"](\w+)['"]\s*\))!?(?:\s*\?\?\s*(?:''|""))?$/,
-  )
-
-  return name?.[1] ?? name?.[2] ?? 'DATABASE_URL'
 }
 
 interface PrepareTestDatabaseOptions {
@@ -162,25 +150,16 @@ export async function prepareTestDatabase({
   const testConfig = getConfig().test
   checkTestDatabaseIdentity(testDatabaseUrl, mainDatabaseUrl, usedFallback)
 
-  const datasourceVar = await getDatasourceUrlEnvVar(
-    cedarPaths.api.prismaConfig,
-  )
-  if (
-    datasourceVar !== 'DATABASE_URL' &&
-    datasourceVar !== 'TEST_DATABASE_URL'
-  ) {
-    checkTestDatabaseIdentity(
-      testDatabaseUrl,
-      env[datasourceVar],
-      usedFallback,
-      datasourceVar,
-    )
+  const urlVars = getPrismaConfigUrlVars(cedarPaths.api.prismaConfig, env)
+
+  for (const name of urlVars) {
+    checkTestDatabaseIdentity(testDatabaseUrl, env[name], usedFallback, name)
   }
 
   const fingerprint = await getTestDatabaseFingerprint(
     testDatabaseUrl,
     env,
-    datasourceVar,
+    urlVars,
   )
 
   if (
@@ -219,10 +198,11 @@ export async function prepareTestDatabase({
 
   const commandEnv: NodeJS.ProcessEnv = {
     ...env,
-    // Keep the CLI from overriding the checked URLs with .env.test.
+    // Stops the Cedar CLI from replacing the URLs below with the ones in
+    // .env.test
     CEDAR_ENV_FILES_LOADED: 'true',
     DATABASE_URL: testDatabaseUrl,
-    [datasourceVar]: testDatabaseUrl,
+    ...Object.fromEntries(urlVars.map((name) => [name, testDatabaseUrl])),
   }
   // Cedar only fills this in when the human/agent running the command
   // hasn't already set it themselves, and only once the target above has
@@ -293,15 +273,13 @@ export async function prepareTestDatabase({
 async function getTestDatabaseFingerprint(
   testDatabaseUrl: string,
   env: NodeJS.ProcessEnv,
-  datasourceVar: string,
+  urlVars: string[],
 ) {
   try {
     const hash = createHash('sha256')
     hash.update(testDatabaseUrl)
     hash.update(usesMigrateReset(env) ? 'migrate reset' : 'db push')
-    if (datasourceVar !== 'DATABASE_URL') {
-      hash.update(`datasource:${datasourceVar}`)
-    }
+    hash.update(urlVars.join())
 
     const { schemas } = await getPrismaSchemas()
 
