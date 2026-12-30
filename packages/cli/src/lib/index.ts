@@ -503,9 +503,11 @@ function wrapWithSet(
  * `routesContent` has `trailingSlashes="always"`. Without it they'd never match
  */
 export function matchTrailingSlashes(routesContent: string, routes: string[]) {
-  const routerParams = routesContent.match(/<Router(.*?)>/s)?.[1] ?? ''
+  const routerStart = routesContent.indexOf('<Router')
+  const routerEnd = routesContent.indexOf('>', routerStart)
+  const routerTag = routesContent.slice(routerStart, routerEnd)
 
-  if (!/trailingSlashes={?(["'])always\1}?/.test(routerParams)) {
+  if (!/trailingSlashes={?(["'])always\1}?/.test(routerTag)) {
     return routes
   }
 
