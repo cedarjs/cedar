@@ -747,7 +747,7 @@ type Query {
 }
 ```
 
-If your admins have another role, change it here. There is no `createUser` mutation, because it can't set the password. New users [sign up](#signuphandler) instead.
+If your admins have another role, change it here. If `hashedPassword` or `salt` is required and has no default value, there is no `createUser` mutation, because it can't set them. New users [sign up](#signuphandler) instead.
 
 The directives are for the queries and mutations, not for the `User` type. If a post has an `author` that is a `User`, everyone who can read the post can also read all fields that the `User` type has in the SDL file, like the author's email address.
 
@@ -786,7 +786,7 @@ model Post {
 }
 ```
 
-1. Run `yarn cedar prisma migrate dev` to add the model to your database. If your app already has users, create profiles for them too.
+1. Run `yarn cedar prisma migrate dev` to change your database. If your app already has users, see [Moving Existing Data](#moving-existing-data) first.
 
 2. Ask for the name on the signup page. The generated page only has the username and password, so add a field to its form, and give the value to `signUp()`:
 
@@ -850,6 +850,8 @@ model Post {
 
 5. Run `yarn cedar g sdl Profile`. In the SDL file, remove `user` and `userId` from the type and the inputs, so that a profile doesn't lead to the user. Remove `createProfile` and `deleteProfile` too, because profiles belong to users who have signed up. Then remove the same things from the service and its test.
 
+   If you already have SDL files for models that had a relation to `User`, change the type there too, like `author: User!` to `author: Profile!` in `posts.sdl.js`. Update the queries that use it, because a profile only has the fields you gave it. If `User` has an SDL file, remove the relations that have moved, like `posts`, from it and from the service. In a TypeScript project, `yarn cedar type-check` shows what else to change, like scenarios.
+
 6. Everyone who is logged in can use the generated `updateProfile`. Make it change only the user's own profile:
 
    ```javascript title="api/src/services/profiles/profiles.js"
@@ -862,7 +864,35 @@ model Post {
    }
    ```
 
-An app where users never see each other doesn't need this. The cost is one more model, and a user without a profile is possible as far as the database is concerned.
+#### Moving Existing Data
+
+If your app has users and posts, `authorId` holds the ids of users, and has to hold the ids of profiles instead. The easiest way is to give the profiles of existing users the same id as the user. Then you don't have to change any posts:
+
+1. Add only the `Profile` model, without `posts`, and `profile` on `User`. Leave the relation between `Post` and `User` as it is. Run `yarn cedar prisma migrate dev`.
+2. Create the profiles with a [script](../cli-commands.md#generate-script), and run it with `yarn cedar exec createProfiles`:
+
+   ```javascript title="scripts/createProfiles.js"
+   import { db } from 'api/src/lib/db'
+
+   export default async () => {
+     const users = await db.user.findMany({ where: { profile: null } })
+
+     for (const user of users) {
+       await db.profile.create({
+         // Use the field that has the user's name in your app
+         data: { id: user.id, name: user.name, userId: user.id },
+       })
+     }
+   }
+   ```
+
+3. Change the relation on `Post` to `Profile`, and run `yarn cedar prisma migrate dev` again.
+
+In production, run the script after the first migration and before the second one.
+
+#### When You Don't Need It
+
+An app where users never see each other doesn't need a profile model. The cost is one more model, and a user without a profile is possible as far as the database is concerned.
 
 ## Ending Sessions
 

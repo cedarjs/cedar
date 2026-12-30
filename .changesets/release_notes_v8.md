@@ -1472,9 +1472,11 @@ type Query {
 }
 ```
 
-There is no `createUser` mutation and no page for creating users, because they can't set
-the password. The same goes for the `User` model in an app with tenancy, and for the
-models that dbAuth uses internally.
+That includes the `User` model in an app with tenancy. The models that dbAuth uses
+internally, like `UserCredential`, are for admins too.
+
+If `hashedPassword` or `salt` is required and has no default value, there is no
+`createUser` mutation and no page for creating users, because they can't set it.
 
 If your app shows users to each other, see
 [What Other Users Can See](https://cedarjs.com/docs/auth/dbauth#what-other-users-can-see).
