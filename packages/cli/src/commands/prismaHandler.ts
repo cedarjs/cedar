@@ -12,6 +12,7 @@ import { runTransitiveBinSync } from '@cedarjs/cli-helpers/packageManager/exec'
 import { recordTelemetryAttributes } from '@cedarjs/cli-helpers/telemetry'
 import { errorTelemetry } from '@cedarjs/telemetry'
 
+import { generatePrismaClient } from '../lib/generatePrismaClient.js'
 import { getPaths } from '../lib/index.js'
 
 type PrismaHandlerArgs = Record<string, unknown> & {
@@ -35,6 +36,23 @@ function getExitCode(value: unknown) {
   }
 
   return value.exitCode
+}
+
+/**
+ * Reports whether a successful run of the command makes the database match
+ * schema.prisma, so that the Prisma client should match it too.
+ */
+function syncsDatabaseWithSchema(
+  args: string[],
+  options: Record<string, unknown>,
+) {
+  const [command, subcommand] = args
+
+  if (command === 'migrate' && subcommand === 'dev') {
+    return !options['create-only']
+  }
+
+  return command === 'db' && subcommand === 'push'
 }
 
 export const handler = async ({
@@ -72,6 +90,9 @@ export const handler = async ({
 
     options.config = `${cedarPaths.api.prismaConfig}`
   }
+
+  const shouldGenerateClient =
+    !hasHelpOption && syncsDatabaseWithSchema(args, options)
 
   // Convert command and options into the args array that's run via execa
   for (const [name, value] of Object.entries(options)) {
@@ -111,6 +132,19 @@ export const handler = async ({
 
     if (hasHelpOption || args.length === 0) {
       printWrapInfo()
+    }
+
+    // Prisma doesn't generate the client when it runs these commands. Without
+    // a new client, the app can't use what was just added to the database.
+    if (shouldGenerateClient) {
+      const isGenerated = await generatePrismaClient({
+        verbose: false,
+        force: true,
+      })
+
+      if (!isGenerated) {
+        throw new Error('Could not generate the Prisma client')
+      }
     }
   } catch (error: unknown) {
     errorTelemetry(

@@ -422,11 +422,10 @@ yarn cedar data-migrate up
 ```
 
 The migration creates the tables (`Organization`, `Membership` and, if it was
-just added, `RW_DataMigration`); `prisma generate` updates the Prisma client,
-which Prisma 7's `migrate dev` no longer does, so the data migration can use
-the new models; the data migration backfills a default
-organization and membership for every existing user, so nobody is left without a
-`currentOrg` to resolve into.
+just added, `RW_DataMigration`); `prisma generate` makes sure that the Prisma
+client is up to date, so the data migration can use the new models; the data
+migration backfills a default organization and membership for every existing
+user, so nobody is left without a `currentOrg` to resolve into.
 
 In `web/src/Routes.tsx` the setup command only passes `tenancy` to your
 `<Router>`, it doesn't touch `web/src/App.tsx`, and it does not decide which of

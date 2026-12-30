@@ -8,7 +8,11 @@ import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 
 import { importStatementPath } from '@cedarjs/project-config'
 
-import { pathsToWatch, getIgnoreFunction } from '../watchPaths.js'
+import {
+  getIgnoreFunction,
+  getPrismaClientDirs,
+  pathsToWatch,
+} from '../watchPaths.js'
 
 describe('watchPaths', () => {
   let tmpDir: string
@@ -75,7 +79,20 @@ describe('watchPaths', () => {
       path.join(apiDir, 'prisma.config.cjs'),
       "module.exports = { schema: 'db/schema.prisma' }",
     )
-    await fs.promises.writeFile(path.join(apiDir, 'schema.prisma'), '')
+    await fs.promises.mkdir(path.join(apiDir, 'db'), { recursive: true })
+    await fs.promises.writeFile(
+      path.join(apiDir, 'db', 'schema.prisma'),
+      `
+        datasource db {
+          provider = "sqlite"
+        }
+
+        generator client {
+          provider = "prisma-client"
+          output   = "./generated/prisma"
+        }
+      `,
+    )
 
     // Create an `api/src` directory so chokidar will watch an existing path.
     const apiSrcDir = path.join(apiDir, 'src')
@@ -105,7 +122,7 @@ describe('watchPaths', () => {
   })
 
   it('can be used to set up chokidar with the expected watch paths', async () => {
-    const patterns = await pathsToWatch()
+    const patterns = await pathsToWatch([])
 
     const fooPkgPath = path.join(tmpDir, 'packages', 'foo')
     const fooDistFile = path.join(fooPkgPath, 'dist', 'index.js')
@@ -144,7 +161,7 @@ describe('watchPaths', () => {
   })
 
   it('returns patterns that works with chokidar', async () => {
-    const patterns = await pathsToWatch()
+    const patterns = await pathsToWatch([])
 
     // Ensure we've normalized separators (no backslashes) so the test failure
     // is explicit if normalization doesn't happen.
@@ -181,7 +198,7 @@ describe('watchPaths', () => {
   }, 30_000)
 
   it('chokidar triggers on new files added', async () => {
-    const patterns = await pathsToWatch()
+    const patterns = await pathsToWatch([])
 
     const watcher = chokidar.watch(patterns, {
       persistent: true,
@@ -215,8 +232,8 @@ describe('watchPaths', () => {
 
   // This test is too slow to always run. Enable it when needed.
   it.skip('ignores edits inside packages/foo/node_modules', async () => {
-    const patterns = await pathsToWatch()
-    const ignoreFn = await getIgnoreFunction()
+    const patterns = await pathsToWatch([])
+    const ignoreFn = await getIgnoreFunction([])
 
     const watcher = chokidar.watch(patterns, {
       persistent: true,
@@ -277,8 +294,8 @@ describe('watchPaths', () => {
 
   // This test is too slow to always run. Enable it when needed.
   it.skip('ignores edits inside packages/foo/src', async () => {
-    const patterns = await pathsToWatch()
-    const ignoreFn = await getIgnoreFunction()
+    const patterns = await pathsToWatch([])
+    const ignoreFn = await getIgnoreFunction([])
 
     const watcher = chokidar.watch(patterns, {
       persistent: true,
@@ -326,9 +343,79 @@ describe('watchPaths', () => {
     }
   })
 
+  it('reports a generated Prisma client, but nothing else in the db directory', async () => {
+    const prismaClientDirs = await getPrismaClientDirs()
+    const dbDir = path.join(tmpDir, 'api', 'db')
+    const clientDir = path.join(dbDir, 'generated', 'prisma')
+
+    expect(prismaClientDirs).toEqual([importStatementPath(clientDir)])
+
+    await fs.promises.mkdir(clientDir, { recursive: true })
+
+    const watcher = chokidar.watch(await pathsToWatch(prismaClientDirs), {
+      persistent: true,
+      ignoreInitial: true,
+      ignored: await getIgnoreFunction(prismaClientDirs),
+    })
+    const reportedPaths: string[] = []
+    watcher.on('all', (_eventName, filePath) => {
+      reportedPaths.push(importStatementPath(filePath))
+    })
+
+    try {
+      await waitForReady(watcher)
+
+      await waitForFileEvent(watcher, {
+        pathSuffix: '/api/db/generated/prisma/client.ts',
+        trigger: async () => {
+          // Written first, so that events for them would arrive first
+          await fs.promises.appendFile(path.join(dbDir, 'dev.db'), 'data')
+          await fs.promises.appendFile(path.join(dbDir, 'schema.prisma'), '\n')
+          await fs.promises.appendFile(path.join(clientDir, 'client.ts'), '\n')
+        },
+      })
+
+      expect(
+        reportedPaths.filter(
+          (reportedPath) =>
+            reportedPath.includes('/api/db/') &&
+            !reportedPath.includes('/api/db/generated/prisma'),
+        ),
+      ).toEqual([])
+    } finally {
+      await watcher.close()
+    }
+  }, 30_000)
+
   describe('getIgnoreFunction', () => {
+    it('ignores the db directory, except for the Prisma client', async () => {
+      const dbDir = importStatementPath(path.join(tmpDir, 'api', 'db'))
+      const clientDir = dbDir + '/generated/prisma'
+      const ignoreFn = await getIgnoreFunction([clientDir])
+
+      expect(ignoreFn(clientDir)).toBe(false)
+      expect(ignoreFn(clientDir + '/client.ts')).toBe(false)
+      expect(ignoreFn(clientDir + '/models/Quest.ts')).toBe(false)
+
+      expect(ignoreFn(dbDir)).toBe(true)
+      expect(ignoreFn(dbDir + '/schema.prisma')).toBe(true)
+      expect(ignoreFn(dbDir + '/migrations/1_init/migration.sql')).toBe(true)
+      expect(ignoreFn(dbDir + '/generated/prisma-zod/index.ts')).toBe(true)
+    })
+
+    it('does not ignore a Prisma client in node_modules', async () => {
+      const nodeModules = importStatementPath(path.join(tmpDir, 'node_modules'))
+      const clientDir = nodeModules + '/.prisma/client'
+      const ignoreFn = await getIgnoreFunction([clientDir])
+
+      expect(ignoreFn(clientDir)).toBe(false)
+      expect(ignoreFn(clientDir + '/index.js')).toBe(false)
+
+      expect(ignoreFn(nodeModules + '/@prisma/client/index.js')).toBe(true)
+    })
+
     it('handles various paths correctly', async () => {
-      const ignoreFn = await getIgnoreFunction()
+      const ignoreFn = await getIgnoreFunction([])
 
       const fooPkgPath = path.join(tmpDir, 'packages', 'foo')
 
