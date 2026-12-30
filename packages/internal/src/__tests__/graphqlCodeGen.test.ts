@@ -420,7 +420,9 @@ describe('merging user provided codegen config', () => {
         'JSONObject: { input: Prisma.InputJsonObject; output: Prisma.JsonObject; }',
       )
     } else {
-      expect(gqlTypes).toContain('BigInt: { input: number; output: number; }')
+      expect(gqlTypes).toContain(
+        'BigInt: { input: number | string; output: number | string; }',
+      )
       expect(gqlTypes).toContain(
         'JSON: { input: Prisma.JsonValue; output: Prisma.JsonValue; }',
       )

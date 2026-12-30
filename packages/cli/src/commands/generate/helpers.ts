@@ -252,7 +252,9 @@ const prismaScalarToTsType: Record<string, string> = {
   String: 'string',
   Boolean: 'boolean',
   Int: 'number',
-  BigInt: 'number',
+  // The routes to scaffolded pages have no param type for BigInt ids, so the
+  // pages get them as strings
+  BigInt: 'string',
   Float: 'number',
   Decimal: 'number',
   DateTime: 'string',

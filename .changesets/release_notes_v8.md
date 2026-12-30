@@ -1543,3 +1543,25 @@ prevented this form from being saved", with the message in the list below it.
 ### Upgrading
 
 Check that the messages you pass to `UserInputError` are written for your users.
+
+## `BigInt` is `number | string` on the web side
+
+The GraphQL server sends `BigInt` values that are too large for a JavaScript number
+as strings. The generated types for the web side say so: `BigInt` is typed as
+`number | string`, both for the data you get and for the variables you send.
+
+Nothing changes at runtime.
+
+### Upgrading
+
+This only affects apps with `BigInt` in their GraphQL schema. Showing a `BigInt` value
+works as it is, and so does sending a number. Where TypeScript reports an error,
+convert the value first:
+
+```ts
+// Exact for all values
+const total = BigInt(file.size) + BigInt(otherFile.size)
+
+// Fine when you know that the value is a safe integer
+const kilobytes = Number(file.size) / 1024
+```
