@@ -7,6 +7,8 @@ import type {
 } from '@apollo/client'
 import { useApolloClient } from '@apollo/client/react'
 
+import { getSharedCache } from './userCache.js'
+
 type useCacheType = {
   cache: InMemoryCache
   evict: (object: StoreObject | Reference) => boolean
@@ -28,7 +30,7 @@ type useCacheType = {
 export const useCache = (): useCacheType => {
   const client = useApolloClient()
 
-  const cache = client.cache
+  const cache = getSharedCache(client.cache)
 
   /**
    *  Returns a serialized representation of the cache's current contents

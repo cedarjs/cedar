@@ -23,6 +23,7 @@ import {
   setLogVerbosity as apolloSetLogVerbosity,
 } from '@apollo/client'
 import { SetContextLink } from '@apollo/client/link/context'
+import { ApolloProvider, useApolloClient } from '@apollo/client/react'
 import {
   ApolloClient,
   InMemoryCache,
@@ -59,6 +60,7 @@ import {
   createUpdateDataLink,
 } from './links.js'
 import { withParsedScalars } from './parsedScalars.js'
+import { useUserCache } from './userCache.js'
 
 export type ApolloClientCacheConfig = InMemoryCacheConfig
 
@@ -128,6 +130,24 @@ const WrappedApolloProvider = WrapApolloProvider(
   }),
 )
 
+/**
+ * Provides `client`, or the client from the provider above when there's none.
+ * Always rendered, so that `children` stay mounted when a client is added.
+ */
+const UserApolloProvider = ({
+  client,
+  children,
+}: {
+  client: ApolloClientBase | undefined
+  children: React.ReactNode
+}) => {
+  const firstClient = useApolloClient()
+
+  return (
+    <ApolloProvider client={client ?? firstClient}>{children}</ApolloProvider>
+  )
+}
+
 const ApolloProviderWithFetchConfig: React.FunctionComponent<{
   config: Omit<GraphQLClientConfigProp, 'cacheConfig' | 'cache'> & {
     cache: InMemoryCache
@@ -147,7 +167,16 @@ const ApolloProviderWithFetchConfig: React.FunctionComponent<{
   apolloSetLogVerbosity(logLevel)
 
   const { uri, headers } = useFetchConfig()
-  const { getToken, type: authProviderType } = useAuth()
+  const authState = useAuth()
+  const { getToken, type: authProviderType } = authState
+  // `WrappedApolloProvider` keeps its first client, and with that its cache, so
+  // later clients have to use the same one
+  const [firstCache] = React.useState(config.cache)
+  const { cache, userChanges } = useUserCache({
+    cache: firstCache,
+    createCache,
+    authState,
+  })
   const isDev = process.env.NODE_ENV === 'development'
 
   const serverAuthState = useContext(ServerAuthContext)
@@ -194,8 +223,18 @@ const ApolloProviderWithFetchConfig: React.FunctionComponent<{
         defaultLinks: redwoodApolloLinks,
       }),
       ...otherConfig,
+      cache,
     })
   }
+
+  // `WrappedApolloProvider` creates one client and keeps it, so the clients for
+  // users after the first one are created here
+  const userClient = React.useMemo(
+    () => (userChanges > 0 ? makeClient() : undefined),
+    // `makeClient` is a new function on every render
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [userChanges],
+  )
 
   // Builds a client with the same link chain and client config as
   // `makeClient` above, but with a fresh cache and, when given, extra
@@ -227,7 +266,7 @@ const ApolloProviderWithFetchConfig: React.FunctionComponent<{
   return (
     <ApolloClientFactoryContext.Provider value={createApolloClient}>
       <WrappedApolloProvider makeClient={makeClient}>
-        {children}
+        <UserApolloProvider client={userClient}>{children}</UserApolloProvider>
       </WrappedApolloProvider>
     </ApolloClientFactoryContext.Provider>
   )
