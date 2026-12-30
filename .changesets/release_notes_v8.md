@@ -1543,3 +1543,22 @@ prevented this form from being saved", with the message in the list below it.
 ### Upgrading
 
 Check that the messages you pass to `UserInputError` are written for your users.
+
+## Form fields with an error have `aria-invalid`
+
+The fields in `@cedarjs/forms` have `aria-invalid="true"` when they have an error,
+from validation or from the server. Screen readers can tell that the field is
+invalid, and you can style errors without repeating all classes in
+`errorClassName`:
+
+```tsx
+<TextField name="email" className="border aria-invalid:border-red-500" />
+```
+
+`errorClassName` and `errorStyle` keep working. Pass your own
+`aria-invalid` to a field to override the value.
+
+### Upgrading
+
+Update snapshot tests that include fields with errors. If your CSS, or a CSS library
+you use, has styles for `[aria-invalid]`, check how your forms look with errors.

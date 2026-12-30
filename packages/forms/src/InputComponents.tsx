@@ -4,6 +4,7 @@ import React, { forwardRef } from 'react'
 import pascalcase from 'pascalcase'
 
 import type { FieldProps } from './FieldProps.js'
+import { useAriaInvalid } from './useAriaInvalid.js'
 import { useErrorStyles } from './useErrorStyles.js'
 import { useRegister } from './useRegister.js'
 
@@ -79,6 +80,8 @@ export const InputField = forwardRef(
     }: InputFieldProps,
     ref: ForwardedRef<HTMLInputElement>,
   ) => {
+    const ariaInvalid = useAriaInvalid(name)
+
     const styles = useErrorStyles({
       name,
       errorClassName,
@@ -102,6 +105,7 @@ export const InputField = forwardRef(
     return (
       <input
         id={id || name}
+        aria-invalid={ariaInvalid}
         {...rest}
         type={type}
         {...styles}

@@ -2,6 +2,7 @@ import type { ForwardedRef } from 'react'
 import React, { forwardRef } from 'react'
 
 import type { FieldProps } from './FieldProps.js'
+import { useAriaInvalid } from './useAriaInvalid.js'
 import { useErrorStyles } from './useErrorStyles.js'
 import { useRegister } from './useRegister.js'
 
@@ -29,6 +30,8 @@ export const CheckboxField = forwardRef(
     }: CheckboxFieldProps,
     ref: ForwardedRef<HTMLInputElement>,
   ) => {
+    const ariaInvalid = useAriaInvalid(name)
+
     const styles = useErrorStyles({
       name,
       errorClassName,
@@ -53,6 +56,7 @@ export const CheckboxField = forwardRef(
     return (
       <input
         id={id || name}
+        aria-invalid={ariaInvalid}
         {...rest}
         /** This order ensures type="checkbox" */
         type={type}
