@@ -91,10 +91,31 @@ describe('createTenancyExtension - references to other rows', () => {
         { createMany: { data: [document] } },
         { connectOrCreate: { where: { id: 'new' }, create: document } },
       ]
+      await rawDb.document.create({
+        data: {
+          id: 'd1',
+          title: 'Doc',
+          organizationId: 'org1',
+          ownerMembershipId: 'membership1',
+        },
+      })
       for (const ownedDocuments of writes) {
         await expect(
           db.membership.update({ ...member, data: { ownedDocuments } }),
         ).rejects.toThrow(TenantScopeError)
+
+        // Both forms of an `update` on a relation to one row
+        for (const update of [
+          { ownedDocuments },
+          { data: { ownedDocuments } },
+        ]) {
+          await expect(
+            db.document.update({
+              where: { id: 'd1' },
+              data: { owner: { update } },
+            }),
+          ).rejects.toThrow(TenantScopeError)
+        }
       }
 
       await expectRefused(
@@ -107,7 +128,7 @@ describe('createTenancyExtension - references to other rows', () => {
           },
         }),
       )
-      expect(await rawDb.document.count()).toBe(0)
+      expect(await rawDb.document.count()).toBe(1)
     })
 
     it('refuses the whole write when one of several rows is refused', async () => {
@@ -302,6 +323,70 @@ describe('createTenancyExtension - references to other rows', () => {
         ).rejects.toThrow(TenantScopeError)
       }
       expect(await organizationOf('p1')).toBe('org1')
+    })
+  })
+
+  describe('a compound foreign key that includes the organization', () => {
+    beforeEach(async () => {
+      await rawDb.membership.create({
+        data: { id: 'membership2', role: 'owner', organizationId: 'org2' },
+      })
+      await rawDb.reminder.create({
+        data: { id: 'r1', organizationId: 'org1' },
+      })
+    })
+
+    const update = (data: Parameters<typeof db.reminder.update>[0]['data']) =>
+      db.reminder.update({ where: { id: 'r1' }, data })
+
+    const expectNotMoved = async () => {
+      const reminder = await rawDb.reminder.findUniqueOrThrow({
+        where: { id: 'r1' },
+      })
+      expect(reminder.organizationId).toBe('org1')
+    }
+
+    it('connects a row in the current organization', async () => {
+      const connected = await update({
+        assignee: { connect: { id: 'membership1' } },
+      })
+      expect(connected).toMatchObject({
+        assigneeId: 'membership1',
+        organizationId: 'org1',
+      })
+    })
+
+    it('refuses to move a row through either relation', async () => {
+      const id = 'membership2'
+      const create = { id: 'new', role: 'owner', organizationId: 'org2' }
+
+      await expect(update({ assignee: { connect: { id } } })).rejects.toThrow()
+      await expectNotMoved()
+
+      for (const assignee of [
+        { connect: { id, organizationId: 'org2' } },
+        { create },
+        { connectOrCreate: { where: { id }, create } },
+        { upsert: { create, update: {} } },
+      ]) {
+        await expect(update({ assignee })).rejects.toThrow(TenantScopeError)
+      }
+      await expect(
+        update({ organization: { connect: { id: 'org2' } } }),
+      ).rejects.toThrow(TenantScopeError)
+      await expectNotMoved()
+    })
+
+    it('refuses to move a row from the other side', async () => {
+      const data = { reminders: { connect: { id: 'r1' } } }
+
+      await expect(
+        db.membership.update({ where: { id: 'membership2' }, data }),
+      ).rejects.toThrow(TenantScopeError)
+      await expect(
+        db.organization.update({ where: { id: 'org2' }, data }),
+      ).rejects.toThrow(TenantScopeError)
+      await expectNotMoved()
     })
   })
 

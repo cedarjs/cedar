@@ -29,6 +29,7 @@ model Organization {
   updatedAt   DateTime     @updatedAt
   memberships Membership[]
   projects    Project[]
+  reminders   Reminder[]
 }
 
 model Membership {
@@ -47,8 +48,10 @@ model Membership {
   invitees        Membership[] @relation("Inviter")
   assignedTasks   Task[]
   ownedDocuments  Document[]
+  reminders       Reminder[]
 
   @@unique([userId, organizationId])
+  @@unique([id, organizationId])
   @@index([organizationId])
 }
 
@@ -133,6 +136,19 @@ model Shortcut {
   folderId       String
   folderOrgId    String
   folder         Folder @relation(fields: [folderId, folderOrgId], references: [id, organizationId])
+
+  @@index([organizationId])
+}
+
+// `assignee` points at a model that isn't tenant-owned, with a foreign key that
+// includes the organization. It comes before `organization` on purpose: both
+// relations can change `organizationId`, in whichever order they're declared.
+model Reminder {
+  id             String       @id @default(uuid(7))
+  organizationId String
+  assigneeId     String?
+  assignee       Membership?  @relation(fields: [assigneeId, organizationId], references: [id, organizationId])
+  organization   Organization @relation(fields: [organizationId], references: [id])
 
   @@index([organizationId])
 }

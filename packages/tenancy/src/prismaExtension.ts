@@ -615,20 +615,20 @@ function isListRelationField(
 }
 
 /**
- * The foreign key that says which tenant a row of `model` belongs to, if
- * `tenantField` is one. A compound foreign key to another tenant-owned model
- * can include `tenantField` too, but it isn't what decides the tenant.
+ * The foreign keys that can change which tenant a row of `model` belongs to:
+ * the one to the tenant model, and compound ones that include `tenantField`.
+ * Foreign keys to tenant-owned models can't, because the rows they're connected
+ * to are always in the current tenant.
  */
-function findTenantForeignKey(
+function findTenantForeignKeys(
   ctx: RewriteContext,
   model: string,
-): ForeignKey | undefined {
-  return ctx.foreignKeysByModel
-    .get(model)
-    ?.find(
-      ({ fields, target }) =>
-        fields.includes(ctx.tenantField) && !ctx.tenantModels.has(target),
-    )
+): ForeignKey[] {
+  const foreignKeys = ctx.foreignKeysByModel.get(model) ?? []
+  return foreignKeys.filter(
+    ({ fields, target }) =>
+      fields.includes(ctx.tenantField) && !ctx.tenantModels.has(target),
+  )
 }
 
 const NUMBER_OPERATIONS = ['increment', 'decrement', 'multiply', 'divide']
@@ -693,64 +693,80 @@ function collectRowReferences(
 }
 
 /**
- * Refuses an update that gives a row to another tenant through its relation
- * to the tenant model, which sets `tenantField` just like the scalar does.
+ * Refuses an update that gives a row to another tenant through a relation,
+ * which sets `tenantField` just like the scalar does. For a compound foreign
+ * key, `connect` gets the tenant added, so it only finds rows in that tenant.
  */
-function validateTenantRelation(
+function scopeTenantRelations(
   ctx: RewriteContext,
   model: string,
   data: UnknownRecord,
 ): void {
-  const foreignKey = findTenantForeignKey(ctx, model)
-  const operations = foreignKey && data[foreignKey.relation]
+  for (const { relation, fields, references } of findTenantForeignKeys(
+    ctx,
+    model,
+  )) {
+    const operations = data[relation]
+    if (!isPlainObject(operations)) {
+      continue
+    }
 
-  if (!foreignKey || !isPlainObject(operations)) {
-    return
-  }
+    const reference = references[fields.indexOf(ctx.tenantField)]
+    const tenantId = requireTenantId(ctx, model)
+    const { connectOrCreate, create, disconnect, upsert } = operations
+    let { connect } = operations
 
-  const reference =
-    foreignKey.references[foreignKey.fields.indexOf(ctx.tenantField)]
-  const { connect, connectOrCreate, create, disconnect } = operations
-  const connectsToCurrentTenant =
-    !connect ||
-    (isPlainObject(connect) &&
-      connect[reference] === requireTenantId(ctx, model))
+    if (
+      fields.length > 1 &&
+      isPlainObject(connect) &&
+      connect[reference] === undefined
+    ) {
+      connect = { ...connect, [reference]: tenantId }
+      data[relation] = { ...operations, connect }
+    }
 
-  if (connectOrCreate || create || disconnect || !connectsToCurrentTenant) {
-    throw new TenantScopeError(
-      `Cannot change "${model}.${foreignKey.relation}" to a different ` +
-        `organization. It can only be connected by \`${reference}\`, to the ` +
-        'current organization.',
-    )
+    const connectsToCurrentTenant =
+      !connect || (isPlainObject(connect) && connect[reference] === tenantId)
+
+    if (
+      connectOrCreate ||
+      create ||
+      disconnect ||
+      upsert ||
+      !connectsToCurrentTenant
+    ) {
+      throw new TenantScopeError(
+        `Cannot change the organization of a "${model}" through ` +
+          `"${relation}". It can only be connected to a row whose ` +
+          `\`${reference}\` is the current organization's.`,
+      )
+    }
   }
 }
 
 /**
- * The same as `validateTenantRelation`, but from the tenant model's side:
- * connecting a row there sets the row's `tenantField` to that tenant, whichever
- * tenant is the current one.
+ * The same as `scopeTenantRelations`, but from the other side of the relation:
+ * connecting a row there sets the row's `tenantField`, whichever tenant is the
+ * current one.
  */
 function validateTenantBackRelation(
   ctx: RewriteContext,
   field: RuntimeField,
   operations: UnknownRecord,
 ): void {
-  const foreignKey = findTenantForeignKey(ctx, field.type)
-  const tenantRelation =
-    foreignKey &&
-    findField(ctx.runtimeDataModel, field.type, foreignKey.relation)
-
-  if (!tenantRelation || tenantRelation.relationName !== field.relationName) {
-    return
-  }
-
+  const setsTenant = findTenantForeignKeys(ctx, field.type).some(
+    ({ relation }) =>
+      findField(ctx.runtimeDataModel, field.type, relation)?.relationName ===
+      field.relationName,
+  )
   const { connect, connectOrCreate, disconnect, set } = operations
 
-  if (connect || connectOrCreate || disconnect || set) {
+  if (setsTenant && (connect || connectOrCreate || disconnect || set)) {
     throw new TenantScopeError(
-      `Cannot change which organization a "${field.type}" belongs to ` +
-        `through "${field.name}". Use \`db.$withoutTenant()\` to move rows ` +
-        'between organizations on purpose.',
+      `Cannot connect or disconnect a "${field.type}" through ` +
+        `"${field.name}", because that can change which organization it ` +
+        `belongs to. Update the "${field.type}" instead, or use ` +
+        '`db.$withoutTenant()` to move rows between organizations on purpose.',
     )
   }
 }
@@ -832,7 +848,12 @@ async function verifyRowReferences(
     const keys = [
       ...new Map(
         references.map(({ key }) => [
-          JSON.stringify(Object.values(key).map(String)),
+          // `String()` drops the milliseconds of a `Date`
+          JSON.stringify(
+            Object.values(key).map((value) =>
+              value instanceof Date ? value.toISOString() : String(value),
+            ),
+          ),
           key,
         ]),
       ).values(),
@@ -1015,7 +1036,7 @@ function validateAndRecurseUpdateData(
   }
 
   if (ctx.tenantModels.has(model)) {
-    validateTenantRelation(ctx, model, next)
+    scopeTenantRelations(ctx, model, next)
   }
 
   collectRowReferences(ctx, model, next)
@@ -1038,12 +1059,19 @@ function processUpdateEntry(
   if (!isPlainObject(entry)) {
     return entry
   }
-  // The to-many nested shape is `{ where, data }`; the to-one shape is the
-  // `data` object directly, with no `where` (there's only one related row).
-  if ('where' in entry && 'data' in entry) {
+  // The to-many nested shape is `{ where, data }`. The to-one shape is either
+  // that, with an optional `where`, or the `data` object directly. Any other
+  // key means it's the latter, for a model with a field that's called `data`.
+  const isEnvelope =
+    'data' in entry &&
+    Object.keys(entry).every((key) => key === 'where' || key === 'data')
+
+  if (isEnvelope) {
     return {
       ...entry,
-      where: injectWhereRow(ctx, model, entry.where),
+      ...('where' in entry && {
+        where: injectWhereRow(ctx, model, entry.where),
+      }),
       data: validateAndRecurseUpdateData(ctx, model, entry.data),
     }
   }

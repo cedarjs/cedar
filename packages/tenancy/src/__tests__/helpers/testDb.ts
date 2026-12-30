@@ -34,6 +34,7 @@ export const rawDb = basePrisma
  * - a global `Tag` attached to `p1`
  */
 export async function resetTestDb() {
+  await basePrisma.reminder.deleteMany()
   await basePrisma.shortcut.deleteMany()
   await basePrisma.folder.deleteMany()
   await basePrisma.task.deleteMany()
