@@ -94,9 +94,20 @@ describe('ownership dbCodemod', () => {
     expect(output).toContain('$extends(createOwnershipExtension<')
   })
 
+  it('adds the import when there is one under another name', async () => {
+    const { output } = await run(
+      "import { createOwnershipExtension as own } from '@cedarjs/ownership'\n" +
+        readFixture('defaultDb.input.ts'),
+    )
+
+    expect(output).toContain('import { createOwnershipExtension }')
+  })
+
   it('leaves a comment about the extension as it is', async () => {
-    const comment = '// TODO: createOwnershipExtension()\n'
-    const { output } = await run(comment + readFixture('defaultDb.input.ts'))
+    const comment = '// TODO: createOwnershipExtension()'
+    const { output } = await run(
+      `${comment}\n${readFixture('defaultDb.input.ts')}`,
+    )
 
     expect(output).toContain(comment)
     expect(output).toContain('$extends(createOwnershipExtension<')

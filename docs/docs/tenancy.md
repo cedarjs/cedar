@@ -188,9 +188,9 @@ directly, but their nested tenant-owned relations are still scoped by the
 
 You can connect rows of different organizations with `db.$withoutTenant()`.
 Prisma can't filter a relation to a single row, so `include` and `select` then
-return the other organization's row. A nested `upsert` can update it, and a
-nested `connect` or `create` can disconnect it. A nested `update` or `delete`
-throws.
+return the other organization's row, and a filter can match it. A nested `upsert`
+can update it, and a nested `connect`, `create` or `set` can disconnect it. A
+nested `update` or `delete` throws.
 
 ### Escape hatches
 

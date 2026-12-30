@@ -148,6 +148,9 @@ rows belong to somebody else.
 - A filter on an `unscoped` model can still ask about other users' rows:
   `db.user.findMany({ where: { quests: { some: { title } } } })` finds everyone
   with such a quest. Don't let users choose filters like that.
+- Every user can change and delete the rows of an `unscoped` model. Deleting one
+  also disconnects or deletes other users' rows that point at it, depending on
+  the relation's `onDelete`. Check in your service who may do that.
 - For a model with `through`, `updateMany` and `deleteMany` inside another write
   only work from the row it belongs through, such as `journalEntries` in a
   `quest.update()`. From any other row they throw.
@@ -157,9 +160,9 @@ rows belong to somebody else.
   `seatId` instead, which fails when the seat is taken.
 - A row can be connected to another user's row, if that was done with
   `$forAllUsers()` or before you added ownership. Prisma can't filter a relation
-  to a single row, so `include` and `select` then return that row. A nested
-  `upsert` can update it, and a nested `connect` or `create` can disconnect it. A
-  nested `update` or `delete` throws.
+  to a single row, so `include` and `select` then return that row, and a filter
+  can match it. A nested `upsert` can update it, and a nested `connect`,
+  `create` or `set` can disconnect it. A nested `update` or `delete` throws.
 - The rows of one `createMany` don't see each other. To create
   [rows that point at each other](tenancy.md#rows-that-point-at-each-other),
   create the ones that are pointed at first.

@@ -75,10 +75,14 @@ export default function transform(
     throw new Error('CEDAR_CODEMOD_ERR_DB_SHAPE_NOT_FOUND')
   }
 
-  const hasImport =
-    root.find(j.ImportSpecifier, {
-      imported: { name: 'createOwnershipExtension' },
-    }).length > 0
+  // An import under another name doesn't count, because the code that's added
+  // uses this one
+  const hasImport = root
+    .find(j.ImportSpecifier, { imported: { name: 'createOwnershipExtension' } })
+    .some(
+      ({ node }) =>
+        (node.local ?? node.imported).name === 'createOwnershipExtension',
+    )
 
   if (!hasImport) {
     root
