@@ -526,8 +526,8 @@ describe('mapPrismaScalarToPagePropTsType', () => {
     expect(helpers.mapPrismaScalarToPagePropTsType('Int')).toBe('number')
   })
 
-  it('maps scalar type BigInt to TS type number', () => {
-    expect(helpers.mapPrismaScalarToPagePropTsType('BigInt')).toBe('number')
+  it('maps scalar type BigInt to TS type string', () => {
+    expect(helpers.mapPrismaScalarToPagePropTsType('BigInt')).toBe('string')
   })
 
   it('maps scalar type Float to TS type number', () => {

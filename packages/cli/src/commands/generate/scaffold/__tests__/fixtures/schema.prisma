@@ -77,6 +77,11 @@ model CustomIdField {
   name String
 }
 
+model BigIntIdField {
+  id   BigInt @id @default(autoincrement())
+  name String
+}
+
 model Pixel {
   id       Int            @id @default(autoincrement())
   color    PixelColor

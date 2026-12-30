@@ -5,6 +5,7 @@ import { CombinedGraphQLErrors } from '@apollo/client'
 import { useQuery } from '@apollo/client/react'
 
 import { fragmentRegistry } from '../../apollo/fragmentRegistry.js'
+import { UserChangesContext } from '../../apollo/userCache.js'
 import { getOperationName } from '../../graphql.js'
 
 import { useCellCacheContext } from './CellCacheContext.js'
@@ -317,6 +318,8 @@ function createNonSuspendingCell<
   NamedCell.displayName = displayName
 
   return (props: CellProps) => {
-    return <NamedCell {...props} />
+    const userChanges = React.useContext(UserChangesContext)
+
+    return <NamedCell key={userChanges} {...props} />
   }
 }

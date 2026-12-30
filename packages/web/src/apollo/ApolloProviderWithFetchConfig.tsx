@@ -33,6 +33,7 @@ import type {
 import { ErrorBoundary } from './ErrorBoundary.js'
 import { getOperationKind } from './links.js'
 import * as SSELinkExports from './sseLink.js'
+import { UserChangesContext, useUserCache } from './userCache.js'
 
 // Not sure why we need to import it this way for legacy builds to work
 const { SSELink, isSubscription, isLiveQuery } = SSELinkExports
@@ -97,7 +98,15 @@ export function ApolloProviderWithFetchConfig({
   // we need to fetch a new token on every request, making middleware a good fit for this.
   //
   // See https://www.apollographql.com/docs/react/api/link/introduction.
-  const { getToken, type: authProviderType } = useAuth()
+  const authState = useAuth()
+  const { getToken, type: authProviderType } = authState
+
+  // Every render creates a new client below, so also when the user changes
+  const { cache, userChanges } = useUserCache({
+    cache: config.cache,
+    createCache,
+    authState,
+  })
 
   const data = {
     mostRecentRequest: undefined,
@@ -246,6 +255,7 @@ export function ApolloProviderWithFetchConfig({
     defaultOptions,
     link,
     ...rest,
+    cache,
   })
 
   // Builds a client with the same link chain, `defaultOptions` and client
@@ -279,9 +289,11 @@ export function ApolloProviderWithFetchConfig({
   return (
     <ApolloClientFactoryContext.Provider value={createApolloClient}>
       <ApolloProvider client={client}>
-        <ErrorBoundary onError={extendErrorAndRethrow}>
-          {children}
-        </ErrorBoundary>
+        <UserChangesContext.Provider value={userChanges}>
+          <ErrorBoundary onError={extendErrorAndRethrow}>
+            {children}
+          </ErrorBoundary>
+        </UserChangesContext.Provider>
       </ApolloProvider>
     </ApolloClientFactoryContext.Provider>
   )

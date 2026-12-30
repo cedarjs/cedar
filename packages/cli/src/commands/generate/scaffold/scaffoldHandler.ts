@@ -746,6 +746,11 @@ const componentFiles = async (
   const idType = getIdType(model)
   const idName = getIdName(model)
   const pascalIdName = pascalcase(idName ?? '')
+  const idValue = `${nameVariants(name).singularCamelName}.${idName}`
+  // The generated types have BigInt ids as numbers. Their routes have no param
+  // type, and take a string, because an `:Int` param would lose precision for
+  // ids that are too large for a number
+  const idRouteArg = idType === 'BigInt' ? `String(${idValue})` : idValue
   const intForeignKeys = intForeignKeysForModel(model)
   const fileList: Record<string, string> = {}
 
@@ -789,6 +794,7 @@ const componentFiles = async (
         idType,
         idName,
         pascalIdName,
+        idRouteArg,
         intForeignKeys,
         pascalScaffoldPath,
         useClientDirective,

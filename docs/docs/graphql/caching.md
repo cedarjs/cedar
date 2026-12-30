@@ -8,6 +8,27 @@ Cedar provides a custom hook called `useCache` that makes it more convenience to
 
 Please refer to Apollo's documentation for complete information about [Caching in Apollo Client](https://www.apollographql.com/docs/react/caching/overview).
 
+### When the User Changes
+
+What's in the cache was fetched for one user, and nobody else should see it. So Cedar empties the cache every time the current user changes:
+
+- when a user logs out
+- when their session has ended, for example because it expired or was ended from another device, and `reauthenticate()` finds out about it
+- when a visitor logs in or signs up
+- when one user is replaced by another
+
+Queries on the page are then fetched again for the new user, and their Cells render `Loading` until the answer arrives. If a request was sent before a user logged out and is answered afterwards, whoever sent it gets the answer, but it isn't cached.
+
+The cache is kept when the user stays the same, such as when the page has just loaded and Cedar finds out who is logged in, or when you call `reauthenticate()`. Cedar tells users apart by the `id` in `currentUser`, or by `sub` if there's no `id`. If your `getCurrentUser` returns neither, any change to `currentUser` counts as a new user, so return an `id`.
+
+This needs `useAuth` to be passed to `CedarApolloProvider`, which `yarn cedar setup auth` does for you. It also works with a `cache` of your own in `graphQLClientConfig`.
+
+If you keep data of your own in the cache, like a shopping cart that isn't stored on the server, it's emptied too. Use React state, a [reactive variable](https://www.apollographql.com/docs/react/local-state/reactive-variables) or `localStorage` for what should still be there after logging in.
+
+A component that calls `useQuery` itself, and stays on the page when the user changes, still gets the data of the user before as `previousData`. Don't show it there, or give the component a `key` with the user's id. Cells don't have this problem.
+
+Clients that you create with `useCreateApolloClient` have a cache of their own, which you have to clear yourself. The ones that [tenancy](../tenancy.md) creates for organizations are taken care of.
+
 ### useCache Hook
 
 `useCache` is a custom hook that returns the cache object and some useful methods to interact with the cache.
@@ -115,19 +136,19 @@ const CacheExample = () => {
 
 #### resetStore
 
-Reset the cache entirely, such as when a user logs out.
+Empty the cache and fetch all active queries again. You don't need it when a user logs in or out, see [When the User Changes](#when-the-user-changes).
 
 See Apollo's [Resetting the Cache](https://www.apollographql.com/docs/react/caching/advanced-topics#resetting-the-cache) for more details.
 
 ```ts title="Example of resetStore"
 import { useCache } from '@cedarjs/web/apollo'
 
-const Logout = () => {
+const RefreshButton = () => {
   const { resetStore } = useCache()
 
   return (
     <button onClick={() => resetStore()}>
-      Log out
+      Refresh
     </button>
   )
 }
@@ -142,12 +163,12 @@ See Apollo's documentation on [Resetting the Cache](https://www.apollographql.co
 ```ts title="Example of clearStore"
 import { useCache } from '@cedarjs/web/apollo'
 
-const Logout = () => {
+const ClearCacheButton = () => {
   const { clearStore } = useCache()
 
   return (
     <button onClick={() => clearStore()}>
-      Log out
+      Clear cache
     </button>
   )
 }
@@ -181,6 +202,12 @@ const PersistCacheExample = async () => {
   // ...
 }
 ```
+
+:::warning
+
+What you've persisted isn't deleted when Cedar [empties the cache](#when-the-user-changes). To keep one user's data from being restored for another, delete it when a user logs out. `apollo3-cache-persist` has a `CachePersistor` class with a `purge()` method for this.
+
+:::
 
 ## Response Caching
 

@@ -115,6 +115,14 @@ Much of what the functions it returns do is self explanatory, but the options th
 | `signUp`          | Signs a user up                                                                                                                                                              |
 | `userMetadata`    | An object containing the user's metadata (or profile information), fetched directly from an instance of the auth provider client. Or if the user isn't authenticated, `null` |
 
+### Cached data and logging out
+
+When a user logs out, or another user logs in, Cedar empties the Apollo Client cache, so that nobody sees data that was fetched for someone else. You don't have to call `clearStore()` or `resetStore()` yourself. Queries that are still on the page, like those on a public page, are fetched again.
+
+The same happens when `reauthenticate()` finds out that the user's session has ended.
+
+This only covers what's in the Apollo Client cache. If your app keeps a user's data somewhere else, like in `localStorage`, clear it when they log out. See [When the User Changes](./graphql/caching.md#when-the-user-changes) for the details.
+
 ### Protecting routes
 
 You can require that a user be authenticated to navigate to a route by wrapping it in the `PrivateSet` component.
