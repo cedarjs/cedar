@@ -1585,3 +1585,44 @@ group, so that screen readers can read the error:
 ```
 
 See the [forms docs](https://cedarjs.com/docs/forms#fieldgroup).
+
+## Scaffolded edit forms start with fresh data
+
+The edit Cells that `yarn cedar generate scaffold` creates wait for the server before
+they render the form. Input fields only read their default values once, so a form that
+renders with cached data keeps showing it, and saving the form can overwrite newer
+changes. The form also has a `key` with the id of the record, so that each record gets
+a new form.
+
+### Upgrading
+
+Edit Cells that are already in your app aren't changed. Add `beforeQuery` and the
+`key` to each of them, and to any other Cell that renders a form for editing a record:
+
+```tsx
+import type { EditPostByIdVariables } from 'types/graphql'
+
+import type { CellBeforeQueryResult } from '@cedarjs/web'
+
+export const beforeQuery = (
+  variables: EditPostByIdVariables,
+): CellBeforeQueryResult<EditPostByIdVariables> => ({
+  variables,
+  fetchPolicy: 'network-only',
+})
+```
+
+```tsx
+<PostForm
+  key={post.id}
+  post={post}
+  onSave={onSave}
+  error={error}
+  loading={loading}
+/>
+```
+
+If a Cell already has a `beforeQuery`, add `fetchPolicy: 'network-only'` to what it
+returns. See the
+[forms docs](https://cedarjs.com/docs/forms#default-values-and-fresh-data) for more
+about default values.
