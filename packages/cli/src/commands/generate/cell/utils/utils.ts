@@ -124,6 +124,8 @@ const getMockValue = (field: PrismaField): string | undefined => {
         : "'2026-01-01T12:00:00.000Z'"
     case 'Json':
       return "{ foo: 'bar' }"
+    case 'Bytes':
+      return 'new Uint8Array([1, 2, 3])'
     default:
       return undefined
   }

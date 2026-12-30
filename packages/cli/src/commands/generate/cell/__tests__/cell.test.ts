@@ -1099,6 +1099,7 @@ describe('getMockFields', () => {
         { ...field, name: 'price', type: 'Decimal' },
         { ...field, name: 'createdAt', type: 'DateTime' },
         { ...field, name: 'settings', type: 'Json' },
+        { ...field, name: 'thumbnail', type: 'Bytes' },
         { ...field, name: 'tags', isList: true },
         {
           ...field,
@@ -1120,6 +1121,7 @@ describe('getMockFields', () => {
       'price: 1.5,',
       "createdAt: '2026-01-01T12:00:00.000Z',",
       "settings: { foo: 'bar' },",
+      'thumbnail: new Uint8Array([1, 2, 3]),',
       "tags: ['String'],",
       "color: 'RED' as const,",
     ])
