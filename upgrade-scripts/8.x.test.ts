@@ -1003,6 +1003,46 @@ describe('8.x: live query record keys', () => {
   })
 })
 
+describe('8.x: Byte fields in GraphQL', () => {
+  const TITLE = /Byte fields are sent as base64/
+
+  const sdl = (fields: string) =>
+    `export const schema = gql\`\n  type File {\n${fields}\n  }\n\`\n`
+
+  test('reports the files that use Byte without aborting', () => {
+    const { status, stdout, stderr } = runWithFiles({
+      'api/src/graphql/files.sdl.ts': sdl('    id: Int!\n    data: Byte!'),
+      'api/src/graphql/chunks.sdl.js': sdl('    chunks: [Byte!]!'),
+      'api/src/subscriptions/upload/upload.ts': sdl(
+        '    part(hash: Byte): String',
+      ),
+      'api/src/graphql/posts.sdl.ts': sdl('    id: Int!'),
+    })
+
+    assert.equal(stderr, '')
+    assert.equal(status, 0)
+    assert.match(stdout, TITLE)
+    assert.match(
+      stdout,
+      /^ {2}api\/src\/graphql\/chunks\.sdl\.js\n {2}api\/src\/graphql\/files\.sdl\.ts\n {2}api\/src\/subscriptions\/upload\/upload\.ts$/m,
+    )
+    assert.doesNotMatch(stdout, /posts\.sdl\.ts/)
+  })
+
+  test('reports nothing for comments, other types and TypeScript code', () => {
+    const { status, stdout } = runWithFiles({
+      'api/src/graphql/files.sdl.ts': sdl(
+        '    # data: Byte!\n    size: Bytes\n    byte: Int',
+      ),
+      'api/src/lib/bytes.ts':
+        'export const toHex = (byte: Byte) => `${byte}`\n',
+    })
+
+    assert.equal(status, 0)
+    assert.doesNotMatch(stdout, TITLE)
+  })
+})
+
 describe('8.x: async hashPassword()', () => {
   const TITLE = /dbAuth's hashPassword\(\) is async/
   const importLine =

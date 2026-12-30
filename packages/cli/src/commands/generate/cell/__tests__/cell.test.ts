@@ -1121,7 +1121,7 @@ describe('getMockFields', () => {
       'price: 1.5,',
       "createdAt: '2026-01-01T12:00:00.000Z',",
       "settings: { foo: 'bar' },",
-      'thumbnail: new Uint8Array([1, 2, 3]),',
+      "thumbnail: 'AQID',",
       "tags: ['String'],",
       "color: 'RED' as const,",
     ])
