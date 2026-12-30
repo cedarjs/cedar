@@ -81,7 +81,7 @@ yarn workspace web add filestack-react
 
 We want the uploader on our scaffolded form, so let's head over to `ImageForm`, import Filestack's inline picker, and try replacing the **Url** input with it:
 
-```jsx {9,49} title="web/src/components/ImageForm/ImageForm.js"
+```jsx {9,42} title="web/src/components/ImageForm/ImageForm.js"
 import {
   Form,
   FormError,
@@ -106,13 +106,6 @@ const ImageForm = (props) => {
   return (
     <div className="rw-form-wrapper">
       <Form onSubmit={onSubmit} error={props.error}>
-        <FormError
-          error={props.error}
-          wrapperClassName="rw-form-error-wrapper"
-          titleClassName="rw-form-error-title"
-          listClassName="rw-form-error-list"
-        />
-
         <Label
           name="title"
           className="rw-label"
@@ -131,6 +124,13 @@ const ImageForm = (props) => {
         <FieldError name="title" className="rw-field-error" />
 
         <PickerInline apikey={process.env.REDWOOD_ENV_FILESTACK_API_KEY} />
+
+        <FormError
+          error={props.error}
+          wrapperClassName="rw-form-error-wrapper"
+          titleClassName="rw-form-error-title"
+          listClassName="rw-form-error-list"
+        />
 
         <div className="rw-button-group">
           <Submit disabled={props.loading} className="rw-button rw-button-blue">

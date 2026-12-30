@@ -27,13 +27,6 @@ const EmptyUserForm = (props: EmptyUserFormProps) => {
   return (
     <div className="rw-form-wrapper">
       <Form<FormEmptyUser> onSubmit={onSubmit} error={props.error}>
-        <FormError
-          error={props.error}
-          wrapperClassName="rw-form-error-wrapper"
-          titleClassName="rw-form-error-title"
-          listClassName="rw-form-error-list"
-        />
-
         <Label
           name="email"
           className="rw-label"
@@ -68,6 +61,13 @@ const EmptyUserForm = (props: EmptyUserFormProps) => {
         />
 
         <FieldError name="name" className="rw-field-error" />
+
+        <FormError
+          error={props.error}
+          wrapperClassName="rw-form-error-wrapper"
+          titleClassName="rw-form-error-title"
+          listClassName="rw-form-error-list"
+        />
 
         <div className="rw-button-group">
           <Submit disabled={props.loading} className="rw-button rw-button-blue">

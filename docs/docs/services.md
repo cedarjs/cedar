@@ -96,7 +96,7 @@ export const createUser = async ({ input }) => {
 
 If you're using [Cedar's scaffolds](cli-commands.md#generate-scaffold) then you'll see requisite error messages when trying to save a form that runs into these validation errors automatically:
 
-![image](https://user-images.githubusercontent.com/300/138919184-89eddd9e-8ee7-4956-b7ed-ba8daaa0f6ea.png)
+![A scaffolded form with the error message right above the Save button](/img/scaffold-form-error.png)
 
 Otherwise you'll need to use the `error` property that you can [destructure](https://www.apollographql.com/docs/react/data/mutations/#executing-a-mutation) from `useMutation()` and display an element containing the error message (Cedar's [form helpers](/docs/forms) will do some of the heavy lifting for you for displaying the error):
 
