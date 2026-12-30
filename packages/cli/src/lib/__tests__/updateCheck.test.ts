@@ -355,3 +355,51 @@ describe('Project version changed while the cached data is still fresh', () => {
     expect(updateCheck.shouldShow()).toBe(false)
   })
 })
+
+describe('The data file is only partly written', () => {
+  const dataFile = '.cedar/updateCheck/data.json'
+
+  beforeAll(() => {
+    setVersionUpdates(['latest'])
+  })
+
+  describe.each([
+    ['empty', ''],
+    ['cut off', '{\n  "localVersion": "1.0.0",\n  "remoteVer'],
+  ])('%s', (_description, content) => {
+    beforeEach(() => {
+      vi.mocked(latestVersion).mockResolvedValue('2.0.0')
+      vol.fromJSON({
+        'package.json': JSON.stringify({
+          devDependencies: {
+            '@cedarjs/core': '1.0.0',
+          },
+        }),
+        [dataFile]: content,
+      })
+    })
+
+    it('lets the command run while another process is checking', () => {
+      setLock(updateCheck.CHECK_LOCK_IDENTIFIER)
+
+      updateCheck.updateCheckMiddleware({ _: ['build'] })
+
+      expect(spawnBackgroundProcessMock).not.toHaveBeenCalled()
+    })
+
+    it('checks again when no other process is checking', async () => {
+      updateCheck.updateCheckMiddleware({ _: ['build'] })
+
+      expect(spawnBackgroundProcessMock).toHaveBeenCalledOnce()
+
+      await updateCheck.check()
+
+      expect(JSON.parse(fs.readFileSync(dataFile, 'utf-8'))).toEqual({
+        localVersion: '1.0.0',
+        remoteVersions: { latest: '2.0.0' },
+        checkedAt: TESTING_CURRENT_DATETIME,
+        shownAt: updateCheck.DEFAULT_DATETIME_MS,
+      })
+    })
+  })
+})
