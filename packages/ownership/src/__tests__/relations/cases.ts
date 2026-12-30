@@ -12,8 +12,10 @@
  * - `parent`: like `own`, and the `through` model on the other side of the
  *   relation belongs to its user through this one.
  * - `shared`: all users'.
+ * - `user`: like `shared`, and the `own` rows on the other side of the relation
+ *   belong to these users, like the quests that a user owns or edits.
  */
-export type Ownership = 'own' | 'through' | 'parent' | 'shared'
+export type Ownership = 'own' | 'through' | 'parent' | 'shared' | 'user'
 
 interface Shape {
   /** The model that the foreign key is on. */
@@ -35,6 +37,8 @@ export interface RelationCase {
   oppositeField: string
   /** The model that `through` rows belong to their user through. */
   parent: string
+  /** The model that `own` rows belong to. */
+  userModel: string
   /** The table of a many-to-many relation, and its columns. */
   joinTable: { name: string; source: 'A' | 'B'; target: 'A' | 'B' }
 }
@@ -43,6 +47,11 @@ export interface RelationModel {
   name: string
   ownership: Ownership
   parent: string
+  userModel: string
+}
+
+export function isShared(ownership: Ownership): boolean {
+  return ownership === 'shared' || ownership === 'user'
 }
 
 const PAIRS: [source: Ownership, target: Ownership][] = [
@@ -55,6 +64,8 @@ const PAIRS: [source: Ownership, target: Ownership][] = [
   ['shared', 'own'],
   ['shared', 'through'],
   ['parent', 'through'],
+  ['user', 'own'],
+  ['own', 'user'],
 ]
 
 const SHAPES: Shape[] = [
@@ -98,7 +109,7 @@ function addModel(name: string, fields: string[]): void {
  * the same relation name for another pair of models, and comes before it.
  */
 function getCommonFields(
-  { name, ownership, parent }: RelationModel,
+  { name, ownership, parent, userModel }: RelationModel,
   id: number,
 ): string[] {
   const fields = ['id String @id @default(uuid(7))', 'name String']
@@ -113,10 +124,12 @@ function getCommonFields(
       `parent ${parent} @relation(${relationName}fields: [parentId], references: [id])`,
       'parentId String',
     )
-  } else if (ownership !== 'shared') {
-    backRelations.User.push(`${name} ${name}[]`)
+  } else if (!isShared(ownership)) {
+    const relationName = userModel === 'User' ? '' : `"Owner${id}", `
+
+    backRelations[userModel]?.push(`${name} ${name}[]`)
     fields.push(
-      'user User @relation(fields: [userId], references: [id])',
+      `user ${userModel} @relation(${relationName}fields: [userId], references: [id])`,
       'userId String',
     )
   }
@@ -131,30 +144,64 @@ function getCommonFields(
   return fields
 }
 
-/** The two sides of a relation, for a model called `source` and `target`. */
+/**
+ * The two sides of the relation that's tested. Before it comes another relation
+ * between the same two models, which differs from it in everything it can.
+ */
 function getRelationFields(
   id: number,
-  { foreignKey, isRequired, isUnique }: Shape,
+  shape: Shape,
   source: string,
   target: string,
 ) {
-  const relation = `"Relation${id}"`
+  const other = getSides(
+    `"Other${id}"`,
+    {
+      foreignKey: shape.foreignKey === 'source' ? 'target' : 'source',
+      // A required one would have to be set in every `create`
+      isRequired: false,
+      isUnique: !shape.isUnique,
+    },
+    { name: 'otherSource', model: source },
+    { name: 'otherTarget', model: target },
+  )
+  const tested = getSides(
+    `"Relation${id}"`,
+    shape,
+    { name: 'source', model: source },
+    { name: 'target', model: target },
+  )
+  return {
+    source: [...other.source, ...tested.source],
+    target: [...other.target, ...tested.target],
+  }
+}
+
+interface Side {
+  name: string
+  model: string
+}
+
+function getSides(
+  relation: string,
+  { foreignKey, isRequired, isUnique }: Shape,
+  source: Side,
+  target: Side,
+) {
   const optional = isRequired ? '' : '?'
-  const withForeignKey = (field: string, model: string) => [
-    `${field} ${model}${optional} @relation(${relation}, fields: [${field}Id], references: [id])`,
-    `${field}Id String${optional}${isUnique ? ' @unique' : ''}`,
+  const withForeignKey = ({ name, model }: Side) => [
+    `${name} ${model}${optional} @relation(${relation}, fields: [${name}Id], references: [id])`,
+    `${name}Id String${optional}${isUnique ? ' @unique' : ''}`,
   ]
-  const withoutForeignKey = (field: string, model: string) => [
-    `${field} ${model}${isUnique ? '?' : '[]'} @relation(${relation})`,
+  const withoutForeignKey = ({ name, model }: Side) => [
+    `${name} ${model}${isUnique ? '?' : '[]'} @relation(${relation})`,
   ]
 
   return {
     source: (foreignKey === 'source' ? withForeignKey : withoutForeignKey)(
-      'target',
       target,
     ),
     target: (foreignKey === 'target' ? withForeignKey : withoutForeignKey)(
-      'source',
       source,
     ),
   }
@@ -166,8 +213,24 @@ for (const [sourceOwnership, targetOwnership] of PAIRS) {
     const source = `Source${id}`
     const target = `Target${id}`
     const parent = sourceOwnership === 'parent' ? source : 'Folder'
-    const sourceModel = { name: source, ownership: sourceOwnership, parent }
-    const targetModel = { name: target, ownership: targetOwnership, parent }
+    const userModel =
+      sourceOwnership === 'user'
+        ? source
+        : targetOwnership === 'user'
+          ? target
+          : 'User'
+    const sourceModel = {
+      name: source,
+      ownership: sourceOwnership,
+      parent,
+      userModel,
+    }
+    const targetModel = {
+      name: target,
+      ownership: targetOwnership,
+      parent,
+      userModel,
+    }
     const fields = getRelationFields(id, shape, source, target)
 
     relationModels.push(sourceModel, targetModel)
@@ -176,9 +239,18 @@ for (const [sourceOwnership, targetOwnership] of PAIRS) {
       ...(sourceOwnership === 'parent'
         ? [`children ${target}[] @relation("Parent${id}")`]
         : []),
+      ...(sourceOwnership === 'user'
+        ? [`owned ${target}[] @relation("Owner${id}")`]
+        : []),
       ...fields.source,
     ])
-    addModel(target, [...getCommonFields(targetModel, id), ...fields.target])
+    addModel(target, [
+      ...getCommonFields(targetModel, id),
+      ...(targetOwnership === 'user'
+        ? [`owned ${source}[] @relation("Owner${id}")`]
+        : []),
+      ...fields.target,
+    ])
     relationCases.push({
       name: `${sourceOwnership} to ${targetOwnership}, ${describeShape(shape)}`,
       source,
@@ -189,6 +261,7 @@ for (const [sourceOwnership, targetOwnership] of PAIRS) {
       field: 'target',
       oppositeField: 'source',
       parent,
+      userModel,
       joinTable: { name: `_Relation${id}`, source: 'A', target: 'B' },
     })
   }
@@ -198,7 +271,7 @@ for (const ownership of ['own', 'through'] as const) {
   for (const shape of SELF_SHAPES) {
     const id = relationCases.length + 1
     const name = `Self${id}`
-    const model = { name, ownership, parent: 'Folder' }
+    const model = { name, ownership, parent: 'Folder', userModel: 'User' }
     const fields = getRelationFields(id, shape, name, name)
 
     relationModels.push(model)
@@ -214,6 +287,7 @@ for (const ownership of ['own', 'through'] as const) {
       target: name,
       targetOwnership: ownership,
       parent: 'Folder',
+      userModel: 'User',
     }
     const isManyToMany = shape.foreignKey === 'none'
     relationCases.push(
@@ -244,7 +318,7 @@ export const unscopedModels = [
     .map((model) => /^model (Decoy\w+)/.exec(model)?.[1])
     .filter((name): name is string => name !== undefined),
   ...relationModels
-    .filter(({ ownership }) => ownership === 'shared')
+    .filter(({ ownership }) => isShared(ownership))
     .map(({ name }) => name),
 ]
 
