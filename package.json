@@ -106,7 +106,7 @@
     "eslint-plugin-unused-imports": "4.4.1",
     "execa": "catalog:",
     "fast-glob": "catalog:",
-    "globals": "16.5.0",
+    "globals": "catalog:",
     "jest": "29.7.0",
     "jscodeshift": "catalog:",
     "knip": "6.45.1",
