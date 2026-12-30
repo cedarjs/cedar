@@ -167,6 +167,40 @@ Any environment variables used locally, e.g. in your `env.defaults` or `.env`, m
 
 Additionally, if your application uses env vars on the Web Side, you must configure Cedar's build process to make them available in production. See the [Cedar Environment Variables doc](environment-variables.md) for instructions.
 
+## The Address of Your Site
+
+Some code on the api side needs to know the address of your site. Links in emails start with it, and passkeys only work on the domain where they were created. Use `getSiteUrl()` for this:
+
+```ts
+import { getSiteUrl } from '@cedarjs/api'
+
+const link = `${getSiteUrl()}/welcome`
+```
+
+The [dbAuth](../auth/dbauth.md) function that Cedar generates already uses it.
+
+`getSiteUrl()` returns the protocol and the domain, like `https://example.com`. Where it gets them from depends on where your app is running:
+
+| Where                       | Address                                                                                            |
+| --------------------------- | -------------------------------------------------------------------------------------------------- |
+| Development                 | `http://localhost:8910`, or the port that `yarn cedar dev` uses for the web side                   |
+| Netlify                     | The main address of your site, which is your own domain if you have added one                      |
+| Vercel, production          | The shortest of your own domains, or your `vercel.app` address if you don't have any               |
+| Vercel, preview deployments | The address of the branch                                                                          |
+| All other hosts             | You have to set the `SITE_URL` environment variable, for example to `SITE_URL=https://example.com` |
+
+A `SITE_URL` that you set yourself is used everywhere, also in development, on Netlify and on Vercel. It has to start with `https://` or `http://`, and can't have a path. Set it for the api side. If your web and api sides have different addresses, use the one of the web side.
+
+In production, `getSiteUrl()` throws an error if it doesn't know the address. In an app with passkeys, nobody can log in until you have set `SITE_URL`. This also happens when you run `yarn cedar serve` on your own computer, so start it with `SITE_URL=http://localhost:8910 yarn cedar serve` there.
+
+:::tip
+[`siteUrl`](../app-configuration-cedar-toml.md#setting-the-site-url) in `cedar.toml` is a separate setting for the web side, which is used when your app is built. It can use the same variable: `siteUrl = "${SITE_URL:https://example.com}"`.
+:::
+
+:::warning
+Don't use the `Host` or `Origin` header of a request to find out the address. The client decides what's in them, so anyone could make your app send emails with links to their own site.
+:::
+
 ## Recovering from a stale build
 
 Cedar's router lazy-loads pages. After a deploy, a tab that is still running the previous build requests hashed chunks (for example `/assets/AboutPage-<hash>.js`) that are no longer on the server, and the navigation would otherwise fail without any visible feedback.

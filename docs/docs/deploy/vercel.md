@@ -73,6 +73,8 @@ Leave the **Build and Output Settings** at the default settings (unless you know
 
 In the "Environment Variables" dropdown, add `DATABASE_URL` and your app's database connection string as the value. (Or skip if not applicable.)
 
+If your app uses dbAuth, add `SESSION_SECRET` too. The generated `auth` function also has to know [the address of your site](./introduction.md#the-address-of-your-site). Vercel provides it when "Enable access to System Environment Variables" is on in the project's settings. If your site has more than one domain, set `SITE_URL` to the one that your visitors end up on, like `https://www.example.com`.
+
 > For production apps, you should set up [connection pooling](https://cedarjs.com/docs/connection-pooling).
 
 For example, a postgres connection string should look like `postgres://<user>:<pass>@<url>/<db>`

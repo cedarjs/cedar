@@ -19,7 +19,9 @@ instead of forcing single-container.
 2. Leave the build pack on its default (Nixpacks or Railpack). Coolify finds
    `build` and `start` in `package.json` and runs them with no configuration.
 3. Add a Postgres database from Coolify's resource catalog, and set
-   `DATABASE_URL` on the application to point at it.
+   `DATABASE_URL` on the application to point at it. If your app uses dbAuth,
+   set `SESSION_SECRET` too, and set `SITE_URL` to
+   [the address of your site](./introduction.md#the-address-of-your-site).
 4. Deploy.
 
 This runs the

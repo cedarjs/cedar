@@ -53,6 +53,8 @@ For certain options, instead of having to configure build tools directly, there'
 
 With an [environment variable](#using-environment-variables-in-cedartoml) like in the example above, staging and production can each have their own URL. The value has to be an `http://` or `https://` origin, without a path. Cedar apps are served from the root of their domain.
 
+Code on the api side gets the address from [`getSiteUrl()`](deploy/introduction.md#the-address-of-your-site), which reads the `SITE_URL` environment variable and not `cedar.toml`.
+
 ### Customizing the GraphQL Endpoint
 
 By default, Cedar derives the GraphQL endpoint from `apiUrl` such that it's `${apiUrl}/graphql`, (with the default `apiUrl`, `./api/functions/graphql`).
