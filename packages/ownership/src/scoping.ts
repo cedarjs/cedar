@@ -472,7 +472,6 @@ export type ModelScope = string | { through: string }
 interface RewriteContext {
   wording: ScopeWording
   scopes: Map<string, ModelScope>
-  allowUncheckedRelations: boolean
   runtimeDataModel: RuntimeDataModel
   listFieldsByModel: Map<string, ParsedModelFields> | undefined
   foreignKeysByModel: Map<string, ForeignKey[]>
@@ -1359,11 +1358,7 @@ function checkReplacedRows(
   const { noun, unscopedMethod } = ctx.wording
   const fromScoped = ctx.scopes.has(model)
 
-  if (
-    ctx.allowUncheckedRelations ||
-    fromScoped === ctx.scopes.has(field.type) ||
-    (isCreate && !fromScoped)
-  ) {
+  if (fromScoped === ctx.scopes.has(field.type) || (isCreate && !fromScoped)) {
     return
   }
 
@@ -1540,7 +1535,6 @@ function walkRelationIncludeValue(
   if (
     value &&
     !isList &&
-    !ctx.allowUncheckedRelations &&
     ctx.scopes.has(targetModel) &&
     !ctx.scopes.has(model)
   ) {
@@ -1848,13 +1842,6 @@ export interface ScopingOptions {
   schema: Schema
   /** The scoped models, by their name in the schema (`Project`). */
   scopes: Map<string, ModelScope>
-  /**
-   * Whether queries can use relations between a scoped model and one that
-   * isn't scoped in ways that Prisma can't filter: reading a single related
-   * row, like `user.include.profile`, and the writes that
-   * `checkReplacedRows` describes. Those can reach another scope's rows.
-   */
-  allowUncheckedRelations: boolean
 }
 
 /**
@@ -1863,12 +1850,11 @@ export interface ScopingOptions {
  * and types are its own.
  */
 export function createScoping(client: unknown, options: ScopingOptions) {
-  const { schema, wording, scopes, allowUncheckedRelations } = options
+  const { schema, wording, scopes } = options
   const { runtimeDataModel, listFieldsByModel, foreignKeysByModel } = schema
   const config = {
     wording,
     scopes,
-    allowUncheckedRelations,
     runtimeDataModel,
     listFieldsByModel,
     foreignKeysByModel,

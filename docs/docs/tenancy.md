@@ -175,6 +175,8 @@ equality to the arguments.
 | A foreign key to a tenant-owned model in any `data` (`projectId`), nested or not                                                | Checked with a lookup before the write; throws unless the row it points at is in the current organization                       |
 | `data` that moves a row through its relation to `Organization`, or creates one through it, from either side                     | Throws; `organization: { connect: { id } }` is allowed for the current organization                                             |
 | Nested list `include`/`select`/`_count.select` of a tenant-owned relation, reached from any model (including global ones)       | `where[tenantField] = tenantId` merged into the relation arguments                                                              |
+| `include`/`select` of a single tenant-owned row, reached from a global model                                                    | Throws; see [Rows that organizations share](#rows-that-organizations-share)                                                     |
+| `set` on a list of tenant-owned rows, or connecting an optional one-to-one relation, between a global and a tenant-owned row    | Throws; see [Rows that organizations share](#rows-that-organizations-share)                                                     |
 | `$queryRaw`, `$executeRaw`, `$queryRawUnsafe`, `$executeRawUnsafe`, `$queryRawTyped` on a scoped client                         | Throws `TenantScopeError`; raw SQL is only available on `db.$withoutTenant()`                                                   |
 
 A tenant-owned model queried with no tenant id in scope (no
@@ -191,6 +193,65 @@ Prisma can't filter a relation to a single row, so `include` and `select` then
 return the other organization's row, and a filter can match it. A nested `upsert`
 can update it, and a nested `connect`, `create` or `set` can disconnect it. A
 nested `update` or `delete` throws.
+
+### Rows that organizations share
+
+A row of a global model can be connected to rows of several organizations: a
+`Tag` that's on everybody's projects, or a `Subdomain` that one project at a time
+can use. Prisma can't limit these queries to one organization's rows, so they
+throw a `TenantScopeError`:
+
+- **Reading a single tenant-owned row from a global row.** Query the
+  tenant-owned model instead. It returns `null` when the row belongs to another
+  organization.
+
+  ```ts
+  // Throws
+  db.subdomain.findUnique({ where: { id }, include: { project: true } })
+  db.subdomain.findUnique({ where: { id } }).project()
+
+  // Works
+  db.project.findUnique({ where: { subdomainId: id } })
+  ```
+
+  The second form is what a relation resolver in a generated service looks like.
+
+- **`set` on a global row's list.** It disconnects every row that isn't in the
+  new list, whichever organization it belongs to. Say what to add and remove, or
+  use `set` from the tenant-owned side.
+
+  ```ts
+  // Throws
+  db.tag.update({ where: { id }, data: { projects: { set: [{ id: 'p1' }] } } })
+
+  // Works
+  db.tag.update({
+    where: { id },
+    data: { projects: { connect: { id: 'p1' }, disconnect: { id: 'p2' } } },
+  })
+  db.project.update({ where: { id: 'p1' }, data: { tags: { set: [{ id }] } } })
+  ```
+
+- **Connecting an optional one-to-one relation**, from either side. When the
+  global row is already in use, Prisma disconnects it from the row that has it.
+  Set the foreign key instead. The unique constraint then makes the write fail
+  when the row is in use.
+
+  ```ts
+  // Throws
+  db.project.update({
+    where: { id },
+    data: { subdomain: { connect: { id: subdomainId } } },
+  })
+
+  // Works
+  db.project.update({ where: { id }, data: { subdomainId } })
+  ```
+
+  Creating the global row in the same write works too: `subdomain: { create }`.
+
+Lists that you `include` from a global row aren't affected. They only have the
+current organization's rows. `db.$withoutTenant()` allows all of these queries.
 
 ### Escape hatches
 

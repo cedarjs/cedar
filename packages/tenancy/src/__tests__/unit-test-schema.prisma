@@ -67,6 +67,8 @@ model Project {
   // one of the two shapes the `<field>Id` naming heuristic gets wrong.
   settings       ProjectSettings?
   documents      Document[]
+  subdomain      Subdomain?       @relation(fields: [subdomainId], references: [id])
+  subdomainId    String?          @unique
 
   @@index([organizationId])
 }
@@ -117,6 +119,13 @@ model Tag {
   id       String    @id @default(uuid(7))
   name     String
   projects Project[]
+}
+
+// Shared by all organizations, and used by one project at a time.
+model Subdomain {
+  id      String   @id @default(uuid(7))
+  name    String
+  project Project?
 }
 
 // A compound primary key that includes the organization, and a relation to it

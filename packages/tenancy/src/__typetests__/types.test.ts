@@ -11,7 +11,9 @@ declare const prismaClient: PrismaClient
 
 const db = prismaClient.$extends(
   createTenancyExtension<typeof prismaClient>({
-    models: { allExcept: ['user', 'organization', 'membership', 'tag'] },
+    models: {
+      allExcept: ['user', 'organization', 'membership', 'tag', 'subdomain'],
+    },
   }),
 )
 
