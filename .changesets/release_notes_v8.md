@@ -1811,9 +1811,9 @@ The files that `yarn cedar generate` creates look like this too. See the
 
 ### Upgrading
 
-Scenarios with type arguments, and `ScenarioData`, work the same as before. To use the
-inferred types, remove the type arguments and use `typeof standard` instead of
-`ScenarioData`.
+You can pass type arguments too, like `defineScenario<Prisma.UserCreateArgs>()`. All
+records are then checked against that type. To use the inferred types, remove the type
+arguments and use `typeof standard` instead of `ScenarioData`.
 
 Scenarios without type arguments are checked against your Prisma models. If
 `yarn cedar type-check` finds errors in them, correct the data. A value from a
