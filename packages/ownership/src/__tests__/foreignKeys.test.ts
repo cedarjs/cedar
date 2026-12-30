@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
 
-import {
-  createTenancyExtension,
-  parseForeignKeysFromSchema,
-} from '../prismaExtension.js'
+import { createOwnershipExtension } from '../prismaExtension.js'
+import { parseForeignKeysFromSchema } from '../scoping.js'
 
 describe('parseForeignKeysFromSchema', () => {
   it('reads the fields and what they reference', () => {
@@ -72,7 +70,7 @@ describe('parseForeignKeysFromSchema', () => {
   })
 })
 
-describe('createTenancyExtension without readable foreign keys', () => {
+describe('createOwnershipExtension without readable foreign keys', () => {
   const extend = (inlineSchema: string | undefined) => {
     const client = {
       _runtimeDataModel: {
@@ -102,8 +100,12 @@ describe('createTenancyExtension without readable foreign keys', () => {
       _engineConfig: { inlineSchema },
       $extends: (extension: unknown) => extension,
     }
-    const extension = createTenancyExtension<{ task: unknown }>({
-      models: ['task'],
+    const extension = createOwnershipExtension<{
+      project: unknown
+      task: unknown
+    }>({
+      models: {},
+      unscoped: ['project', 'task'],
     })
 
     // Prisma types an extension by the client it's for, and this is a stand-in

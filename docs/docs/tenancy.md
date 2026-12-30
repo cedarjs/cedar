@@ -7,6 +7,9 @@ write on a tenant-owned model is scoped to the current organization
 automatically. Code that runs with no organization in scope fails loudly instead
 of leaking data across tenants.
 
+If every row belongs to one user, and nobody shares data, you don't need
+organizations. See [User-Owned Data](ownership.md).
+
 For the model, the reasoning behind it, and worked examples (jobs, agencies,
 RLS), see the [Multi-Tenancy how-to](how-to/multi-tenancy.md). This page is the
 API reference.
@@ -170,7 +173,7 @@ equality to the arguments.
 | Nested `create`/`createMany`/`update`/`updateMany`/`upsert` under a tenant-owned relation                                       | Same `data` rules, recursively                                                                                                  |
 | Nested `connect`/`connectOrCreate`/`disconnect`/`set`/`delete`/`deleteMany` targeting a tenant-owned model                      | `tenantField` added to the `where` (`{ id, organizationId }`); `connectOrCreate.create` gets `data` injection                   |
 | A foreign key to a tenant-owned model in any `data` (`projectId`), nested or not                                                | Checked with a lookup before the write; throws unless the row it points at is in the current organization                       |
-| `data` that moves a row through its relation to `Organization`, from either side                                                | Throws; `organization: { connect: { id } }` in an `update` is allowed for the current organization                              |
+| `data` that moves a row through its relation to `Organization`, or creates one through it, from either side                     | Throws; `organization: { connect: { id } }` is allowed for the current organization                                             |
 | Nested list `include`/`select`/`_count.select` of a tenant-owned relation, reached from any model (including global ones)       | `where[tenantField] = tenantId` merged into the relation arguments                                                              |
 | `$queryRaw`, `$executeRaw`, `$queryRawUnsafe`, `$executeRawUnsafe` on a scoped client                                           | Throws `TenantScopeError`; raw SQL is only available on `db.$withoutTenant()`                                                   |
 

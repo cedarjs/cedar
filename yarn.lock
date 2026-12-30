@@ -3746,6 +3746,34 @@ __metadata:
   languageName: unknown
   linkType: soft
 
+"@cedarjs/ownership@workspace:*, @cedarjs/ownership@workspace:packages/ownership":
+  version: 0.0.0-use.local
+  resolution: "@cedarjs/ownership@workspace:packages/ownership"
+  dependencies:
+    "@arethetypeswrong/cli": "catalog:"
+    "@cedarjs/context": "workspace:*"
+    "@cedarjs/framework-tools": "workspace:*"
+    "@prisma/adapter-better-sqlite3": "catalog:prisma"
+    "@prisma/client": "catalog:prisma"
+    "@types/better-sqlite3": "catalog:"
+    better-sqlite3: "catalog:"
+    concurrently: "catalog:"
+    esbuild: "catalog:"
+    prisma: "catalog:prisma"
+    publint: "catalog:"
+    tstyche: "catalog:"
+    typescript: "catalog:"
+    vite: "catalog:"
+    vitest: "catalog:"
+    zx: "catalog:"
+  peerDependencies:
+    "@prisma/client": 7.10.1
+  peerDependenciesMeta:
+    "@prisma/client":
+      optional: true
+  languageName: unknown
+  linkType: soft
+
 "@cedarjs/permissions@workspace:*, @cedarjs/permissions@workspace:packages/permissions":
   version: 0.0.0-use.local
   resolution: "@cedarjs/permissions@workspace:packages/permissions"
@@ -3992,6 +4020,7 @@ __metadata:
     "@cedarjs/context": "workspace:*"
     "@cedarjs/framework-tools": "workspace:*"
     "@cedarjs/graphql-server": "workspace:*"
+    "@cedarjs/ownership": "workspace:*"
     "@cedarjs/permissions": "workspace:*"
     "@cedarjs/router": "workspace:*"
     "@cedarjs/web": "workspace:*"

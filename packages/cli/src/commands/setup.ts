@@ -16,6 +16,7 @@ import * as setupMailer from './setup/mailer/mailer.js'
 import * as setupMiddleware from './setup/middleware/middleware.js'
 import * as setupMonitoring from './setup/monitoring/monitoring.js'
 import * as setupNeon from './setup/neon/neon.js'
+import * as setupOwnership from './setup/ownership/ownership.js'
 import * as setupPackage from './setup/package/package.js'
 import * as setupPermissions from './setup/permissions/permissions.js'
 import * as setupRealtime from './setup/realtime/realtime.js'
@@ -44,6 +45,7 @@ export const builder = (yargs: Argv) =>
     // @ts-expect-error - Yargs TS types aren't very good
     .command(setupMonitoring)
     .command(setupNeon)
+    .command(setupOwnership)
     .command(setupPackage)
     // @ts-expect-error - Yargs TS types aren't very good
     .command(setupPermissions)

@@ -496,17 +496,20 @@ async function getQuoteStyle() {
 }
 
 /**
- * The project's `db`, with tenant scoping removed when the project has
- * `@cedarjs/tenancy` set up. Scenario seeding and teardown write across every
- * organization and use raw SQL, neither of which a tenant-scoped client
+ * The project's `db`, without the scoping that `@cedarjs/tenancy` or
+ * `@cedarjs/ownership` adds to it. Scenario seeding and teardown write rows for
+ * every organization and user, and use raw SQL, neither of which a scoped client
  * allows. They are fixture setup rather than request handling, which is what
- * `$withoutTenant()` exists for.
+ * `$withoutTenant()` and `$forAllUsers()` exist for.
  */
 async function getProjectDb() {
-  const libDb = await import(`${cedarPaths.api.lib}/db`)
-  const db = libDb.db
+  const { db } = await import(`${cedarPaths.api.lib}/db`)
 
-  return typeof db?.$withoutTenant === 'function' ? db.$withoutTenant() : db
+  if (typeof db?.$withoutTenant === 'function') {
+    return db.$withoutTenant()
+  }
+
+  return typeof db?.$forAllUsers === 'function' ? db.$forAllUsers() : db
 }
 
 function isIdenticalArray(a: unknown[], b: unknown[]) {

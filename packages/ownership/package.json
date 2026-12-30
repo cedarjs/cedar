@@ -1,0 +1,74 @@
+{
+  "name": "@cedarjs/ownership",
+  "version": "7.3.1",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/cedarjs/cedar.git",
+    "directory": "packages/ownership"
+  },
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "default": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "./scoping": {
+      "default": {
+        "types": "./dist/scoping.d.ts",
+        "default": "./dist/scoping.js"
+      }
+    }
+  },
+  "files": [
+    "dist",
+    "!dist/**/*.test.d.*"
+  ],
+  "scripts": {
+    "build": "node ./build.mts",
+    "build:pack": "yarn pack -o cedarjs-ownership.tgz",
+    "build:types": "tsc -p ./tsconfig.build.json",
+    "check:attw": "yarn cedar-fwtools-attw",
+    "check:package": "concurrently npm:check:attw yarn publint",
+    "setup:test": "prisma db push --accept-data-loss --config ./src/__tests__/prisma.config.ts && prisma generate --config ./src/__tests__/prisma.config.ts",
+    "test": "vitest run",
+    "test:types": "yarn setup:test && tstyche",
+    "test:watch": "vitest watch"
+  },
+  "dependencies": {
+    "@cedarjs/context": "workspace:*"
+  },
+  "devDependencies": {
+    "@arethetypeswrong/cli": "catalog:",
+    "@cedarjs/framework-tools": "workspace:*",
+    "@prisma/adapter-better-sqlite3": "catalog:prisma",
+    "@prisma/client": "catalog:prisma",
+    "@types/better-sqlite3": "catalog:",
+    "better-sqlite3": "catalog:",
+    "concurrently": "catalog:",
+    "esbuild": "catalog:",
+    "prisma": "catalog:prisma",
+    "publint": "catalog:",
+    "tstyche": "catalog:",
+    "typescript": "catalog:",
+    "vite": "catalog:",
+    "vitest": "catalog:",
+    "zx": "catalog:"
+  },
+  "peerDependencies": {
+    "@prisma/client": "7.10.1"
+  },
+  "peerDependenciesMeta": {
+    "@prisma/client": {
+      "optional": true
+    }
+  },
+  "engines": {
+    "node": ">=24"
+  },
+  "publishConfig": {
+    "access": "public"
+  }
+}

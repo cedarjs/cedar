@@ -1,0 +1,79 @@
+datasource db {
+  provider = "sqlite"
+}
+
+generator client {
+  provider = "prisma-client"
+  output   = "./prisma-client"
+}
+
+model User {
+  id      String   @id @default(uuid(7))
+  email   String   @unique
+  profile Profile?
+  quests  Quest[]
+  npcs    Npc[]
+}
+
+// One per user, and reached from `User` as a single row instead of a list
+model Profile {
+  id     String @id @default(uuid(7))
+  bio    String
+  user   User   @relation(fields: [userId], references: [id])
+  userId String @unique
+}
+
+model Quest {
+  id             String         @id @default(uuid(7))
+  title          String
+  user           User           @relation(fields: [userId], references: [id])
+  userId         String
+  questGiver     Npc?           @relation("QuestGiver", fields: [questGiverId], references: [id])
+  questGiverId   String?
+  involvedNpcs   Npc[]          @relation("InvolvedNpcs")
+  journalEntries JournalEntry[]
+  tags           Tag[]
+}
+
+model Npc {
+  id          String         @id @default(uuid(7))
+  name        String
+  user        User           @relation(fields: [userId], references: [id])
+  userId      String
+  questsGiven Quest[]        @relation("QuestGiver")
+  involvedIn  Quest[]        @relation("InvolvedNpcs")
+  mentions    JournalEntry[]
+}
+
+// Belongs to a user through its quest
+model JournalEntry {
+  id          String       @id @default(uuid(7))
+  body        String
+  quest       Quest        @relation(fields: [questId], references: [id])
+  questId     String
+  npc         Npc?         @relation(fields: [npcId], references: [id])
+  npcId       String?
+  attachments Attachment[]
+}
+
+// Belongs to a user through its journal entry's quest
+model Attachment {
+  id             String       @id @default(uuid(7))
+  name           String
+  journalEntry   JournalEntry @relation(fields: [journalEntryId], references: [id])
+  journalEntryId String
+}
+
+// Shared by all users
+model Tag {
+  id     String  @id @default(uuid(7))
+  name   String
+  quests Quest[]
+}
+
+model RW_DataMigration {
+  version    String   @id
+  name       String
+  startedAt  DateTime
+  finishedAt DateTime
+}

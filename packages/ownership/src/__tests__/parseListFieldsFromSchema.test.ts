@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 
-import { parseListFieldsFromSchema } from '../prismaExtension.js'
+import { parseListFieldsFromSchema } from '../scoping.js'
 
 describe('parseListFieldsFromSchema', () => {
   it('does not mistake a brace inside a quoted attribute default for the end of the model body', () => {

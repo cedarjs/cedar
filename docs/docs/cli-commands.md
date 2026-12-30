@@ -2123,6 +2123,18 @@ yarn cedar setup mailer
 | `--force, -f`       | Overwrite existing files                                       |
 | `--skip-examples`   | Do not include example content, such as a React email template |
 
+### setup ownership
+
+Set up [user-owned data](ownership.md): a Prisma client extension that makes
+queries only reach the signed-in user's rows. It finds out who owns the rows of
+each model from your Prisma schema.
+
+Requires a `User` model with a [string id](tenancy.md#string-user-ids).
+
+```
+yarn cedar setup ownership
+```
+
 ### setup package
 
 This command takes a published npm package that you specify, performs some compatibility checks, and then executes its bin script. This allows you to use third-party packages that can provide you with an easy-to-use setup command for the particular functionality they provide.
