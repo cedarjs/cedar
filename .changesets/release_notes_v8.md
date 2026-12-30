@@ -1622,6 +1622,29 @@ group, so that screen readers can read the error:
 
 See the [forms docs](https://cedarjs.com/docs/forms#fieldgroup).
 
+## Form fields with an error have `aria-invalid`
+
+The fields in `@cedarjs/forms`, except radio buttons, have `aria-invalid="true"`
+when they have an error, from validation or from the server. Screen readers can
+tell that the field is invalid, and you can style errors without repeating all
+classes in `errorClassName`:
+
+```tsx
+<TextField name="email" className="border aria-invalid:border-red-500" />
+```
+
+Radio buttons are left out because ARIA only supports `aria-invalid` on a whole radio
+group, not on the buttons in it. Put them in a `<FieldGroup>`, and use its
+`errorClassName` to style errors.
+
+`errorClassName` and `errorStyle` keep working for all fields. Pass your own
+`aria-invalid` to a field to override the value.
+
+### Upgrading
+
+Update snapshot tests that include fields with errors. If your CSS, or a CSS library
+you use, has styles for `[aria-invalid]`, check how your forms look with errors.
+
 ## Scaffolded edit forms start with fresh data
 
 The edit Cells that `yarn cedar generate scaffold` creates wait for the server before

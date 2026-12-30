@@ -82,6 +82,42 @@ Here's a table for reference:
 | `errorClassName` | The class name to apply if there's an error                                                                                                                                                                    |
 | `errorStyle`     | The style to apply if there's an error                                                                                                                                                                         |
 
+### Styling invalid fields with `aria-invalid`
+
+Fields with an error, from validation or from the server, are rendered with `aria-invalid="true"`. It tells screen readers that the field is invalid, and you can use it to style errors in CSS.
+
+With Tailwind, use the `aria-invalid` variant. The rest of the field's classes stay the same when there's an error, so you don't have to repeat them in `errorClassName`:
+
+```jsx
+<TextField
+  name="email"
+  className="rounded border border-gray-300 aria-invalid:border-red-500"
+  validation={{ required: true }}
+/>
+```
+
+With plain CSS, one rule can style all invalid fields in your app, except radio buttons:
+
+```css title="web/src/index.css"
+[aria-invalid='true'] {
+  border-color: red;
+}
+```
+
+Labels don't have an `aria-invalid` attribute. Use `:has()` to style a label that's right before an invalid field, or around it:
+
+```css title="web/src/index.css"
+label:has(+ [aria-invalid='true'], [aria-invalid='true']) {
+  color: red;
+}
+```
+
+If the label is somewhere else, use `errorClassName` on `<Label>`.
+
+Radio buttons don't get `aria-invalid`, because ARIA only supports it on a whole radio group, not on the buttons in it. Put them in a [`<FieldGroup>`](#fieldgroup), which connects them to their error for screen readers, and use its `errorClassName` to style the group. You can also use `errorClassName` on each `<RadioField>` and its `<Label>`.
+
+Pass your own `aria-invalid` to a field to override the value.
+
 ### Example
 
 A typical React component using these helpers would look something like this:
@@ -374,16 +410,26 @@ You can create a custom field that integrates with Cedar through the use of Ceda
 
 Using these two together you can create custom input fields that replicate a Cedar input field while also allowing for custom domain logic.
 
+Neither of them sets `aria-invalid`. Get the value from React Hook Form's [`getFieldState`](https://react-hook-form.com/docs/useform/getfieldstate), like in the example below, or from `fieldState.invalid` if you use a `Controller`.
+
 In the following example we have an all-in-one custom required input field with label, input, and error display.
 
 ```jsx
-import { FieldError, useErrorStyles, useRegister } from '@cedarjs/forms'
+import {
+  FieldError,
+  useErrorStyles,
+  useFormContext,
+  useRegister,
+} from '@cedarjs/forms'
 
 const RequiredField = ({ label, name, validation }) => {
   const register = useRegister({
     name,
     validation: {...validation, required: true}
   })
+
+  const { formState, getFieldState } = useFormContext()
+  const { invalid } = getFieldState(name, formState)
 
   const { className: labelClassName, style: labelStyle } = useErrorStyles({
     className: `my-label-class`,
@@ -403,6 +449,7 @@ const RequiredField = ({ label, name, validation }) => {
       <input
         className={inputClassName}
         style={inputStyle}
+        aria-invalid={invalid}
         type="text"
         {...register}
       />

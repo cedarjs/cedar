@@ -2,6 +2,7 @@ import type { ForwardedRef } from 'react'
 import React, { forwardRef } from 'react'
 
 import type { FieldProps } from './FieldProps.js'
+import { useAriaInvalid } from './useAriaInvalid.js'
 import { useErrorStyles } from './useErrorStyles.js'
 import { useRegister } from './useRegister.js'
 
@@ -34,6 +35,8 @@ export const TextAreaField = forwardRef(
     }: TextAreaFieldProps,
     ref: ForwardedRef<HTMLTextAreaElement>,
   ) => {
+    const ariaInvalid = useAriaInvalid(name)
+
     const styles = useErrorStyles({
       name,
       errorClassName,
@@ -54,7 +57,13 @@ export const TextAreaField = forwardRef(
     )
 
     return (
-      <textarea id={id || name} {...rest} {...styles} {...useRegisterReturn} />
+      <textarea
+        id={id || name}
+        aria-invalid={ariaInvalid}
+        {...rest}
+        {...styles}
+        {...useRegisterReturn}
+      />
     )
   },
 )
