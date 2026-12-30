@@ -59,6 +59,8 @@ export default [
       'packages/prerender/**/__tests__/__fixtures__/**/*',
       'packages/jobs/src/__tests__/prisma-client/*',
       'packages/storage/src/__tests__/prisma-client/*',
+      'packages/ownership/src/__tests__/prisma-client/*',
+      'packages/ownership/src/__tests__/relations/generated/*',
       'packages/tenancy/src/__tests__/prisma-client/*',
       'packages/uploads/src/__tests__/prisma-client/*',
       'packages/testing/config',

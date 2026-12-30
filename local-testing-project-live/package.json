@@ -77,6 +77,7 @@
     "@cedarjs/mailer-renderer-mjml-react": "file:../packages/mailer/renderers/mjml-react/cedarjs-mailer-renderer-mjml-react.tgz",
     "@cedarjs/mailer-renderer-react-email": "file:../packages/mailer/renderers/react-email/cedarjs-mailer-renderer-react-email.tgz",
     "@cedarjs/ogimage-gen": "file:../packages/ogimage-gen/cedarjs-ogimage-gen.tgz",
+    "@cedarjs/ownership": "file:../packages/ownership/cedarjs-ownership.tgz",
     "@cedarjs/prerender": "file:../packages/prerender/cedarjs-prerender.tgz",
     "@cedarjs/project-config": "file:../packages/project-config/cedarjs-project-config.tgz",
     "@cedarjs/realtime": "file:../packages/realtime/cedarjs-realtime.tgz",

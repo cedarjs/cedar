@@ -65,6 +65,7 @@
     "@cedarjs/cli-helpers": "file:../packages/cli-helpers/cedarjs-cli-helpers.tgz",
     "@cedarjs/forms": "file:../packages/forms/cedarjs-forms.tgz",
     "@cedarjs/core": "file:../packages/core/cedarjs-core.tgz",
+    "@cedarjs/ownership": "file:../packages/ownership/cedarjs-ownership.tgz",
     "@cedarjs/record": "file:../packages/record/cedarjs-record.tgz",
     "@cedarjs/auth": "file:../packages/auth/cedarjs-auth.tgz",
     "@cedarjs/tui": "file:../packages/tui/cedarjs-tui.tgz",

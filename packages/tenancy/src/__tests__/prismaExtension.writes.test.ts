@@ -185,6 +185,40 @@ describe('createTenancyExtension - writes', () => {
     })
   })
 
+  describe('rows and their relation to the organization', () => {
+    it('upsert fails on a row in another organization', async () => {
+      await expect(
+        db.project.upsert({
+          where: { id: 'p2' },
+          create: { id: 'p2', organizationId: 'org1', name: 'New' },
+          update: { name: 'New' },
+        }),
+      ).rejects.toThrow('Cannot upsert this "Project"')
+    })
+
+    it('create can connect the current organization, and no other', async () => {
+      const project = await db.project.create({
+        data: { name: 'New', organization: { connect: { id: 'org1' } } },
+      })
+      expect(project.organizationId).toBe('org1')
+
+      await expect(
+        db.project.create({
+          data: { name: 'New', organization: { connect: { id: 'org2' } } },
+        }),
+      ).rejects.toThrow('Cannot change the organization of a "Project"')
+    })
+
+    it('create is refused through the organization', async () => {
+      await expect(
+        db.organization.update({
+          where: { id: 'org2' },
+          data: { projects: { create: { name: 'New' } } },
+        }),
+      ).rejects.toThrow('Cannot create a "Project" through "projects"')
+    })
+  })
+
   describe('delete / deleteMany', () => {
     it('deletes a row scoped to the current tenant', async () => {
       await db.project.delete({ where: { id: 'p1' } })
@@ -227,6 +261,37 @@ describe('createTenancyExtension - writes', () => {
           },
         }),
       ).rejects.toThrow()
+    })
+  })
+
+  describe('nested update and delete of a single row', () => {
+    it('only reach rows in the same organization', async () => {
+      const all = db.$withoutTenant()
+      await all.task.create({
+        data: {
+          id: 't1',
+          title: 'Task',
+          organizationId: 'org1',
+          projectId: 'p2',
+        },
+      })
+
+      for (const project of [
+        { update: { name: 'x' } },
+        { update: { data: { name: 'x' } } },
+      ]) {
+        await expect(
+          db.task.update({ where: { id: 't1' }, data: { project } }),
+        ).rejects.toThrow(/No 'Project' record/)
+      }
+
+      await all.task.update({ where: { id: 't1' }, data: { projectId: 'p1' } })
+      const task = await db.task.update({
+        where: { id: 't1' },
+        data: { project: { update: { name: 'Changed' } } },
+        include: { project: true },
+      })
+      expect(task.project.name).toBe('Changed')
     })
   })
 

@@ -41,6 +41,7 @@
     "@cedarjs/api": "workspace:*",
     "@cedarjs/context": "workspace:*",
     "@cedarjs/graphql-server": "workspace:*",
+    "@cedarjs/ownership": "workspace:*",
     "@cedarjs/permissions": "workspace:*"
   },
   "devDependencies": {

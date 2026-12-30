@@ -1,0 +1,114 @@
+datasource db {
+  provider = "sqlite"
+}
+
+generator client {
+  provider = "prisma-client"
+  output   = "./prisma-client"
+}
+
+model User {
+  id      String   @id @default(uuid(7))
+  email   String   @unique
+  profile Profile?
+  quests  Quest[]
+  npcs    Npc[]
+  badges  Badge[]
+}
+
+// One per user, and reached from `User` as a single row instead of a list
+model Profile {
+  id     String @id @default(uuid(7))
+  bio    String
+  user   User   @relation(fields: [userId], references: [id])
+  userId String @unique
+}
+
+model Quest {
+  id             String         @id @default(uuid(7))
+  title          String
+  user           User           @relation(fields: [userId], references: [id])
+  userId         String
+  questGiver     Npc?           @relation("QuestGiver", fields: [questGiverId], references: [id])
+  questGiverId   String?
+  involvedNpcs   Npc[]          @relation("InvolvedNpcs")
+  journalEntries JournalEntry[] @relation("Entries")
+  tags           Tag[]
+  badge          Badge?
+}
+
+// Belongs to a user itself, and points at one of the user's quests
+model Badge {
+  id      String  @id @default(uuid(7))
+  name    String
+  user    User    @relation(fields: [userId], references: [id])
+  userId  String
+  quest   Quest?  @relation(fields: [questId], references: [id])
+  questId String? @unique
+}
+
+model Npc {
+  id          String         @id @default(uuid(7))
+  name        String
+  // Named like the `data` of a nested update
+  data        Json?
+  user        User           @relation(fields: [userId], references: [id])
+  userId      String
+  questsGiven Quest[]        @relation("QuestGiver")
+  involvedIn  Quest[]        @relation("InvolvedNpcs")
+  mentions    JournalEntry[]
+  home        Home?          @relation("Home", fields: [homeId], references: [id])
+  homeId      String?        @unique
+}
+
+// Belongs to a user through its quest
+model JournalEntry {
+  id          String       @id @default(uuid(7))
+  body        String
+  quest       Quest        @relation("Entries", fields: [questId], references: [id])
+  questId     String
+  // Prisma allows the same relation name for another pair of models
+  tag         Tag?         @relation("Entries", fields: [tagId], references: [id])
+  tagId       String?
+  npc         Npc?         @relation(fields: [npcId], references: [id])
+  npcId       String?
+  attachments Attachment[]
+}
+
+// Belongs to a user through its journal entry's quest
+model Attachment {
+  id             String       @id @default(uuid(7))
+  name           String
+  journalEntry   JournalEntry @relation(fields: [journalEntryId], references: [id])
+  journalEntryId String
+}
+
+// Shared by all users
+model Tag {
+  id      String         @id @default(uuid(7))
+  name    String
+  quests  Quest[]
+  entries JournalEntry[] @relation("Entries")
+}
+
+// Shared by all users, and home to one NPC at a time
+model Home {
+  id       String @id @default(uuid(7))
+  name     String
+  rooms    Room[] @relation("Home")
+  resident Npc?   @relation("Home")
+}
+
+// Shared by all users. The relation has the same name as `Home.resident`
+model Room {
+  id     String @id @default(uuid(7))
+  home   Home   @relation("Home", fields: [homeId], references: [id])
+  homeId String
+}
+
+model RW_DataMigration {
+  version    String   @id
+  name       String
+  startedAt  DateTime
+  finishedAt DateTime
+}

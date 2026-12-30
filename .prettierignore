@@ -54,6 +54,7 @@ packages/testing/config
 **/__tests__/fixtures
 **/__tests__/__fixtures__
 **/__tests__/prisma-client
+**/__tests__/relations/generated
 
 /.nx/cache
 /.nx/workspace-data

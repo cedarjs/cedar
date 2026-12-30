@@ -7,6 +7,9 @@ write on a tenant-owned model is scoped to the current organization
 automatically. Code that runs with no organization in scope fails loudly instead
 of leaking data across tenants.
 
+If every row belongs to one user, and nobody shares data, you don't need
+organizations. See [User-Owned Data](ownership.md).
+
 For the model, the reasoning behind it, and worked examples (jobs, agencies,
 RLS), see the [Multi-Tenancy how-to](how-to/multi-tenancy.md). This page is the
 API reference.
@@ -170,9 +173,9 @@ equality to the arguments.
 | Nested `create`/`createMany`/`update`/`updateMany`/`upsert` under a tenant-owned relation                                       | Same `data` rules, recursively                                                                                                  |
 | Nested `connect`/`connectOrCreate`/`disconnect`/`set`/`delete`/`deleteMany` targeting a tenant-owned model                      | `tenantField` added to the `where` (`{ id, organizationId }`); `connectOrCreate.create` gets `data` injection                   |
 | A foreign key to a tenant-owned model in any `data` (`projectId`), nested or not                                                | Checked with a lookup before the write; throws unless the row it points at is in the current organization                       |
-| `data` that moves a row through its relation to `Organization`, from either side                                                | Throws; `organization: { connect: { id } }` in an `update` is allowed for the current organization                              |
+| `data` that moves a row through its relation to `Organization`, or creates one through it, from either side                     | Throws; `organization: { connect: { id } }` is allowed for the current organization                                             |
 | Nested list `include`/`select`/`_count.select` of a tenant-owned relation, reached from any model (including global ones)       | `where[tenantField] = tenantId` merged into the relation arguments                                                              |
-| `$queryRaw`, `$executeRaw`, `$queryRawUnsafe`, `$executeRawUnsafe` on a scoped client                                           | Throws `TenantScopeError`; raw SQL is only available on `db.$withoutTenant()`                                                   |
+| `$queryRaw`, `$executeRaw`, `$queryRawUnsafe`, `$executeRawUnsafe`, `$queryRawTyped` on a scoped client                         | Throws `TenantScopeError`; raw SQL is only available on `db.$withoutTenant()`                                                   |
 
 A tenant-owned model queried with no tenant id in scope (no
 `context.currentOrg`, no `$forOrg`, no `$withoutTenant`) throws
@@ -182,6 +185,12 @@ A tenant-owned model queried with no tenant id in scope (no
 Global models (anything not listed as tenant-owned) are never restricted
 directly, but their nested tenant-owned relations are still scoped by the
 "nested list" row above.
+
+You can connect rows of different organizations with `db.$withoutTenant()`.
+Prisma can't filter a relation to a single row, so `include` and `select` then
+return the other organization's row, and a filter can match it. A nested `upsert`
+can update it, and a nested `connect`, `create` or `set` can disconnect it. A
+nested `update` or `delete` throws.
 
 ### Escape hatches
 
@@ -1171,7 +1180,7 @@ describe('MembersPage', () => {
   `$extends`; the extension will need reimplementing when a Cedar app moves to
   Prisma 8.
 - **Raw SQL only on `db.$withoutTenant()`.** `$queryRaw`, `$executeRaw`,
-  `$queryRawUnsafe` and `$executeRawUnsafe` throw `TenantScopeError` on a scoped
-  client, on `db.$forOrg(id)`, and on the default `db` outside a request
+  `$queryRawUnsafe`, `$executeRawUnsafe` and `$queryRawTyped` throw
+  `TenantScopeError` on a scoped client, on `db.$forOrg(id)`, and on the default `db` outside a request
   context. Call them on `db.$withoutTenant()` and write the tenant filter into
   the SQL yourself.

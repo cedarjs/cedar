@@ -98,3 +98,23 @@ export function integerUserIdMessage(schemaPath: string): string {
     `Run \`${formatCedarCommand(['setup', 'tenancy'])}\` again afterwards.`,
   ].join('\n')
 }
+
+/** Whether `api/src/lib/db` already has `@cedarjs/ownership`'s extension. */
+export function hasOwnershipExtension(dbPath: string): boolean {
+  return (
+    fs.existsSync(dbPath) &&
+    /\$extends\(\s*createOwnershipExtension\b/.test(
+      fs.readFileSync(dbPath, 'utf-8'),
+    )
+  )
+}
+
+export function ownershipMessage(): string {
+  return [
+    'This app uses @cedarjs/ownership, which already scopes its queries to a',
+    'user. The two can’t be combined.',
+    '',
+    'To use organizations instead, remove `createOwnershipExtension` from',
+    `api/src/lib/db, then run \`${formatCedarCommand(['setup', 'tenancy'])}\` again.`,
+  ].join('\n')
+}

@@ -11,14 +11,16 @@ export function cedarVitestApiConfigPlugin(): Plugin {
       return {
         define: getEnvVarDefinitions(),
         ssr: {
-          // `@cedarjs/tenancy` and `@cedarjs/permissions/api` read and write
-          // the request context, which the api test setup replaces with a
-          // mock. The mock only reaches code Vite processes, so their
-          // runtimes have to be bundled rather than loaded as external
-          // dependencies, or a service under test and its Prisma extension
-          // or permission checks would see different contexts.
+          // `@cedarjs/ownership`, `@cedarjs/tenancy` and
+          // `@cedarjs/permissions/api` read and write the request context,
+          // which the api test setup replaces with a mock. The mock only
+          // reaches code Vite processes, so their runtimes have to be bundled
+          // rather than loaded as external dependencies, or a service under
+          // test and its Prisma extension or permission checks would see
+          // different contexts.
           noExternal: [
             '@cedarjs/testing',
+            '@cedarjs/ownership',
             '@cedarjs/tenancy',
             '@cedarjs/permissions',
           ],
