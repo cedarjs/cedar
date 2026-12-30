@@ -1,4 +1,5 @@
-import { execSync } from 'child_process'
+import { execSync } from 'node:child_process'
+import nodePath from 'node:path'
 
 import camelcase from 'camelcase'
 import { Listr } from 'listr2'
@@ -12,6 +13,8 @@ import { errorTelemetry } from '@cedarjs/telemetry'
 
 import {
   addRoutesToRouterTask,
+  getPaths,
+  readFile,
   transformTSToJSMap,
   writeFilesTask,
 } from '../../../lib/index.js'
@@ -19,6 +22,8 @@ import {
   prepareForRollback,
   addFunctionToRollback,
 } from '../../../lib/rollback.js'
+import { findRouteConflicts, parseRoutes } from '../../../lib/routes.js'
+import type { ParsedRoute, RouteConflict } from '../../../lib/routes.js'
 import {
   pathName,
   mapRouteParamTypeToTsType,
@@ -174,6 +179,62 @@ export const routes = ({
   ]
 }
 
+/**
+ * Explains why the route for a new page isn't in the routes file, and what to
+ * do about it
+ */
+function getRouteConflictMessage(
+  newRoute: ParsedRoute,
+  conflicts: RouteConflict[],
+) {
+  const { base, web } = getPaths()
+  const routesFile = nodePath.relative(base, web.routes)
+  const lines = [
+    '',
+    c.warning(`No route was added for ${newRoute.page}`),
+    '',
+    'You already have:',
+    '',
+  ]
+
+  for (const { existingRoute, samePath, sameName } of conflicts) {
+    const same = [samePath && 'path', sameName && 'name'].filter(Boolean)
+
+    lines.push(
+      `  ${existingRoute.code.replace(/\s+/g, ' ')}`,
+      `  (same ${same.join(' and ')}, ${routesFile}:${existingRoute.line})`,
+      '',
+    )
+  }
+
+  const samePathConflict = conflicts.find(({ samePath }) => samePath)
+
+  if (
+    samePathConflict &&
+    samePathConflict.existingRoute.page !== newRoute.page
+  ) {
+    lines.push(
+      `To show ${newRoute.page} at that path, use page={${newRoute.page}} ` +
+        `in the existing route.`,
+      '',
+    )
+  }
+
+  const needsNew = [
+    samePathConflict && 'path',
+    conflicts.some(({ sameName }) => sameName) && 'name',
+  ].filter(Boolean)
+
+  lines.push(
+    `To have both routes, add this one with another ${needsNew.join(' and ')}:`,
+    '',
+    `  ${newRoute.code}`,
+    '',
+  )
+
+  return lines.join('\n')
+}
+
 export const handler = async ({
   name,
   path,
@@ -229,6 +290,8 @@ export const handler = async ({
     }
   }
 
+  let routeConflictMessage = ''
+
   const tasks = new Listr(
     [
       {
@@ -247,10 +310,27 @@ export const handler = async ({
       },
       {
         title: 'Updating routes file...',
-        task: async () => {
-          addRoutesToRouterTask(
-            routes({ name: pageName, path: pathName(path, pageName) }),
+        task: async (_ctx: unknown, task: { skip: (msg: string) => void }) => {
+          const newRoutes = routes({
+            name: pageName,
+            path: pathName(path, pageName),
+          })
+          const [newRoute] = parseRoutes(newRoutes[0])
+          const conflicts = findRouteConflicts(
+            readFile(getPaths().web.routes),
+            newRoute,
           )
+
+          // Of two routes with the same path only one is ever shown, and links
+          // to a name that two routes have only go to one of them. So the app
+          // keeps working as it is when the new route is left out
+          if (conflicts.length > 0) {
+            routeConflictMessage = getRouteConflictMessage(newRoute, conflicts)
+            task.skip('No route added. See the message at the end')
+            return
+          }
+
+          addRoutesToRouterTask(newRoutes)
         },
       },
       {
@@ -288,6 +368,10 @@ export const handler = async ({
       prepareForRollback(tasks)
     }
     await tasks.run()
+
+    if (routeConflictMessage) {
+      console.log(routeConflictMessage)
+    }
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e)
     const exitCode =

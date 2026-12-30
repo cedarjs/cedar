@@ -31,6 +31,7 @@ import {
 import { pluralize, singularize } from '@cedarjs/utils/cedarPluralize'
 
 import { addFileToRollback } from './rollback.js'
+import { isSameRoute, parseRoutes } from './routes.js'
 
 export { findUp }
 
@@ -507,7 +508,11 @@ export function addRoutesToRoutesContent(
   layout?: string,
   privateSetProps?: Record<string, string>,
 ): string {
-  let newRoutes = routes.filter((route) => !routesContent.match(route))
+  const existingRoutes = parseRoutes(routesContent)
+  let newRoutes = routes.filter((route) => {
+    const [newRoute] = parseRoutes(route)
+    return !existingRoutes.some((existing) => isSameRoute(existing, newRoute))
+  })
 
   if (newRoutes.length) {
     const routerMatch = routesContent.match(/\s*<Router(.*?)>(\s*)/s)
@@ -526,7 +531,7 @@ export function addRoutesToRoutesContent(
         if (route.length > 2000) {
           throw new Error(`Route is too long to process:\n${route}`)
         }
-        return route.replace(/ path="(.+?)" /, ' path="$1/" ')
+        return route.replace(/ path="(.*?)\/?" /, ' path="$1/" ')
       })
     }
 
@@ -617,19 +622,22 @@ function removeEmtpySet(routesContent: string, layout: string) {
 }
 
 /**
- * Remove named routes from the project's routes file.
- *
- * @param routes - Route names
+ * Removes the route with the given name and page from the project's routes file.
+ * A route with the same name that shows another page is kept
  */
-export function removeRoutesFromRouterTask(routes: string[], layout?: string) {
+export function removePageRouteTask(name: string, page: string) {
   const routesPath = getPaths().web.routes
-  const newRoutesContent = removeRoutesFromRoutesContent(
-    readFile(routesPath),
-    routes,
-    layout,
+  const routesContent = readFile(routesPath)
+  const route = parseRoutes(routesContent).find(
+    (route) => route.name === name && route.page === page,
   )
 
-  writeFile(routesPath, newRoutesContent, { overwriteExisting: true })
+  if (route) {
+    const before = routesContent.slice(0, route.start).trimEnd()
+    const newRoutesContent = before + routesContent.slice(route.end)
+
+    writeFile(routesPath, newRoutesContent, { overwriteExisting: true })
+  }
 }
 
 /**
