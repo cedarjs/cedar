@@ -80,11 +80,11 @@ type CreateArgs<TModel> = TModel extends {
   : never
 
 /**
- * A created record.
+ * A created record, with all its fields.
  *
- * Relations (and composite types) are only there when the scenario asks for
- * them with `include` or `select`. The types don't keep track of that, so
- * they're `any`, for the scenarios that do.
+ * The types don't keep track of the `select`, `omit` and `include` of each
+ * record. Fields that a record leaves out are still in its type. Relations
+ * (and composite types) are `any`, for the scenarios that ask for them.
  */
 type CreatedRecord<TModel> = TModel extends {
   payload: {

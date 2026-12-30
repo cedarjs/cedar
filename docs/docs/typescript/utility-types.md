@@ -131,7 +131,7 @@ scenario('returns a single post', async (scenario: StandardScenario) => {
 })
 ```
 
-Relations are typed as `any`, because they're only there for records that ask for them with `include` or `select`.
+The types don't keep track of the `select`, `omit` and `include` of each record. All fields are in the type, also the ones a record leaves out, and relations are typed as `any`.
 
 The types come from the `Prisma` namespace that `api/src/lib/db` exports. Without that file, the records in a scenario aren't checked.
 
