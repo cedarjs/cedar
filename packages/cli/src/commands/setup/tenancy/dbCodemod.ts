@@ -18,6 +18,8 @@ const DEFAULT_GLOBAL_MODELS = ['user', 'organization', 'membership']
  * inline (pre-v8 shape) and `CEDAR_CODEMOD_ERR_DB_SHAPE_NOT_FOUND` when no `db`
  * export is found at all.
  *
+ * A JavaScript file doesn't get the type argument.
+ *
  * `options.globalModels` is a list of more models to add to `allExcept`.
  *
  * `options.tenantField`, when set, is emitted as the extension's
@@ -127,15 +129,21 @@ export default function transform(
     throw new Error('CEDAR_CODEMOD_ERR_DB_SHAPE_NOT_FOUND')
   }
 
+  const source = root.toSource()
+
+  // JavaScript has no type arguments. It would parse this one as comparisons,
+  // and `$extends` would get `false` instead of the extension.
+  if (/\.[cm]?jsx?$/.test(fileInfo.path)) {
+    return source
+  }
+
   // jscodeshift's TypeScript builders for generic type arguments are
   // unwieldy to get right (the field name and node shape vary by ast-types
   // version); `createTenancyExtension(` only ever appears once, at the call
   // site we just inserted, so a targeted string replace is simpler and just
   // as safe as building the `<typeof prismaClient>` node by hand.
-  return root
-    .toSource()
-    .replace(
-      'createTenancyExtension(',
-      'createTenancyExtension<typeof prismaClient>(',
-    )
+  return source.replace(
+    'createTenancyExtension(',
+    'createTenancyExtension<typeof prismaClient>(',
+  )
 }

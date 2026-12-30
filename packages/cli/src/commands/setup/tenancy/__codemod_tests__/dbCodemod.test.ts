@@ -27,6 +27,30 @@ describe('tenancy dbCodemod', () => {
     expect(transformResult.error).toContain('ERR_OLD_FORMAT')
   })
 
+  it('leaves the type argument out of a JavaScript file', async () => {
+    const tempDir = fs.mkdtempSync(
+      path.join(fs.realpathSync(os.tmpdir()), 'cedar-test-'),
+    )
+    const tempFilePath = path.join(tempDir, 'db.js')
+
+    fs.copyFileSync(
+      path.join(__dirname, '../__testfixtures__/defaultDb.input.ts'),
+      tempFilePath,
+    )
+
+    await runTransform({
+      transformPath: path.join(__dirname, '../dbCodemod.ts'),
+      targetPaths: [tempFilePath],
+    })
+
+    const output = fs.readFileSync(tempFilePath, 'utf-8')
+
+    expect(output).toContain('$extends(createTenancyExtension({')
+    expect(output).not.toContain('typeof prismaClient')
+
+    fs.promises.rm(tempDir, { recursive: true, force: true }).catch(() => {})
+  })
+
   it('emits a tenantField option when one is passed through options', async () => {
     const tempDir = fs.mkdtempSync(
       path.join(fs.realpathSync(os.tmpdir()), 'cedar-test-'),
