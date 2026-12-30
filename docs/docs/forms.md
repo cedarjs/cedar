@@ -340,6 +340,29 @@ For example:
 
 will return `undefined` if the field is empty.
 
+### Default values and fresh data
+
+Input fields only read `defaultValue` and `defaultChecked` once, when they're first rendered. New default values on a later render don't change what's in the form, so they can't overwrite what the user has typed.
+
+This matters when a Cell renders a form for editing a record. By default, Cells use the [`cache-and-network` fetch policy](cells.md#beforequery), which renders `Success` with cached data first, and then again when the server has answered. If the record has been changed somewhere else since it was cached, the form keeps showing the old values, and saving it writes them back over the newer ones.
+
+So a Cell with an edit form should wait for fresh data. Set the fetch policy to `network-only` in `beforeQuery`, and the Cell renders `Loading` until the server has answered:
+
+```jsx title="web/src/components/Post/EditPostCell/EditPostCell.jsx"
+export const beforeQuery = (variables) => ({
+  variables,
+  fetchPolicy: 'network-only',
+})
+```
+
+Give the form a `key` with the id of the record too. When the user goes straight from one record to another, React can keep the form and the values that are in it. With a `key`, React creates a new form for each record:
+
+```jsx title="web/src/components/Post/EditPostCell/EditPostCell.jsx"
+<PostForm key={post.id} post={post} onSave={onSave} />
+```
+
+The edit Cells that `yarn cedar generate scaffold` creates already do both.
+
 ### Custom Input Fields
 
 You can create a custom field that integrates with Cedar through the use of Cedar's `useRegister` and `useErrorStyles` hooks. Each of these serving a different purpose depending on what you are trying to build.

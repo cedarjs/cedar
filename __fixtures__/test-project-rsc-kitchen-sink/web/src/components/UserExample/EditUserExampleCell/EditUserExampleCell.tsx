@@ -1,9 +1,17 @@
 'use client'
 
-import type { EditUserExampleById, UpdateUserExampleInput } from 'types/graphql'
+import type {
+  EditUserExampleById,
+  EditUserExampleByIdVariables,
+  UpdateUserExampleInput,
+} from 'types/graphql'
 
 import { navigate, routes } from '@cedarjs/router'
-import type { CellSuccessProps, CellFailureProps } from '@cedarjs/web'
+import type {
+  CellSuccessProps,
+  CellFailureProps,
+  CellBeforeQueryResult,
+} from '@cedarjs/web'
 import { useMutation } from '@cedarjs/web'
 import { toast } from '@cedarjs/web/toast'
 
@@ -18,6 +26,16 @@ export const QUERY = gql`
     }
   }
 `
+
+// The form's fields only read their default values once, so the Cell waits for
+// fresh data here. With cached data the form could show, and save, old values
+export const beforeQuery = (
+  variables: EditUserExampleByIdVariables
+): CellBeforeQueryResult<EditUserExampleByIdVariables> => ({
+  variables,
+  fetchPolicy: 'network-only',
+})
+
 const UPDATE_USER_EXAMPLE_MUTATION = gql`
   mutation UpdateUserExampleMutation(
     $id: Int!
@@ -69,6 +87,7 @@ export const Success = ({
       </header>
       <div className="rw-segment-main">
         <UserExampleForm
+          key={userExample?.id}
           userExample={userExample}
           onSave={onSave}
           error={error}

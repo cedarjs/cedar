@@ -138,7 +138,7 @@ describe('in javascript (default) mode', () => {
     expect(
       files[
         path.normalize(
-          '/path/to/project/web/src/components/PostEditCell/PostEditCell.jsx',
+          '/path/to/project/web/src/components/EditPostCell/EditPostCell.jsx',
         )
       ],
     ).toMatchSnapshot()
