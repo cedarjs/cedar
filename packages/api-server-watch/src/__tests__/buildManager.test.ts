@@ -89,6 +89,24 @@ describe('BuildManager', () => {
     expect(buildApi).toHaveBeenCalled()
   })
 
+  it('should keep flags set during a build for the next build', async () => {
+    let finishBuild = () => {}
+    rebuildApi.mockImplementationOnce(
+      () => new Promise<void>((resolve) => (finishBuild = resolve)),
+    )
+
+    buildManager.run({ rebuild: true })
+    await vi.runAllTimersAsync()
+    expect(rebuildApi).toHaveBeenCalledOnce()
+
+    buildManager.run({ rebuild: false })
+    finishBuild()
+    await vi.runAllTimersAsync()
+
+    expect(rebuildApi).toHaveBeenCalledOnce()
+    expect(buildApi).toHaveBeenCalledOnce()
+  })
+
   it('should debounce multiple calls', async () => {
     buildManager.run({ rebuild: true, clean: true })
     buildManager.run({ rebuild: true, clean: false })
