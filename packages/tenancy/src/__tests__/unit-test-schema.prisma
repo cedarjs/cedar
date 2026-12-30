@@ -116,6 +116,27 @@ model Tag {
   projects Project[]
 }
 
+// A compound primary key that includes the organization, and a relation to it
+// where the organization has a foreign key field of its own, next to the
+// `organizationId` that `Shortcut` is scoped by.
+model Folder {
+  id             String
+  organizationId String
+  shortcuts      Shortcut[]
+
+  @@id([id, organizationId])
+}
+
+model Shortcut {
+  id             String @id @default(uuid(7))
+  organizationId String
+  folderId       String
+  folderOrgId    String
+  folder         Folder @relation(fields: [folderId, folderOrgId], references: [id, organizationId])
+
+  @@index([organizationId])
+}
+
 model RW_DataMigration {
   version    String   @id
   name       String

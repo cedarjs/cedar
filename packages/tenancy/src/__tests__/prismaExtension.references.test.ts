@@ -151,6 +151,35 @@ describe('createTenancyExtension - references to other rows', () => {
       ).rejects.toThrow(TenantScopeError)
     })
 
+    it('checks the organization in a compound foreign key', async () => {
+      // Both organizations have a folder with this id
+      await rawDb.folder.createMany({
+        data: [
+          { id: 'f1', organizationId: 'org1' },
+          { id: 'f1', organizationId: 'org2' },
+        ],
+      })
+      const data = { organizationId: 'org1', folderId: 'f1' }
+
+      const shortcut = await db.shortcut.create({
+        data: { ...data, folderOrgId: 'org1' },
+      })
+      expect(shortcut.folderOrgId).toBe('org1')
+
+      await expect(
+        db.shortcut.create({ data: { ...data, folderOrgId: 'org2' } }),
+      ).rejects.toThrow(TenantScopeError)
+      await expect(
+        db.shortcut.update({
+          where: { id: shortcut.id },
+          data: { folderOrgId: 'org2' },
+        }),
+      ).rejects.toThrow(TenantScopeError)
+      expect(
+        await rawDb.shortcut.count({ where: { folderOrgId: 'org2' } }),
+      ).toBe(0)
+    })
+
     it('leaves null and undefined alone', async () => {
       const document = await db.document.create({
         data: {

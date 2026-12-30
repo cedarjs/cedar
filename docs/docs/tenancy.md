@@ -230,7 +230,8 @@ too; its type is `UnscopedClient<typeof db, typeof prismaClient>` from
   In an interactive transaction the check sees the rows you've already created
   there. In the batch form, `db.$transaction([...])`, it doesn't, so use an
   interactive transaction when one write points at a row that another one
-  creates.
+  creates. Both branches of an `upsert`, and the `create` of a
+  `connectOrCreate`, are checked, whichever one ends up running.
 - `db.$withoutTenant()` disables the only check that turns a missing
   `organizationId` into an error. Code using it is responsible for every `where`
   and `data` it writes, which is why seeds and admin code are the intended

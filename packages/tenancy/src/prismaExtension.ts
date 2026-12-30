@@ -651,9 +651,11 @@ function collectRowReferences(
     const key: UnknownRecord = {}
 
     foreignKey.fields.forEach((field, index) => {
-      // The lookup always filters on the tenant, so a compound foreign key
-      // doesn't have to
-      if (foreignKey.references[index] === ctx.tenantField) {
+      const reference = foreignKey.references[index]
+
+      // The row's own tenant, which is always the current one, and which the
+      // lookup filters on
+      if (field === ctx.tenantField && reference === ctx.tenantField) {
         return
       }
 
@@ -668,8 +670,7 @@ function collectRowReferences(
             'organization. Set it to an id instead.',
         )
       }
-      key[foreignKey.references[index]] =
-        isPlainObject(raw) && 'set' in raw ? raw.set : raw
+      key[reference] = isPlainObject(raw) && 'set' in raw ? raw.set : raw
     })
 
     const values = Object.values(key)
