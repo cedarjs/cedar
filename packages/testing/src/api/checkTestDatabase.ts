@@ -47,6 +47,7 @@ export function redactDatabaseUrl(url: string): string {
 export async function checkTestDatabaseUrlMatchesProvider(
   databaseUrl: string,
   usedFallback: boolean,
+  variable = 'TEST_DATABASE_URL',
 ) {
   let provider: string
 
@@ -73,9 +74,14 @@ export async function checkTestDatabaseUrlMatchesProvider(
     ? `TEST_DATABASE_URL is not set, so the default sqlite test database ` +
       `was used (${redactedUrl}), but your schema.prisma is configured ` +
       `for "${provider}". Set TEST_DATABASE_URL to a "${provider}" ` +
-      `connection string to run tests.`
-    : `TEST_DATABASE_URL (${redactedUrl}) does not match the "${provider}" ` +
-      `provider configured in schema.prisma. Update TEST_DATABASE_URL to a ` +
+      `connection string to run tests.` +
+      (expectedSchemes.includes('postgresql:')
+        ? ` Prisma creates the database if it doesn't exist. Cedar only ` +
+          `picks a test database for you when DATABASE_URL is a Postgres ` +
+          `database on this computer.`
+        : '')
+    : `${variable} (${redactedUrl}) does not match the "${provider}" ` +
+      `provider configured in schema.prisma. Update ${variable} to a ` +
       `"${provider}" connection string.`
 
   throw new Error(
@@ -283,20 +289,85 @@ function withVerifyFullForNeon(url: string) {
 }
 
 /**
- * Resolves the database the api tests run against: `TEST_DATABASE_URL`, or a
- * sqlite database in the project's generated directory when it isn't set.
+ * The app's real `DATABASE_URL`. `cedar test` (testHandler.ts) overwrites
+ * `DATABASE_URL` for the Vitest process it starts, so it forwards the original
+ * value separately as `CEDAR_APP_DATABASE_URL` — always, even as `''` when
+ * there wasn't one. That way its presence means that `DATABASE_URL` can't be
+ * trusted. When `vitest` is run directly it isn't set, and `DATABASE_URL` is
+ * the untouched real value.
+ */
+export function getAppDatabaseUrl(env: NodeJS.ProcessEnv) {
+  return 'CEDAR_APP_DATABASE_URL' in env
+    ? env.CEDAR_APP_DATABASE_URL
+    : env.DATABASE_URL
+}
+
+const LOCAL_HOSTS = ['localhost', '127.0.0.1', '[::1]']
+
+/**
+ * The address of the test database that goes with an app's own Postgres
+ * database on this computer: the same address, with `_test` added to the
+ * database's name. Returns `undefined` for all other databases.
+ */
+function getLocalPostgresTestUrl(appDatabaseUrl: string | undefined) {
+  if (!appDatabaseUrl || !URL.canParse(appDatabaseUrl)) {
+    return undefined
+  }
+
+  const url = new URL(appDatabaseUrl)
+  const isLocalPostgres =
+    ['postgres:', 'postgresql:'].includes(url.protocol) &&
+    LOCAL_HOSTS.includes(normalizeHost(url.hostname)) &&
+    // These replace the host in the rest of the address
+    !url.searchParams.has('host') &&
+    !url.searchParams.has('hostaddr')
+
+  if (!isLocalPostgres || !/^\/[^/]+$/.test(url.pathname)) {
+    return undefined
+  }
+
+  url.pathname += '_test'
+
+  // Postgres cuts off names that are longer than this, and without all of
+  // `_test` it could be the name of the app's own database
+  const name = parseDatabaseIdentity(url.href)?.database
+  if (!name || Buffer.byteLength(name) > 63) {
+    return undefined
+  }
+
+  return url.href
+}
+
+/**
+ * Resolves the database the api tests run against. That's `TEST_DATABASE_URL`
+ * when it's set. Otherwise it's a database next to the app's own one, if that's
+ * a Postgres database on this computer, or else a sqlite database in the
+ * project's generated directory.
+ *
+ * `isAutomatic` is true for the Postgres database that Cedar came up with
+ * itself. It must not be used before `checkCreatedByCedar()` has approved it.
  *
  * `env` is the environment the api tests run with. It defaults to this
  * process's own, which is the right one inside a Vitest worker.
  */
 export function resolveTestDatabaseUrl(env: NodeJS.ProcessEnv = process.env) {
-  const usedFallback = !env.TEST_DATABASE_URL
-  const defaultDb = `file:${path.join(getPaths().generated.base, 'test.db')}`
+  if (env.TEST_DATABASE_URL) {
+    return {
+      url: withVerifyFullForNeon(env.TEST_DATABASE_URL),
+      usedFallback: false,
+      isAutomatic: false,
+    }
+  }
+
+  const localPostgresUrl = getLocalPostgresTestUrl(getAppDatabaseUrl(env))
+
+  if (localPostgresUrl) {
+    return { url: localPostgresUrl, usedFallback: false, isAutomatic: true }
+  }
 
   return {
-    url: env.TEST_DATABASE_URL
-      ? withVerifyFullForNeon(env.TEST_DATABASE_URL)
-      : defaultDb,
-    usedFallback,
+    url: `file:${path.join(getPaths().generated.base, 'test.db')}`,
+    usedFallback: true,
+    isAutomatic: false,
   }
 }

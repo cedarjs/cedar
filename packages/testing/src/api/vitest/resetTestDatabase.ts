@@ -2,26 +2,26 @@ import { createHash } from 'node:crypto'
 import fs from 'node:fs'
 import path from 'node:path'
 
-import execa from 'execa'
-
 import {
   getConfig,
   getMigrationsPath,
   getPaths,
   getPrismaSchemas,
 } from '@cedarjs/project-config'
-import {
-  findLocalBin,
-  getPackageManager,
-} from '@cedarjs/project-config/packageManager'
 
 import {
   checkTestDatabaseIdentity,
   checkTestDatabaseUrlMatchesProvider,
+  getAppDatabaseUrl,
   redactDatabaseUrl,
   resolveTestDatabaseUrl,
 } from '../checkTestDatabase.js'
 
+import {
+  checkCreatedByCedar,
+  markCreatedByCedar,
+} from './automaticTestDatabase.js'
+import { joinOutput, runPrisma } from './runPrisma.js'
 import {
   readTestDatabaseStamp,
   removeTestDatabaseInUseMarker,
@@ -37,13 +37,6 @@ const MAX_ERROR_OUTPUT_LENGTH = 4000
 
 /** Prisma's name for the consent an AI agent needs to reset a database */
 const AI_CONSENT_VAR = 'PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION'
-
-function joinOutput(stdout: string | undefined, stderr: string | undefined) {
-  return [stdout, stderr]
-    .map((stream) => stream?.trim())
-    .filter((stream): stream is string => Boolean(stream))
-    .join('\n')
-}
 
 /**
  * Builds the message for the error thrown when the test database couldn't be
@@ -119,6 +112,48 @@ function getPrismaConfigUrlVars(prismaConfig: string, env: NodeJS.ProcessEnv) {
   )
 }
 
+/** The environment for Prisma commands that should use the test database */
+function getPrismaEnv(
+  testDatabaseUrl: string,
+  urlVars: string[],
+  env: NodeJS.ProcessEnv,
+): NodeJS.ProcessEnv {
+  return {
+    ...env,
+    // Stops the Cedar CLI from replacing the URLs below with the ones in
+    // .env.test
+    CEDAR_ENV_FILES_LOADED: 'true',
+    DATABASE_URL: testDatabaseUrl,
+    ...Object.fromEntries(urlVars.map((name) => [name, testDatabaseUrl])),
+  }
+}
+
+/**
+ * For a run that leaves the test database as it is (`--no-db-push`). The tests
+ * still write to it, so when Cedar has come up with its address, it has to be
+ * a database that Cedar has created.
+ */
+export async function checkUnpreparedTestDatabase(env: NodeJS.ProcessEnv) {
+  const { url, isAutomatic } = resolveTestDatabaseUrl(env)
+
+  if (!isAutomatic) {
+    return
+  }
+
+  const urlVars = getPrismaConfigUrlVars(getPaths().api.prismaConfig, env)
+  const state = await checkCreatedByCedar(url, getPrismaEnv(url, urlVars, env))
+
+  if (state === 'missing') {
+    throw new Error(
+      `The test database ${redactDatabaseUrl(url)} doesn't exist. Run the ` +
+        `tests once without --no-db-push to create it.`,
+    )
+  }
+}
+
+/** The last database that `checkCreatedByCedar()` approved in this process */
+let checkedDatabaseUrl: string | undefined
+
 interface PrepareTestDatabaseOptions {
   /** Reset the test database even when it is already up to date */
   force?: boolean
@@ -138,6 +173,9 @@ interface PrepareTestDatabaseOptions {
  * schema (see `getTestDatabaseFingerprint()`), unless `force` is set. Rows a
  * previous run left behind are not a reason to reset: the api test setup
  * empties every table before each test file.
+ *
+ * A test database whose address Cedar has come up with itself is created if it
+ * doesn't exist, and is only used if it's one that Cedar has created.
  */
 export async function prepareTestDatabase({
   force = false,
@@ -145,29 +183,21 @@ export async function prepareTestDatabase({
 }: PrepareTestDatabaseOptions = {}) {
   const cedarPaths = getPaths()
 
-  // The app's real DATABASE_URL. `cedar test` (testHandler.ts) overwrites
-  // DATABASE_URL with the test database's URL for the Vitest process it
-  // starts, so it forwards the original value separately as
-  // CEDAR_APP_DATABASE_URL — always, even as '' when there wasn't one — so
-  // its presence marks "this ran through `cedar test`" and its value can be
-  // trusted exclusively. Without that distinction, a run through `cedar
-  // test` with no DATABASE_URL of its own would fall back here to the
-  // already-overwritten DATABASE_URL (i.e. the test database itself), which
-  // would then look identical to itself and trip the same-database check
-  // below. A run that bypasses `cedar test` entirely (e.g. `vitest` invoked
-  // directly) never sets CEDAR_APP_DATABASE_URL, and its DATABASE_URL is the
-  // untouched real value, so that is safe to use.
-  const mainDatabaseUrl =
-    'CEDAR_APP_DATABASE_URL' in env
-      ? env.CEDAR_APP_DATABASE_URL
-      : env.DATABASE_URL
+  const appDatabaseUrl = getAppDatabaseUrl(env)
+  const {
+    url: testDatabaseUrl,
+    usedFallback,
+    isAutomatic,
+  } = resolveTestDatabaseUrl(env)
 
-  const { url: testDatabaseUrl, usedFallback } = resolveTestDatabaseUrl(env)
-
-  await checkTestDatabaseUrlMatchesProvider(testDatabaseUrl, usedFallback)
+  await checkTestDatabaseUrlMatchesProvider(
+    testDatabaseUrl,
+    usedFallback,
+    isAutomatic ? 'DATABASE_URL' : 'TEST_DATABASE_URL',
+  )
 
   const testConfig = getConfig().test
-  checkTestDatabaseIdentity(testDatabaseUrl, mainDatabaseUrl, usedFallback)
+  checkTestDatabaseIdentity(testDatabaseUrl, appDatabaseUrl, usedFallback)
 
   const urlVars = getPrismaConfigUrlVars(cedarPaths.api.prismaConfig, env)
 
@@ -175,17 +205,32 @@ export async function prepareTestDatabase({
     checkTestDatabaseIdentity(testDatabaseUrl, env[name], usedFallback, name)
   }
 
+  const commandEnv = getPrismaEnv(testDatabaseUrl, urlVars, env)
+
   const fingerprint = await getTestDatabaseFingerprint(
     testDatabaseUrl,
     env,
     urlVars,
   )
 
-  if (
+  const isUpToDate =
     !force &&
     fingerprint !== undefined &&
     fingerprint === readTestDatabaseStamp()
-  ) {
+
+  // The check takes a couple of seconds, so it's not repeated for watch mode
+  // reruns that don't reset the database
+  const needsCheck =
+    isAutomatic && !(isUpToDate && checkedDatabaseUrl === testDatabaseUrl)
+  const isMissing =
+    needsCheck &&
+    (await checkCreatedByCedar(testDatabaseUrl, commandEnv)) === 'missing'
+
+  if (needsCheck) {
+    checkedDatabaseUrl = testDatabaseUrl
+  }
+
+  if (isUpToDate && !isMissing) {
     console.log(
       `Test database is up to date with the Prisma schema, skipping the ` +
         `reset: ${redactDatabaseUrl(testDatabaseUrl)}`,
@@ -198,31 +243,16 @@ export async function prepareTestDatabase({
   // that is interrupted or fails partway is never mistaken for a complete one
   removeTestDatabaseStamp()
 
-  console.log(`Setting up test database: ${redactDatabaseUrl(testDatabaseUrl)}`)
+  console.log(
+    (isMissing
+      ? 'TEST_DATABASE_URL is not set, creating a test database: '
+      : 'Setting up test database: ') + redactDatabaseUrl(testDatabaseUrl),
+  )
 
   const command = usesMigrateReset(env)
-    ? ['prisma', 'migrate', 'reset', '--force']
-    : ['prisma', 'db', 'push', '--force-reset', '--accept-data-loss']
+    ? ['migrate', 'reset', '--force']
+    : ['db', 'push', '--force-reset', '--accept-data-loss']
 
-  const pm = getPackageManager()
-  // This kind of logic should not live here. We have it in cli-helpers, but
-  // it also doesn't make sense to have the testing package depend on
-  // cli-helpers I don't think. So I duplicate the logic here.
-  // see `runTransitiveBinSync` in packages/cli-helpers/src/packageManager/exec.ts
-  const localCedarBin =
-    pm === 'pnpm' ? undefined : findLocalBin('cedar', cedarPaths.api.base)
-  const [file, args] = localCedarBin
-    ? [localCedarBin, command]
-    : [pm === 'pnpm' ? pm : 'npx', ['cedar', ...command]]
-
-  const commandEnv: NodeJS.ProcessEnv = {
-    ...env,
-    // Stops the Cedar CLI from replacing the URLs below with the ones in
-    // .env.test
-    CEDAR_ENV_FILES_LOADED: 'true',
-    DATABASE_URL: testDatabaseUrl,
-    ...Object.fromEntries(urlVars.map((name) => [name, testDatabaseUrl])),
-  }
   // Cedar only fills this in when the human/agent running the command
   // hasn't already set it themselves, and only once the target above has
   // been confirmed a dedicated test database — never the app's real
@@ -233,13 +263,19 @@ export async function prepareTestDatabase({
       "true, and the reset target passed Cedar's test-database identity guard."
   }
 
-  // Output is captured rather than inherited so that, on failure, it can be
-  // included in the thrown error's message, which is what Vitest reports.
-  const result = await execa(file, args, {
-    cwd: cedarPaths.api.base,
-    env: commandEnv,
-    reject: false,
-  })
+  const result = await runPrisma(command, commandEnv)
+
+  if (isMissing) {
+    // Prisma creates the database first, so it can exist after a failed reset
+    // too. Without the mark, the next run would refuse to use it.
+    try {
+      await markCreatedByCedar(commandEnv)
+    } catch (e) {
+      if (!result.failed) {
+        throw e
+      }
+    }
+  }
 
   if (result.failed) {
     const output = joinOutput(result.stdout, result.stderr)

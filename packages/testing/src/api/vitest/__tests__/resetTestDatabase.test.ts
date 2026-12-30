@@ -630,3 +630,227 @@ describe('skipping the reset', () => {
     expect(stamp).toMatch(/^[0-9a-f]{64}$/)
   })
 })
+
+describe('a local Postgres database without TEST_DATABASE_URL', () => {
+  const env = { DATABASE_URL: 'postgres://me:secret@localhost:5432/blog' }
+  const testUrl = 'postgres://me:secret@localhost:5432/blog_test'
+
+  // What Prisma and Postgres would answer. Each test changes what it needs
+  let database: 'missing' | 'created by cedar' | 'created by someone else'
+  let resetError: string | undefined
+  let checkError: string | undefined
+  let commands: string[]
+
+  function prismaResult(stderr: string | undefined) {
+    // Only the fields that are read are provided
+    return {
+      failed: stderr !== undefined,
+      exitCode: stderr === undefined ? 0 : 1,
+      command: 'npx cedar prisma',
+      stdout: '',
+      stderr: stderr ?? '',
+    } as execa.ExecaReturnValue
+  }
+
+  beforeEach(() => {
+    database = 'missing'
+    resetError = undefined
+    checkError = undefined
+    commands = []
+
+    getPrismaDatasourceProvider.mockResolvedValue('postgresql')
+    getPrismaSchemas.mockResolvedValue({
+      schemas: [['/app/api/db/schema.prisma', 'model Post { id Int @id }']],
+    })
+    vi.spyOn(console, 'error').mockImplementation(() => {})
+
+    vi.mocked(execa).mockImplementation((async (
+      _file: string,
+      args: string[],
+      options: execa.Options,
+    ) => {
+      expect(options.env?.DATABASE_URL).toBe(testUrl)
+
+      if (!args.includes('execute')) {
+        commands.push('reset')
+
+        if (database === 'missing') {
+          database = 'created by someone else'
+        }
+
+        return prismaResult(resetError)
+      }
+
+      const sql = fs.readFileSync(args[args.indexOf('--file') + 1], 'utf-8')
+
+      if (sql.includes('COMMENT ON DATABASE')) {
+        commands.push('mark')
+        database = 'created by cedar'
+        return prismaResult(undefined)
+      }
+
+      commands.push('check')
+
+      return prismaResult(
+        checkError ??
+          {
+            missing: 'Error: P1003\nDatabase `blog_test` does not exist',
+            'created by cedar': undefined,
+            'created by someone else':
+              'ERROR: CEDAR_TEST_DATABASE_NOT_CREATED_BY_CEDAR',
+          }[database],
+      )
+      // execa's overloads can't be matched by a function that only returns
+      // the fields that are read
+    }) as unknown as typeof execa)
+  })
+
+  afterEach(() => {
+    vi.mocked(execa).mockReset()
+    vi.mocked(execa).mockResolvedValue(prismaResult(undefined))
+    vi.mocked(console.error).mockRestore()
+  })
+
+  it('creates and marks the test database when it is missing', async () => {
+    const prepareTestDatabase = await loadPrepareTestDatabase()
+
+    await prepareTestDatabase({ env })
+
+    expect(commands).toEqual(['check', 'reset', 'mark'])
+  })
+
+  it('resets a test database that Cedar created', async () => {
+    database = 'created by cedar'
+    const prepareTestDatabase = await loadPrepareTestDatabase()
+
+    await prepareTestDatabase({ env })
+
+    expect(commands).toEqual(['check', 'reset'])
+  })
+
+  it.each([false, true])(
+    'refuses a database that Cedar did not create, with force: %s',
+    async (force) => {
+      database = 'created by someone else'
+      const prepareTestDatabase = await loadPrepareTestDatabase()
+
+      const error: unknown = await prepareTestDatabase({ env, force }).catch(
+        (e: unknown) => e,
+      )
+
+      expect(String(error)).toMatch(/wasn't created by Cedar/)
+      expect(String(error)).toContain('me:***@localhost:5432/blog_test')
+      expect(commands).toEqual(['check'])
+    },
+  )
+
+  it('refuses the database when it cannot be checked', async () => {
+    checkError = "Error: P1001\nCan't reach database server"
+    const prepareTestDatabase = await loadPrepareTestDatabase()
+
+    await expect(prepareTestDatabase({ env })).rejects.toThrow(
+      /couldn't check.*P1001/s,
+    )
+    expect(commands).toEqual(['check'])
+  })
+
+  it('can use the database it created after a failed reset', async () => {
+    resetError = 'boom'
+    const prepareTestDatabase = await loadPrepareTestDatabase()
+    await expect(prepareTestDatabase({ env })).rejects.toThrow('boom')
+
+    resetError = undefined
+    await prepareTestDatabase({ env })
+
+    expect(commands).toEqual(['check', 'reset', 'mark', 'check', 'reset'])
+  })
+
+  it('checks an up to date database once per process', async () => {
+    let prepareTestDatabase = await loadPrepareTestDatabase()
+    await prepareTestDatabase({ env })
+
+    commands = []
+    await prepareTestDatabase({ env })
+    expect(commands).toEqual([])
+
+    vi.resetModules()
+    prepareTestDatabase = await loadPrepareTestDatabase()
+    await prepareTestDatabase({ env })
+    expect(commands).toEqual(['check'])
+
+    // The same address, but another database
+    database = 'created by someone else'
+    vi.resetModules()
+    prepareTestDatabase = await loadPrepareTestDatabase()
+    await expect(prepareTestDatabase({ env })).rejects.toThrow(
+      /wasn't created by Cedar/,
+    )
+  })
+
+  it('creates the test database again when it has been dropped', async () => {
+    let prepareTestDatabase = await loadPrepareTestDatabase()
+    await prepareTestDatabase({ env })
+
+    database = 'missing'
+    commands = []
+    vi.resetModules()
+    prepareTestDatabase = await loadPrepareTestDatabase()
+    await prepareTestDatabase({ env })
+
+    expect(commands).toEqual(['check', 'reset', 'mark'])
+  })
+
+  it('leaves no SQL files behind', async () => {
+    const prepareTestDatabase = await loadPrepareTestDatabase()
+
+    await prepareTestDatabase({ env })
+
+    expect(
+      fs.readdirSync(generatedBase).filter((name) => name.endsWith('.sql')),
+    ).toEqual([])
+  })
+
+  it('blames DATABASE_URL when the schema is for another provider', async () => {
+    getPrismaDatasourceProvider.mockResolvedValue('sqlite')
+    const prepareTestDatabase = await loadPrepareTestDatabase()
+
+    await expect(prepareTestDatabase({ env })).rejects.toThrow(
+      /Update DATABASE_URL to a "sqlite"/,
+    )
+    expect(commands).toEqual([])
+  })
+
+  it.each([
+    ['missing', /Run the tests once without --no-db-push/],
+    ['created by someone else', /wasn't created by Cedar/],
+    ['created by cedar', undefined],
+  ] as const)(
+    'with --no-db-push, when the database is %s',
+    async (state, error) => {
+      database = state
+      const { checkUnpreparedTestDatabase } =
+        await import('../resetTestDatabase.js')
+
+      const check = checkUnpreparedTestDatabase(env)
+
+      if (error) {
+        await expect(check).rejects.toThrow(error)
+      } else {
+        await expect(check).resolves.toBeUndefined()
+      }
+
+      expect(commands).toEqual(['check'])
+    },
+  )
+
+  it('does not check a TEST_DATABASE_URL that the developer has chosen', async () => {
+    const { checkUnpreparedTestDatabase, prepareTestDatabase } =
+      await import('../resetTestDatabase.js')
+    const chosenEnv = { ...env, TEST_DATABASE_URL: testUrl }
+
+    await checkUnpreparedTestDatabase(chosenEnv)
+    await prepareTestDatabase({ env: chosenEnv })
+
+    expect(commands).toEqual(['reset'])
+  })
+})

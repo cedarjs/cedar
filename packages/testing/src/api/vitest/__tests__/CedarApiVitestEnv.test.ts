@@ -22,6 +22,7 @@ beforeEach(() => {
   })
 
   delete process.env.CEDAR_SKIP_DB_PUSH
+  delete process.env.CEDAR_APP_DATABASE_URL
   delete process.env.TEST_DATABASE_URL
   delete process.env.DATABASE_URL
 })
@@ -41,6 +42,17 @@ describe('setup', () => {
 
     expect(process.env.DATABASE_URL).toBe(
       `file:${path.join('/app/.cedar', 'test.db')}`,
+    )
+  })
+
+  it('uses the same local Postgres test database for every test file in a worker', async () => {
+    process.env.DATABASE_URL = 'postgres://localhost:5432/myapp'
+
+    await CedarApiVitestEnvironment.setup()
+    await CedarApiVitestEnvironment.setup()
+
+    expect(process.env.DATABASE_URL).toBe(
+      'postgres://localhost:5432/myapp_test',
     )
   })
 

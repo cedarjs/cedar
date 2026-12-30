@@ -193,11 +193,15 @@ DATABASE_URL="postgresql://postgres@localhost:5432/cedarblog_dev"
 
 ### Local Test DB
 
-You should also set up a test database similarly by adding `TEST_DATABASE_URL` to your `.env` file.
+You don't have to set up a test database. The first time you run `yarn cedar test`, Cedar creates one next to your development database, with `_test` added to its name. For the example above that's `cedarblog_dev_test`.
+
+To use another database for your tests, add `TEST_DATABASE_URL` to your `.env` file. Prisma creates the database if it doesn't exist. The tests delete everything in it, so it has to be a database that's only used for tests.
 
 ```env
 TEST_DATABASE_URL="postgresql://postgres@localhost:5432/cedarblog_test"
 ```
+
+Read more in [The Test Database](testing.md#the-test-database).
 
 > Note: local postgres server will need manual start/stop — this is not handled
 > automatically by the Cedar CLI in a manner similar to SQLite.

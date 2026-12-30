@@ -1380,9 +1380,12 @@ Services will usually contain most of your business logic which is important to 
 
 ### The Test Database
 
-To simplify Service testing, rather than mess with your development database, Cedar creates a test database that it executes queries against. By default this database will be located at the location defined by a `TEST_DATABASE_URL` environment variable and will fall back to `.cedar/test.db` if that var does not exist.
+To simplify Service testing, rather than mess with your development database, Cedar creates a test database that it executes queries against. Which database that is depends on your app:
 
-If you're using Postgres or MySQL locally you'll want to set that env var to your connection string for a test database in those services.
+- **`TEST_DATABASE_URL` is set:** the tests use that database.
+- **SQLite:** the tests use `.cedar/test.db`.
+- **Postgres on your own computer:** the tests use a database next to your development database, with `_test` added to its name. If `DATABASE_URL` is `postgresql://postgres@localhost:5432/blog`, the tests use `blog_test`. Cedar creates it the first time you run the tests, see [The Automatic Postgres Test Database](#the-automatic-postgres-test-database).
+- **Everything else**, like MySQL or a hosted Postgres database: set `TEST_DATABASE_URL` in your `.env` file to the connection string of a database that's only used for tests.
 
 :::info
 
@@ -1412,13 +1415,28 @@ Set the variable to `push`, or remove it completely, and it will use the default
 
 :::
 
+### The Automatic Postgres Test Database
+
+When `TEST_DATABASE_URL` isn't set, and the host in `DATABASE_URL` is `localhost`, `127.0.0.1` or `::1`, Cedar picks the test database for you. The tests delete everything in their database, so **Cedar only uses a database that it has created itself**:
+
+- If the database doesn't exist, Cedar creates it. It also adds a [comment](https://www.postgresql.org/docs/current/sql-comment.html) to the database, saying that it was created by Cedar.
+- If the database exists and has that comment, Cedar uses it.
+- If the database exists and doesn't have that comment, the tests don't run, and nothing in the database is changed. Set `TEST_DATABASE_URL` to choose a database yourself.
+
+Set `TEST_DATABASE_URL` in these cases too:
+
+- Your database user isn't allowed to create databases. Then someone who is has to create the test database first.
+- You have several checkouts of your project (git worktrees, for example) with the same `DATABASE_URL`. They'd all get the same test database, and test runs at the same time would disturb each other.
+- You use PGlite. A PGlite server has the same database for every name, so the tests need a server of their own.
+- You run the tests often and want them to start a little faster. Checking that Cedar created the database takes a couple of seconds.
+
 ### Test Database Identity Guard
 
 Before resetting the test database, Cedar runs two checks. First, that the URL's _provider_ matches `schema.prisma` — e.g. a leftover sqlite fallback URL against a `postgresql` schema fails fast with an actionable error instead of hanging. Second, that the resolved test database isn't the same database as `DATABASE_URL` — same host, port, and database name, or, for sqlite, the same file. There's no configuration where the test suite should be resetting the database your app actually reads and writes, so this check refuses outright rather than warning.
 
 This is a same-database check, not a naming convention — Cedar doesn't require your test database's name to contain `test` or `e2e`. A naming check sounds appealing but doesn't hold up for managed Postgres providers, where every project shares the same default database name: every Supabase project's database is named `postgres`, and a Neon branch inherits its parent's database name (typically `neondb`) unless you rename it. A dedicated test project or branch on either of those providers is a different **host**, with the same database name — which the identity guard handles correctly, since it's comparing the whole connection identity, not just the name.
 
-If `TEST_DATABASE_URL` is set but there's no `DATABASE_URL` at all to compare it against, the guard fails closed and refuses to run — there'd be no way to confirm `TEST_DATABASE_URL` isn't an accidentally-supplied production URL. Set `DATABASE_URL` to anything, even a placeholder, so Cedar has something to check against. Cedar's own generated sqlite fallback (used when `TEST_DATABASE_URL` isn't set at all) is the one exception — it's a path only Cedar controls, so it's accepted regardless of `DATABASE_URL`.
+If `TEST_DATABASE_URL` is set but there's no `DATABASE_URL` at all to compare it against, the guard fails closed and refuses to run — there'd be no way to confirm `TEST_DATABASE_URL` isn't an accidentally-supplied production URL. Set `DATABASE_URL` to anything, even a placeholder, so Cedar has something to check against. Cedar's own generated sqlite fallback is the one exception — it's a path only Cedar controls, so it's accepted regardless of `DATABASE_URL`.
 
 ### Running Tests With an AI Agent
 
