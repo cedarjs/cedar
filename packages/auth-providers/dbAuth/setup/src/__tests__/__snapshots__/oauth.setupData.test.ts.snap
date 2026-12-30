@@ -9,10 +9,7 @@ import {
   PasswordValidationError,
 } from '@cedarjs/auth-dbauth-api'
 import type { DbAuthHandlerOptions, UserType } from '@cedarjs/auth-dbauth-api'
-import {
-  OAuthHandler,
-  githubProvider,
-} from '@cedarjs/auth-dbauth-oauth'
+import { OAuthHandler, githubProvider } from '@cedarjs/auth-dbauth-oauth'
 
 import { cookieName, sessions } from 'src/lib/auth'
 import { db } from 'src/lib/db'
@@ -186,7 +183,7 @@ export const handler = async (
           // account with a fabricated address.
           if (!profile.email) {
             throw new Error(
-              \`OAuth signup handler needs an email, but \${profile.providerUserId} didn't return one. Customize this handler to handle providers that don't supply an email.\`,
+              \`OAuth signup handler needs an email, but \${profile.providerUserId} didn't return one. Customize this handler to handle providers that don't supply an email.\`
             )
           }
 
@@ -398,10 +395,7 @@ import {
   PasswordValidationError,
 } from '@cedarjs/auth-dbauth-api'
 import type { DbAuthHandlerOptions, UserType } from '@cedarjs/auth-dbauth-api'
-import {
-  OAuthHandler,
-  googleProvider,
-} from '@cedarjs/auth-dbauth-oauth'
+import { OAuthHandler, googleProvider } from '@cedarjs/auth-dbauth-oauth'
 
 import { cookieName, sessions } from 'src/lib/auth'
 import { db } from 'src/lib/db'
@@ -575,7 +569,7 @@ export const handler = async (
           // account with a fabricated address.
           if (!profile.email) {
             throw new Error(
-              \`OAuth signup handler needs an email, but \${profile.providerUserId} didn't return one. Customize this handler to handle providers that don't supply an email.\`,
+              \`OAuth signup handler needs an email, but \${profile.providerUserId} didn't return one. Customize this handler to handle providers that don't supply an email.\`
             )
           }
 
@@ -970,7 +964,7 @@ export const handler = async (
           // account with a fabricated address.
           if (!profile.email) {
             throw new Error(
-              \`OAuth signup handler needs an email, but \${profile.providerUserId} didn't return one. Customize this handler to handle providers that don't supply an email.\`,
+              \`OAuth signup handler needs an email, but \${profile.providerUserId} didn't return one. Customize this handler to handle providers that don't supply an email.\`
             )
           }
 
@@ -1368,7 +1362,7 @@ export const handler = async (
           // account with a fabricated address.
           if (!profile.email) {
             throw new Error(
-              \`OAuth signup handler needs an email, but \${profile.providerUserId} didn't return one. Customize this handler to handle providers that don't supply an email.\`,
+              \`OAuth signup handler needs an email, but \${profile.providerUserId} didn't return one. Customize this handler to handle providers that don't supply an email.\`
             )
           }
 
@@ -1602,7 +1596,9 @@ export const handler = async (
       // Users without a password can't delete their last passkey, unless this
       // returns \`true\` because they can log in some other way
       hasOtherLoginMethod: async (user) => {
-        const identity = await db.oAuth.findFirst({ where: { userId: user.id } })
+        const identity = await db.oAuth.findFirst({
+          where: { userId: user.id },
+        })
         return Boolean(identity)
       },
     },

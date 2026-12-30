@@ -15,7 +15,12 @@ import { getPaths } from '@cedarjs/project-config'
 import type { BuildAndRestartOptions } from './buildManager.js'
 import { BuildManager } from './buildManager.js'
 import { serverManager } from './serverManager.js'
-import { getIgnoreFunction, pathsToWatch } from './watchPaths.js'
+import {
+  getIgnoreFunction,
+  getPrismaClientDirs,
+  isPrismaClientFile,
+  pathsToWatch,
+} from './watchPaths.js'
 
 const cedarPaths = getPaths()
 
@@ -29,7 +34,13 @@ if (!process.env.CEDAR_ENV_FILES_LOADED) {
   process.env.CEDAR_ENV_FILES_LOADED = 'true'
 }
 
+// Generating the Prisma client changes many files at once. This makes sure
+// that's only logged once per build.
+let isPrismaClientChangeLogged = false
+
 async function buildAndServe(options: BuildAndRestartOptions) {
+  isPrismaClientChangeLogged = false
+
   const buildTs = Date.now()
   console.log(ansis.dim.italic('Building...'))
 
@@ -73,15 +84,18 @@ async function validateSdls() {
  * needed
  *
  * Also watches package sources so that changes to workspace packages used by
- * the API trigger a rebuild/restart (HMR for API-side workspace packages).
+ * the API trigger a rebuild/restart (HMR for API-side workspace packages), and
+ * the generated Prisma client, so that the API uses the new client after
+ * `prisma generate`.
  */
 export async function startWatch() {
-  const patterns = await pathsToWatch()
+  const prismaClientDirs = await getPrismaClientDirs()
+  const patterns = await pathsToWatch(prismaClientDirs)
 
   const watcher = chokidar.watch(patterns, {
     persistent: true,
     ignoreInitial: true,
-    ignored: await getIgnoreFunction(),
+    ignored: await getIgnoreFunction(prismaClientDirs),
   })
 
   // This can fire multiple times
@@ -100,6 +114,21 @@ export async function startWatch() {
     // building itself as soon as it's finished. This could probably be fixed
     // with some sort of build caching
     if (eventName === 'addDir' && filePath === cedarPaths.api.base) {
+      return
+    }
+
+    if (isPrismaClientFile(filePath, prismaClientDirs)) {
+      if (!isPrismaClientChangeLogged) {
+        console.log(ansis.dim('[change] Prisma client'))
+        isPrismaClientChangeLogged = true
+      }
+
+      // A new client can have other files than the old one, so a client
+      // generated into api/src needs a full build. A full build also writes
+      // all of api/dist, which is what makes the jobs worker restart.
+      buildManager.cancelScheduledBuild()
+      await buildManager.run({ rebuild: false })
+
       return
     }
 

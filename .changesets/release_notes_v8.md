@@ -1510,3 +1510,36 @@ warning with the names of the models that every logged-in user can read, and of 
 that don't get any queries. See the
 [gqlorm docs](https://cedarjs.com/docs/graphql/gqlorm#auth-and-multi-tenancy) for all
 the details.
+
+## `<FormError>` is announced by screen readers
+
+`<FormError>` has `role="alert"`, so that screen readers can announce a failed save.
+Pass your own `role` to change it, or `role={undefined}` to leave it out.
+
+It also has a `title` prop for replacing the heading, for example with a translated
+one:
+
+```tsx
+<FormError error={error} title="Kunde inte spara" />
+```
+
+### Upgrading
+
+Update snapshot tests that include `<FormError>`.
+
+## `<FormError>` shows the message of a `UserInputError`
+
+When a service throws a `UserInputError`, `<FormError>` uses its message as the
+heading:
+
+```ts
+throw new UserInputError('Email is already taken')
+```
+
+Errors from service validations, like
+`validate(input.email, 'Email', { presence: true })`, get the heading "Errors
+prevented this form from being saved", with the message in the list below it.
+
+### Upgrading
+
+Check that the messages you pass to `UserInputError` are written for your users.

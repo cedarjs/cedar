@@ -21,6 +21,7 @@ import {
   writeFilesTask,
 } from '../../../lib/index.js'
 import { prepareForRollback } from '../../../lib/rollback.js'
+import { shouldUseTailwindCSS } from '../scaffold/scaffoldHandler.js'
 import {
   templateForComponentFile,
   templateForFile,
@@ -376,7 +377,10 @@ export const files = async ({
     const scaffoldTemplate = await generateTemplate(
       path.join(
         import.meta.dirname,
-        '../scaffold/templates/assets/scaffold.css.template',
+        '../scaffold/templates/assets',
+        shouldUseTailwindCSS(undefined)
+          ? 'scaffold.tailwind.css.template'
+          : 'scaffold.css.template',
       ),
       { name: 'scaffold' },
     )

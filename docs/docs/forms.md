@@ -192,13 +192,17 @@ const ContactPage = () => {
 
 ## `<FormError>`
 
-This helper renders a `<div>` containing a "title" message and a `<ul>` enumerating any errors reported by the server when trying to save your form. You can see it in a scaffold if you submit a form that somehow gets passed client-side validation:
+This helper renders a `<div role="alert">` so screen readers can announce a failed save. Pass a different `role` to change it or `role={undefined}` to omit it.
+
+By default, the `<p>` shows the error message, and any field errors are listed in a `<ul>` below it. For [service validations](services.md#service-validations), the message is the same as the field error, so the `<p>` shows "Errors prevented this form from being saved" instead.
+
+Use `title` to customize the heading. When `title` replaces the error's own message and the list is otherwise empty, `<FormError>` moves that message to the list.
 
 ![image](https://user-images.githubusercontent.com/32992335/138611080-9bb138a9-59cc-406d-b926-ef46f4aa7997.png)
 
 For example, let's say you have a form with a `<TextField>` for a user's email address, but you didn't specify any validation on it:
 
-```jsx {22}
+```jsx {20}
 import { useMutation } from '@cedarjs/web'
 
 const CREATE_CONTACT = gql`
@@ -213,13 +217,13 @@ const ContactPage = () => {
   const [create, { loading, error }] = useMutation(CREATE_CONTACT)
 
   const onSubmit = (data) => {
-    create({ variables: { input: data }})
+    create({ variables: { input: data } })
   }
 
   return (
     <Form onSubmit={onSubmit}>
-      <FormError error={error}>
-      // No validation—any email goes!
+      <FormError error={error} title="Can't create new contact:" />
+      {/* No validation—any email goes! */}
       <TextField name="email" />
     </Form>
   )
@@ -232,7 +236,7 @@ GraphQL is built on types, so it's not going to let just anything through.
 Instead it'll throw an error and bubble it back up to the top (via the `error` object returned by the `useMutation` hook) where `<FormError>` can render something like:
 
 ```html
-<div>
+<div role="alert">
   <p>Can't create new contact:</p>
   <ul>
     <li>email is not formatted like an email address</li>

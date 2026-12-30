@@ -521,7 +521,7 @@ describe('requireAuth directive', () => {
     // The mocked user should have the same shape as what getCurrentUser()
     // in api/src/lib/auth returns
     const mockExecution = mockRedwoodDirective(requireAuth, {
-      context: { currentUser: { id: 1 } },
+      context: { currentUser: { id: '1' } },
     })
 
     expect(mockExecution).not.toThrowError()
@@ -551,7 +551,7 @@ describe('requireAuth directive', () => {
     // The mocked user should have the same shape as what getCurrentUser()
     // in api/src/lib/auth returns
     const mockExecution = mockRedwoodDirective(requireAuth, {
-      context: { currentUser: { id: 1 } },
+      context: { currentUser: { id: '1' } },
     })
 
     expect(mockExecution).not.toThrowError()
