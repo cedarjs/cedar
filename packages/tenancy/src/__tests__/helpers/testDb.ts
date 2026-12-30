@@ -35,6 +35,8 @@ export const rawDb = basePrisma
  */
 export async function resetTestDb() {
   await basePrisma.category.deleteMany()
+  await basePrisma.imageUse.deleteMany()
+  await basePrisma.image.deleteMany()
   await basePrisma.reminder.deleteMany()
   await basePrisma.shortcut.deleteMany()
   await basePrisma.folder.deleteMany()

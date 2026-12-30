@@ -111,14 +111,25 @@ function getInlineSchemaText(client: unknown): string | undefined {
 }
 
 /**
+ * Removes `//` and block comments from a schema, so that a model that's
+ * commented out isn't read as one. A string can contain `//`, as in a URL.
+ */
+function stripComments(schemaText: string): string {
+  return schemaText.replace(
+    /"(?:\\.|[^"\\\n])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+    (match) => (match.startsWith('"') ? match : ' '),
+  )
+}
+
+/**
  * Locates one `model <modelName> { ... }` block in `schemaText`, returning
  * the index range of its body (the text between the braces), or `null` when
  * there is no such model. The closing brace is found by counting brace
  * depth from the opening one — rather than matching up to the first `}`,
  * which a quoted attribute value (`@default("{}")`) or a `//` comment can
  * contain before the model actually ends — so a `"` or `'` opens a string
- * that braces inside it don't affect, and a `//` outside a string comments
- * out the rest of the line. Identical in technique to `findModelBlock` in
+ * that braces inside it don't affect. `schemaText` can't have comments in it;
+ * see `stripComments`. Similar in technique to `findModelBlock` in
  * `packages/cli/src/commands/setup/tenancy/schemaPrisma.ts`, which solves
  * the same problem for schema-editing; not shared as an import, since that
  * is a CLI-only package and this runs at request time in an app.
@@ -157,11 +168,6 @@ function findModelBodyRange(
 
     if (char === '"' || char === "'") {
       quote = char
-    } else if (char === '/' && schemaText[index + 1] === '/') {
-      // A line comment outside a string: skip to (but not past) the
-      // newline, so a `}` in the comment text isn't counted.
-      const newlineIndex = schemaText.indexOf('\n', index)
-      index = newlineIndex === -1 ? schemaText.length : newlineIndex - 1
     } else if (char === '{') {
       depth++
     } else if (char === '}') {
@@ -195,9 +201,9 @@ interface ParsedModelFields {
  * Prisma's compact runtime data model doesn't carry (see
  * `isListRelationField`). Model bodies are located by `findModelBodyRange`,
  * which counts brace depth (rather than matching up to the first `}`) so a
- * brace inside a quoted attribute value or a `//` comment can't be mistaken
- * for the model's end. Beyond that, this is a line-oriented reading of the
- * schema, not a full parser: for each non-blank, non-comment, non-`@@`
+ * brace inside a quoted attribute value can't be mistaken for the model's
+ * end. Beyond that, this is a line-oriented reading of the schema, not a full
+ * parser: for each non-blank, non-comment, non-`@@`
  * attribute line inside a model block, only the first two whitespace-
  * separated tokens (field name, type) are read, so `@relation(...)`,
  * `@map(...)` and other attributes on the same line are ignored along with
@@ -207,8 +213,9 @@ interface ParsedModelFields {
  * package's public API.
  */
 export function parseListFieldsFromSchema(
-  schemaText: string,
+  schemaSource: string,
 ): Map<string, ParsedModelFields> {
+  const schemaText = stripComments(schemaSource)
   const fieldsByModel = new Map<string, ParsedModelFields>()
 
   let searchFrom = 0
@@ -221,11 +228,7 @@ export function parseListFieldsFromSchema(
     const listFields = new Set<string>()
 
     for (const rawLine of body.split('\n')) {
-      // Strip a trailing `//` comment, then trim. A `//` inside a quoted
-      // value is rare enough in a field's own type/name tokens (which come
-      // before it) that this line-level split, unlike the body-range scan
-      // above, doesn't need to be quote-aware.
-      const line = rawLine.split('//')[0].trim()
+      const line = rawLine.trim()
 
       if (!line || line.startsWith('@@')) {
         continue
@@ -300,8 +303,9 @@ function parseFieldList(relationArguments: string, name: string): string[] {
  * API.
  */
 export function parseForeignKeysFromSchema(
-  schemaText: string,
+  schemaSource: string,
 ): Map<string, ForeignKey[]> {
+  const schemaText = stripComments(schemaSource)
   const foreignKeysByModel = new Map<string, ForeignKey[]>()
 
   let block = findModelBodyRange(schemaText, 0)
@@ -361,9 +365,19 @@ function getForeignKeysByModel(
   for (const [model, { fields }] of Object.entries(runtimeDataModel.models)) {
     const parsedModel = listFieldsByModel.get(model)
 
+    // A view can't be written to, so its foreign keys don't matter
+    if (
+      !parsedModel &&
+      !new RegExp(`\\bview\\s+${model}\\b`).test(stripComments(schemaText))
+    ) {
+      throw new Error(
+        `@cedarjs/tenancy could not find the model "${model}" in the Prisma ` +
+          'schema.',
+      )
+    }
+
     for (const field of fields) {
-      // A many-to-many relation has a list on both sides and no foreign key.
-      // Views aren't in `listFieldsByModel`, and can't be written to.
+      // A many-to-many relation has a list on both sides and no foreign key
       const needsForeignKey =
         isRelationField(field) &&
         parsedModel?.knownFields.has(field.name) &&
@@ -654,8 +668,13 @@ function collectRowReferences(
       const reference = foreignKey.references[index]
 
       // The row's own tenant, which is always the current one, and which the
-      // lookup filters on
-      if (field === ctx.tenantField && reference === ctx.tenantField) {
+      // lookup filters on. A row that isn't tenant-owned can have any tenant
+      // here.
+      if (
+        ctx.tenantModels.has(model) &&
+        field === ctx.tenantField &&
+        reference === ctx.tenantField
+      ) {
         return
       }
 
@@ -670,7 +689,9 @@ function collectRowReferences(
             'organization. Set it to an id instead.',
         )
       }
-      key[reference] = isPlainObject(raw) && 'set' in raw ? raw.set : raw
+      // `Object.hasOwn`, because the bytes of a `Bytes` key have a `set` method
+      key[reference] =
+        isPlainObject(raw) && Object.hasOwn(raw, 'set') ? raw.set : raw
     })
 
     const values = Object.values(key)
@@ -815,6 +836,19 @@ function getLookupClient(
   return createItxClient.call(client, transaction)
 }
 
+/** A text that's different for every value a foreign key can have. */
+function toLookupText(value: unknown): string {
+  // `String()` drops the milliseconds of a `Date`
+  if (value instanceof Date) {
+    return value.toISOString()
+  }
+  // ... and reads a `Buffer` as UTF-8, where different bytes can look the same
+  if (value instanceof Uint8Array) {
+    return Buffer.from(value).toString('hex')
+  }
+  return String(value)
+}
+
 /**
  * Checks that every row the operation points a foreign key at belongs to the
  * current tenant. A row can't move to another tenant, so the answer still
@@ -848,12 +882,7 @@ async function verifyRowReferences(
     const keys = [
       ...new Map(
         references.map(({ key }) => [
-          // `String()` drops the milliseconds of a `Date`
-          JSON.stringify(
-            Object.values(key).map((value) =>
-              value instanceof Date ? value.toISOString() : String(value),
-            ),
-          ),
+          JSON.stringify(Object.values(key).map(toLookupText)),
           key,
         ]),
       ).values(),

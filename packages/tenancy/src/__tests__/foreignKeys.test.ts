@@ -46,6 +46,27 @@ describe('parseForeignKeysFromSchema', () => {
     ])
     expect(foreignKeys.get('Project')).toEqual([])
   })
+
+  it('ignores models that are commented out', () => {
+    const foreignKeys = parseForeignKeysFromSchema(`
+      // model Old {
+      //   id String @id
+      // }
+      /*
+      model Older {
+      */
+      datasource db {
+        url = "file://dev.db"
+      }
+      model Task {
+        projectId String
+        project   Project @relation(fields: [projectId], references: [id])
+      }
+    `)
+
+    expect([...foreignKeys.keys()]).toEqual(['Task'])
+    expect(foreignKeys.get('Task')).toHaveLength(1)
+  })
 })
 
 describe('createTenancyExtension without readable foreign keys', () => {
@@ -97,6 +118,13 @@ describe('createTenancyExtension without readable foreign keys', () => {
         }
       `),
     ).toThrow('could not find the foreign key of "Task.project"')
+  })
+
+  it('refuses to start when a model is not found', () => {
+    expect(extend('model Project {}')).toThrow(
+      'could not find the model "Task"',
+    )
+    expect(extend('model Project {}\nview Task {}')).not.toThrow()
   })
 
   it('refuses to start without a schema', () => {

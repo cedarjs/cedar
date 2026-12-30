@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it } from 'vitest'
 
 import { TenantScopeError } from '../errors.js'
+import { createTenancyExtension } from '../prismaExtension.js'
 
 import { db, rawDb, resetTestDb, tenant } from './helpers/testDb.js'
 
@@ -199,6 +200,46 @@ describe('createTenancyExtension - references to other rows', () => {
       expect(
         await rawDb.shortcut.count({ where: { folderOrgId: 'org2' } }),
       ).toBe(0)
+    })
+
+    it('checks the organization on a model that is not scoped', async () => {
+      const reminders = rawDb.$extends(
+        createTenancyExtension<typeof rawDb>({
+          models: ['membership'],
+          getTenantId: () => 'org1',
+        }),
+      ).reminder
+      const data = { assigneeId: 'membership1', organizationId: 'org1' }
+
+      const { id } = await reminders.create({ data })
+      await expect(
+        reminders.create({ data: { ...data, organizationId: 'org2' } }),
+      ).rejects.toThrow(TenantScopeError)
+      await expect(
+        reminders.update({ where: { id }, data: { organizationId: 'org2' } }),
+      ).rejects.toThrow('Set all of assigneeId, organizationId')
+    })
+
+    it('tells the bytes in binary foreign keys apart', async () => {
+      // As UTF-8, both of these are the replacement character
+      const mine = Buffer.from([0x80])
+      const theirs = Buffer.from([0x81])
+      await rawDb.image.createMany({
+        data: [
+          { hash: mine, organizationId: 'org1' },
+          { hash: theirs, organizationId: 'org2' },
+        ],
+      })
+      const use = (imageHash: typeof mine) => ({
+        imageHash,
+        organizationId: 'org1',
+      })
+
+      await db.imageUse.create({ data: use(mine) })
+      await expect(
+        db.imageUse.createMany({ data: [use(theirs), use(mine)] }),
+      ).rejects.toThrow(TenantScopeError)
+      expect(await rawDb.imageUse.count()).toBe(1)
     })
 
     it('leaves null and undefined alone', async () => {

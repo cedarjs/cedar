@@ -153,6 +153,24 @@ model Reminder {
   @@index([organizationId])
 }
 
+// `Bytes` as a primary key and as a foreign key.
+model Image {
+  hash           Bytes       @id
+  organizationId String
+  uses           ImageUse[]
+
+  @@index([organizationId])
+}
+
+model ImageUse {
+  id             String @id @default(uuid(7))
+  organizationId String
+  imageHash      Bytes
+  image          Image  @relation(fields: [imageHash], references: [hash])
+
+  @@index([organizationId])
+}
+
 // A tree: rows that point at other rows of the same model.
 model Category {
   id             String     @id @default(uuid(7))
