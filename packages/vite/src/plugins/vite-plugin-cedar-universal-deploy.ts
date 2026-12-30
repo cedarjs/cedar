@@ -484,13 +484,14 @@ async function generateFunctionModule(
 }
 
 function generateSpaFallbackModule(apiPrefix: string): string {
-  // The client environment is built before the server environments, and
-  // prerendering runs after all of them. So this is the same HTML that's later
-  // copied to 200.html. There is no file when only the api side has been built.
-  const indexHtmlPath = path.join(getPaths().web.dist, 'index.html')
-  const html = fs.existsSync(indexHtmlPath)
-    ? fs.readFileSync(indexHtmlPath, 'utf-8')
-    : null
+  // Prerendering runs last in a full build, so index.html is the app's empty
+  // HTML shell here. When only the api side is rebuilt, index.html can be the
+  // prerendered home page, and 200.html is the shell. Neither file exists when
+  // the web side hasn't been built.
+  const htmlPath = ['200.html', 'index.html']
+    .map((file) => path.join(getPaths().web.dist, file))
+    .find((file) => fs.existsSync(file))
+  const html = htmlPath ? fs.readFileSync(htmlPath, 'utf-8') : null
 
   return `
     ${__cedar_createSpaFallbackFetch.toString()}

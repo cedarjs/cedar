@@ -155,6 +155,18 @@ describe('cedarUniversalDeployPlugin', () => {
       expect(await headResponse.text()).toBe('')
     })
 
+    it('uses the HTML shell when the home page is prerendered', async () => {
+      const html = '<div id="cedar-app"></div>'
+      writeProjectFile('web/dist/200.html', html)
+      writeProjectFile(
+        'web/dist/index.html',
+        '<div id="cedar-app"><h1>Home</h1></div>',
+      )
+      const request = await loadFallback()
+
+      expect(await (await request('/posts')).text()).toBe(html)
+    })
+
     it('answers everything else with a 404', async () => {
       writeProjectFile('web/dist/index.html', '<div id="cedar-app"></div>')
       const request = await loadFallback()

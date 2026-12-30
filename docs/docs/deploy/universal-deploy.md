@@ -179,6 +179,12 @@ Both `yarn cedar setup deploy netlify --ud` and
 `yarn cedar setup deploy vercel --ud` configure this automatically in their
 build commands.
 
+To try a build with a prefix locally, pass the same prefix when you serve it:
+
+```
+yarn cedar serve --ud --apiRootPath=/.api/functions
+```
+
 ### `CEDAR_API_ROOT_PATH` (environment variable)
 
 ```shell
