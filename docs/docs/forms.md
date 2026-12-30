@@ -410,6 +410,54 @@ Setting the option replaces Cedar's list, so include the `@cedarjs/forms` fields
 ],
 ```
 
+### Picking several values with checkboxes
+
+To let users pick any number of items from a list, such as the tags of a post, render one `<CheckboxField>` per item.
+Give them all the same `name`, and a `value` each:
+
+```jsx title="web/src/components/PostForm/PostForm.jsx"
+const PostForm = ({ post, tags, onSave }) => {
+  const tagIds = post?.tags.map((tag) => tag.id) ?? []
+
+  return (
+    <Form onSubmit={onSave} config={{ defaultValues: { tagIds } }}>
+      <fieldset>
+        <legend>Tags</legend>
+        {tags.map((tag) => (
+          <label key={tag.id}>
+            <CheckboxField id={`tag-${tag.id}`} name="tagIds" value={tag.id} />
+            {tag.name}
+          </label>
+        ))}
+      </fieldset>
+
+      <Submit>Save</Submit>
+    </Form>
+  )
+}
+
+// If the user checks the first and the third tag,
+// the onSubmit handler receives their values:
+//
+// { tagIds: ["tag1", "tag3"] }
+//
+```
+
+- The array in `defaultValues` decides which boxes are checked from the start, so the fields don't need `defaultChecked`. Always pass an array, even if it's empty. Without it you get `false` when nothing is checked, and a string and not an array when the list only has one checkbox.
+- Each field needs its own `id`, because `id` is the same as `name` by default.
+- The values are always strings, and so are the ones in `defaultValues`. If your ids are integers, use `tag.id.toString()` there, or the boxes won't be checked. Convert them back in `onSubmit`, with `tagIds.map(Number)`.
+
+In the service, turn the ids into relations with `connect` when you create the record, and with `set` when you update it, so that unchecked items are removed:
+
+```js title="api/src/services/posts/posts.js"
+export const updatePost = ({ id, input: { tagIds, ...data } }) => {
+  return db.post.update({
+    where: { id },
+    data: { ...data, tags: { set: tagIds.map((id) => ({ id })) } },
+  })
+}
+```
+
 ### Controlled Component Fields
 
 If you're working with a fully-featured component library, or have your own production-ready components, you may want to integrate them with Cedar's forms seamlessly.
