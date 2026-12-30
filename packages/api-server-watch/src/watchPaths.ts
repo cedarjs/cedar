@@ -95,7 +95,7 @@ async function apiIgnorePaths() {
     dbDir,
   ]
 
-  return ignoredApiPaths
+  return ignoredApiPaths.map((p) => importStatementPath(p))
 }
 
 /**
