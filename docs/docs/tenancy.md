@@ -175,7 +175,7 @@ equality to the arguments.
 | A foreign key to a tenant-owned model in any `data` (`projectId`), nested or not                                                | Checked with a lookup before the write; throws unless the row it points at is in the current organization                       |
 | `data` that moves a row through its relation to `Organization`, or creates one through it, from either side                     | Throws; `organization: { connect: { id } }` is allowed for the current organization                                             |
 | Nested list `include`/`select`/`_count.select` of a tenant-owned relation, reached from any model (including global ones)       | `where[tenantField] = tenantId` merged into the relation arguments                                                              |
-| `$queryRaw`, `$executeRaw`, `$queryRawUnsafe`, `$executeRawUnsafe` on a scoped client                                           | Throws `TenantScopeError`; raw SQL is only available on `db.$withoutTenant()`                                                   |
+| `$queryRaw`, `$executeRaw`, `$queryRawUnsafe`, `$executeRawUnsafe`, `$queryRawTyped` on a scoped client                         | Throws `TenantScopeError`; raw SQL is only available on `db.$withoutTenant()`                                                   |
 
 A tenant-owned model queried with no tenant id in scope (no
 `context.currentOrg`, no `$forOrg`, no `$withoutTenant`) throws
@@ -1174,7 +1174,7 @@ describe('MembersPage', () => {
   `$extends`; the extension will need reimplementing when a Cedar app moves to
   Prisma 8.
 - **Raw SQL only on `db.$withoutTenant()`.** `$queryRaw`, `$executeRaw`,
-  `$queryRawUnsafe` and `$executeRawUnsafe` throw `TenantScopeError` on a scoped
-  client, on `db.$forOrg(id)`, and on the default `db` outside a request
+  `$queryRawUnsafe`, `$executeRawUnsafe` and `$queryRawTyped` throw
+  `TenantScopeError` on a scoped client, on `db.$forOrg(id)`, and on the default `db` outside a request
   context. Call them on `db.$withoutTenant()` and write the tenant filter into
   the SQL yourself.

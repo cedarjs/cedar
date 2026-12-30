@@ -230,7 +230,15 @@ describe('updates and deletes', () => {
       expect.objectContaining({ homeId: 'home', name: "eve's NPC" }),
     )
 
-    // A new home is empty
+    // A new home is empty, so it can be created from both sides
+    const cabin = await db.home.create({
+      data: {
+        name: 'Cabin',
+        resident: { create: { name: 'New', userId: 'ilsa' } },
+      },
+      select: { name: true },
+    })
+    expect(cabin).toEqual({ name: 'Cabin' })
     const moved = await db.npc.update({
       where: { id: 'ilsa-npc' },
       data: { home: { create: { name: 'Mill' } } },
@@ -435,6 +443,11 @@ describe('$forUser and $forAllUsers', () => {
     expect(
       await allUsers.$queryRaw`SELECT count(*) AS n FROM Quest`,
     ).toHaveLength(1)
+    // It's only in the client's type when the app uses `typedSql`
+    const { $queryRawTyped } = db as unknown as {
+      $queryRawTyped: (query: object) => Promise<unknown>
+    }
+    expect(() => $queryRawTyped({})).toThrow(OwnershipError)
     await expect(async () => db.$queryRaw`SELECT 1`).rejects.toThrow(
       'Use db.$forAllUsers() for raw queries',
     )

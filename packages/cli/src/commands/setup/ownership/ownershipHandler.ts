@@ -68,12 +68,15 @@ export const handler = async () => {
   const cedarVersion =
     packageJson.default.devDependencies['@cedarjs/core'] ?? 'latest'
 
+  let isAlreadySetUp = false
+
   const tasks = new Listr(
     [
       // First, because it's the step that can refuse
       {
         title: 'Adding the ownership extension to api/src/lib/db...',
-        task: async () => {
+        task: async (_ctx, task) => {
+          const original = fs.readFileSync(dbPath, 'utf-8')
           const { error } = await runTransform({
             transformPath: path.join(import.meta.dirname, 'dbCodemod.js'),
             targetPaths: [dbPath],
@@ -89,6 +92,12 @@ export const handler = async () => {
           }
 
           const source = fs.readFileSync(dbPath, 'utf-8')
+          if (source === original) {
+            isAlreadySetUp = true
+            task.skip('api/src/lib/db already has the ownership extension')
+            return
+          }
+
           const options = await getPrettierOptions()
           fs.writeFileSync(
             dbPath,
@@ -102,6 +111,8 @@ export const handler = async () => {
       },
       {
         title: 'Next steps...',
+        // `owners` is only right for a db file that didn't have them yet
+        skip: () => isAlreadySetUp,
         task: (_ctx, task) => {
           task.title = getNextSteps(owners)
         },

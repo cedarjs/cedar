@@ -90,4 +90,59 @@ describe('findOwners', () => {
       undecided: ['duel', 'page', 'tag'],
     })
   })
+
+  it('leaves a relation to another field than the user’s id undecided', async () => {
+    const owners = await findOwnersIn(`
+      model User {
+        id    String @id
+        email String @unique
+        posts Post[]
+      }
+      model Post {
+        id         String @id
+        ownerEmail String
+        owner      User   @relation(fields: [ownerEmail], references: [email])
+      }
+    `)
+
+    expect(owners.undecided).toEqual(['post'])
+  })
+
+  it('finds the same owners in any order of the models', async () => {
+    const user = `
+      model User {
+        id     String  @id
+        quests Quest[]
+      }
+      model Quest {
+        id      String   @id
+        userId  String
+        user    User     @relation(fields: [userId], references: [id])
+        folders Folder[]
+        entries Entry[]
+      }`
+    const folder = `
+      model Folder {
+        id      String  @id
+        questId String
+        quest   Quest   @relation(fields: [questId], references: [id])
+        entries Entry[]
+      }`
+    const entry = `
+      model Entry {
+        id       String @id
+        questId  String
+        quest    Quest  @relation(fields: [questId], references: [id])
+        folderId String
+        folder   Folder @relation(fields: [folderId], references: [id])
+      }`
+    const expected = {
+      models: { quest: 'userId', folder: { through: 'quest' } },
+      unscoped: ['user'],
+      undecided: ['entry'],
+    }
+
+    expect(await findOwnersIn(user + folder + entry)).toEqual(expected)
+    expect(await findOwnersIn(user + entry + folder)).toEqual(expected)
+  })
 })

@@ -1104,7 +1104,9 @@ function injectCreateRowSingle(
     for (const [key, value] of Object.entries(next)) {
       const field = findField(ctx.runtimeDataModel, model, key)
       if (isRelationField(field) && isPlainObject(value)) {
-        next[key] = processRelationOperations(ctx, model, field, value)
+        next[key] = processRelationOperations(ctx, model, field, value, {
+          isCreate: true,
+        })
       }
     }
   }
@@ -1154,7 +1156,9 @@ function validateAndRecurseUpdateData(
   for (const [key, value] of Object.entries(next)) {
     const field = findField(ctx.runtimeDataModel, model, key)
     if (isRelationField(field) && isPlainObject(value)) {
-      next[key] = processRelationOperations(ctx, model, field, value)
+      next[key] = processRelationOperations(ctx, model, field, value, {
+        isCreate: false,
+      })
     }
   }
 
@@ -1284,19 +1288,24 @@ function scopeManyOperations(
  * - `set` on a list, which disconnects every row that isn't in the new list.
  * - Connecting a one-to-one relation, which disconnects the row that's
  *   connected already. When its foreign key is required, Prisma throws instead.
+ *
+ * A new row of the unscoped model has nothing connected to it, so it can be
+ * created together with the scoped rows (`isCreate`).
  */
 function checkReplacedRows(
   ctx: RewriteContext,
   model: string,
   field: RuntimeField,
   { connect, connectOrCreate, create, set }: UnknownRecord,
+  { isCreate }: { isCreate: boolean },
 ): void {
   const { noun, unscopedMethod } = ctx.wording
   const fromScoped = ctx.scopes.has(model)
 
   if (
     ctx.allowUncheckedRelations ||
-    fromScoped === ctx.scopes.has(field.type)
+    fromScoped === ctx.scopes.has(field.type) ||
+    (isCreate && !fromScoped)
   ) {
     return
   }
@@ -1377,12 +1386,13 @@ function processRelationOperations(
   model: string,
   field: RuntimeField,
   opsValue: UnknownRecord,
+  options: { isCreate: boolean },
 ): UnknownRecord {
   const targetModel = field.type
   const next: UnknownRecord = { ...opsValue }
 
   validateScopeBackRelation(ctx, field, next)
-  checkReplacedRows(ctx, model, field, next)
+  checkReplacedRows(ctx, model, field, next, options)
   scopeManyOperations(ctx, field, next)
 
   if (
@@ -1720,7 +1730,11 @@ export type ExtendableClient = { $extends: unknown }
  * an unscoped one allows.
  */
 export type RawSqlMethod =
-  '$queryRaw' | '$queryRawUnsafe' | '$executeRaw' | '$executeRawUnsafe'
+  | '$queryRaw'
+  | '$queryRawTyped'
+  | '$queryRawUnsafe'
+  | '$executeRaw'
+  | '$executeRawUnsafe'
 
 /**
  * Raw SQL typed the way the un-extended client types it, instead of as
@@ -1811,6 +1825,7 @@ export function createScoping(client: unknown, options: ScopingOptions) {
 
   const blockedRawSql = {
     $queryRaw: blockRawSql,
+    $queryRawTyped: blockRawSql,
     $queryRawUnsafe: blockRawSql,
     $executeRaw: blockRawSql,
     $executeRawUnsafe: blockRawSql,

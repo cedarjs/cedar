@@ -17,9 +17,9 @@ import type { Owners } from './findOwners.js'
  * JavaScript file doesn't get the type argument.
  *
  * Throws `CEDAR_CODEMOD_ERR_TENANCY` when `db` already has the tenancy
- * extension, `CEDAR_CODEMOD_ERR_OLD_FORMAT` when it's an inline
+ * extension, `CEDAR_CODEMOD_ERR_OLD_FORMAT` when it's made from an inline
  * `new PrismaClient()`, and `CEDAR_CODEMOD_ERR_DB_SHAPE_NOT_FOUND` when there is
- * no `db` export.
+ * no `db` that's made from a client with a name.
  */
 export default function transform(
   fileInfo: j.FileInfo,
@@ -37,7 +37,7 @@ export default function transform(
     throw new Error('CEDAR_CODEMOD_ERR_TENANCY')
   }
 
-  let found = false
+  let clientName: string | undefined
 
   root
     .find(j.VariableDeclaration, { declarations: [{ id: { name: 'db' } }] })
@@ -47,21 +47,28 @@ export default function transform(
       if (!j.VariableDeclarator.check(declaration)) {
         return
       }
-      if (j.NewExpression.check(declaration.init)) {
+
+      // `client` in `client.$extends(a).$extends(b)`
+      let root = declaration.init
+      while (j.CallExpression.check(root) || j.MemberExpression.check(root)) {
+        root = j.CallExpression.check(root) ? root.callee : root.object
+      }
+
+      if (j.NewExpression.check(root)) {
         throw new Error('CEDAR_CODEMOD_ERR_OLD_FORMAT')
       }
-      if (!j.Expression.check(declaration.init)) {
+      if (!j.Expression.check(declaration.init) || !j.Identifier.check(root)) {
         return
       }
 
-      found = true
+      clientName = root.name
       declaration.init = j.callExpression(
         j.memberExpression(declaration.init, j.identifier('$extends')),
         [j.callExpression(j.identifier('createOwnershipExtension'), [])],
       )
     })
 
-  if (!found) {
+  if (!clientName) {
     throw new Error('CEDAR_CODEMOD_ERR_DB_SHAPE_NOT_FOUND')
   }
 
@@ -79,7 +86,7 @@ export default function transform(
 
   // JavaScript has no type arguments. It would parse this one as comparisons
   const typeArgument = /\.[cm]?tsx?$/.test(fileInfo.path)
-    ? '<typeof prismaClient>'
+    ? `<typeof ${clientName}>`
     : ''
 
   // Added as text, for the type argument, and so that Prettier can keep the

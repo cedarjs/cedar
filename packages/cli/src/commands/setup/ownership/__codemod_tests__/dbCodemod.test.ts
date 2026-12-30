@@ -67,6 +67,16 @@ describe('ownership dbCodemod', () => {
     )
   })
 
+  it('uses the name of the client that db is made from', async () => {
+    const { output } = await run(`
+      import { PrismaClient } from 'api/db/generated/prisma/client.mts'
+      const client = new PrismaClient()
+      export const db = client.$extends(uploads)
+    `)
+
+    expect(output).toContain('createOwnershipExtension<typeof client>({')
+  })
+
   it('leaves the type argument out of a JavaScript file', async () => {
     const { output } = await run(readFixture('defaultDb.input.ts'), 'db.js')
 
@@ -87,6 +97,9 @@ describe('ownership dbCodemod', () => {
     expect((await run(readFixture('oldFormat.input.ts'))).error).toBe(
       'CEDAR_CODEMOD_ERR_OLD_FORMAT',
     )
+    expect(
+      (await run('export const db = new PrismaClient().$extends(a)')).error,
+    ).toBe('CEDAR_CODEMOD_ERR_OLD_FORMAT')
     expect((await run('export const prisma = {}')).error).toBe(
       'CEDAR_CODEMOD_ERR_DB_SHAPE_NOT_FOUND',
     )

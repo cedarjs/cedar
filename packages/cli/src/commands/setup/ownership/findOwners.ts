@@ -28,8 +28,8 @@ type Models = readonly Pick<DMMF.Model, 'name' | 'fields'>[]
 
 /**
  * Finds out who owns the rows of each model. Only a model with one possible
- * owner gets one: a required relation to `User`, or, for a model that has no
- * relation to `User`, to a row that has an owner.
+ * owner gets one: a required relation to the id of `User`, or, for a model that
+ * has no relation to `User`, to a row that belongs to a user.
  */
 export function findOwners(models: Models): Owners {
   const owners: Owners = { models: {}, unscoped: [], undecided: [] }
@@ -43,37 +43,51 @@ export function findOwners(models: Models): Owners {
     }
   }
 
+  const userId = models
+    .find(({ name }) => name === 'User')
+    ?.fields.find(({ isId }) => isId)?.name
+  // The models that belong to a user, also the ones with several ways to do so
+  const owned = new Set<string>()
+
   for (const model of remaining.values()) {
     const toUser = getForeignKeys(model).filter(({ type }) => type === 'User')
     const [relation] = toUser
 
     if (toUser.length === 1 && relation.isRequired) {
       const fields = relation.relationFromFields ?? []
-      if (fields.length === 1) {
+      if (fields.length === 1 && relation.relationToFields?.[0] === userId) {
+        owned.add(model.name)
         owners.models[toAccessor(model.name)] = fields[0]
         remaining.delete(model.name)
       }
     }
   }
 
+  const getOwnedParents = (model: Models[number]) => {
+    const foreignKeys = getForeignKeys(model)
+    return foreignKeys.some(({ type }) => type === 'User')
+      ? []
+      : foreignKeys.filter(({ isRequired, type }) => {
+          return isRequired && owned.has(type)
+        })
+  }
+
   // Each round finds the models that belong to the ones from the round before
-  let foundMore = true
-  while (foundMore) {
-    foundMore = false
-
+  let previousSize
+  do {
+    previousSize = owned.size
     for (const model of remaining.values()) {
-      const foreignKeys = getForeignKeys(model)
-      const toOwned = foreignKeys.filter(
-        ({ isRequired, type }) =>
-          isRequired && toAccessor(type) in owners.models,
-      )
-      const isRelatedToUser = foreignKeys.some(({ type }) => type === 'User')
-
-      if (toOwned.length === 1 && !isRelatedToUser) {
-        owners.models[toAccessor(model.name)] = { through: toOwned[0].name }
-        remaining.delete(model.name)
-        foundMore = true
+      if (getOwnedParents(model).length > 0) {
+        owned.add(model.name)
       }
+    }
+  } while (owned.size > previousSize)
+
+  for (const model of remaining.values()) {
+    const parents = getOwnedParents(model)
+    if (parents.length === 1) {
+      owners.models[toAccessor(model.name)] = { through: parents[0].name }
+      remaining.delete(model.name)
     }
   }
 
