@@ -1,7 +1,7 @@
+import { once } from 'node:events'
 import path from 'node:path'
+import { Worker } from 'node:worker_threads'
 
-import { PGlite } from '@electric-sql/pglite'
-import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 import { PrismaPg } from '@prisma/adapter-pg'
 import { PrismaClient } from 'api/db/generated/prisma/client.mts'
 
@@ -17,20 +17,16 @@ if (!process.env.DATABASE_URL) {
 }
 
 const connectionString = process.env.DATABASE_URL
-const url = new URL(connectionString)
-const pgDataDir = path.join(getPaths().api.base, 'db', 'pglite-data')
 
-const pglite = await PGlite.create(pgDataDir)
-const pgliteServer = new PGLiteSocketServer({
-  db: pglite,
-  port: parseInt(url.port, 10),
-  host: url.hostname,
-  // The default is 1, but Prisma opens several connections. 100 is also
-  // PostgreSQL's default
-  maxConnections: 100,
-})
+const pgliteWorker = new Worker(
+  path.join(getPaths().api.base, 'db', 'pglite-server.mjs'),
+  { workerData: { databaseUrl: connectionString } },
+)
 
-await pgliteServer.start()
+await once(pgliteWorker, 'message')
+
+// Lets scripts exit when they're done, even though PGlite is still running
+pgliteWorker.unref()
 
 const adapter = new PrismaPg({ connectionString })
 const prismaClient = new PrismaClient({
