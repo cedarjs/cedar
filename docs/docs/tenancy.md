@@ -169,6 +169,8 @@ equality to the arguments.
 | `update`, `updateMany`, `updateManyAndReturn`, `upsert.update`                                                                  | `data[tenantField]` rejected unless it equals `tenantId`; a row can never move to another organization                          |
 | Nested `create`/`createMany`/`update`/`updateMany`/`upsert` under a tenant-owned relation                                       | Same `data` rules, recursively                                                                                                  |
 | Nested `connect`/`connectOrCreate`/`disconnect`/`set`/`delete`/`deleteMany` targeting a tenant-owned model                      | `tenantField` added to the `where` (`{ id, organizationId }`); `connectOrCreate.create` gets `data` injection                   |
+| A foreign key to a tenant-owned model in any `data` (`projectId`), nested or not                                                | Checked with a lookup before the write; throws unless the row it points at is in the current organization                       |
+| `data` that moves a row through its relation to `Organization`, from either side                                                | Throws; `organization: { connect: { id } }` in an `update` is allowed for the current organization                              |
 | Nested list `include`/`select`/`_count.select` of a tenant-owned relation, reached from any model (including global ones)       | `where[tenantField] = tenantId` merged into the relation arguments                                                              |
 | `$queryRaw`, `$executeRaw`, `$queryRawUnsafe`, `$executeRawUnsafe` on a scoped client                                           | Throws `TenantScopeError`; raw SQL is only available on `db.$withoutTenant()`                                                   |
 
@@ -227,6 +229,15 @@ in the how-to.
   A `tx` has no `$forOrg` or `$withoutTenant`, since the client they returned
   would run outside the transaction. Start the transaction on the client you
   need instead: `db.$forOrg(orgId).$transaction(async (tx) => ...)`.
+- A write that sets a foreign key to a tenant-owned model makes one extra query
+  per foreign key, to check which organization the row it points at belongs to.
+  In an interactive transaction the check sees the rows you've already created
+  there. In the batch form, `db.$transaction([...])`, it doesn't, so use an
+  interactive transaction when one write points at a row that another one
+  creates. The rows of one `createMany` don't see each other either: see
+  [Rows that point at each other](#rows-that-point-at-each-other). Both branches
+  of an `upsert`, and the `create` of a `connectOrCreate`, are checked, whichever
+  one ends up running.
 - `db.$withoutTenant()` disables the only check that turns a missing
   `organizationId` into an error. Code using it is responsible for every `where`
   and `data` it writes, which is why seeds and admin code are the intended
@@ -234,6 +245,47 @@ in the how-to.
 - The extension targets Prisma 7 client extensions (`$extends`). It relies on
   the `prisma-client` generator's `_runtimeDataModel` to discover relations to
   tenant-owned models; it does not read `Prisma.dmmf`.
+
+### Rows that point at each other
+
+The rows of a tree, such as categories with a `parentId`, have to be created
+with parents before children. Generate the ids in your code, so that children
+know their parents' ids, and use one `createMany` per level in an interactive
+transaction:
+
+```ts
+await db.$transaction(async (tx) => {
+  // The roots, then their children, and so on. Every row has an
+  // `organizationId`, like in any other create.
+  for (const rows of levels) {
+    await tx.category.createMany({ data: rows })
+  }
+})
+```
+
+Every `parentId` is checked, with one extra query per 500 different parents in
+a level.
+
+For a very deep tree that can be a lot of queries. `db.$withoutTenant()` creates
+all the rows in one go, without checking them:
+
+```ts
+const organizationId = requireCurrentOrg().id
+
+await db.$withoutTenant().category.createMany({
+  // Parents before children
+  data: categories.map((category) => ({ ...category, organizationId })),
+})
+```
+
+Your code is then responsible for what the extension would have checked. Set
+`organizationId` last, so nothing in the input can override it, and make sure
+that every `parentId` is the id of another row in `categories`, or of a row in
+the current organization. To do this in a transaction, start it with
+`db.$withoutTenant().$transaction(...)`.
+
+A row that points at itself takes two writes: create it with `null`, then update
+it.
 
 ## Context helpers
 
