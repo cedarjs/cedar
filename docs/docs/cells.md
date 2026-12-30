@@ -173,6 +173,8 @@ export const beforeQuery = (props) => {
 }
 ```
 
+If your Cell renders a form for editing a record, set the fetch policy to `'network-only'`, so that the form doesn't start with old values from the cache. See [Default values and fresh data](forms.md#default-values-and-fresh-data) for why.
+
 You can also use `beforeQuery` to populate variables with data not included in the Cell's props (like from React's Context API or a global state management library). If you provide a `beforeQuery` function, the Cell will automatically change the type of its props to match the first argument of the function.
 
 ```jsx

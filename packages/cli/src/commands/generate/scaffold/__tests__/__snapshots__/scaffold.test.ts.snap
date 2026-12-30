@@ -29,6 +29,13 @@ export const QUERY = gql\`
   }
 \`
 
+// The form's fields only read their default values once, so the Cell waits for
+// fresh data here. With cached data the form could show, and save, old values
+export const beforeQuery = (variables) => ({
+  variables,
+  fetchPolicy: 'network-only',
+})
+
 const UPDATE_POST_MUTATION = gql\`
   mutation UpdatePostMutation($id: Int!, $input: UpdatePostInput!) {
     updatePost(id: $id, input: $input) {
@@ -1649,7 +1656,96 @@ exports[`in javascript (default) mode > creates a stylesheet 1`] = `
 "
 `;
 
-exports[`in javascript (default) mode > creates an edit cell 1`] = `undefined`;
+exports[`in javascript (default) mode > creates an edit cell 1`] = `
+"import { navigate, routes } from '@cedarjs/router'
+import { useMutation } from '@cedarjs/web'
+import { toast } from '@cedarjs/web/toast'
+
+import PostForm from 'src/components/Post/PostForm'
+
+export const QUERY = gql\`
+  query EditPostById($id: Int!) {
+    post: post(id: $id) {
+      id
+      title
+      slug
+      author
+      body
+      image
+      postedAt
+      isPinned
+      readTime
+      rating
+      upvotes
+      metadata
+      hugeNumber
+    }
+  }
+\`
+
+// The form's fields only read their default values once, so the Cell waits for
+// fresh data here. With cached data the form could show, and save, old values
+export const beforeQuery = (variables) => ({
+  variables,
+  fetchPolicy: 'network-only',
+})
+
+const UPDATE_POST_MUTATION = gql\`
+  mutation UpdatePostMutation($id: Int!, $input: UpdatePostInput!) {
+    updatePost(id: $id, input: $input) {
+      id
+      title
+      slug
+      author
+      body
+      image
+      postedAt
+      isPinned
+      readTime
+      rating
+      upvotes
+      metadata
+      hugeNumber
+    }
+  }
+\`
+
+export const Loading = () => <div>Loading...</div>
+
+export const Empty = () => <div>Post not found</div>
+
+export const Failure = ({ error }) => (
+  <div className="rw-cell-error">{error?.message}</div>
+)
+
+export const Success = ({ post }) => {
+  const [updatePost, { loading, error }] = useMutation(UPDATE_POST_MUTATION, {
+    onCompleted: () => {
+      toast.success('Post updated')
+      navigate(routes.posts())
+    },
+    onError: (error) => {
+      toast.error(error.message)
+    },
+  })
+
+  const onSave = (input) => {
+    updatePost({ variables: { id: post.id, input } })
+  }
+
+  return (
+    <div className="rw-segment">
+      <header className="rw-segment-header">
+        <h2 className="rw-heading rw-heading-secondary">Edit Post {post.id}</h2>
+      </header>
+      <div className="rw-segment-main">
+        <PostForm post={post} onSave={onSave} error={error} loading={loading} />
+      </div>
+    </div>
+  )
+}
+"
+`;
 
 exports[`in javascript (default) mode > creates an edit component with int foreign keys converted in onSave 1`] = `
 "import { navigate, routes } from '@cedarjs/router'
@@ -1667,6 +1763,13 @@ export const QUERY = gql\`
     }
   }
 \`
+
+// The form's fields only read their default values once, so the Cell waits for
+// fresh data here. With cached data the form could show, and save, old values
+export const beforeQuery = (variables) => ({
+  variables,
+  fetchPolicy: 'network-only',
+})
 
 const UPDATE_USER_PROFILE_MUTATION = gql\`
   mutation UpdateUserProfileMutation(
@@ -3418,6 +3521,7 @@ exports[`in typescript mode > creates a stylesheet 1`] = `
 exports[`in typescript mode > creates an edit cell 1`] = `
 "import type {
   EditPostById,
+  EditPostByIdVariables,
   UpdatePostInput,
   UpdatePostMutation,
   UpdatePostMutationVariables,
@@ -3428,6 +3532,7 @@ import type {
   CellSuccessProps,
   CellFailureProps,
   TypedDocumentNode,
+  CellBeforeQueryResult,
 } from '@cedarjs/web'
 import { useMutation } from '@cedarjs/web'
 import { toast } from '@cedarjs/web/toast'
@@ -3453,6 +3558,15 @@ export const QUERY: TypedDocumentNode<EditPostById> = gql\`
     }
   }
 \`
+
+// The form's fields only read their default values once, so the Cell waits for
+// fresh data here. With cached data the form could show, and save, old values
+export const beforeQuery = (
+  variables: EditPostByIdVariables
+): CellBeforeQueryResult<EditPostByIdVariables> => ({
+  variables,
+  fetchPolicy: 'network-only',
+})
 
 const UPDATE_POST_MUTATION: TypedDocumentNode<
   UpdatePostMutation,
@@ -3517,6 +3631,7 @@ export const Success = ({ post }: CellSuccessProps<EditPostById>) => {
 exports[`in typescript mode > creates an edit component with int foreign keys converted in onSave 1`] = `
 "import type {
   EditUserProfileById,
+  EditUserProfileByIdVariables,
   UpdateUserProfileInput,
   UpdateUserProfileMutation,
   UpdateUserProfileMutationVariables,
@@ -3527,6 +3642,7 @@ import type {
   CellSuccessProps,
   CellFailureProps,
   TypedDocumentNode,
+  CellBeforeQueryResult,
 } from '@cedarjs/web'
 import { useMutation } from '@cedarjs/web'
 import { toast } from '@cedarjs/web/toast'
@@ -3542,6 +3658,15 @@ export const QUERY: TypedDocumentNode<EditUserProfileById> = gql\`
     }
   }
 \`
+
+// The form's fields only read their default values once, so the Cell waits for
+// fresh data here. With cached data the form could show, and save, old values
+export const beforeQuery = (
+  variables: EditUserProfileByIdVariables
+): CellBeforeQueryResult<EditUserProfileByIdVariables> => ({
+  variables,
+  fetchPolicy: 'network-only',
+})
 
 const UPDATE_USER_PROFILE_MUTATION: TypedDocumentNode<
   UpdateUserProfileMutation,

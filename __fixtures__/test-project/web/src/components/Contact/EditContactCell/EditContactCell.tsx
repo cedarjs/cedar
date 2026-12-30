@@ -1,5 +1,6 @@
 import type {
   EditContactById,
+  EditContactByIdVariables,
   UpdateContactInput,
   UpdateContactMutation,
   UpdateContactMutationVariables,
@@ -10,6 +11,7 @@ import type {
   CellSuccessProps,
   CellFailureProps,
   TypedDocumentNode,
+  CellBeforeQueryResult,
 } from '@cedarjs/web'
 import { useMutation } from '@cedarjs/web'
 import { toast } from '@cedarjs/web/toast'
@@ -27,6 +29,15 @@ export const QUERY: TypedDocumentNode<EditContactById> = gql`
     }
   }
 `
+
+// The form's fields only read their default values once, so the Cell waits for
+// fresh data here. With cached data the form could show, and save, old values
+export const beforeQuery = (
+  variables: EditContactByIdVariables
+): CellBeforeQueryResult<EditContactByIdVariables> => ({
+  variables,
+  fetchPolicy: 'network-only',
+})
 
 const UPDATE_CONTACT_MUTATION: TypedDocumentNode<
   UpdateContactMutation,
