@@ -194,7 +194,9 @@ const ContactPage = () => {
 
 This helper renders a `<div role="alert">` so screen readers can announce a failed save. Pass a different `role` to change it or `role={undefined}` to omit it.
 
-By default, the `<p>` shows the error message. Use `title` to customize that text. Any field errors still appear in a `<ul>` below it.
+By default, the `<p>` shows the error message. For field validation errors (`BAD_USER_INPUT`), it shows "Errors prevented this form from being saved" and lists the field errors in a `<ul>` below it.
+
+Use `title` to customize the heading. When `title` replaces the error's own message and the list is otherwise empty, `<FormError>` moves that message to the list.
 
 ![image](https://user-images.githubusercontent.com/32992335/138611080-9bb138a9-59cc-406d-b926-ef46f4aa7997.png)
 

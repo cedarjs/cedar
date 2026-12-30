@@ -128,6 +128,16 @@ const FormError = (props: FormErrorProps) => {
     return null
   }
 
+  // Keep the error's own message when a custom title replaces it.
+  // BAD_USER_INPUT only has a generic heading.
+  if (
+    title != null &&
+    messages.length === 0 &&
+    graphQLErrors[0]?.extensions?.code !== 'BAD_USER_INPUT'
+  ) {
+    messages.push(rootMessage)
+  }
+
   const role = 'role' in props ? props.role : 'alert'
 
   return (

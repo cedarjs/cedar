@@ -15,6 +15,20 @@ describe('FormError', () => {
     expect(screen.getByRole('alert')).toHaveTextContent('Save failed')
   })
 
+  it('lists the service error when a custom title replaces its message', () => {
+    const error = {
+      message: 'Save failed',
+      errors: [{ message: 'You are out of credits' }],
+    }
+
+    render(<FormError error={error} title="Could not save" />)
+
+    expect(screen.getByRole('paragraph')).toHaveTextContent('Could not save')
+    expect(screen.getByRole('listitem')).toHaveTextContent(
+      'You are out of credits',
+    )
+  })
+
   it('uses a custom role and title while keeping the field errors', () => {
     const error = {
       message: 'Validation failed',
