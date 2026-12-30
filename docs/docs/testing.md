@@ -1214,17 +1214,7 @@ export const standard = (variables) => {
 
 ## Testing Forms
 
-> An alternative explanation, written in TypeScript and featuring a Storybook example, [can be found on the RedwoodJS forum](https://community.redwoodjs.com/t/testing-forms-using-testing-library-user-event/2058).
-
-To test our forms, we can make use of of the [`@testing-library/user-event`](https://testing-library.com/docs/ecosystem-user-event/) library which helps us approximate the the events that would actually happen in the browser if a real user were interacting with our forms. For example, calling `userEvent.click(checkbox)` toggles a checkbox as if a user had clicked it.
-
-### Installing `@testing-library/user-event`
-
-`user-event` can be installed in the web side of your application by running:
-
-```bash
-yarn workspace web add -D @testing-library/user-event
-```
+To test our forms, we can use `userEvent` from `@cedarjs/testing/web`. It comes from the [`@testing-library/user-event`](https://testing-library.com/docs/user-event/intro/) library, which triggers the same events as a real user would when they interact with our forms in the browser. For example, `await user.click(checkbox)` toggles a checkbox as if a user had clicked it. There's nothing extra to install.
 
 ### Building a Form
 
@@ -1262,13 +1252,11 @@ export default NameForm
 
 Now, we can extend the `test` file which Cedar generated. We're going to want to:
 
-1. Import `waitFor` from the `@cedarjs/testing/web` library.
-2. Add an import to `@testing-library/user-event` for its `default`.
-3. Provide an `onSubmit` prop to our "renders successfully" test.
+1. Import `screen` and `userEvent` from `@cedarjs/testing/web`.
+2. Provide an `onSubmit` prop to our "renders successfully" test.
 
 ```jsx title="NameForm.test.js"
-import { render, screen, waitFor } from '@cedarjs/testing/web'
-import userEvent from '@testing-library/user-event'
+import { render, screen, userEvent } from '@cedarjs/testing/web'
 
 import NameForm from './NameForm'
 
@@ -1291,31 +1279,31 @@ Finally, we'll create three simple tests which ensure our form works as expected
 
 The important takeaways are:
 
-- We use `await` because our form's state will change multiple times; otherwise, our `expect`-ation would trigger prematurely.
-- We use `waitFor` because `user-event`'s methods are synchronous, which contradicts the above.
-  - `waitFor` acts as our declaration of [`act`](https://reactjs.org/docs/test-utils.html#act), required when updating the state of a React component from a test.
+- We call `userEvent.setup()` before we render the component. It returns a `user` that we use for the rest of the test.
+- We `await` every call on `user`, because they all return promises. When the promise resolves, the events have been sent and React has updated the page.
+- If something happens later than that, like a message that's shown when a request is done, wait for it with `await screen.findByText('Saved')`.
 
 ```jsx title="NameForm.test.js"
-import { render, screen, waitFor } from '@cedarjs/testing/web'
-import userEvent from '@testing-library/user-event'
+import { render, screen, userEvent } from '@cedarjs/testing/web'
 
 import NameForm from './NameForm'
 
 describe('NameForm', () => {
-
   it('does not submit when required fields are empty', async () => {
+    const user = userEvent.setup()
     const onSubmit = vi.fn()
 
     render(<NameForm onSubmit={onSubmit} />)
 
     const submitButton = screen.getByText('Submit')
 
-    await waitFor(() => userEvent.click(submitButton))
+    await user.click(submitButton)
 
     expect(onSubmit).not.toHaveBeenCalled()
   })
 
   it('submits when required fields are entered', async () => {
+    const user = userEvent.setup()
     const name = 'My Name'
     const nickname = ''
 
@@ -1326,8 +1314,8 @@ describe('NameForm', () => {
     const nameField = screen.getByPlaceholderText('Name')
     const submitButton = screen.getByText('Submit')
 
-    await waitFor(() => userEvent.type(nameField, name))
-    await waitFor(() => userEvent.click(submitButton))
+    await user.type(nameField, name)
+    await user.click(submitButton)
 
     expect(onSubmit).toHaveBeenCalledTimes(1)
     expect(onSubmit).toHaveBeenCalled()
@@ -1341,6 +1329,7 @@ describe('NameForm', () => {
   })
 
   it('submits with the expected, entered data', async () => {
+    const user = userEvent.setup()
     const name = 'My Name'
     const nickname = 'My Nickname'
 
@@ -1352,9 +1341,9 @@ describe('NameForm', () => {
     const nicknameField = screen.getByPlaceholderText('Nickname')
     const submitButton = screen.getByText('Submit')
 
-    await waitFor(() => userEvent.type(nameField, name))
-    await waitFor(() => userEvent.type(nicknameField, nickname))
-    await waitFor(() => userEvent.click(submitButton))
+    await user.type(nameField, name)
+    await user.type(nicknameField, nickname)
+    await user.click(submitButton)
 
     expect(onSubmit).toHaveBeenCalledTimes(1)
     expect(onSubmit).toHaveBeenCalled()
@@ -1366,8 +1355,7 @@ describe('NameForm', () => {
       })
     )
   })
-
-// })
+})
 ```
 
 ## Testing Services

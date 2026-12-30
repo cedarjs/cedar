@@ -46,16 +46,17 @@ dbAuthTemplateFiles.forEach((templateFilename) => {
     .toString()
 })
 
-mockFiles[
-  path.join(__dirname, `../../scaffold/templates/assets/scaffold.css.template`)
-] = actualFs
-  .readFileSync(
-    path.join(
-      __dirname,
-      `../../scaffold/templates/assets/scaffold.css.template`,
-    ),
+const scaffoldCssTemplateFiles = [
+  'scaffold.css.template',
+  'scaffold.tailwind.css.template',
+]
+scaffoldCssTemplateFiles.forEach((templateFilename) => {
+  const templatePath = path.join(
+    __dirname,
+    `../../scaffold/templates/assets/${templateFilename}`,
   )
-  .toString()
+  mockFiles[templatePath] = actualFs.readFileSync(templatePath, 'utf-8')
+})
 
 mockFiles[getPaths().web.routes] = actualFs
   .readFileSync(
@@ -595,10 +596,70 @@ describe('dbAuth', () => {
     )
   })
 
-  it('creates a scaffold CSS file', async () => {
-    expect(await dbAuth.files({})).toHaveProperty([
-      path.normalize('/path/to/project/web/src/scaffold.css'),
-    ])
+  describe('imports', () => {
+    const booleans = [false, true]
+    const variants = booleans.flatMap((passwords) =>
+      booleans.flatMap((webauthn) =>
+        booleans.flatMap((oauth) =>
+          booleans.map((emailLinks) => ({
+            passwords,
+            webauthn,
+            oauth,
+            emailLinks,
+          })),
+        ),
+      ),
+    )
+
+    it.each(
+      // There has to be some way to log in
+      variants.filter((variant) => Object.values(variant).some(Boolean)),
+    )('from Cedar are sorted and in one group for %j', async (options) => {
+      const files = await dbAuth.files({ typescript: true, ...options })
+      const pages = Object.entries(files).filter(([file]) =>
+        file.endsWith('Page.tsx'),
+      )
+
+      expect(pages.length).toBeGreaterThan(0)
+
+      for (const [file, content] of pages) {
+        const cedarGroups = content
+          .split('\n\n')
+          .filter((group) => group.includes("from '@cedarjs/"))
+        const sources = Array.from(
+          content.matchAll(/from '(@cedarjs\/.*)'/g),
+          (match) => match[1],
+        )
+
+        expect(cedarGroups, file).toHaveLength(1)
+        expect(sources, file).toEqual([...sources].sort())
+      }
+    })
+  })
+
+  describe('the scaffold CSS file', () => {
+    const scaffoldCssPath = path.normalize(
+      '/path/to/project/web/src/scaffold.css',
+    )
+
+    it('is plain CSS in apps without Tailwind', async () => {
+      const files = await dbAuth.files({})
+
+      expect(files[scaffoldCssPath]).toContain('.rw-scaffold')
+      expect(files[scaffoldCssPath]).not.toContain('@apply')
+    })
+
+    it('uses Tailwind in apps that have it', async () => {
+      fs.writeFileSync(
+        path.join(getPaths().web.base, 'package.json'),
+        JSON.stringify({ devDependencies: { tailwindcss: '^4.3.3' } }),
+      )
+
+      const files = await dbAuth.files({})
+
+      expect(files[scaffoldCssPath]).toContain('.rw-scaffold')
+      expect(files[scaffoldCssPath]).toContain('@apply')
+    })
   })
 
   describe('handler', () => {

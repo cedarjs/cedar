@@ -192,13 +192,17 @@ const ContactPage = () => {
 
 ## `<FormError>`
 
-This helper renders a `<div>` containing a "title" message and a `<ul>` enumerating any errors reported by the server when trying to save your form. You can see it in a scaffold if you submit a form that somehow gets passed client-side validation:
+This helper renders a `<div role="alert">` so screen readers can announce a failed save. Pass a different `role` to change it or `role={undefined}` to omit it.
+
+By default, the `<p>` shows the error message, and any field errors are listed in a `<ul>` below it. For [service validations](services.md#service-validations), the message is the same as the field error, so the `<p>` shows "Errors prevented this form from being saved" instead.
+
+Use `title` to customize the heading. When `title` replaces the error's own message and the list is otherwise empty, `<FormError>` moves that message to the list.
 
 ![image](https://user-images.githubusercontent.com/32992335/138611080-9bb138a9-59cc-406d-b926-ef46f4aa7997.png)
 
 For example, let's say you have a form with a `<TextField>` for a user's email address, but you didn't specify any validation on it:
 
-```jsx {22}
+```jsx {20}
 import { useMutation } from '@cedarjs/web'
 
 const CREATE_CONTACT = gql`
@@ -213,13 +217,13 @@ const ContactPage = () => {
   const [create, { loading, error }] = useMutation(CREATE_CONTACT)
 
   const onSubmit = (data) => {
-    create({ variables: { input: data }})
+    create({ variables: { input: data } })
   }
 
   return (
     <Form onSubmit={onSubmit}>
-      <FormError error={error}>
-      // No validation—any email goes!
+      <FormError error={error} title="Can't create new contact:" />
+      {/* No validation—any email goes! */}
       <TextField name="email" />
     </Form>
   )
@@ -232,7 +236,7 @@ GraphQL is built on types, so it's not going to let just anything through.
 Instead it'll throw an error and bubble it back up to the top (via the `error` object returned by the `useMutation` hook) where `<FormError>` can render something like:
 
 ```html
-<div>
+<div role="alert">
   <p>Can't create new contact:</p>
   <ul>
     <li>email is not formatted like an email address</li>
@@ -404,6 +408,68 @@ Setting the option replaces Cedar's list, so include the `@cedarjs/forms` fields
   'error',
   { controlComponents: ['TextField', 'CheckboxField', 'MyCustomField'] },
 ],
+```
+
+### Picking several values with checkboxes
+
+To let users pick any number of items from a list, such as the tags of a post, render one `<CheckboxField>` per item.
+Give them all the same `name`, and a `value` each:
+
+```jsx title="web/src/components/PostForm/PostForm.jsx"
+const PostForm = ({ post, tags, onSave }) => {
+  const tagIds = post?.tags.map((tag) => tag.id) ?? []
+
+  return (
+    <Form onSubmit={onSave} config={{ defaultValues: { tagIds } }}>
+      <fieldset>
+        <legend>Tags</legend>
+        {tags.map((tag) => (
+          <label key={tag.id}>
+            <CheckboxField id={`tag-${tag.id}`} name="tagIds" value={tag.id} />
+            {tag.name}
+          </label>
+        ))}
+      </fieldset>
+
+      <Submit>Save</Submit>
+    </Form>
+  )
+}
+
+// If the user checks the first and the third tag,
+// the onSubmit handler receives their values:
+//
+// { tagIds: ["tag1", "tag3"] }
+//
+```
+
+- The array in `defaultValues` decides which boxes are checked from the start, so the fields don't need `defaultChecked`. Always pass an array, even if it's empty. Without it you get `false` when nothing is checked, and a string and not an array when the list only has one checkbox.
+- Each field needs its own `id`, because `id` is the same as `name` by default.
+- The values are always strings, and so are the ones in `defaultValues`. If your ids are integers, use `tag.id.toString()` there, or the boxes won't be checked. Convert them back in `onSubmit`, with `tagIds.map(Number)`.
+
+To save the values, add the field to both input types in the SDL. Use `[Int!]!` if your ids are integers:
+
+```graphql title="api/src/graphql/posts.sdl.js"
+input CreatePostInput {
+  # ...
+  tagIds: [String!]!
+}
+
+input UpdatePostInput {
+  # ...
+  tagIds: [String!]!
+}
+```
+
+In the service, turn the ids into relations with `connect` when you create the record, and with `set` when you update it, so that unchecked items are removed:
+
+```js title="api/src/services/posts/posts.js"
+export const updatePost = ({ id, input: { tagIds, ...data } }) => {
+  return db.post.update({
+    where: { id },
+    data: { ...data, tags: { set: tagIds.map((id) => ({ id })) } },
+  })
+}
 ```
 
 ### Controlled Component Fields

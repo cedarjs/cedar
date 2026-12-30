@@ -296,7 +296,7 @@ sudo mkdir -p /var/www/myapp
 sudo chown deploy:deploy /var/www/myapp
 ```
 
-You'll want to create an `.env` file in this directory containing any environment variables that are needed by your app (like `DATABASE_URL` at a minimum). This will be symlinked to each release directory so that it's available as the app expects (in the root directory of the codebase).
+You'll want to create an `.env` file in this directory containing any environment variables that are needed by your app (like `DATABASE_URL` at a minimum). If your app uses dbAuth, add `SESSION_SECRET`, and `SITE_URL` with [the address of your site](./introduction.md#the-address-of-your-site). This file will be symlinked to each release directory so that it's available as the app expects (in the root directory of the codebase).
 
 :::warning[SSH and Non-interactive Sessions]
 

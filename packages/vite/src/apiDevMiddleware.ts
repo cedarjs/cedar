@@ -71,10 +71,16 @@ let loadedGraphqlServer: CedarGraphQLServer | null = null
 // app's code. Requests to the GraphQL endpoint get this message
 let graphqlLoadError: string | null = null
 
+// Generating the Prisma client changes many files at once. The client is only
+// loaded when no file has changed for this long, so that all files are written
+const PRISMA_CLIENT_RELOAD_DELAY_MS = 500
+
 let loadApiFunctionsInFlight: Promise<void> | null = null
 let needsReloadAfterInFlight = false
 
-export async function loadApiFunctions(viteServer: ViteDevServer) {
+type ApiModuleLoader = Pick<ViteDevServer, 'ssrFixStacktrace' | 'ssrLoadModule'>
+
+export async function loadApiFunctions(viteServer: ApiModuleLoader) {
   if (loadApiFunctionsInFlight) {
     needsReloadAfterInFlight = true
     return
@@ -95,7 +101,7 @@ function getApiUrlPrefix() {
   return getConfig().web.apiUrl.replace(/\/$/, '')
 }
 
-async function internalLoadApiFunctions(viteServer: ViteDevServer) {
+async function internalLoadApiFunctions(viteServer: ApiModuleLoader) {
   const cedarPaths = getPaths()
 
   for (const key of Object.keys(LAMBDA_FUNCTIONS)) {
@@ -460,9 +466,12 @@ export async function createApiViteServer(): Promise<ViteDevServer> {
   })
 }
 
-function invalidateApiModules(
-  viteServer: ViteDevServer,
-  normalizedApiSrc: string,
+type HmrViteServer = ApiModuleLoader &
+  Pick<ViteDevServer, 'moduleGraph' | 'watcher'>
+
+function invalidateModulesWithImporters(
+  viteServer: HmrViteServer,
+  modules: Iterable<ModuleNode>,
 ): void {
   const invalidated = new Set<string>()
 
@@ -477,19 +486,72 @@ function invalidateApiModules(
     }
   }
 
-  for (const mod of viteServer.moduleGraph.idToModuleMap.values()) {
-    if (mod.id?.startsWith(normalizedApiSrc)) {
-      invalidateWithImporters(mod)
-    }
+  for (const mod of modules) {
+    invalidateWithImporters(mod)
   }
 }
 
-export function setupHmrHandlers(viteServer: ViteDevServer): void {
+function invalidateApiModules(
+  viteServer: HmrViteServer,
+  normalizedApiSrc: string,
+): void {
+  const apiModules = [...viteServer.moduleGraph.idToModuleMap.values()].filter(
+    (mod) => mod.id?.startsWith(normalizedApiSrc),
+  )
+
+  invalidateModulesWithImporters(viteServer, apiModules)
+}
+
+/**
+ * Reloads the API functions when API source files or the Prisma client change.
+ *
+ * The promise resolves when the Prisma client directories have been looked up.
+ * The handlers work before that too.
+ */
+export async function setupHmrHandlers(
+  viteServer: HmrViteServer,
+): Promise<void> {
   const cedarPaths = getPaths()
   const normalizedApiSrc = normalizePath(cedarPaths.api.src)
   const normalizedApiBase = normalizePath(cedarPaths.api.base)
+  const prismaClientFiles = createPrismaClientFileMatcher()
+  let prismaClientReloadTimer: NodeJS.Timeout | undefined
+
+  const reloadPrismaClient = async () => {
+    console.log(ansis.dim('[change] Prisma client'))
+
+    const prismaClientModules: ModuleNode[] = []
+
+    for (const mod of viteServer.moduleGraph.idToModuleMap.values()) {
+      if (mod.file && (await prismaClientFiles.matches(mod.file))) {
+        prismaClientModules.push(mod)
+      }
+    }
+
+    invalidateModulesWithImporters(viteServer, prismaClientModules)
+    await loadApiFunctions(viteServer)
+  }
+
+  // Returns false for files that aren't part of the generated Prisma client
+  const handlePrismaClientFile = async (filePath: string) => {
+    if (!(await prismaClientFiles.matches(filePath))) {
+      return false
+    }
+
+    clearTimeout(prismaClientReloadTimer)
+    prismaClientReloadTimer = setTimeout(
+      reloadPrismaClient,
+      PRISMA_CLIENT_RELOAD_DELAY_MS,
+    )
+
+    return true
+  }
 
   viteServer.watcher.on('change', async (filePath) => {
+    if (await handlePrismaClientFile(filePath)) {
+      return
+    }
+
     const normalizedFilePath = normalizePath(filePath)
 
     if (!normalizedFilePath.startsWith(normalizedApiSrc)) {
@@ -505,27 +567,17 @@ export function setupHmrHandlers(viteServer: ViteDevServer): void {
       viteServer.moduleGraph.getModuleById(fileUrl)
 
     if (mod) {
-      const invalidated = new Set<string>()
-      const invalidateWithImporters = (m: typeof mod) => {
-        if (!m || invalidated.has(m.id ?? m.url)) {
-          return
-        }
-
-        invalidated.add(m.id ?? m.url)
-        viteServer.moduleGraph.invalidateModule(m)
-
-        for (const importer of m.importers) {
-          invalidateWithImporters(importer)
-        }
-      }
-
-      invalidateWithImporters(mod)
+      invalidateModulesWithImporters(viteServer, [mod])
     }
 
     await loadApiFunctions(viteServer)
   })
 
   viteServer.watcher.on('add', async (filePath) => {
+    if (await handlePrismaClientFile(filePath)) {
+      return
+    }
+
     const normalizedFilePath = normalizePath(filePath)
 
     if (!normalizedFilePath.startsWith(normalizedApiSrc)) {
@@ -543,6 +595,10 @@ export function setupHmrHandlers(viteServer: ViteDevServer): void {
   })
 
   viteServer.watcher.on('unlink', async (filePath) => {
+    if (await handlePrismaClientFile(filePath)) {
+      return
+    }
+
     const normalizedFilePath = normalizePath(filePath)
 
     if (!normalizedFilePath.startsWith(normalizedApiSrc)) {
@@ -558,6 +614,11 @@ export function setupHmrHandlers(viteServer: ViteDevServer): void {
     invalidateApiModules(viteServer, normalizedApiSrc)
     await loadApiFunctions(viteServer)
   })
+
+  // The lookup fails while the schema has a syntax error, and its result is
+  // kept. Doing it now, instead of on the first file event, keeps a half-typed
+  // schema change from being the one that's read.
+  await prismaClientFiles.load()
 }
 
 /**
@@ -704,7 +765,7 @@ export async function startApiDevMiddleware(): Promise<{
 
   console.log(ansis.dim.italic('Starting API dev server...'))
   await loadApiFunctions(viteServer)
-  setupHmrHandlers(viteServer)
+  void setupHmrHandlers(viteServer)
 
   const close = async () => {
     await viteServer.close()

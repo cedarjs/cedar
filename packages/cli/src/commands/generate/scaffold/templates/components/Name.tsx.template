@@ -59,7 +59,7 @@ const ${singularPascalName} = ({ ${singularCamelName} }: Props) => {
       </div>
       <nav className="rw-button-group">
         <Link
-          to={routes.${editRouteName}({ ${idName}: ${singularCamelName}.${idName} })}
+          to={routes.${editRouteName}({ ${idName}: ${idRouteArg} })}
           className="rw-button rw-button-blue"
         >
           Edit

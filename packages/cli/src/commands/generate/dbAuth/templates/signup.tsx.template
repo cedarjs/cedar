@@ -1,7 +1,8 @@
 <% const hasForm = passwords || webauthn || emailLinks %><% if (hasForm) { %>
 import { useEffect, useRef<% if (webauthn || emailLinks) { %>, useState<% } %> } from 'react'
 <% if (emailLinks) { %>
-import { sendEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'<% } %>
+import { sendEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'<% } %><% } %><% if (oauth) { %>
+import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'<% } %><% if (hasForm) { %>
 import {
   Form,
   Label,
@@ -14,9 +15,7 @@ import {
 import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { <% if (hasForm) { %>toast, <% } %>Toaster } from '@cedarjs/web/toast'
-<% if (oauth) { %>
-import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
-<% } %>
+
 import { useAuth } from 'src/auth'
 
 const SignupPage = () => {

@@ -579,7 +579,7 @@ export const addScaffoldImport = (): string => {
 
   appJsContents = appJsContents.replace(
     /import ['"]\.\/index\.css['"]/,
-    "import './index.css'\nimport './scaffold.css'\n",
+    "import './index.css'\nimport './scaffold.css'",
   )
   writeFile(appJsPath, appJsContents, { overwriteExisting: true })
 

@@ -29,6 +29,12 @@ Postgres or SQLite database, you can do the following:
    `render.yaml`'s rewrite rule with your api service's URL, then **commit and
    push** it.
 
+If your app uses dbAuth, the api service also needs `SESSION_SECRET` and
+`SITE_URL`. `SITE_URL` is
+[the address of your site](./introduction.md#the-address-of-your-site), so use
+the address of the web service or your own domain. There's a commented-out entry
+for it in `render.yaml`.
+
 For a more detailed walkthrough, see
 [Render's Deploying Redwood guide](https://render.com/docs/deploy-redwood). It
 predates the Cedar fork and uses `rw` naming throughout, but it's still the most

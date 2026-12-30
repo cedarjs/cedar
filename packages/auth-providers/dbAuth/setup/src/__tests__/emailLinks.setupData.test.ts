@@ -39,6 +39,22 @@ describe('generated auth function with email links', () => {
     ).toMatchSnapshot()
   })
 
+  it('gets the address of the site from getSiteUrl() everywhere', () => {
+    const content = render('functions/auth.ts.template', {
+      webAuthn: true,
+      oauth: true,
+    })
+
+    expect(content).toContain("import { getSiteUrl } from '@cedarjs/api'")
+    expect(content).toContain('`${getSiteUrl()}/reset-password?')
+    expect(content).toContain('`${getSiteUrl()}/email-link?')
+    expect(content).toContain('`${getSiteUrl()}/.api/functions`')
+    expect(content).toContain('domain: new URL(getSiteUrl()).hostname,')
+    expect(content).toContain('origin: getSiteUrl(),')
+    expect(content).not.toContain('server.com')
+    expect(content).not.toContain('localhost:8910')
+  })
+
   it('has no passkey in signup.handler(), because signup needs a link', () => {
     const content = render('functions/auth.ts.template', {
       webAuthn: true,

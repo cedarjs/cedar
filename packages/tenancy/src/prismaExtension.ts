@@ -101,14 +101,24 @@ interface ClientWithEngineConfig {
  * `prisma-client` embeds it verbatim on the client instance so the query
  * compiler can use it; it's copied there from `PrismaClientOptions` as
  * `client._engineConfig.inlineSchema`. Like `_runtimeDataModel`, this isn't
- * part of Prisma's public API, so a missing or non-string value is treated
- * as "unavailable" rather than an error — callers fall back to a heuristic
- * instead (see `isListRelationField`).
+ * part of Prisma's public API, so this returns `undefined` for a missing or
+ * non-string value, and callers decide what that means for them.
  */
 function getInlineSchemaText(client: unknown): string | undefined {
   const candidate = client as Partial<ClientWithEngineConfig>
   const inlineSchema = candidate._engineConfig?.inlineSchema
   return typeof inlineSchema === 'string' ? inlineSchema : undefined
+}
+
+/**
+ * Removes `//` and block comments from a schema, so that a model that's
+ * commented out isn't read as one. A string can contain `//`, as in a URL.
+ */
+function stripComments(schemaText: string): string {
+  return schemaText.replace(
+    /"(?:\\.|[^"\\\n])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+    (match) => (match.startsWith('"') ? match : ' '),
+  )
 }
 
 /**
@@ -118,8 +128,8 @@ function getInlineSchemaText(client: unknown): string | undefined {
  * depth from the opening one — rather than matching up to the first `}`,
  * which a quoted attribute value (`@default("{}")`) or a `//` comment can
  * contain before the model actually ends — so a `"` or `'` opens a string
- * that braces inside it don't affect, and a `//` outside a string comments
- * out the rest of the line. Identical in technique to `findModelBlock` in
+ * that braces inside it don't affect. `schemaText` can't have comments in it;
+ * see `stripComments`. Similar in technique to `findModelBlock` in
  * `packages/cli/src/commands/setup/tenancy/schemaPrisma.ts`, which solves
  * the same problem for schema-editing; not shared as an import, since that
  * is a CLI-only package and this runs at request time in an app.
@@ -158,11 +168,6 @@ function findModelBodyRange(
 
     if (char === '"' || char === "'") {
       quote = char
-    } else if (char === '/' && schemaText[index + 1] === '/') {
-      // A line comment outside a string: skip to (but not past) the
-      // newline, so a `}` in the comment text isn't counted.
-      const newlineIndex = schemaText.indexOf('\n', index)
-      index = newlineIndex === -1 ? schemaText.length : newlineIndex - 1
     } else if (char === '{') {
       depth++
     } else if (char === '}') {
@@ -196,9 +201,9 @@ interface ParsedModelFields {
  * Prisma's compact runtime data model doesn't carry (see
  * `isListRelationField`). Model bodies are located by `findModelBodyRange`,
  * which counts brace depth (rather than matching up to the first `}`) so a
- * brace inside a quoted attribute value or a `//` comment can't be mistaken
- * for the model's end. Beyond that, this is a line-oriented reading of the
- * schema, not a full parser: for each non-blank, non-comment, non-`@@`
+ * brace inside a quoted attribute value can't be mistaken for the model's
+ * end. Beyond that, this is a line-oriented reading of the schema, not a full
+ * parser: for each non-blank, non-comment, non-`@@`
  * attribute line inside a model block, only the first two whitespace-
  * separated tokens (field name, type) are read, so `@relation(...)`,
  * `@map(...)` and other attributes on the same line are ignored along with
@@ -208,8 +213,9 @@ interface ParsedModelFields {
  * package's public API.
  */
 export function parseListFieldsFromSchema(
-  schemaText: string,
+  schemaSource: string,
 ): Map<string, ParsedModelFields> {
+  const schemaText = stripComments(schemaSource)
   const fieldsByModel = new Map<string, ParsedModelFields>()
 
   let searchFrom = 0
@@ -222,11 +228,7 @@ export function parseListFieldsFromSchema(
     const listFields = new Set<string>()
 
     for (const rawLine of body.split('\n')) {
-      // Strip a trailing `//` comment, then trim. A `//` inside a quoted
-      // value is rare enough in a field's own type/name tokens (which come
-      // before it) that this line-level split, unlike the body-range scan
-      // above, doesn't need to be quote-aware.
-      const line = rawLine.split('//')[0].trim()
+      const line = rawLine.trim()
 
       if (!line || line.startsWith('@@')) {
         continue
@@ -264,6 +266,141 @@ function getListFieldsByModel(
   return schemaText === undefined
     ? undefined
     : parseListFieldsFromSchema(schemaText)
+}
+
+/**
+ * One `@relation(fields: [...], references: [...])`: the scalar fields on a
+ * model that hold the key of the `target` row its `relation` field points at.
+ */
+interface ForeignKey {
+  relation: string
+  isRequired: boolean
+  target: string
+  fields: string[]
+  references: string[]
+}
+
+const RELATION_PATTERN =
+  /^[ \t]*(\w+)[ \t]+(\w+)(\??)[ \t][^\n]*?@relation\(([^)]*)\)/gm
+
+function parseFieldList(relationArguments: string, name: string): string[] {
+  const list = new RegExp(`\\b${name}\\s*:\\s*\\[([^\\]]*)\\]`).exec(
+    relationArguments,
+  )
+  return list
+    ? list[1]
+        .split(',')
+        .map((field) => field.trim())
+        .filter(Boolean)
+    : []
+}
+
+/**
+ * Reads every model's foreign keys from the `.prisma` schema source. The
+ * runtime data model doesn't say which scalar fields are foreign keys, or to
+ * what.
+ *
+ * Exported only for `foreignKeys.test.ts`; not part of this package's public
+ * API.
+ */
+export function parseForeignKeysFromSchema(
+  schemaSource: string,
+): Map<string, ForeignKey[]> {
+  const schemaText = stripComments(schemaSource)
+  const foreignKeysByModel = new Map<string, ForeignKey[]>()
+
+  let block = findModelBodyRange(schemaText, 0)
+
+  while (block !== null) {
+    const body = schemaText.slice(block.bodyStart, block.bodyEnd)
+    const foreignKeys: ForeignKey[] = []
+
+    for (const match of body.matchAll(RELATION_PATTERN)) {
+      const [, relation, target, optional, relationArguments] = match
+      const fields = parseFieldList(relationArguments, 'fields')
+      const references = parseFieldList(relationArguments, 'references')
+
+      if (fields.length > 0 && fields.length === references.length) {
+        foreignKeys.push({
+          relation,
+          isRequired: optional === '',
+          target,
+          fields,
+          references,
+        })
+      }
+    }
+
+    foreignKeysByModel.set(block.modelName, foreignKeys)
+    block = findModelBodyRange(schemaText, block.bodyEnd + 1)
+  }
+
+  return foreignKeysByModel
+}
+
+/**
+ * Every model's foreign keys. Throws when the schema source isn't available,
+ * or when a relation's foreign key can't be found in it: that key would
+ * otherwise be written without checking which tenant the row it points at
+ * belongs to.
+ */
+function getForeignKeysByModel(
+  client: unknown,
+  runtimeDataModel: RuntimeDataModel,
+  listFieldsByModel: Map<string, ParsedModelFields> | undefined,
+): Map<string, ForeignKey[]> {
+  const schemaText = getInlineSchemaText(client)
+
+  if (schemaText === undefined || listFieldsByModel === undefined) {
+    throw new Error(
+      '@cedarjs/tenancy could not find the Prisma schema on this Prisma ' +
+        'Client. createTenancyExtension() reads it to find foreign keys; ' +
+        'check that the installed `@prisma/client` version is supported.',
+    )
+  }
+
+  const foreignKeysByModel = parseForeignKeysFromSchema(schemaText)
+  const relationsWithForeignKey = new Set<string | undefined>()
+
+  for (const [model, foreignKeys] of foreignKeysByModel) {
+    for (const { relation } of foreignKeys) {
+      const field = findField(runtimeDataModel, model, relation)
+      relationsWithForeignKey.add(field?.relationName)
+    }
+  }
+
+  for (const [model, { fields }] of Object.entries(runtimeDataModel.models)) {
+    const parsedModel = listFieldsByModel.get(model)
+
+    // A view can't be written to, so its foreign keys don't matter
+    if (
+      !parsedModel &&
+      !new RegExp(`\\bview\\s+${model}\\b`).test(stripComments(schemaText))
+    ) {
+      throw new Error(
+        `@cedarjs/tenancy could not find the model "${model}" in the Prisma ` +
+          'schema.',
+      )
+    }
+
+    for (const field of fields) {
+      // A many-to-many relation has a list on both sides and no foreign key
+      const needsForeignKey =
+        isRelationField(field) &&
+        parsedModel?.knownFields.has(field.name) &&
+        !parsedModel.listFields.has(field.name) &&
+        foreignKeysByModel.has(field.type)
+
+      if (needsForeignKey && !relationsWithForeignKey.has(field.relationName)) {
+        throw new Error(
+          `@cedarjs/tenancy could not find the foreign key of ` +
+            `"${model}.${field.name}" in the Prisma schema.`,
+        )
+      }
+    }
+  }
+
+  return foreignKeysByModel
 }
 
 function pascalToCamel(name: string): string {
@@ -338,7 +475,23 @@ interface RewriteContext {
   tenantModels: Set<string>
   runtimeDataModel: RuntimeDataModel
   listFieldsByModel: Map<string, ParsedModelFields> | undefined
+  foreignKeysByModel: Map<string, ForeignKey[]>
   getTenantId: () => string | undefined
+  /**
+   * The foreign keys that the operation sets, collected while its arguments
+   * are rewritten and checked by `verifyRowReferences` before it runs.
+   */
+  rowReferences: RowReference[]
+}
+
+/**
+ * A foreign key that an operation sets to point at a row of a tenant-owned
+ * model. `key` holds the values, by the target model's field names.
+ */
+interface RowReference {
+  model: string
+  foreignKey: ForeignKey
+  key: UnknownRecord
 }
 
 /**
@@ -483,6 +636,324 @@ function isListRelationField(
 }
 
 /**
+ * The foreign keys that can change which tenant a row of `model` belongs to:
+ * the one to the tenant model, and compound ones that include `tenantField`.
+ * Foreign keys to tenant-owned models can't, because the rows they're connected
+ * to are always in the current tenant.
+ */
+function findTenantForeignKeys(
+  ctx: RewriteContext,
+  model: string,
+): ForeignKey[] {
+  const foreignKeys = ctx.foreignKeysByModel.get(model) ?? []
+  return foreignKeys.filter(
+    ({ fields, target }) =>
+      fields.includes(ctx.tenantField) && !ctx.tenantModels.has(target),
+  )
+}
+
+/**
+ * Whether a create leaves `foreignKey` null by not setting one of its fields.
+ * A field that's also in another foreign key doesn't count, because a nested
+ * create can get it from the parent row.
+ */
+function isLeftNull(
+  ctx: RewriteContext,
+  model: string,
+  foreignKey: ForeignKey,
+  data: UnknownRecord,
+): boolean {
+  const otherFields = (ctx.foreignKeysByModel.get(model) ?? [])
+    .filter((other) => other !== foreignKey)
+    .flatMap(({ fields }) => fields)
+
+  return (
+    !foreignKey.isRequired &&
+    foreignKey.fields.some(
+      (field) => data[field] === undefined && !otherFields.includes(field),
+    )
+  )
+}
+
+const NUMBER_OPERATIONS = ['increment', 'decrement', 'multiply', 'divide']
+
+/**
+ * Collects the foreign keys in a create row or `update` data that point at
+ * tenant-owned rows. The database only checks that such a row exists, not
+ * which tenant it belongs to.
+ */
+function collectRowReferences(
+  ctx: RewriteContext,
+  model: string,
+  data: UnknownRecord,
+  { isCreate }: { isCreate: boolean },
+): void {
+  for (const foreignKey of ctx.foreignKeysByModel.get(model) ?? []) {
+    if (!ctx.tenantModels.has(foreignKey.target)) {
+      continue
+    }
+
+    const key: UnknownRecord = {}
+
+    foreignKey.fields.forEach((field, index) => {
+      const reference = foreignKey.references[index]
+
+      // The row's own tenant, which is always the current one, and which the
+      // lookup filters on. A row that isn't tenant-owned can have any tenant
+      // here.
+      if (
+        ctx.tenantModels.has(model) &&
+        field === ctx.tenantField &&
+        reference === ctx.tenantField
+      ) {
+        return
+      }
+
+      const raw = data[field]
+      if (
+        isPlainObject(raw) &&
+        NUMBER_OPERATIONS.some((operation) => operation in raw)
+      ) {
+        throw new TenantScopeError(
+          `Cannot calculate "${model}.${field}", because it points at a ` +
+            `"${foreignKey.target}" that has to be in the current ` +
+            'organization. Set it to an id instead.',
+        )
+      }
+      // `Object.hasOwn`, because the bytes of a `Bytes` key have a `set` method
+      key[reference] =
+        isPlainObject(raw) && Object.hasOwn(raw, 'set') ? raw.set : raw
+    })
+
+    const values = Object.values(key)
+
+    // A foreign key with a null in it doesn't point at a row
+    if (values.includes(null) || values.every((value) => value === undefined)) {
+      continue
+    }
+
+    if (values.includes(undefined)) {
+      if (isCreate && isLeftNull(ctx, model, foreignKey, data)) {
+        continue
+      }
+      throw new TenantScopeError(
+        `Set all of ${foreignKey.fields.join(', ')} on "${model}" together. ` +
+          `They point at a "${foreignKey.target}" that has to be in the ` +
+          'current organization.',
+      )
+    }
+
+    ctx.rowReferences.push({ model, foreignKey, key })
+  }
+}
+
+/**
+ * Refuses an update that gives a row to another tenant through a relation,
+ * which sets `tenantField` just like the scalar does. For a compound foreign
+ * key, `connect` gets the tenant added, so it only finds rows in that tenant.
+ */
+function scopeTenantRelations(
+  ctx: RewriteContext,
+  model: string,
+  data: UnknownRecord,
+): void {
+  for (const { relation, fields, references } of findTenantForeignKeys(
+    ctx,
+    model,
+  )) {
+    const operations = data[relation]
+    if (!isPlainObject(operations)) {
+      continue
+    }
+
+    const reference = references[fields.indexOf(ctx.tenantField)]
+    const tenantId = requireTenantId(ctx, model)
+    const { connectOrCreate, create, disconnect, upsert } = operations
+    let { connect } = operations
+
+    if (
+      fields.length > 1 &&
+      isPlainObject(connect) &&
+      connect[reference] === undefined
+    ) {
+      connect = { ...connect, [reference]: tenantId }
+      data[relation] = { ...operations, connect }
+    }
+
+    const connectsToCurrentTenant =
+      !connect || (isPlainObject(connect) && connect[reference] === tenantId)
+
+    if (
+      connectOrCreate ||
+      create ||
+      disconnect ||
+      upsert ||
+      !connectsToCurrentTenant
+    ) {
+      throw new TenantScopeError(
+        `Cannot change the organization of a "${model}" through ` +
+          `"${relation}". It can only be connected to a row whose ` +
+          `\`${reference}\` is the current organization's.`,
+      )
+    }
+  }
+}
+
+/**
+ * The same as `scopeTenantRelations`, but from the other side of the relation:
+ * connecting a row there sets the row's `tenantField`, whichever tenant is the
+ * current one.
+ */
+function validateTenantBackRelation(
+  ctx: RewriteContext,
+  field: RuntimeField,
+  operations: UnknownRecord,
+): void {
+  const setsTenant = findTenantForeignKeys(ctx, field.type).some(
+    ({ relation }) =>
+      findField(ctx.runtimeDataModel, field.type, relation)?.relationName ===
+      field.relationName,
+  )
+  const { connect, connectOrCreate, disconnect, set } = operations
+
+  if (setsTenant && (connect || connectOrCreate || disconnect || set)) {
+    throw new TenantScopeError(
+      `Cannot connect or disconnect a "${field.type}" through ` +
+        `"${field.name}", because that can change which organization it ` +
+        `belongs to. Update the "${field.type}" instead, or use ` +
+        '`db.$withoutTenant()` to move rows between organizations on purpose.',
+    )
+  }
+}
+
+/** How many rows one lookup asks for, to stay below databases' limits. */
+const LOOKUP_SIZE = 500
+
+interface LookupClient {
+  [accessor: string]: {
+    count: (args: { where: UnknownRecord }) => Promise<number>
+  }
+}
+
+interface TransactionParams {
+  kind: 'itx' | 'batch'
+}
+
+/**
+ * The client to look rows up on: one on the operation's own interactive
+ * transaction when it runs in one, so rows that were made earlier in the
+ * transaction are found. A query extension isn't given that client, and
+ * `_createItxClient` isn't part of Prisma's public API, so it's checked at
+ * runtime, like `_runtimeDataModel`.
+ */
+function getLookupClient(
+  client: unknown,
+  transaction: TransactionParams | undefined,
+): LookupClient {
+  if (transaction?.kind !== 'itx') {
+    // Prisma's own type for the client an extension gets has no models
+    return client as LookupClient
+  }
+
+  const { _createItxClient: createItxClient } = client as {
+    _createItxClient?: unknown
+  }
+
+  if (typeof createItxClient !== 'function') {
+    throw new Error(
+      '@cedarjs/tenancy could not find `_createItxClient` on this Prisma ' +
+        'Client. It is needed to check foreign keys inside a transaction; ' +
+        'check that the installed `@prisma/client` version is supported.',
+    )
+  }
+
+  return createItxClient.call(client, transaction)
+}
+
+/** A text that's different for every value a foreign key can have. */
+function toLookupText(value: unknown): string {
+  // `String()` drops the milliseconds of a `Date`
+  if (value instanceof Date) {
+    return value.toISOString()
+  }
+  // ... and reads a `Buffer` as UTF-8, where different bytes can look the same
+  if (value instanceof Uint8Array) {
+    return Buffer.from(value).toString('hex')
+  }
+  return String(value)
+}
+
+/**
+ * Checks that every row the operation points a foreign key at belongs to the
+ * current tenant. A row can't move to another tenant, so the answer still
+ * holds when the operation itself runs.
+ */
+async function verifyRowReferences(
+  ctx: RewriteContext,
+  client: unknown,
+  transaction: TransactionParams | undefined,
+): Promise<void> {
+  if (ctx.rowReferences.length === 0) {
+    return
+  }
+
+  const lookupClient = getLookupClient(client, transaction)
+  const byForeignKey = new Map<ForeignKey, RowReference[]>()
+
+  for (const reference of ctx.rowReferences) {
+    const group = byForeignKey.get(reference.foreignKey)
+    if (group) {
+      group.push(reference)
+    } else {
+      byForeignKey.set(reference.foreignKey, [reference])
+    }
+  }
+
+  for (const [foreignKey, references] of byForeignKey) {
+    const { model } = references[0]
+    const { target } = foreignKey
+    const tenant = { [ctx.tenantField]: requireTenantId(ctx, target) }
+    const keys = [
+      ...new Map(
+        references.map(({ key }) => [
+          JSON.stringify(Object.values(key).map(toLookupText)),
+          key,
+        ]),
+      ).values(),
+    ]
+
+    for (let start = 0; start < keys.length; start += LOOKUP_SIZE) {
+      const chunk = keys.slice(start, start + LOOKUP_SIZE)
+      const [field, ...otherFields] = Object.keys(chunk[0])
+      const rows =
+        otherFields.length === 0
+          ? { [field]: { in: chunk.map((key) => key[field]) } }
+          : { OR: chunk }
+      const found = await lookupClient[pascalToCamel(target)].count({
+        where: { AND: [rows, tenant] },
+      })
+
+      if (found !== chunk.length) {
+        const fields = foreignKey.fields
+          .filter((field) => field !== ctx.tenantField)
+          .map((field) => `"${model}.${field}"`)
+          .join(', ')
+        throw new TenantScopeError(
+          `${fields} has to point at a "${target}" in the current ` +
+            'organization, and there is no such row. Use ' +
+            '`db.$withoutTenant()` to connect rows in different ' +
+            'organizations on purpose.' +
+            (transaction?.kind === 'batch'
+              ? ' A row that is created in the same `$transaction([...])` ' +
+                "isn't found either; use `$transaction(async (tx) => ...)`."
+              : ''),
+        )
+      }
+    }
+  }
+}
+
+/**
  * Applies `fn` to `value`, whether it's a single item, an array of items, or
  * absent. Every nested-write and nested-filter argument Prisma accepts is
  * either one of these shapes (`connect: { id }` vs `connect: [{ id }, ...]`)
@@ -582,6 +1053,8 @@ function injectCreateRowSingle(
     next[ctx.tenantField] = tenantId
   }
 
+  collectRowReferences(ctx, model, next, { isCreate: true })
+
   if (!options.shallow) {
     for (const [key, value] of Object.entries(next)) {
       const field = findField(ctx.runtimeDataModel, model, key)
@@ -625,6 +1098,12 @@ function validateAndRecurseUpdateData(
     }
   }
 
+  if (ctx.tenantModels.has(model)) {
+    scopeTenantRelations(ctx, model, next)
+  }
+
+  collectRowReferences(ctx, model, next, { isCreate: false })
+
   for (const [key, value] of Object.entries(next)) {
     const field = findField(ctx.runtimeDataModel, model, key)
     if (isRelationField(field) && isPlainObject(value)) {
@@ -643,12 +1122,19 @@ function processUpdateEntry(
   if (!isPlainObject(entry)) {
     return entry
   }
-  // The to-many nested shape is `{ where, data }`; the to-one shape is the
-  // `data` object directly, with no `where` (there's only one related row).
-  if ('where' in entry && 'data' in entry) {
+  // The to-many nested shape is `{ where, data }`. The to-one shape is either
+  // that, with an optional `where`, or the `data` object directly. Any other
+  // key means it's the latter, for a model with a field that's called `data`.
+  const isEnvelope =
+    'data' in entry &&
+    Object.keys(entry).every((key) => key === 'where' || key === 'data')
+
+  if (isEnvelope) {
     return {
       ...entry,
-      where: injectWhereRow(ctx, model, entry.where),
+      ...('where' in entry && {
+        where: injectWhereRow(ctx, model, entry.where),
+      }),
       data: validateAndRecurseUpdateData(ctx, model, entry.data),
     }
   }
@@ -704,6 +1190,10 @@ function processRelationOperations(
 ): UnknownRecord {
   const targetModel = field.type
   const next: UnknownRecord = { ...opsValue }
+
+  if (ctx.tenantModels.has(targetModel)) {
+    validateTenantBackRelation(ctx, field, next)
+  }
 
   if ('create' in next) {
     next.create = injectCreateRow(ctx, targetModel, next.create)
@@ -1138,6 +1628,11 @@ export function createTenancyExtension<TClient>(
     // Built once per client and reused by every scoped client `$forOrg`
     // hands back; see `isListRelationField`.
     const listFieldsByModel = getListFieldsByModel(client)
+    const foreignKeysByModel = getForeignKeysByModel(
+      client,
+      runtimeDataModel,
+      listFieldsByModel,
+    )
 
     // `$forOrg` and `$withoutTenant` are typed by overload signatures rather
     // than their implementations: TypeScript infers `T` from the client a
@@ -1181,11 +1676,12 @@ export function createTenancyExtension<TClient>(
     }
 
     function buildScopedClient(tenantIdSource: () => string | undefined) {
-      const ctx: RewriteContext = {
+      const config = {
         tenantField,
         tenantModels,
         runtimeDataModel,
         listFieldsByModel,
+        foreignKeysByModel,
         getTenantId: tenantIdSource,
       }
 
@@ -1198,12 +1694,26 @@ export function createTenancyExtension<TClient>(
             // extension's whole job is to handle them generically via the
             // runtime data model, so they're read as `unknown` and rebuilt
             // as plain objects rather than cast to a specific args type.
-            async $allOperations({ model, operation, args, query }: any) {
+            // `__internalParams` is how Prisma tells a query extension which
+            // transaction the operation runs in.
+            async $allOperations({
+              model,
+              operation,
+              args,
+              query,
+              __internalParams,
+            }: any) {
+              const ctx: RewriteContext = { ...config, rowReferences: [] }
               const rewritten = rewriteOperationArgs(
                 ctx,
                 model,
                 operation,
                 args,
+              )
+              await verifyRowReferences(
+                ctx,
+                client,
+                __internalParams?.transaction,
               )
               return query(rewritten)
             },

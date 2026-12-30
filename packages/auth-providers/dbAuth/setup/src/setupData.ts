@@ -135,6 +135,13 @@ export const noteGenerate = [
   '  yarn cedar generate dbAuth',
 ]
 
+export const noteSiteUrl = [
+  '',
+  'Links to reset a password, passkeys and OAuth need the address of your site.',
+  'Netlify and Vercel provide it. On other hosts, set the SITE_URL environment',
+  'variable when you deploy, for example SITE_URL=https://example.com',
+]
+
 export const notePrivateSet = [
   '',
   'Ready to protect a route? Wrap it in `<PrivateSet>` in Routes.tsx:',

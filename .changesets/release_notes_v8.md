@@ -1546,3 +1546,58 @@ warning with the names of the models that every logged-in user can read, and of 
 that don't get any queries. See the
 [gqlorm docs](https://cedarjs.com/docs/graphql/gqlorm#auth-and-multi-tenancy) for all
 the details.
+
+## `<FormError>` is announced by screen readers
+
+`<FormError>` has `role="alert"`, so that screen readers can announce a failed save.
+Pass your own `role` to change it, or `role={undefined}` to leave it out.
+
+It also has a `title` prop for replacing the heading, for example with a translated
+one:
+
+```tsx
+<FormError error={error} title="Kunde inte spara" />
+```
+
+### Upgrading
+
+Update snapshot tests that include `<FormError>`.
+
+## `<FormError>` shows the message of a `UserInputError`
+
+When a service throws a `UserInputError`, `<FormError>` uses its message as the
+heading:
+
+```ts
+throw new UserInputError('Email is already taken')
+```
+
+Errors from service validations, like
+`validate(input.email, 'Email', { presence: true })`, get the heading "Errors
+prevented this form from being saved", with the message in the list below it.
+
+### Upgrading
+
+Check that the messages you pass to `UserInputError` are written for your users.
+
+## `BigInt` is `number | string` on the web side
+
+The GraphQL server sends `BigInt` values that are too large for a JavaScript number
+as strings. The generated types for the web side say so: `BigInt` is typed as
+`number | string`, both for the data you get and for the variables you send.
+
+Nothing changes at runtime.
+
+### Upgrading
+
+This only affects apps with `BigInt` in their GraphQL schema. Showing a `BigInt` value
+works as it is, and so does sending a number. Where TypeScript reports an error,
+convert the value first:
+
+```ts
+// Exact for all values
+const total = BigInt(file.size) + BigInt(otherFile.size)
+
+// Fine when you know that the value is a safe integer
+const kilobytes = Number(file.size) / 1024
+```

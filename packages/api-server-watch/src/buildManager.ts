@@ -27,16 +27,15 @@ class BuildManager {
     this.debouncedBuild = debounce(
       async (options: BuildAndRestartOptions) => {
         // Use flags with higher precedence to determine if we should rebuild or clean
-        try {
-          await this.buildFn({
-            ...options,
-            rebuild: this.shouldRebuild,
-            clean: this.shouldClean,
-          })
-        } finally {
-          this.shouldRebuild = true
-          this.shouldClean = false
-        }
+        const rebuild = this.shouldRebuild
+        const clean = this.shouldClean
+
+        // Reset before building, because calls to `run()` during this build set
+        // the flags for the next one
+        this.shouldRebuild = true
+        this.shouldClean = false
+
+        await this.buildFn({ ...options, rebuild, clean })
       },
       // We want to delay execution when multiple files are modified on the
       // filesystem. This usually happens when running Cedar generator commands.

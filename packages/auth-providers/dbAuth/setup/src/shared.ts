@@ -17,13 +17,28 @@ export const functionsPath = getPaths().api.functions.replace(
   '',
 )
 
-export const getModelNames = async () => {
+const getModels = async () => {
   const { getDMMF } = prismaInternals
   const result = await getPrismaSchemas()
   const datamodel = result.schemas
   const schema = await getDMMF({ datamodel })
 
-  return schema.datamodel.models.map((model) => model.name)
+  return schema.datamodel.models
+}
+
+export const getModelNames = async () => {
+  return (await getModels()).map((model) => model.name)
+}
+
+/**
+ * The type that the ids of the app's users have in TypeScript. They are strings,
+ * unless the app already has a `User` model with integer ids
+ */
+export const getUserIdType = async () => {
+  const userModel = (await getModels()).find((model) => model.name === 'User')
+  const idField = userModel?.fields.find((field) => field.isId)
+
+  return idField?.type === 'Int' ? 'number' : 'string'
 }
 
 export const hasModel = async (name: string) => {
@@ -83,10 +98,7 @@ export function hasAuthPages() {
   })
 }
 
-export function generateAuthPagesTask(
-  generatingUserModel: boolean,
-  emailLinks: boolean,
-) {
+export function generateAuthPagesTask(generatingUserModel: boolean) {
   return {
     title: 'Adding dbAuth pages...',
     task: async () => {
@@ -94,13 +106,9 @@ export function generateAuthPagesTask(
 
       const args = ['g', 'dbAuth']
 
+      // Users log in with the `email` field of the generated `User` model
       if (generatingUserModel) {
-        args.push(
-          '--username-label',
-          emailLinks ? 'email' : 'username',
-          '--password-label',
-          'password',
-        )
+        args.push('--username-label', 'email', '--password-label', 'password')
       }
 
       await runBin('cedar', args, {

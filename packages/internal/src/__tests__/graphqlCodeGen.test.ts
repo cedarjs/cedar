@@ -425,7 +425,9 @@ describe('merging user provided codegen config', () => {
         'Byte: { input: Uint8Array<ArrayBuffer>; output: Uint8Array; }',
       )
     } else {
-      expect(gqlTypes).toContain('BigInt: { input: number; output: number; }')
+      expect(gqlTypes).toContain(
+        'BigInt: { input: number | string; output: number | string; }',
+      )
       expect(gqlTypes).toContain(
         'JSON: { input: Prisma.JsonValue; output: Prisma.JsonValue; }',
       )

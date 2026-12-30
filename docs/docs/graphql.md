@@ -1065,7 +1065,7 @@ const Fruit = ({ id }: { id: FragmentIdentifier }) => {
 
 ### resetStore
 
-Reset the cache entirely, such as when a user logs out.
+Empty the cache and fetch all active queries again. Cedar already does this [when the user changes](./graphql/caching.md#when-the-user-changes), such as when they log out.
 
 ```ts
 import { useCache } from '@cedarjs/web/apollo'

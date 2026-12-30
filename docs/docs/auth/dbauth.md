@@ -343,6 +343,8 @@ This handler is invoked if a user is found with the username/email that they sub
 https://example.com/reset-password?resetToken=${resetToken}
 ```
 
+The generated handler uses [`getSiteUrl()`](#the-address-of-your-site) for the first part of the link.
+
 If you changed the path to the Reset Password page in your routes you'll need to change it here.
 
 > Make sure to use the token from the second argument. The user table only has a hash of it, and `user` only has the fields listed in [`allowedUserFields`](#alloweduserfields).
@@ -684,6 +686,18 @@ See the [passkeys configuration](#function-config) section below.
 
 ## Environment Variables
 
+### The Address of Your Site
+
+Links to reset a password or to log in, passkeys and [OAuth](#oauth) need to know the address of your site. The generated function gets it from `getSiteUrl()`:
+
+- In development it's `http://localhost:8910`, or the port that `yarn cedar dev` uses for the web side
+- Netlify and Vercel provide it
+- On all other hosts, set the `SITE_URL` environment variable to it, for example `SITE_URL=https://example.com`
+
+If the address is missing in production, the function throws an error that says so. See [The Address of Your Site](../deploy/introduction.md#the-address-of-your-site) for the details, and for what happens in preview deployments.
+
+If your `auth` function has the address written in several places, you can replace them with `getSiteUrl()` from `@cedarjs/api`.
+
 ### Cookie Domain
 
 By default, the session cookie will not have the `Domain` property set, which a browser will default to be the [current domain only](https://developer.mozilla.org/en-US/docs/Web/HTTP/Cookies#define_where_cookies_are_sent). If your site is spread across multiple domains (for example, your site is at `example.com` but your api-side is deployed to `api.example.com`) you'll need to explicitly set a Domain so that the cookie is accessible to both.
@@ -942,13 +956,12 @@ model EmailLink {
 Then turn on email links in your `auth` function:
 
 ```ts title="api/src/functions/auth.ts"
+import { getSiteUrl } from '@cedarjs/api'
+
 const emailLinkOptions: DbAuthHandlerOptions['emailLink'] = {
   handler: async ({ email, token }) => {
     if (token) {
-      await sendLoginEmail(
-        email,
-        `https://example.com/email-link?token=${token}`
-      )
+      await sendLoginEmail(email, `${getSiteUrl()}/email-link?token=${token}`)
     } else {
       await sendNoAccountEmail(email)
     }
@@ -1345,7 +1358,8 @@ Next we need to let dbAuth know about the new field and model names, as well as 
 
 ```javascript title="api/src/functions/auth.js"
 import { db } from 'src/lib/db'
-import { DbAuthHandler } from '@cedarjs/api'
+import { getSiteUrl } from '@cedarjs/api'
+import { DbAuthHandler } from '@cedarjs/auth-dbauth-api'
 
 export const handler = async (event, context) => {
   // assorted handler config here...
@@ -1387,12 +1401,8 @@ export const handler = async (event, context) => {
     passkeys: {
       enabled: true,
       name: 'Passkey Test',
-      domain:
-        process.env.NODE_ENV === 'development' ? 'localhost' : 'server.com',
-      origin:
-        process.env.NODE_ENV === 'development'
-          ? 'http://localhost:8910'
-          : 'https://server.com',
+      domain: new URL(getSiteUrl()).hostname,
+      origin: getSiteUrl(),
       type: 'platform',
       timeout: 60000,
       credentialFields: {
@@ -1418,8 +1428,8 @@ export const handler = async (event, context) => {
 - `authFields.userHandle` specifies the name of an optional field in the user model that holds what a user's passkeys identify them with. It's only saved for users who [sign up with a passkey](#signing-up-with-a-passkey), which isn't possible without this field. Other users' passkeys identify them with their id.
 - `passkeys.enabled` is a boolean, denoting whether the server should respond to passkey requests. If you decide to stop using passkeys, you'll want to turn it off here as well as remove passkeys from your LoginPage and SignupPage.
 - `passkeys.name` is the name of the app that will show in some browser's prompts to use the device
-- `passkeys.domain` is the name of domain making the request. This is just the domain part of the URL, ex: `app.server.com`, or in development mode `localhost`
-- `passkeys.origin` is the domain _including_ the protocol and port that the request is coming from, ex: [https://app.server.com](https://app.server.com) In development mode, this would be `http://localhost:8910`
+- `passkeys.domain` is the domain that passkeys are created for, without protocol and port, like `app.example.com`, or `localhost` in development. Passkeys stop working if you change it. With the parent domain, like `example.com`, they work on all of its subdomains, but `origin` still has to be the exact address of your site
+- `passkeys.origin` is the address of your site, _including_ the protocol and port, like `https://app.example.com`, or `http://localhost:8910` in development. Both options use [`getSiteUrl()`](#the-address-of-your-site) in the generated function
 - `passkeys.type`: the type of device that's allowed to be used (see [next section below](#passkey-type-option))
 - `passkeys.timeout`: how long to wait for a device to be used in milliseconds (defaults to 60 seconds). It's also how long the server accepts a [login](#signing-in-with-a-passkey) after it has started. Logins that use the browser's [autofill](#passkeys-in-the-browsers-autofill) get at least 10 minutes
 - `passkeys.allowedCredentialFields`: an optional list of extra fields in your credential model that users get when they [list their passkeys](#managing-passkeys)

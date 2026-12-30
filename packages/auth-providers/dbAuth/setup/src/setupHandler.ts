@@ -29,12 +29,14 @@ import {
   noteGenerate,
   notesCreatedUserModel,
   notePrivateSet,
+  noteSiteUrl,
   extraTask,
   createUserModelTask,
 } from './setupData.js'
 import {
   generateAuthPagesTask,
   getModelNames,
+  getUserIdType,
   hasAuthPages,
   hasModel,
 } from './shared.js'
@@ -116,6 +118,7 @@ export async function handler({
     }
   }
 
+  oneMoreThing.push(...noteSiteUrl)
   oneMoreThing.push(...notePrivateSet)
 
   let createDbUserModelTask: typeof createUserModelTask | undefined = undefined
@@ -142,6 +145,7 @@ export async function handler({
     webAuthn,
     oauth: includeOAuth,
     emailLinks,
+    userIdType: await getUserIdType(),
     webPackages: [
       `@cedarjs/auth-dbauth-web@${version}`,
       ...(webAuthn ? webAuthnWebPackages : []),
@@ -164,7 +168,7 @@ export async function handler({
         ? configureOAuthProvidersTask(oauthProviders, oneMoreThing)
         : undefined,
       generateDbAuthPages
-        ? generateAuthPagesTask(createDbUserModel, emailLinks)
+        ? generateAuthPagesTask(createDbUserModel)
         : undefined,
     ],
     notes: oneMoreThing,
