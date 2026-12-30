@@ -3,7 +3,12 @@ import type { TestProject, TestSpecification } from 'vitest/node'
 
 import setup from '../vitest-api.global-setup.js'
 
-const { loadProjectEnvFiles, prepareTestDatabase } = vi.hoisted(() => ({
+const {
+  checkUnpreparedTestDatabase,
+  loadProjectEnvFiles,
+  prepareTestDatabase,
+} = vi.hoisted(() => ({
+  checkUnpreparedTestDatabase: vi.fn(),
   loadProjectEnvFiles: vi.fn(),
   prepareTestDatabase: vi.fn(),
 }))
@@ -13,6 +18,7 @@ vi.mock('../loadProjectEnvFiles.js', () => ({
 }))
 
 vi.mock('../resetTestDatabase.js', () => ({
+  checkUnpreparedTestDatabase,
   prepareTestDatabase,
 }))
 
@@ -50,6 +56,7 @@ function createProject(testEnv: Record<string, string> = {}) {
 }
 
 beforeEach(() => {
+  checkUnpreparedTestDatabase.mockReset()
   prepareTestDatabase.mockReset()
   loadProjectEnvFiles.mockReset()
 
@@ -129,6 +136,22 @@ describe('api global setup', () => {
 
     expect(prepareTestDatabase).not.toHaveBeenCalled()
     expect(listeners).toHaveLength(0)
+  })
+
+  it('checks that the test database can be used when CEDAR_SKIP_DB_PUSH is set', async () => {
+    checkUnpreparedTestDatabase.mockRejectedValue(new Error("Can't use it"))
+    const { project } = createProject({
+      CEDAR_SKIP_DB_PUSH: '1',
+      DATABASE_URL: 'postgres://localhost/from_test_env',
+    })
+
+    await expect(setup(project)).rejects.toThrow("Can't use it")
+
+    expect(checkUnpreparedTestDatabase).toHaveBeenCalledWith(
+      expect.objectContaining({
+        DATABASE_URL: 'postgres://localhost/from_test_env',
+      }),
+    )
   })
 
   it('fails the run when preparing the test database fails', async () => {

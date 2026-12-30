@@ -17,6 +17,9 @@ const CedarApiVitestEnvironment: Environment = {
   async setup() {
     loadProjectEnvFiles()
 
+    // A worker can run several test files, and the name of the test database can
+    // come from the app's own DATABASE_URL, which is replaced below
+    process.env.CEDAR_APP_DATABASE_URL ??= process.env.DATABASE_URL ?? ''
     process.env.DATABASE_URL = resolveTestDatabaseUrl().url
 
     return {

@@ -1,3 +1,5 @@
+import path from 'node:path'
+
 import { vi, describe, it, expect, beforeEach } from 'vitest'
 
 const { getPrismaDatasourceProvider } = vi.hoisted(() => ({
@@ -137,6 +139,16 @@ describe('checkTestDatabaseIdentity', () => {
     ).not.toThrow()
   })
 
+  it('compares the whole name of a database with an encoded slash in it', () => {
+    expect(() =>
+      checkTestDatabaseIdentity(
+        'postgres://host:5432/team%2Fapp_test',
+        'postgres://host:5432/team%2Fapp',
+        false,
+      ),
+    ).not.toThrow()
+  })
+
   it('throws when the test URL is byte-identical to DATABASE_URL', () => {
     expect(() =>
       checkTestDatabaseIdentity(
@@ -263,5 +275,74 @@ describe('resolveTestDatabaseUrl', () => {
     'file:./test.db',
   ])('leaves %s unchanged', (url) => {
     expect(resolve(url)).toBe(url)
+  })
+
+  it.each([
+    ['postgresql://me@localhost:5432/blog', '/blog_test'],
+    ['postgres://me:p%40ss@127.0.0.1/blog', '/blog_test'],
+    ['postgresql://me@[::1]:5433/blog', '/blog_test'],
+    ['postgresql://me@LOCALHOST/blog?schema=app', '/blog_test?schema=app'],
+    // 58 characters, so 63 with `_test`
+    [`postgresql://localhost/${'a'.repeat(58)}`, `/${'a'.repeat(58)}_test`],
+  ])('picks a test database next to %s', (appUrl, expectedPath) => {
+    const { url, usedFallback, isAutomatic } = resolveTestDatabaseUrl({
+      DATABASE_URL: appUrl,
+    })
+
+    expect(url).toBe(appUrl.slice(0, appUrl.lastIndexOf('/')) + expectedPath)
+    expect({ usedFallback, isAutomatic }).toEqual({
+      usedFallback: false,
+      isAutomatic: true,
+    })
+  })
+
+  it.each([
+    'postgresql://me@db.example.com/blog',
+    'postgresql://me@localhost.example.com/blog',
+    'postgresql://me@localhost@db.example.com/blog',
+    'postgresql://localhost/blog?host=db.example.com',
+    'postgresql://localhost/blog?hostaddr=203.0.113.1',
+    'postgresql://localhost:5432,db.example.com:5432/blog',
+    'postgresql://localhost',
+    'postgresql://localhost/',
+    // Postgres would cut off the end of `_test`
+    `postgresql://localhost/${'a'.repeat(59)}`,
+    `postgresql://localhost/${'å'.repeat(30)}`,
+    `postgresql://localhost/team%2F${'a'.repeat(54)}`,
+    'mysql://localhost/blog',
+    'file:./dev.db',
+    'not a url',
+    '',
+    undefined,
+  ])('does not pick a Postgres test database for %s', (appUrl) => {
+    expect(resolveTestDatabaseUrl({ DATABASE_URL: appUrl })).toEqual({
+      url: `file:${path.join('/app/.cedar', 'test.db')}`,
+      usedFallback: true,
+      isAutomatic: false,
+    })
+  })
+
+  it('uses TEST_DATABASE_URL when it is set', () => {
+    expect(
+      resolveTestDatabaseUrl({
+        DATABASE_URL: 'postgresql://localhost/blog',
+        TEST_DATABASE_URL: 'postgresql://localhost/other',
+      }),
+    ).toMatchObject({ url: 'postgresql://localhost/other', isAutomatic: false })
+  })
+
+  it("goes by the app's own address when cedar test has replaced DATABASE_URL", () => {
+    const DATABASE_URL = 'postgresql://localhost/replaced'
+
+    expect(
+      resolveTestDatabaseUrl({
+        DATABASE_URL,
+        CEDAR_APP_DATABASE_URL: 'postgresql://localhost/blog',
+      }).url,
+    ).toBe('postgresql://localhost/blog_test')
+    expect(
+      resolveTestDatabaseUrl({ DATABASE_URL, CEDAR_APP_DATABASE_URL: '' })
+        .usedFallback,
+    ).toBe(true)
   })
 })

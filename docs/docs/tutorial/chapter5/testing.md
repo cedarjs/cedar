@@ -18,30 +18,19 @@ If you cloned the example repo during the intermission and followed along with t
 
 :::info
 
-If you decided to keep your codebase from the first part of the tutorial, then you'll get the following error after running
+If you decided to keep your codebase from the first part of the tutorial, and your `DATABASE_URL` is for a hosted Postgres database, then you'll get this error after running `yarn cedar test`:
 
 ```bash
-yarn cedar test
-
-Error: Get config: Schema Parsing P1012
-
-error: Error validating datasource `db`: the URL must start with the protocol `postgresql://` or `postgres://`.
-  -->  schema.prisma:2
-   |
- 1 |   datasource db {
- 2 |   provider = "postgresql"
-   |
-
-Validation Error Count: 1
-
-error Command failed with exit code 1.
+Error: Test database URL does not match your Prisma schema's provider.
 ```
 
-To clear the error and to proceed with running the test suite, head over to your `.env` file and add the following line:
+To clear the error and to proceed with running the test suite, you need a second database that's only used for tests. Head over to your `.env` file and add its URL:
 
 ```bash
-TEST_DATABASE_URL=<the same url as DATABASE_URL>
+TEST_DATABASE_URL=<the url of a database that's only used for tests>
 ```
+
+It can't be the same URL as `DATABASE_URL`, because the tests delete everything in their database. If Postgres runs on your own computer you don't have to do any of this: Cedar creates a test database for you.
 
 :::
 
