@@ -89,6 +89,7 @@ export const Success = ({ contact }: CellSuccessProps<EditContactById>) => {
       </header>
       <div className="rw-segment-main">
         <ContactForm
+          key={contact.id}
           contact={contact}
           onSave={onSave}
           error={error}

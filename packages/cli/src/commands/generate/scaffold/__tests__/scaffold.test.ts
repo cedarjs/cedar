@@ -225,6 +225,17 @@ describe('in javascript (default) mode', () => {
     expect(cell).toContain("fetchPolicy: 'network-only'")
   })
 
+  test('the edit cell renders a new form for each record', () => {
+    const cell =
+      files[
+        path.normalize(
+          '/path/to/project/web/src/components/Post/EditPostCell/EditPostCell.jsx',
+        )
+      ]
+
+    expect(cell).toMatch(/<PostForm\s+key=\{post\.id\}/)
+  })
+
   test('the edit cell correctly imports the form', async () => {
     expect(
       files[

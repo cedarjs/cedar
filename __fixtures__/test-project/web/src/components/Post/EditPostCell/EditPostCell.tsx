@@ -83,7 +83,13 @@ export const Success = ({ post }: CellSuccessProps<EditPostById>) => {
         <h2 className="rw-heading rw-heading-secondary">Edit Post {post.id}</h2>
       </header>
       <div className="rw-segment-main">
-        <PostForm post={post} onSave={onSave} error={error} loading={loading} />
+        <PostForm
+          key={post.id}
+          post={post}
+          onSave={onSave}
+          error={error}
+          loading={loading}
+        />
       </div>
     </div>
   )

@@ -87,6 +87,7 @@ export const Success = ({
       </header>
       <div className="rw-segment-main">
         <UserExampleForm
+          key={userExample.id}
           userExample={userExample}
           onSave={onSave}
           error={error}

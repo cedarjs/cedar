@@ -355,7 +355,13 @@ export const beforeQuery = (variables) => ({
 })
 ```
 
-The edit Cells that `yarn cedar generate scaffold` creates already do this.
+Give the form a `key` with the id of the record too. When the user goes straight from one record to another, React can keep the form and the values that are in it. With a `key`, React creates a new form for each record:
+
+```jsx title="web/src/components/Post/EditPostCell/EditPostCell.jsx"
+<PostForm key={post.id} post={post} onSave={onSave} />
+```
+
+The edit Cells that `yarn cedar generate scaffold` creates already do both.
 
 ### Custom Input Fields
 

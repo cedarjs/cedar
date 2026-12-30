@@ -78,7 +78,7 @@ export const Success = ({ ${singularCamelName} }: CellSuccessProps<Edit${singula
         <h2 className="rw-heading rw-heading-secondary">Edit ${singularPascalName} {${singularCamelName}.${idName}}</h2>
       </header>
       <div className="rw-segment-main">
-        <${singularPascalName}Form ${singularCamelName}={${singularCamelName}} onSave={onSave} error={error} loading={loading} />
+        <${singularPascalName}Form key={${singularCamelName}.${idName}} ${singularCamelName}={${singularCamelName}} onSave={onSave} error={error} loading={loading} />
       </div>
     </div>
   )
