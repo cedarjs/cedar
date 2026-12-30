@@ -10,6 +10,8 @@ import {
 } from '@apollo/client/react'
 import { unwrapQueryRef } from '@apollo/client/react/internal'
 
+import { UserChangesContext } from '../../apollo/userCache.js'
+
 import type { FallbackProps } from './CellErrorBoundary.js'
 import { CellErrorBoundary } from './CellErrorBoundary.js'
 import { CellOperationVariablesProvider } from './CellOperationVariablesContext.js'
@@ -175,6 +177,7 @@ export function createSuspendingCell<
     )
 
     const client = useApolloClient()
+    const userChanges = React.useContext(UserChangesContext)
 
     // Apollo Client disposes a query reference as soon as nothing retains it,
     // and disposing it aborts its requests. `useReadQuery` only retains it while
@@ -272,7 +275,7 @@ export function createSuspendingCell<
 
     return (
       <CellRefetchProvider refetch={suspenseQueryResult.refetch}>
-        <CellErrorBoundary renderFallback={FailureComponent}>
+        <CellErrorBoundary key={userChanges} renderFallback={FailureComponent}>
           {wrapInSuspenseIfLoadingPresent(
             <SuspendingSuccess
               userProps={props}

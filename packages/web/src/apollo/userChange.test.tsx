@@ -294,6 +294,22 @@ describe.each(providers)('$name when the user changes', (options) => {
     expect([...new Set(rendered)]).toEqual(['loading', 'diary anna'])
   })
 
+  test('an error that a visitor got is gone after logging in', async () => {
+    cookie = undefined
+    await renderApp({ auth: LOGGED_OUT })
+    await waitFor(() => expect(pending).not.toHaveLength(0))
+    while (pending.length > 0) {
+      await pending[0].fail()
+    }
+    screen.getByText('failure offline')
+
+    await changeUser(anna(), 'anna')
+    await respondToAll()
+
+    screen.getByText('diary anna')
+    expect([...new Set(rendered)]).toEqual(['loading', 'diary anna'])
+  })
+
   test('finding out who is logged in on the first load keeps the cache', async () => {
     await renderApp({ auth: LOADING })
     await respondToAll()

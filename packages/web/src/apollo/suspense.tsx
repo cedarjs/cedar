@@ -60,7 +60,7 @@ import {
   createUpdateDataLink,
 } from './links.js'
 import { withParsedScalars } from './parsedScalars.js'
-import { useUserCache } from './userCache.js'
+import { UserChangesContext, useUserCache } from './userCache.js'
 
 export type ApolloClientCacheConfig = InMemoryCacheConfig
 
@@ -266,7 +266,11 @@ const ApolloProviderWithFetchConfig: React.FunctionComponent<{
   return (
     <ApolloClientFactoryContext.Provider value={createApolloClient}>
       <WrappedApolloProvider makeClient={makeClient}>
-        <UserApolloProvider client={userClient}>{children}</UserApolloProvider>
+        <UserApolloProvider client={userClient}>
+          <UserChangesContext.Provider value={userChanges}>
+            {children}
+          </UserChangesContext.Provider>
+        </UserApolloProvider>
       </WrappedApolloProvider>
     </ApolloClientFactoryContext.Provider>
   )

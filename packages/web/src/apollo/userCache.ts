@@ -33,9 +33,9 @@ export function getUserKey({
 }
 
 /**
- * How many times the user has changed. Cells use it as their key, because a
- * query hook that stays mounted returns the data of the user before as
- * `previousData`
+ * How many times the user has changed. Cells use it as a key, because what
+ * stays mounted keeps things from the user before: a query hook returns their
+ * data as `previousData`, and an error boundary still has their error
  */
 export const UserChangesContext = React.createContext(0)
 
