@@ -31,9 +31,11 @@ import type { PermissionsPackageCtx } from '../permissions/permissionsPackage.js
 
 import {
   authNotSetUpMessage,
+  hasOwnershipExtension,
   hasWebAuthFile,
   integerUserIdMessage,
   noUserModelMessage,
+  ownershipMessage,
 } from './preflight.js'
 import {
   addRequiredUserFields,
@@ -156,6 +158,11 @@ export const handler = async ({ tenantField, force }: TenancyOptions) => {
   const projectIsTypescript = isTypeScriptProject()
   const ext = projectIsTypescript ? 'ts' : 'js'
   const componentExt = projectIsTypescript ? 'tsx' : 'jsx'
+
+  if (hasOwnershipExtension(path.join(paths.api.lib, `db.${ext}`))) {
+    console.error(c.error(ownershipMessage()))
+    process.exit(1)
+  }
 
   const packageJson = await import(
     pathToFileURL(path.join(paths.base, 'package.json')).href,

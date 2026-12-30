@@ -10,6 +10,7 @@ vi.mock('@cedarjs/cli-helpers/packageManager/display', () => ({
 
 import {
   authNotSetUpMessage,
+  hasOwnershipExtension,
   hasWebAuthFile,
   noUserModelMessage,
 } from '../preflight.js'
@@ -63,5 +64,26 @@ describe('the messages', () => {
 
     expect(message).toContain('No `User` model found in api/db/schema.prisma')
     expect(message).toContain('model User {')
+  })
+})
+
+describe('hasOwnershipExtension', () => {
+  it('tells whether db has the ownership extension', () => {
+    const dbPath = path.join(webSrc({ withAuth: false }), 'db.ts')
+    const importLine =
+      "import { createOwnershipExtension } from '@cedarjs/ownership'\n"
+
+    expect(hasOwnershipExtension(dbPath)).toBe(false)
+
+    fs.writeFileSync(dbPath, `${importLine}export const db = prismaClient`)
+    expect(hasOwnershipExtension(dbPath)).toBe(false)
+
+    fs.writeFileSync(
+      dbPath,
+      `${importLine}export const db = prismaClient.$extends(
+        createOwnershipExtension<typeof prismaClient>({ models: {} }),
+      )`,
+    )
+    expect(hasOwnershipExtension(dbPath)).toBe(true)
   })
 })

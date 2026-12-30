@@ -52,7 +52,7 @@ describe('reads', () => {
 
     expect(tag.quests.map(({ id }) => id)).toEqual(['ilsa-quest'])
     expect(tag.quests[0].journalEntries).toHaveLength(1)
-    expect(tag._count).toEqual({ quests: 1 })
+    expect(tag._count).toEqual({ quests: 1, entries: 0 })
 
     const eve = await db.user.findUniqueOrThrow({
       where: { id: 'eve' },
@@ -225,6 +225,52 @@ describe('updates and deletes', () => {
     expect(await rawDb.npc.findUnique({ where: { id: 'ilsa-npc' } })).toBeNull()
   })
 
+  it('can’t change another user’s row that points at an own row', async () => {
+    await rawDb.badge.create({
+      data: {
+        id: 'eve-badge',
+        name: "eve's badge",
+        userId: 'eve',
+        questId: 'ilsa-quest',
+      },
+    })
+
+    const operations = [
+      { update: { name: 'x' } },
+      { delete: true },
+      { disconnect: true },
+    ]
+    for (const badge of operations) {
+      await db.quest
+        .update({ where: { id: 'ilsa-quest' }, data: { badge } })
+        .catch(() => {})
+      expect(await rawDb.badge.findMany()).toEqual([
+        {
+          id: 'eve-badge',
+          name: "eve's badge",
+          userId: 'eve',
+          questId: 'ilsa-quest',
+        },
+      ])
+    }
+
+    // The user's own badge can still be changed and disconnected
+    await rawDb.badge.update({
+      where: { id: 'eve-badge' },
+      data: { questId: null },
+    })
+    const upsert = {
+      create: { name: 'New', userId: 'ilsa' },
+      update: { name: 'Changed' },
+    }
+    for (const badge of [{ upsert }, { upsert }, { disconnect: true }]) {
+      await db.quest.update({ where: { id: 'ilsa-quest' }, data: { badge } })
+    }
+    expect(await db.badge.findMany()).toEqual([
+      expect.objectContaining({ name: 'Changed', questId: null }),
+    ])
+  })
+
   it('update a field that is called `data` on a single row', async () => {
     await rawDb.journalEntry.update({
       where: { id: 'ilsa-entry' },
@@ -382,6 +428,15 @@ describe('updates and deletes', () => {
         data: { mentions: { deleteMany: {} } },
       }),
     ).rejects.toThrow('Cannot use `deleteMany` on "mentions"')
+    // Has the same relation name as `Quest.journalEntries`
+    for (const entries of [
+      { deleteMany: {} },
+      { updateMany: { where: {}, data: { body: 'x' } } },
+    ]) {
+      await expect(
+        db.tag.update({ where: { id: 'tag' }, data: { entries } }),
+      ).rejects.toThrow('on "entries"')
+    }
 
     expect(
       await rawDb.journalEntry.findMany({

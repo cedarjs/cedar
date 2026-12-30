@@ -373,12 +373,17 @@ function getForeignKeysByModel(
   }
 
   const foreignKeysByModel = parseForeignKeysFromSchema(schemaText)
-  const relationsWithForeignKey = new Set<string | undefined>()
+  const relationsWithForeignKey = new Set<string>()
+  // Two pairs of models can use the same relation name
+  const getRelationKey = (model: string, field: RuntimeField) =>
+    [field.relationName, ...[model, field.type].sort()].join(' ')
 
   for (const [model, foreignKeys] of foreignKeysByModel) {
     for (const { relation } of foreignKeys) {
       const field = findField(runtimeDataModel, model, relation)
-      relationsWithForeignKey.add(field?.relationName)
+      if (field) {
+        relationsWithForeignKey.add(getRelationKey(model, field))
+      }
     }
   }
 
@@ -404,7 +409,10 @@ function getForeignKeysByModel(
         !parsedModel.listFields.has(field.name) &&
         foreignKeysByModel.has(field.type)
 
-      if (needsForeignKey && !relationsWithForeignKey.has(field.relationName)) {
+      if (
+        needsForeignKey &&
+        !relationsWithForeignKey.has(getRelationKey(model, field))
+      ) {
         throw new Error(
           `${packageName} could not find the foreign key of ` +
             `"${model}.${field.name}" in the Prisma schema.`,
@@ -520,6 +528,24 @@ export function findField(
 ): RuntimeField | undefined {
   return runtimeDataModel.models[modelName]?.fields.find(
     (field) => field.name === fieldName,
+  )
+}
+
+/**
+ * The field on the other side of `model.field`'s relation. Two pairs of models
+ * can use the same relation name, so the name alone doesn't tell.
+ */
+function findOppositeField(
+  ctx: RewriteContext,
+  model: string,
+  field: RuntimeField,
+): RuntimeField | undefined {
+  return ctx.runtimeDataModel.models[field.type]?.fields.find(
+    ({ name, relationName, type }) =>
+      relationName === field.relationName &&
+      type === model &&
+      // The two sides of a relation from a model to itself
+      (field.type !== model || name !== field.name),
   )
 }
 
@@ -770,13 +796,13 @@ function checkScopeRelations(
  */
 function validateScopeBackRelation(
   ctx: RewriteContext,
+  model: string,
   field: RuntimeField,
   operations: UnknownRecord,
 ): void {
+  const opposite = findOppositeField(ctx, model, field)
   const setsScope = findScopeForeignKeys(ctx, field.type).some(
-    ({ relation }) =>
-      findField(ctx.runtimeDataModel, field.type, relation)?.relationName ===
-      field.relationName,
+    ({ relation }) => relation === opposite?.name,
   )
   if (!setsScope) {
     return
@@ -1257,17 +1283,18 @@ function processUpsertEntry(
  * reached from a scoped one needs it too: an unscoped client can connect rows
  * of different scopes, and so can rows from before the extension was added.
  *
- * From a scoped row (`fromScoped`), two operations are left as they are:
+ * From a scoped row with the foreign key on it (`ownsForeignKey`), two
+ * operations are left as they are:
  *
  * - `disconnect`, because only the scoped row changes.
  * - `upsert`, because with a filter Prisma throws when there is no related row
- *   yet and the foreign key is on the scoped row.
+ *   yet.
  */
 function scopeToOneOperations(
   ctx: RewriteContext,
   model: string,
   operations: UnknownRecord,
-  { fromScoped }: { fromScoped: boolean },
+  { ownsForeignKey }: { ownsForeignKey: boolean },
 ): void {
   const { update, upsert } = operations
 
@@ -1276,10 +1303,10 @@ function scopeToOneOperations(
       ? { ...update, where: update.where ?? {} }
       : { where: {}, data: update }
   }
-  if (isPlainObject(upsert) && !fromScoped) {
+  if (isPlainObject(upsert) && !ownsForeignKey) {
     operations.upsert = { ...upsert, where: upsert.where ?? {} }
   }
-  if (operations.disconnect === true && !fromScoped) {
+  if (operations.disconnect === true && !ownsForeignKey) {
     operations.disconnect = {}
   }
   if (operations.delete === true) {
@@ -1294,13 +1321,14 @@ function scopeToOneOperations(
  */
 function scopeManyOperations(
   ctx: RewriteContext,
+  model: string,
   field: RuntimeField,
   { deleteMany, updateMany }: UnknownRecord,
 ): void {
   if (!isScopedThroughAnotherRow(ctx, field.type)) {
     return
   }
-  if ((deleteMany || updateMany) && !isScopeRelation(ctx, field)) {
+  if ((deleteMany || updateMany) && !isScopeRelation(ctx, model, field)) {
     const operation = deleteMany ? 'deleteMany' : 'updateMany'
     throw ctx.wording.createError(
       `Cannot use \`${operation}\` on "${field.name}", because Prisma can't ` +
@@ -1349,14 +1377,12 @@ function checkReplacedRows(
 
   const scopedModel = fromScoped ? model : field.type
   const otherModel = fromScoped ? field.type : model
-  const findSide = (name: string) =>
-    ctx.runtimeDataModel.models[name]?.fields.find(
-      ({ relationName }) => relationName === field.relationName,
-    )
-  const otherSide = findSide(otherModel)
+  const opposite = findOppositeField(ctx, model, field)
+  const scopedSide = fromScoped ? field : opposite
+  const otherSide = fromScoped ? opposite : field
   const foreignKey = ctx.foreignKeysByModel
     .get(scopedModel)
-    ?.find(({ relation }) => relation === findSide(scopedModel)?.name)
+    ?.find(({ relation }) => relation === scopedSide?.name)
 
   if (
     !otherSide ||
@@ -1385,12 +1411,15 @@ function isScopedThroughAnotherRow(ctx: RewriteContext, model: string) {
 }
 
 /** Whether `field` is the other side of the relation its rows belong through. */
-function isScopeRelation(ctx: RewriteContext, field: RuntimeField): boolean {
+function isScopeRelation(
+  ctx: RewriteContext,
+  model: string,
+  field: RuntimeField,
+): boolean {
   const scope = ctx.scopes.get(field.type)
   return (
     typeof scope === 'object' &&
-    findField(ctx.runtimeDataModel, field.type, scope.through)?.relationName ===
-      field.relationName
+    findOppositeField(ctx, model, field)?.name === scope.through
   )
 }
 
@@ -1420,13 +1449,16 @@ function processRelationOperations(
   const targetModel = field.type
   const next: UnknownRecord = { ...opsValue }
 
-  validateScopeBackRelation(ctx, field, next)
+  validateScopeBackRelation(ctx, model, field, next)
   checkReplacedRows(ctx, model, field, next, options)
-  scopeManyOperations(ctx, field, next)
+  scopeManyOperations(ctx, model, field, next)
 
   if (ctx.scopes.has(targetModel) && !isListRelationField(ctx, model, field)) {
+    const foreignKeys = ctx.foreignKeysByModel.get(model) ?? []
     scopeToOneOperations(ctx, targetModel, next, {
-      fromScoped: ctx.scopes.has(model),
+      ownsForeignKey:
+        ctx.scopes.has(model) &&
+        foreignKeys.some(({ relation }) => relation === field.name),
     })
   }
 

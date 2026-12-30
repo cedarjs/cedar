@@ -84,6 +84,24 @@ describe('ownership dbCodemod', () => {
     expect(output).not.toContain('typeof prismaClient')
   })
 
+  it('adds the import only once', async () => {
+    const { output } = await run(
+      "import { createOwnershipExtension } from '@cedarjs/ownership'\n" +
+        readFixture('defaultDb.input.ts'),
+    )
+
+    expect(output.match(/import { createOwnershipExtension }/g)).toHaveLength(1)
+    expect(output).toContain('$extends(createOwnershipExtension<')
+  })
+
+  it('leaves a comment about the extension as it is', async () => {
+    const comment = '// TODO: createOwnershipExtension()\n'
+    const { output } = await run(comment + readFixture('defaultDb.input.ts'))
+
+    expect(output).toContain(comment)
+    expect(output).toContain('$extends(createOwnershipExtension<')
+  })
+
   it('leaves a db that already has the extension as it is', async () => {
     const { output } = await run(readFixture('defaultDb.input.ts'))
 

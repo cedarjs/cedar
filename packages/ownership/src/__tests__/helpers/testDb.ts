@@ -19,10 +19,11 @@ export const db = rawDb.$extends(
       profile: 'userId',
       quest: 'userId',
       npc: 'userId',
+      badge: 'userId',
       journalEntry: { through: 'quest' },
       attachment: { through: 'journalEntry' },
     },
-    unscoped: ['user', 'tag', 'home'],
+    unscoped: ['user', 'tag', 'home', 'room'],
     getUserId: () => user.id,
   }),
 )
@@ -35,6 +36,7 @@ export const db = rawDb.$extends(
 export async function resetTestDb() {
   await rawDb.attachment.deleteMany()
   await rawDb.journalEntry.deleteMany()
+  await rawDb.badge.deleteMany()
   await rawDb.quest.deleteMany()
   await rawDb.npc.deleteMany()
   await rawDb.home.deleteMany()

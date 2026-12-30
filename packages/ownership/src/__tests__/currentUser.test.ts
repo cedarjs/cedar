@@ -12,8 +12,16 @@ import { rawDb, resetTestDb } from './helpers/testDb.js'
 // Without `getUserId`, so the user comes from the request context
 const db = rawDb.$extends(
   createOwnershipExtension<typeof rawDb>({
-    models: { quest: 'userId', npc: 'userId' },
-    unscoped: ['user', 'profile', 'journalEntry', 'attachment', 'tag', 'home'],
+    models: { quest: 'userId', npc: 'userId', badge: 'userId' },
+    unscoped: [
+      'user',
+      'profile',
+      'journalEntry',
+      'attachment',
+      'tag',
+      'home',
+      'room',
+    ],
   }),
 )
 

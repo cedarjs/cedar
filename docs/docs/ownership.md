@@ -155,10 +155,11 @@ rows belong to somebody else.
   seat with one booking, `seat: { connect }` throws if the booking's `seatId` is
   optional. Prisma would take the seat from the booking that has it. Set
   `seatId` instead, which fails when the seat is taken.
-- A row can point at another user's row, if they were connected with
+- A row can be connected to another user's row, if that was done with
   `$forAllUsers()` or before you added ownership. Prisma can't filter a relation
-  to a single row, so `include` and `select` then return that row, and a nested
-  `upsert` updates it. A nested `update` or `delete` throws.
+  to a single row, so `include` and `select` then return that row. A nested
+  `upsert` can update it, and a nested `connect` or `create` can disconnect it. A
+  nested `update` or `delete` throws.
 - The rows of one `createMany` don't see each other. To create
   [rows that point at each other](tenancy.md#rows-that-point-at-each-other),
   create the ones that are pointed at first.

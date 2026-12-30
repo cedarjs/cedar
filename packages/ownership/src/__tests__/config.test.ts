@@ -10,10 +10,11 @@ const valid = {
     profile: 'userId',
     quest: 'userId',
     npc: 'userId',
+    badge: 'userId',
     journalEntry: { through: 'quest' },
     attachment: { through: 'journalEntry' },
   },
-  unscoped: ['user', 'tag', 'home'],
+  unscoped: ['user', 'tag', 'home', 'room'],
 } satisfies OwnershipConfig<typeof rawDb>
 
 function extend(config: { models?: object; unscoped?: string[] }) {
@@ -25,18 +26,18 @@ function extend(config: { models?: object; unscoped?: string[] }) {
 describe('createOwnershipExtension config', () => {
   it('has to mention every model of the app', () => {
     expect(extend({})).not.toThrow()
-    expect(extend({ unscoped: ['user', 'home'] })).toThrow(
+    expect(extend({ unscoped: ['user', 'home', 'room'] })).toThrow(
       'Who owns the rows of "tag"?',
     )
     expect(extend({ models: { ...valid.models, quest: undefined } })).toThrow(
       'Who owns the rows of "quest"?',
     )
-    expect(extend({ unscoped: ['user', 'tag', 'home', 'qest'] })).toThrow(
-      'There is no model called "qest"',
-    )
-    expect(extend({ unscoped: ['user', 'tag', 'home', 'quest'] })).toThrow(
-      '"quest" can\'t be in both',
-    )
+    expect(
+      extend({ unscoped: ['user', 'tag', 'home', 'room', 'qest'] }),
+    ).toThrow('There is no model called "qest"')
+    expect(
+      extend({ unscoped: ['user', 'tag', 'home', 'room', 'quest'] }),
+    ).toThrow('"quest" can\'t be in both')
   })
 
   it('has to name a string field, or a relation that leads to one', () => {

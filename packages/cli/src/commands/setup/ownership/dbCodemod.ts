@@ -2,6 +2,9 @@ import j from 'jscodeshift'
 
 import type { Owners } from './findOwners.js'
 
+// Replaced with the call to `createOwnershipExtension`
+const EXTENSION_PLACEHOLDER = '__CEDAR_OWNERSHIP_EXTENSION__'
+
 /**
  * Extends `api/src/lib/db.ts`'s `db` export with `@cedarjs/ownership`'s Prisma
  * extension:
@@ -64,7 +67,7 @@ export default function transform(
       clientName = root.name
       declaration.init = j.callExpression(
         j.memberExpression(declaration.init, j.identifier('$extends')),
-        [j.callExpression(j.identifier('createOwnershipExtension'), [])],
+        [j.identifier(EXTENSION_PLACEHOLDER)],
       )
     })
 
@@ -72,15 +75,22 @@ export default function transform(
     throw new Error('CEDAR_CODEMOD_ERR_DB_SHAPE_NOT_FOUND')
   }
 
-  root
-    .find(j.ImportDeclaration)
-    .at(-1)
-    .insertAfter(
-      j.importDeclaration(
-        [j.importSpecifier(j.identifier('createOwnershipExtension'))],
-        j.literal('@cedarjs/ownership'),
-      ),
-    )
+  const hasImport =
+    root.find(j.ImportSpecifier, {
+      imported: { name: 'createOwnershipExtension' },
+    }).length > 0
+
+  if (!hasImport) {
+    root
+      .find(j.ImportDeclaration)
+      .at(-1)
+      .insertAfter(
+        j.importDeclaration(
+          [j.importSpecifier(j.identifier('createOwnershipExtension'))],
+          j.literal('@cedarjs/ownership'),
+        ),
+      )
+  }
 
   const { models, unscoped }: Owners = options.owners
 
@@ -90,11 +100,11 @@ export default function transform(
     : ''
 
   // Added as text, for the type argument, and so that Prettier can keep the
-  // options on as few lines as possible. The call is only in the file once.
+  // options on as few lines as possible
   return root
     .toSource()
     .replace(
-      'createOwnershipExtension()',
+      EXTENSION_PLACEHOLDER,
       `createOwnershipExtension${typeArgument}({\n` +
         `models: ${JSON.stringify(models)},\n` +
         `unscoped: ${JSON.stringify(unscoped)} })`,
