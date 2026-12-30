@@ -798,6 +798,9 @@ Client teardown: when `useAuth().isAuthenticated` becomes `false`, or
 `currentUser.id` changes, every cached client is dropped after `clearStore()`.
 When a memberships refresh shows a membership gone, that organization's client
 alone is dropped the same way, and one cached for another role is replaced.
+The app's own client, which public pages use, has its cache
+[emptied when the user changes](./graphql/caching.md#when-the-user-changes)
+too.
 
 #### Guarding routes by permission
 

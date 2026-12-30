@@ -383,6 +383,82 @@ describe('createTenancy', () => {
     expect(secondUserClient.cache).not.toBe(firstUserClient.cache)
   })
 
+  test("signing out clears both the app's cache and the organization's", async () => {
+    setupFetchMock()
+    const signedIn = (userId: string, organizationId: string): AuthState => ({
+      isAuthenticated: true,
+      currentUser: {
+        id: userId,
+        memberships: [membership(organizationId, 'acme', 'Acme', 'owner')],
+      },
+    })
+
+    const AuthStateContext = React.createContext(signedIn('user_1', 'org_1'))
+    let setAuthState: (state: AuthState) => void = () => {}
+    const AuthProvider = ({ children }: { children: React.ReactNode }) => {
+      const [state, setState] = React.useState(signedIn('user_1', 'org_1'))
+      setAuthState = setState
+      return <AuthStateContext value={state}>{children}</AuthStateContext>
+    }
+    const useAuth: UseAuth = () =>
+      createUseAuth(React.useContext(AuthStateContext))()
+
+    const tenancy = createTenancy({ notAMember: 'not a member' })
+    const appClients: ApolloClient[] = []
+    const orgClients: ApolloClient[] = []
+    const OrgPage = () => (
+      <>
+        <ClientCapture onCapture={(client) => orgClients.push(client)} />
+        <ProjectsView />
+      </>
+    )
+
+    window.history.pushState({}, '', '/org/acme')
+    render(
+      <AuthProvider>
+        <CedarApolloProvider useAuth={useAuth}>
+          <ClientCapture onCapture={(client) => appClients.push(client)} />
+          <p>
+            <ProjectsView />
+          </p>
+          <Router useAuth={useAuth} {...{ tenancy }}>
+            <Route path="/login" page={LoginPage} name="login" />
+            <PrivateSet unauthenticated="login">
+              <Route path="/org/{orgSlug}" page={OrgPage} name="org" />
+            </PrivateSet>
+          </Router>
+        </CedarApolloProvider>
+      </AuthProvider>,
+    )
+
+    await screen.findByText('projects: app-projects')
+    await screen.findByText('projects: org_1-projects')
+    const firstAppClient = appClients[appClients.length - 1]
+    const firstOrgClient = orgClients[orgClients.length - 1]
+    expect(cachedProjects(firstAppClient)).toBeDefined()
+    expect(cachedProjects(firstOrgClient)).toBeDefined()
+
+    // A refresh of the same user keeps both
+    act(() => setAuthState(signedIn('user_1', 'org_1')))
+    expect(cachedProjects(appClients[appClients.length - 1])).toBeDefined()
+    expect(orgClients[orgClients.length - 1]).toBe(firstOrgClient)
+    expect(cachedProjects(firstOrgClient)).toBeDefined()
+    await screen.findByText('projects: app-projects')
+
+    act(() => setAuthState({ isAuthenticated: false, currentUser: null }))
+    expect(cachedProjects(firstAppClient)).toBeUndefined()
+    // What is outside of the organization is fetched again
+    screen.getByText('loading')
+    await screen.findByText('projects: app-projects')
+    await waitFor(() => expect(cachedProjects(firstOrgClient)).toBeUndefined())
+
+    act(() => setAuthState(signedIn('user_2', 'org_2')))
+    act(() => navigate('/org/acme'))
+    await screen.findByText('projects: org_2-projects')
+    await screen.findByText('projects: app-projects')
+    expect(orgClients[orgClients.length - 1]).not.toBe(firstOrgClient)
+  })
+
   test('a role change surfaced by a memberships refresh gives a fresh client', async () => {
     setupFetchMock()
     const authState: AuthState = {
