@@ -72,8 +72,15 @@ describe('createClaimableNeonDatabase', () => {
     expect(await createClaimableNeonDatabase()).toEqual({
       projectId: 'quiet-fog-12345678',
       expiresAt: new Date('2027-01-01T00:00:00.000Z'),
-      databaseUrl: DATABASE_URL,
-      directDatabaseUrl: DATABASE_URL_UNPOOLED,
+      // `pg` prints a security warning for `sslmode=require`
+      databaseUrl: DATABASE_URL.replace(
+        'sslmode=require',
+        'sslmode=verify-full',
+      ),
+      directDatabaseUrl: DATABASE_URL_UNPOOLED.replace(
+        'sslmode=require',
+        'sslmode=verify-full',
+      ),
     })
   })
 

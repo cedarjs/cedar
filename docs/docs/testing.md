@@ -1390,7 +1390,7 @@ Does anyone else find it confusing that the software itself is called a "databas
 
 :::
 
-When you start your test suite you may notice some output from Prisma talking about migrating the database. Cedar will automatically run `yarn cedar prisma db push` against your test database to make sure it's up-to-date. This happens at the start of a test run, and only if your Prisma schema changed since the last time Cedar did it. In watch mode, the same check happens before each rerun.
+When you start your test suite you may notice some output from Prisma talking about migrating the database. Cedar will automatically run `yarn cedar prisma db push` against your test database to make sure it's up-to-date. This happens at the start of a test run, and only if your Prisma schema changed since the last time Cedar did it. In watch mode, the same check happens before each rerun. If you use an AI coding agent, Prisma stops it from doing this until you allow it, see [Running Tests With an AI Agent](#running-tests-with-an-ai-agent).
 
 Skipping `db push` never leaves old data behind: Cedar empties the tables of all your Prisma models before and after every api test file that uses the database.
 
@@ -1424,13 +1424,20 @@ If `TEST_DATABASE_URL` is set but there's no `DATABASE_URL` at all to compare it
 
 Prisma detects when a destructive command like `migrate reset` or `db push --force-reset` is being run by an AI agent, and refuses to run it without the `PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION` env var set. Since `cedar test api` runs exactly this kind of command as part of its normal test-database setup, that guard can fire on Cedar's own invocation — inside a test run an agent kicked off, not on anything the agent typed directly.
 
-If you hit this, and you're comfortable letting an agent reset your project's test database, set the env var to the exact text of your message giving consent, e.g.:
+If you're comfortable letting agents reset your project's test database, turn on [`test.autoConsentToDbReset`](app-configuration-cedar-toml.md#test), and they can run the tests without asking you:
+
+```toml title="cedar.toml"
+[test]
+  autoConsentToDbReset = true
+```
+
+Cedar then sets the env var for you, but only once the [identity guard](#test-database-identity-guard) above has confirmed that the reset target is a dedicated test database, never your app's real one. The setting shortcuts Prisma's consent prompt, not Cedar's own guard.
+
+To give consent for a single run instead, set the env var to the exact text of your message giving consent, e.g.:
 
 ```
 PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION="it's fine to reset the test database for this project" yarn cedar test api
 ```
-
-If you'd rather not repeat that for every run, opt in to Cedar supplying it automatically instead — see [`test.autoConsentToDbReset`](app-configuration-cedar-toml.md#test). Cedar only fills the env var in for you once the [identity guard](#test-database-identity-guard) above has already confirmed the reset target is a dedicated test database, never your app's real one — the setting shortcuts Prisma's consent prompt, not Cedar's own guard.
 
 ### Writing Service Tests
 
@@ -1817,9 +1824,53 @@ export const standard = defineScenario({
 })
 ```
 
+#### Typing Scenarios With Several Models
+
+In TypeScript, a scenario with more than one model needs to know which types to expect. Without them, TypeScript expects every model to have the same fields as the first one. Pass a union of the `CreateArgs` types for all models in the scenario:
+
+```ts title="api/src/services/posts/posts.scenarios.ts"
+import type { Author, Post, Prisma } from 'api/db/generated/prisma/client.mts'
+
+import type { ScenarioData } from '@cedarjs/testing/api'
+
+// highlight-start
+export const standard = defineScenario<
+  Prisma.AuthorCreateArgs | Prisma.PostCreateArgs
+>({
+  // highlight-end
+  author: {
+    kris: {
+      data: { name: 'Kris' },
+    },
+  },
+  post: {
+    first: (scenario) => ({
+      data: { name: 'First Post', authorId: scenario.author.kris.id },
+    }),
+  },
+})
+
+// highlight-start
+export type StandardScenario = ScenarioData<Author, 'author'> &
+  ScenarioData<Post, 'post'>
+// highlight-end
+```
+
+Use `StandardScenario` in your tests to get the right types for the records:
+
+```ts title="api/src/services/posts/posts.test.ts"
+import type { StandardScenario } from './posts.scenarios.js'
+
+scenario('returns a single post', async (scenario: StandardScenario) => {
+  const result = await post({ id: scenario.post.first.id })
+
+  expect(result?.authorId).toEqual(scenario.author.kris.id)
+})
+```
+
 :::tip
 
-Looking for info on how TypeScript works with Scenarios? Check out the [Utility Types](typescript/utility-types.md#scenarios--testing) doc
+Looking for more info on how TypeScript works with Scenarios? Check out the [Utility Types](typescript/utility-types.md#scenarios--testing) doc
 
 :::
 

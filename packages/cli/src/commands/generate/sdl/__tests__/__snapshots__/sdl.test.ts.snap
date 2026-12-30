@@ -156,23 +156,23 @@ export const User = {
 
 exports[`handler > can be called with PascalCase model name 5`] = `
 {
-  "fileContent": "// Generated as a read-only stub by \`cedar generate sdl User\`,
-// because User has a relation to UserProfile, which had no SDL yet.
-// Run \`cedar generate sdl UserProfile\` to replace this stub with the real thing.
+  "fileContent": "// Generated as a stub by \`cedar generate sdl User\`, because
+// User is related to UserProfile, which had no SDL yet.
+// \`cedar generate sdl UserProfile\` replaces it with SDL that also has
+// queries and mutations for UserProfile.
 // If you edit this file, the hash below will stop matching and you'll
 // need to pass \`--force\` to overwrite it.
-// @cedar-generator-stub-hash a610beb597de9ce0
+// @cedar-generator-stub-hash 55b83f442abeec08
 
 export const schema = gql\`
   type UserProfile {
     id: Int!
-    username: String!
-    userId: Int!
-    user: User!
-  }
 
-  type Query {
-    userProfiles: [UserProfile!]! @requireAuth
+    # Uncomment the fields you want to expose. They can be read everywhere the
+    # API returns this type, including through relations from other models
+    # username: String!
+    # userId: Int!
+    # user: User!
   }
 \`
 ",
@@ -182,25 +182,17 @@ export const schema = gql\`
 
 exports[`handler > can be called with PascalCase model name 6`] = `
 {
-  "fileContent": "// Generated as a read-only stub by \`cedar generate sdl User\`,
-// because User has a relation to UserProfile, which had no SDL yet.
-// Run \`cedar generate sdl UserProfile\` to replace this stub with the real thing.
+  "fileContent": "// Generated as a stub by \`cedar generate sdl User\`, because
+// User is related to UserProfile, which had no SDL yet.
+// \`cedar generate sdl UserProfile\` replaces it with SDL that also has
+// queries and mutations for UserProfile.
 // If you edit this file, the hash below will stop matching and you'll
 // need to pass \`--force\` to overwrite it.
-// @cedar-generator-stub-hash 8a8f9f3702ffa843
+// @cedar-generator-stub-hash c0bbd6813b151c57
 
 import { db } from 'src/lib/db'
 
-export const userProfiles = () => {
-  return db.userProfile.findMany()
-}
-
-export const userProfile = ({ id }) => {
-  return db.userProfile.findUnique({
-    where: { id },
-  })
-}
-
+// These are used for the relations that are uncommented in the SDL
 export const UserProfile = {
   user: (_obj, { root }) => {
     return db.userProfile.findUniqueOrThrow({ where: { id: root.id } }).user()
@@ -518,23 +510,23 @@ export const User = {
 
 exports[`handler > can be called with camelCase model name 5`] = `
 {
-  "fileContent": "// Generated as a read-only stub by \`cedar generate sdl User\`,
-// because User has a relation to UserProfile, which had no SDL yet.
-// Run \`cedar generate sdl UserProfile\` to replace this stub with the real thing.
+  "fileContent": "// Generated as a stub by \`cedar generate sdl User\`, because
+// User is related to UserProfile, which had no SDL yet.
+// \`cedar generate sdl UserProfile\` replaces it with SDL that also has
+// queries and mutations for UserProfile.
 // If you edit this file, the hash below will stop matching and you'll
 // need to pass \`--force\` to overwrite it.
-// @cedar-generator-stub-hash a610beb597de9ce0
+// @cedar-generator-stub-hash 55b83f442abeec08
 
 export const schema = gql\`
   type UserProfile {
     id: Int!
-    username: String!
-    userId: Int!
-    user: User!
-  }
 
-  type Query {
-    userProfiles: [UserProfile!]! @requireAuth
+    # Uncomment the fields you want to expose. They can be read everywhere the
+    # API returns this type, including through relations from other models
+    # username: String!
+    # userId: Int!
+    # user: User!
   }
 \`
 ",
@@ -544,25 +536,17 @@ export const schema = gql\`
 
 exports[`handler > can be called with camelCase model name 6`] = `
 {
-  "fileContent": "// Generated as a read-only stub by \`cedar generate sdl User\`,
-// because User has a relation to UserProfile, which had no SDL yet.
-// Run \`cedar generate sdl UserProfile\` to replace this stub with the real thing.
+  "fileContent": "// Generated as a stub by \`cedar generate sdl User\`, because
+// User is related to UserProfile, which had no SDL yet.
+// \`cedar generate sdl UserProfile\` replaces it with SDL that also has
+// queries and mutations for UserProfile.
 // If you edit this file, the hash below will stop matching and you'll
 // need to pass \`--force\` to overwrite it.
-// @cedar-generator-stub-hash 8a8f9f3702ffa843
+// @cedar-generator-stub-hash c0bbd6813b151c57
 
 import { db } from 'src/lib/db'
 
-export const userProfiles = () => {
-  return db.userProfile.findMany()
-}
-
-export const userProfile = ({ id }) => {
-  return db.userProfile.findUnique({
-    where: { id },
-  })
-}
-
+// These are used for the relations that are uncommented in the SDL
 export const UserProfile = {
   user: (_obj, { root }) => {
     return db.userProfile.findUniqueOrThrow({ where: { id: root.id } }).user()

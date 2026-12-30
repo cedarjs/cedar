@@ -104,7 +104,7 @@ Read the post-install instructions carefully as they contain instructions for ad
 
 Note that if you change the fields named `hashedPassword` and `salt`, and you have some verbose logging in your app, you'll want to scrub those fields from appearing in your logs. See the [Redaction](logger.md#redaction) docs for info.
 
-Renaming these fields also means the SDL and scaffold generators no longer recognize them: by default the generators exclude `hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `passkeyChallenge` and `passkeyUserHandle` (by name) from generated SDL, forms and cells, so they can't leak through your GraphQL API. Relations to the `UserSession` model are excluded too. (`salt` is only excluded when the model has at least one of the other auth fields too.) If you rename them, make sure to remove your renamed fields from everything you generate for the model yourself — the SDL as well as any scaffolded forms, cells and display pages.
+Renaming these fields also means the SDL and scaffold generators no longer recognize them: by default the generators exclude `hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `passkeyChallenge` and `passkeyUserHandle` (by name) from generated SDL, forms and cells, so they can't leak through your GraphQL API. Relations to the `UserSession`, `UserCredential`, `OAuth` and `EmailLink` models are excluded too. (`salt` is only excluded when the model has at least one of the other auth fields too.) If you rename them, make sure to remove your renamed fields from everything you generate for the model yourself — the SDL as well as any scaffolded forms, cells and display pages.
 
 ## Scaffolding Login/Signup/Forgot Password Pages
 
@@ -1335,13 +1335,7 @@ Run `yarn cedar prisma migrate dev` to apply the changes to your database.
 
 As you can probably tell by the name, this new model contains secret credential info for the user. You **should not** make this data publicly available by adding an SDL file to `api/src/graphql`.
 
-Also: if you (re)generate the SDL for your `User` model, the generator will happily include the `credentials` relationship, assuming you want to allow access to that data (it does this automatically for all relaionships). This will result in an error and warning message in the console from the API server when it tries to read the new SDL file: the `User` SDL refers to a `UserCredential` type, which does not exist (there's no `userCredential.sdl.js` file to define it).
-
-If you see this notice after (re)generating, simply remove the following line from the `User` SDL:
-
-```
-credentials: [UserCredential]!
-```
+The generators skip relations to `UserCredential`, so that generating the SDL for your `User` model doesn't add your users' passkeys to your GraphQL API. If you've given the model another name, remove the `credentials` field from the `User` SDL yourself.
 
 :::
 

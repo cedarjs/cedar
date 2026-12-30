@@ -37,6 +37,7 @@ vi.mock('@cedarjs/project-config', async (importOriginal) => {
       return {
         base: BASE_PATH,
         api: {
+          base: path.join(BASE_PATH, './api'),
           prismaConfig: path.join(
             // Current test folder
             globalThis.__dirname,

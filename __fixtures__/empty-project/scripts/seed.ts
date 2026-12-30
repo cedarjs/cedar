@@ -1,10 +1,10 @@
 // eslint-disable-next-line @typescript-eslint/no-unused-vars
 import { db } from 'api/src/lib/db'
 
-// Manually apply seeds via the `yarn cedar prisma db seed` command.
+// Run your seeds with the `yarn cedar prisma db seed` command.
 //
-// Seeds automatically run the first time you run the `yarn cedar prisma migrate dev`
-// command and every time you run the `yarn cedar prisma migrate reset` command.
+// Prisma doesn't run them when you migrate or reset your database, so run the
+// command yourself after creating a new database or resetting one.
 //
 // See https://cedarjs.com/docs/database-seeds for more info
 

@@ -41,6 +41,7 @@
     "eslint-plugin-prettier": "5.5.7",
     "eslint-plugin-react": "catalog:",
     "eslint-plugin-react-hooks": "catalog:",
+    "globals": "catalog:",
     "graphql": "catalog:",
     "prettier": "catalog:",
     "typescript-eslint": "catalog:"

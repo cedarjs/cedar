@@ -360,6 +360,36 @@ describe('prepareTestDatabase', () => {
     expect(options?.reject).toBe(false)
   })
 
+  it.each([
+    ['PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION', true],
+    ["Can't reach database server", false],
+  ])(
+    'when the output has "%s", mentions autoConsentToDbReset: %s',
+    async (stderr, mentionsSetting) => {
+      getPrismaDatasourceProvider.mockResolvedValue('sqlite')
+      // Only the fields prepareTestDatabase reads are provided
+      vi.mocked(execa).mockResolvedValueOnce({
+        failed: true,
+        exitCode: 1,
+        command: 'npx cedar prisma db push',
+        stdout: '',
+        stderr,
+      } as execa.ExecaReturnValue)
+      const consoleError = vi
+        .spyOn(console, 'error')
+        .mockImplementation(() => {})
+      const prepareTestDatabase = await loadPrepareTestDatabase()
+
+      const error: unknown = await prepareTestDatabase().catch((e) => e)
+
+      expect(String(error).includes('autoConsentToDbReset = true')).toBe(
+        mentionsSetting,
+      )
+
+      consoleError.mockRestore()
+    },
+  )
+
   it('includes the command and its output in the error when the reset fails', async () => {
     getPrismaDatasourceProvider.mockResolvedValue('sqlite')
     // Only the fields prepareTestDatabase reads are provided; the remaining

@@ -133,7 +133,7 @@ yarn cedar prisma migrate reset
 
 :::info[Database Seeds]
 
-If you started the second half the tutorial from the [Cedar Tutorial repo](https://github.com/cedarjs/cedar-tutorial) you'll get an error after resetting the database—Prisma attempts to seed the database with a user and some posts to get you started, but the posts in that seed do not have the new required `userId` field! Open up `scripts/seed.js`, change `id: 1` to `id: 'john-doe'` for the user it creates (in both `where` and `create`), and add `userId: 'john-doe'` to each post:
+If you started the second half the tutorial from the [Cedar Tutorial repo](https://github.com/cedarjs/cedar-tutorial) you have a seed script that creates a user and some posts to get you started. The posts in that seed do not have the new required `userId` field! Before you run it, open up `scripts/seed.js`, change `id: 1` to `id: 'john-doe'` for the user it creates (in both `where` and `create`), and add `userId: 'john-doe'` to each post:
 
 ```javascript title="scripts/seed.js"
 {
@@ -147,19 +147,15 @@ If you started the second half the tutorial from the [Cedar Tutorial repo](https
 },
 ```
 
-Now run `yarn cedar prisma migrate reset` and and...you'll get a different error. But that's okay, read on...
-
 :::
 
-We've got an error here because running a database `reset` doesn't also apply pending migrations. So we're trying to set a `userId` where one doesn't exist in the database (it does exist in Prisma generated client libs though, so it thinks that there _should_ be one, even if it doesn't exist in the database yet).
-
-It may feel like we're stuck, but note that the database did reset successfully, it's just the seed that failed. So now let's migrate the database to add the new `userId` to `Post`, and then re-run the seed to populate the database, naming it something like "add userId to post":
+The database is empty now, but it doesn't have the new column yet, because running a database `reset` only applies the migrations you already have. So now let's migrate the database to add the new `userId` to `Post`, naming it something like "add userId to post":
 
 ```
 yarn cedar prisma migrate dev
 ```
 
-And then the seed:
+And then, if you have the seed script from the tutorial repo, run it to populate the database:
 
 ```bash
 yarn cedar prisma db seed

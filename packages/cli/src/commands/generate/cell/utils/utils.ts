@@ -1,6 +1,11 @@
 import pascalcase from 'pascalcase'
 
 import { listQueryTypeFieldsInProject } from '@cedarjs/internal/dist/gql'
+import { getParsedScalars } from '@cedarjs/project-config'
+import { singularize } from '@cedarjs/utils/cedarPluralize'
+
+import { getSchema } from '../../../../lib/schemaHelpers.js'
+import { redactedModelFields } from '../../helpers.js'
 
 export const getCellOperationNames = async (): Promise<string[]> => {
   const { getProject } = await import('@cedarjs/structure')
@@ -45,10 +50,111 @@ interface PrismaField {
   isId: boolean
   type: string
   name: string
+  kind: string
+  isList: boolean
+  enumValues?: readonly { name: string }[]
 }
 
 interface PrismaModel {
+  name: string
   fields: readonly PrismaField[]
+}
+
+/**
+ * Returns the model with the given name, or `undefined` if there isn't one.
+ *
+ * It's also `undefined` when the Prisma schema can't be read, so that the
+ * destroy generator works without a Prisma schema.
+ */
+export const findModel = async (
+  name: string,
+): Promise<PrismaModel | undefined> => {
+  try {
+    const model = await getSchema(pascalcase(singularize(name)))
+
+    return model && 'fields' in model ? model : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Finds the model whose name is at the end of a Cell's name, like `Quest` for
+ * `EditQuest` and `LatestQuests`. The longest model name wins.
+ */
+export const findTrailingModel = async (
+  cellName: string,
+): Promise<PrismaModel | undefined> => {
+  const words = pascalcase(cellName).match(/[A-Z][^A-Z]*/g) ?? []
+
+  for (let i = 1; i < words.length; i++) {
+    const model = await findModel(words.slice(i).join(''))
+
+    if (model) {
+      return model
+    }
+  }
+
+  return undefined
+}
+
+const getMockValue = (field: PrismaField): string | undefined => {
+  if (field.kind === 'enum') {
+    const enumValue = field.enumValues?.[0]?.name
+
+    return enumValue && `'${enumValue}' as const`
+  }
+
+  switch (field.type) {
+    case 'String':
+      return field.name.toLowerCase().includes('email')
+        ? "'foo@bar.com'"
+        : "'String'"
+    case 'Boolean':
+      return 'true'
+    case 'Int':
+    case 'BigInt':
+      return '1'
+    case 'Float':
+    case 'Decimal':
+      return '1.5'
+    case 'DateTime':
+      return getParsedScalars().DateTime === 'Date'
+        ? "new Date('2026-01-01T12:00:00.000Z')"
+        : "'2026-01-01T12:00:00.000Z'"
+    case 'Json':
+      return "{ foo: 'bar' }"
+    case 'Bytes':
+      return 'new Uint8Array([1, 2, 3])'
+    default:
+      return undefined
+  }
+}
+
+/**
+ * Returns the code for the fields of a model in a Cell's mock. The id is left
+ * out, because the mock templates write it themselves. So are relations, and
+ * the fields that aren't in the generated SDL.
+ */
+export const getMockFields = (model: PrismaModel | undefined): string => {
+  if (!model) {
+    return ''
+  }
+
+  const redactedFields = redactedModelFields(model.fields)
+
+  return model.fields
+    .filter((field) => !field.isId && !redactedFields.includes(field.name))
+    .map((field) => {
+      const value = getMockValue(field)
+
+      if (!value) {
+        return ''
+      }
+
+      return `${field.name}: ${field.isList ? `[${value}]` : value},\n`
+    })
+    .join('')
 }
 
 export const getIdType = (model: PrismaModel): string | undefined => {

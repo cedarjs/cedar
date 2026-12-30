@@ -1143,9 +1143,10 @@ export default PostsScaffoldLayout
 Like [generate sdl](#generate-sdl), the scaffold generator never includes dbAuth's sensitive fields (`hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `passkeyChallenge`, `passkeyUserHandle`) in the generated SDL, forms, cells or display pages. As with `generate sdl`, `salt` is only excluded when the model has at least one of the other auth fields too — a standalone `salt` field is kept.
 
 Also like `generate sdl`, if the model has relations to models that don't have
-SDL files of their own yet, read-only stub SDLs (and services) are generated for
-those models too, so GraphQL type generation doesn't fail with an `Unknown type`
-error. Replace a stub by running `generate sdl` (SDL + service only) or
+SDL files of their own yet, stub SDLs (and services) are generated for those
+models too, so GraphQL type generation doesn't fail with an `Unknown type` error.
+Most fields in a stub are commented out. Uncomment the ones you want to use, or
+replace the stub by running `generate sdl` (SDL + service only) or
 `generate scaffold` (adds pages, cells, and forms too) for that model; unedited
 stubs are overwritten without needing `--force`. See
 [Troubleshooting Generators](./schema-relations#troubleshooting-generators) for
@@ -1307,7 +1308,7 @@ Notes:
 
 **Troubleshooting**
 
-As described above, `generate scaffold` generates read-only stub SDLs for any
+As described above, `generate scaffold` generates stub SDLs for any
 related models that don't have one yet, before type generation runs, so in the
 common case you won't run into `Error: Unknown type: ...`. If you do hit
 it — for example after destroying an SDL that another stub still relies on,
@@ -1358,9 +1359,11 @@ yarn cedar generate sdl <model>
 
 The sdl will inspect your `schema.prisma` and will do its best with relations. Schema to generators isn't one-to-one yet (and might never be).
 
-If the model has relations to models that don't have SDL files of their own yet, read-only stub SDLs (and services) are generated for those models too — without them, GraphQL type generation would fail with an `Unknown type` error. Replace a stub by running `generate sdl` for that model; unedited stubs are overwritten without needing `--force`. See [Troubleshooting Generators](./schema-relations#troubleshooting-generators) for details.
+If the model has relations to models that don't have SDL files of their own yet, stub SDLs (and services) are generated for those models too — without them, GraphQL type generation would fail with an `Unknown type` error. Only the `id` can be read through a stub (or another unique field, for a model without an `id`). The other fields are commented out, so that you can choose which ones to expose. Uncomment the ones you want to use, or replace the stub by running `generate sdl` for that model; unedited stubs are overwritten without needing `--force`. See [Troubleshooting Generators](./schema-relations#troubleshooting-generators) for details.
 
-Fields that Cedar's [dbAuth](auth/dbauth.md) setup uses for authentication (`hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `passkeyChallenge` and `passkeyUserHandle`) are never included in the generated SDL — they should not be queryable or settable through your GraphQL API. (Since `salt` is a generic word that can be totally benign on other models, it's only excluded when the model has at least one of the other auth fields too.) The generator prints a note naming any fields it excluded. If you really do want one of them exposed, add it to the generated SDL file manually.
+Fields that Cedar's [dbAuth](auth/dbauth.md) setup uses for authentication (`hashedPassword`, `salt`, `resetToken`, `resetTokenExpiresAt`, `passkeyChallenge` and `passkeyUserHandle`) are never included in the generated SDL — they should not be queryable or settable through your GraphQL API. (Since `salt` is a generic word that can be totally benign on other models, it's only excluded when the model has at least one of the other auth fields too.) The generator prints a note naming any fields it excluded. If you really do want one of them exposed, add it to the generated SDL file manually. Relations to the models that dbAuth uses internally (`UserSession`, `UserCredential`, `OAuth` and `EmailLink`) are left out too.
+
+Everyone who is logged in can use the queries and mutations you generate for your `User` model, which includes reading, changing and deleting other users. The generator prints a warning about it. Limit who can use them in the SDL file, for example with `@requireAuth(roles: "ADMIN")`.
 
 | Arguments & Options  | Description                                                                                                                                                                                            |
 | -------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
@@ -1513,7 +1516,7 @@ export const User = {
 
 **Troubleshooting**
 
-As described above, `generate sdl` generates read-only stub SDLs for any
+As described above, `generate sdl` generates stub SDLs for any
 related models that don't have one yet, before type generation runs, so in
 the common case you won't run into `Error: Unknown type: ...`. If you do hit
 it — for example after destroying an SDL that another stub still relies on,
@@ -1779,12 +1782,7 @@ This command seeds your database by running your project's `seed.{js,ts}` file w
 
 Prisma's got a great [seeding guide](https://www.prisma.io/docs/guides/prisma-guides/seed-database) that covers both the concepts and the nuts and bolts.
 
-> **Important:** Prisma Migrate also triggers seeding in the following scenarios:
->
-> - you manually run the `yarn cedar prisma migrate reset` command
-> - the database is reset interactively in the context of using `yarn cedar prisma migrate dev`—for example, as a result of migration history conflicts or database schema drift
->
-> If you want to use `yarn cedar prisma migrate dev` or `yarn cedar prisma migrate reset` without seeding, you can pass the `--skip-seed` flag.
+> **Important:** This is the only command that seeds your database. `yarn cedar prisma migrate dev` and `yarn cedar prisma migrate reset` don't, so run it after them when you need the data.
 
 While having a great seed might not be all that important at the start, as soon as you start collaborating with others, it becomes vital.
 
@@ -1803,7 +1801,7 @@ module.exports = defineConfig({
   // ...
 ```
 
-Prisma runs any command found in the `seed` setting when seeding via `yarn cedar prisma db seed` or `yarn cedar prisma migrate reset`.
+Prisma runs any command found in the `seed` setting when you run `yarn cedar prisma db seed`.
 Here we're using the Cedar [`exec` cli command](#exec) that runs a script.
 
 If you wanted to seed your database using a different method (like `psql` and an `.sql` script), you can do so by changing the "seed" script command.
@@ -1903,7 +1901,7 @@ yarn cedar prisma migrate deploy
 
 This command deletes and recreates the database, or performs a "soft reset" by removing all data, tables, indexes, and other artifacts.
 
-It'll also re-seed your database by automatically running the `db seed` command. See [prisma db seed](#prisma-db-seed).
+It doesn't seed your database. To do that, run [prisma db seed](#prisma-db-seed) afterwards.
 
 > **_Important:_** For use in development environments only
 

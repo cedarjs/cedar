@@ -1,3 +1,5 @@
+import path from 'node:path'
+
 import type * as DMMF from '@prisma/dmmf'
 import ansis from 'ansis'
 import boxen from 'boxen'
@@ -8,12 +10,13 @@ import { colors as c } from '@cedarjs/cli-helpers/colors'
 import { formatCedarCommand } from '@cedarjs/cli-helpers/packageManager/display'
 import { recordTelemetryAttributes } from '@cedarjs/cli-helpers/telemetry'
 import { generate as generateTypes } from '@cedarjs/internal/dist/generate/generate'
-import { getConfig } from '@cedarjs/project-config'
+import { getConfig, getPaths } from '@cedarjs/project-config'
 import { errorTelemetry } from '@cedarjs/telemetry'
 import { pluralize } from '@cedarjs/utils/cedarPluralize'
 
 import {
   belongsToOrganization,
+  hasTenancy,
   withAuthDirective,
 } from '../../../lib/authDirective.js'
 import { transformTSToJS } from '../../../lib/index.js'
@@ -28,10 +31,11 @@ import {
 } from '../../../lib/schemaHelpers.js'
 import {
   DEFAULT_IGNORE_FIELDS_FOR_INPUT,
+  nullableRelationsForModel,
   redactedModelFields,
   relationsForModel,
 } from '../helpers.js'
-import { files as serviceFiles } from '../service/serviceHandler.js'
+import { files as serviceFiles, getIdName } from '../service/serviceHandler.js'
 import { templateForFile } from '../yargsHandlerHelpers.js'
 
 import {
@@ -79,6 +83,7 @@ interface ModelSchemaField {
   kind: string
   isList: boolean
   isRequired: boolean
+  isUnique?: boolean
   default?: unknown
 }
 
@@ -86,6 +91,7 @@ interface ModelSchema {
   name: string
   fields: readonly ModelSchemaField[]
   primaryKey?: { fields: readonly string[] } | null
+  uniqueIndexes?: readonly { name: string | null; fields: readonly string[] }[]
   documentation?: string
 }
 
@@ -217,6 +223,17 @@ const idName = (model: ModelSchema, crud?: boolean): string | undefined => {
   return idField.name
 }
 
+// Get enum definition and fields from user-defined types
+const enumsForModel = async (model: ModelSchema) => {
+  const enums = await Promise.all(
+    model.fields
+      .filter((field) => field.kind === 'enum')
+      .map((field) => getEnum(field.type)),
+  )
+
+  return enums.reduce((acc: DMMF.DatamodelEnum[], curr) => acc.concat(curr), [])
+}
+
 const sdlFromSchemaModel = async (
   name: string,
   crud: boolean,
@@ -232,17 +249,7 @@ const sdlFromSchemaModel = async (
 
   const model = schemaResult
 
-  // Get enum definition and fields from user-defined types
-  const enums = (
-    await Promise.all(
-      model.fields
-        .filter((field: ModelSchemaField) => field.kind === 'enum')
-        .map(async (field: ModelSchemaField) => {
-          const enumDef = await getEnum(field.type)
-          return enumDef
-        }),
-    )
-  ).reduce((acc: DMMF.DatamodelEnum[], curr) => acc.concat(curr), [])
+  const enums = await enumsForModel(model)
 
   const modelName = model.name
   const modelDescription =
@@ -311,12 +318,145 @@ export const files = async ({
   }
 }
 
+interface RecordKey {
+  fields: readonly string[]
+  /** The name of the key in a Prisma `where`, if it has more than one field */
+  whereArg?: string
+}
+
 /**
- * Returns read-only stub SDL and service files for each model in `models`,
- * since GraphQL type generation fails when a generated SDL references a type
- * that isn't defined anywhere. Each stub is tagged with a header explaining
- * why it exists and how to replace it with the real thing (see
- * `addStubHeader`).
+ * Returns the fields that identify a single record of a model. That's the id,
+ * unless the model doesn't have one, or it may contain sensitive data
+ */
+const recordKey = async (model: ModelSchema) => {
+  const idName = await getIdName(model.name)
+  const redactedFields = modelRedactedFields(model)
+  const keys: RecordKey[] = [
+    typeof idName === 'object' ? idName : { fields: idName ? [idName] : [] },
+    ...model.fields
+      .filter((field) => field.isUnique)
+      .map((field) => ({ fields: [field.name] })),
+    ...(model.uniqueIndexes ?? []).map(({ name, fields }) => {
+      return { fields, whereArg: name || fields.join('_') }
+    }),
+  ]
+  const key = keys.find(({ fields }) => {
+    const keyFields = model.fields.filter(({ name }) => fields.includes(name))
+
+    return (
+      keyFields.length > 0 &&
+      keyFields.every((field) => {
+        return field.isRequired && !redactedFields.includes(field.name)
+      })
+    )
+  })
+
+  if (!key) {
+    throw new Error(
+      `Could not generate SDL for the related model \`${model.name}\`, because ` +
+        'all fields that identify a record may contain sensitive data. Add ' +
+        `an SDL file for ${model.name} first.`,
+    )
+  }
+
+  return key
+}
+
+/**
+ * Returns the stub SDL and service files for a model. Only the fields that
+ * identify a record are in the GraphQL type. The other fields are written as
+ * comments, so that generating SDL for one model doesn't expose data from the
+ * models it's related to. The service has resolvers for all relations, so that
+ * uncommenting a relation in the SDL is enough to use it.
+ */
+const stubModelFiles = async (
+  name: string,
+  { docs, typescript }: { docs: boolean; typescript?: boolean },
+) => {
+  const model = await getSchema(name)
+
+  if (!model || !('fields' in model)) {
+    throw new Error(
+      `No schema definition found for \`${name}\` in schema.prisma file`,
+    )
+  }
+
+  const key = await recordKey(model)
+  const redactedFields = modelRedactedFields(model)
+  const fieldsSDL = (fields: readonly ModelSchemaField[]) => {
+    return fields.map((field) => modelFieldToSDL({ field, docs }).trim())
+  }
+  const commentedFields = fieldsSDL(
+    model.fields.filter((field) => {
+      return (
+        !key.fields.includes(field.name) && !redactedFields.includes(field.name)
+      )
+    }),
+  )
+    // A field that has a description takes up two lines
+    .flatMap((field) => field.split('\n'))
+    .map((line) => `# ${line.trim()}`)
+
+  const templateArgs = { name, side: 'api', generator: 'sdl' } as const
+  const componentName = camelcase(pluralize(name))
+  const relations = relationsForModel(model) ?? []
+
+  const generatedFiles = [
+    await templateForFile({
+      ...templateArgs,
+      sidePathSection: 'graphql',
+      templatePath: 'relatedModel.sdl.ts.template',
+      templateVars: {
+        docs,
+        modelDescription:
+          model.documentation || `Representation of ${model.name}.`,
+        keyFields: fieldsSDL(
+          model.fields.filter((field) => key.fields.includes(field.name)),
+        ).join('\n    '),
+        commentedFields: commentedFields.join('\n    '),
+        enums: await enumsForModel(model),
+      },
+      outputPath: `${componentName}.sdl.ts`,
+    }),
+  ]
+
+  if (relations.length > 0) {
+    const where = key.fields.map((field) => `${field}: root.${field}`)
+
+    generatedFiles.push(
+      await templateForFile({
+        ...templateArgs,
+        sidePathSection: 'services',
+        templatePath: 'relatedModel.service.ts.template',
+        templateVars: {
+          relations,
+          nullableRelations: nullableRelationsForModel(model),
+          where: key.whereArg
+            ? `${key.whereArg}: { ${where.join(', ')} }`
+            : where.join(', '),
+        },
+        outputPath: path.join(componentName, `${componentName}.ts`),
+      }),
+    )
+  }
+
+  if (typescript) {
+    return generatedFiles
+  }
+
+  return Promise.all(
+    generatedFiles.map(async ([outputPath, content]) => [
+      outputPath.replace(/\.ts$/, '.js'),
+      await transformTSToJS(outputPath, content),
+    ]),
+  )
+}
+
+/**
+ * Returns stub SDL and service files for each model in `models`, since GraphQL
+ * type generation fails when a generated SDL references a type that isn't
+ * defined anywhere (see `stubModelFiles`). Each stub is tagged with a header
+ * explaining why it exists and how to replace it (see `addStubHeader`).
  */
 export const stubFiles = async (
   models: string[],
@@ -326,15 +466,9 @@ export const stubFiles = async (
   const generatedFiles: Record<string, string> = {}
 
   for (const stubModel of models) {
-    const stubModelFiles = await files({
-      name: stubModel,
-      crud: false,
-      docs,
-      tests: false,
-      typescript,
-    })
+    const modelFiles = await stubModelFiles(stubModel, { docs, typescript })
 
-    for (const [stubPath, stubContent] of Object.entries(stubModelFiles)) {
+    for (const [stubPath, stubContent] of modelFiles) {
       generatedFiles[stubPath] = addStubHeader({
         content: stubContent,
         stubModel,
@@ -389,6 +523,68 @@ export const printRedactedFieldsNote = (redactedFields: string[]) => {
     c.warning(
       'If you want to expose any of them through your GraphQL API you can ' +
         'add them to the SDL file manually.',
+    ),
+  )
+}
+
+/**
+ * Prints what the SDL stubs that were generated for related models are for
+ */
+export const printStubsNote = (name: string, stubModels: string[]) => {
+  if (stubModels.length === 0) {
+    return
+  }
+
+  console.log()
+  console.log(
+    c.info(
+      `${name} is related to models that don't have SDL files of ` +
+        `their own yet: ${stubModels.join(', ')}`,
+    ),
+  )
+  console.log(
+    c.info(
+      'SDL stubs were generated for them, where most fields are commented ' +
+        'out. Uncomment the ones you want to use.',
+    ),
+  )
+}
+
+/**
+ * Prints a warning if the model is the one dbAuth uses for users, because
+ * everyone who is logged in can use the queries and mutations that are
+ * generated for it
+ */
+export const printUserModelNote = async (name: string, crud: boolean) => {
+  const model = await getSchema(name)
+
+  // Only the user model has fields and relations that dbAuth uses. In an app
+  // with tenancy, models that belong to an organization are limited to members
+  if (
+    !model ||
+    !('fields' in model) ||
+    modelRedactedFields(model).length === 0 ||
+    (hasTenancy() && belongsToOrganization(model))
+  ) {
+    return
+  }
+
+  const graphqlDir = path.relative(getPaths().base, getPaths().api.graphql)
+
+  console.log()
+  console.log(
+    c.warning(
+      crud
+        ? `Everyone who is logged in can use the queries and mutations for ` +
+            `${name}. That includes reading, changing and deleting other users.`
+        : `Everyone who is logged in can use the queries for ${name}. That ` +
+            'includes reading other users.',
+    ),
+  )
+  console.log(
+    c.warning(
+      `You can limit who can use them in ${graphqlDir}, for example with ` +
+        '`@requireAuth(roles: "ADMIN")`.',
     ),
   )
 }
@@ -473,21 +669,12 @@ export const handler = async ({
     }
     await tasks.run()
 
+    printStubsNote(name, missingModels)
+
     if (missingModels.length > 0) {
-      console.log()
       console.log(
-        c.info(
-          `${name} has relations to models that don't have SDL files of ` +
-            `their own yet: ${missingModels.join(', ')}`,
-        ),
+        c.info('To generate full SDL and services for them instead, run'),
       )
-      console.log(
-        c.info(
-          'Read-only SDL stubs were generated for them, since GraphQL type ' +
-            'generation fails otherwise.',
-        ),
-      )
-      console.log(c.info('To replace a stub with a full SDL and service, run'))
       for (const stubModel of missingModels) {
         console.log(
           c.info(`  ${formatCedarCommand(['generate', 'sdl', stubModel])}`),
@@ -496,6 +683,7 @@ export const handler = async ({
     }
 
     printRedactedFieldsNote(redactedFields)
+    await printUserModelNote(name, crud)
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : String(e)
     const exitCode =

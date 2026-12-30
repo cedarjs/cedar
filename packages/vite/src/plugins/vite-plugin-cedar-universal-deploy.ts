@@ -1,3 +1,4 @@
+import fs from 'node:fs'
 import path from 'node:path'
 
 import { addEntry } from '@universal-deploy/store'
@@ -35,6 +36,13 @@ export const CEDAR_UNIVERSAL_DEPLOY_PLUGIN_NAME = 'cedar-universal-deploy'
 
 const VIRTUAL_CEDAR_FN_PREFIX = 'virtual:cedar-api:fn:'
 const RESOLVED_CEDAR_FN_PREFIX = '\0virtual:cedar-api:fn:'
+
+/**
+ * The entry that answers page loads. It matches every path the API routes
+ * don't.
+ */
+export const VIRTUAL_CEDAR_SPA_FALLBACK_ID = 'virtual:cedar-web:spa-fallback'
+const RESOLVED_CEDAR_SPA_FALLBACK_ID = '\0' + VIRTUAL_CEDAR_SPA_FALLBACK_ID
 
 const GRAPHQL_METHODS = ['GET', 'POST', 'OPTIONS'] as const
 
@@ -169,6 +177,17 @@ export function cedarUniversalDeployPlugin(
         for (const route of routes) {
           addEntry(toEntryMeta(route))
         }
+
+        // Hosts like Netlify and Vercel send every request that doesn't match
+        // a static file to the registered entries. That includes loading or
+        // reloading a page that isn't prerendered, so there has to be an entry
+        // that answers with the SPA shell. Without an API prefix, API routes
+        // and pages share the same paths, and there's no way to tell a page
+        // from a mistyped function name. That's how the API server behind a
+        // reverse proxy is built, and there the proxy serves the pages.
+        if (apiPrefix) {
+          addEntry({ id: VIRTUAL_CEDAR_SPA_FALLBACK_ID, route: '/**' })
+        }
       },
     },
 
@@ -221,6 +240,13 @@ export function cedarUniversalDeployPlugin(
         return '\0' + id
       }
 
+      if (
+        id === VIRTUAL_CEDAR_SPA_FALLBACK_ID ||
+        id === RESOLVED_CEDAR_SPA_FALLBACK_ID
+      ) {
+        return RESOLVED_CEDAR_SPA_FALLBACK_ID
+      }
+
       return undefined
     },
 
@@ -246,6 +272,10 @@ export function cedarUniversalDeployPlugin(
         }
 
         return generateFunctionModule(route.entry, apiPrefix)
+      }
+
+      if (id === RESOLVED_CEDAR_SPA_FALLBACK_ID) {
+        return generateSpaFallbackModule(apiPrefix)
       }
 
       return undefined
@@ -453,9 +483,31 @@ async function generateFunctionModule(
   `
 }
 
+function generateSpaFallbackModule(apiPrefix: string): string {
+  // Prerendering runs last in a full build, so index.html is the app's empty
+  // HTML shell here. When only the api side is rebuilt, index.html can be the
+  // prerendered home page, and 200.html is the shell. Neither file exists when
+  // the web side hasn't been built.
+  const htmlPath = ['200.html', 'index.html']
+    .map((file) => path.join(getPaths().web.dist, file))
+    .find((file) => fs.existsSync(file))
+  const html = htmlPath ? fs.readFileSync(htmlPath, 'utf-8') : null
+
+  return `
+    ${__cedar_createSpaFallbackFetch.toString()}
+
+    export default {
+      fetch: __cedar_createSpaFallbackFetch(
+        ${JSON.stringify(html)},
+        ${JSON.stringify(apiPrefix)},
+      ),
+    };
+  `
+}
+
 // Everything below runs inside the generated virtual modules, not in this
-// process. The functions are stringified with `.toString()` and inlined by
-// generateGraphQLModule/generateFunctionModule above, so they may only
+// process. The functions are stringified with `.toString()` and inlined by the
+// generate*Module functions above, so they may only
 // reference each other and the bindings declared in this section. They must
 // never reference this file's own imports or module scope.
 //
@@ -569,6 +621,43 @@ function __cedar_resolveCedarHandler(
   }
 
   return __cedar_wrapLegacyHandler(legacyFn, { pathPrefix })
+}
+
+/**
+ * Answers page loads with the SPA shell, so that client-side routing can take
+ * over. Everything else gets a 404:
+ * - unknown API routes
+ * - files under `/assets/`, which are build output that isn't part of this
+ *   deploy. The browser expects a script or a stylesheet, not HTML
+ * - requests that aren't GET or HEAD
+ *
+ * `cedar serve` has the same rule for `/assets/`, see `createSpaFallback` in
+ * `@cedarjs/cli`.
+ */
+function __cedar_createSpaFallbackFetch(
+  html: string | null,
+  apiPrefix: string,
+) {
+  return function fetch(request: Request) {
+    const { pathname } = new URL(request.url)
+    const isPageLoad = request.method === 'GET' || request.method === 'HEAD'
+    const isApiRoute =
+      pathname === apiPrefix || pathname.startsWith(apiPrefix + '/')
+    const isAsset =
+      pathname.startsWith('/assets/') && /[^/]\.[^/]*$/.test(pathname)
+
+    if (html === null || !isPageLoad || isApiRoute || isAsset) {
+      return new Response('Not Found', { status: 404 })
+    }
+
+    return new Response(request.method === 'HEAD' ? null : html, {
+      headers: {
+        'content-type': 'text/html; charset=utf-8',
+        // A new deploy has to be picked up on the next page load
+        'cache-control': 'public, max-age=0, must-revalidate',
+      },
+    })
+  }
 }
 
 function __cedar_createFunctionFetch(cedarHandler: CedarHandler) {

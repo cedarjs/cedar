@@ -35,6 +35,9 @@ import {
  */
 const MAX_ERROR_OUTPUT_LENGTH = 4000
 
+/** Prisma's name for the consent an AI agent needs to reset a database */
+const AI_CONSENT_VAR = 'PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION'
+
 function joinOutput(stdout: string | undefined, stderr: string | undefined) {
   return [stdout, stderr]
     .map((stream) => stream?.trim())
@@ -65,6 +68,22 @@ function formatDbResetError(
         ? '...\n' + output.slice(-MAX_ERROR_OUTPUT_LENGTH)
         : output
     lines.push('', 'Output:', trimmedOutput)
+  }
+
+  // Prisma's message only describes how to give consent for a single run
+  if (output.includes(AI_CONSENT_VAR)) {
+    lines.push(
+      '',
+      'This only affects the test database. Cedar has checked that it is not',
+      'the database your app uses. The developer can allow AI agents to reset',
+      'it in every test run with this setting in cedar.toml:',
+      '',
+      '  [test]',
+      '    autoConsentToDbReset = true',
+      '',
+      'If you are an AI agent, ask the developer before you change it. See',
+      'https://cedarjs.com/docs/testing#running-tests-with-an-ai-agent',
+    )
   }
 
   return lines.join('\n')
@@ -208,11 +227,8 @@ export async function prepareTestDatabase({
   // hasn't already set it themselves, and only once the target above has
   // been confirmed a dedicated test database — never the app's real
   // DATABASE_URL. See https://github.com/cedarjs/cedar/issues/2622.
-  if (
-    testConfig.autoConsentToDbReset &&
-    !('PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION' in commandEnv)
-  ) {
-    commandEnv.PRISMA_USER_CONSENT_FOR_DANGEROUS_AI_ACTION =
+  if (testConfig.autoConsentToDbReset && !(AI_CONSENT_VAR in commandEnv)) {
+    commandEnv[AI_CONSENT_VAR] =
       "Cedar auto-consent: cedar.toml's [test] autoConsentToDbReset is " +
       "true, and the reset target passed Cedar's test-database identity guard."
   }

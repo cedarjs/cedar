@@ -44,6 +44,8 @@ import {
   files as sdlFiles,
   stubFiles as sdlStubFiles,
   printRedactedFieldsNote,
+  printStubsNote,
+  printUserModelNote,
   redactedSensitiveFields,
 } from '../sdl/sdlHandler.js'
 import {
@@ -281,7 +283,7 @@ export const files = async ({
       typescript,
     })),
     ...(await assetFiles(name, tailwind)),
-    ...(await formatters(name, typescript)),
+    ...(await formatters(name, typescript, tests)),
     ...(await layoutFiles(
       name,
       scaffoldPath,
@@ -350,7 +352,11 @@ const assetFiles = async (name: string, tailwind: boolean) => {
  */
 const isDateTimeParsed = () => getParsedScalars().DateTime === 'Date'
 
-const formatters = async (name: string, isTypescript: boolean) => {
+const formatters = async (
+  name: string,
+  isTypescript: boolean,
+  tests: boolean,
+) => {
   const outputPath = path.join(
     getPaths().web.src,
     'lib',
@@ -379,26 +385,31 @@ const formatters = async (name: string, isTypescript: boolean) => {
     },
   )
 
-  const templateTest = await generateTemplate(
-    customOrDefaultTemplatePath({
-      side: 'web',
-      generator: 'scaffold',
-      templatePath: path.join('lib', 'formatters.test.tsx.template'),
-    }),
-    {
-      name,
-      parsedDateTime: isDateTimeParsed(),
-    },
-  )
-
-  return {
+  const fileList: Record<string, string> = {
     [outputPath]: isTypescript
       ? template
       : await transformTSToJS(outputPath, template),
-    [outputPathTest]: isTypescript
-      ? templateTest
-      : await transformTSToJS(outputPathTest, templateTest),
   }
+
+  if (tests) {
+    const templateTest = await generateTemplate(
+      customOrDefaultTemplatePath({
+        side: 'web',
+        generator: 'scaffold',
+        templatePath: path.join('lib', 'formatters.test.tsx.template'),
+      }),
+      {
+        name,
+        parsedDateTime: isDateTimeParsed(),
+      },
+    )
+
+    fileList[outputPathTest] = isTypescript
+      ? templateTest
+      : await transformTSToJS(outputPathTest, templateTest)
+  }
+
+  return fileList
 }
 
 const modelRelatedVariables = (model: ScaffoldModel) => {
@@ -1182,22 +1193,14 @@ export const handler = async ({
     }
     await t.run()
 
+    printStubsNote(name, missingModels)
+
     if (missingModels.length > 0) {
-      console.log()
       console.log(
         c.info(
-          `${name} has relations to models that don't have SDL files of ` +
-            `their own yet: ${missingModels.join(', ')}`,
+          'To generate full SDL and services for them instead, run one of the ' +
+            'following for each model:',
         ),
-      )
-      console.log(
-        c.info(
-          'Read-only SDL stubs were generated for them, since GraphQL type ' +
-            'generation fails otherwise.',
-        ),
-      )
-      console.log(
-        c.info('To replace a stub, run one of the following for each model:'),
       )
       for (const stubModel of missingModels) {
         console.log(
@@ -1216,6 +1219,7 @@ export const handler = async ({
     printRedactedFieldsNote(
       await redactedSensitiveFields([name, ...missingModels]),
     )
+    await printUserModelNote(name, true)
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e)
     const exitCode =

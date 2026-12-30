@@ -1,56 +1,73 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
-exports[`files with stubs > generates read-only stubs for missing related models 1`] = `
-"// Generated as a read-only stub by \`cedar generate sdl UserProfile\`,
-// because UserProfile has a relation to User, which had no SDL yet.
-// Run \`cedar generate sdl User\` to replace this stub with the real thing.
+exports[`files with stubs > generates stubs for missing related models 1`] = `
+"// Generated as a stub by \`cedar generate sdl UserProfile\`, because
+// UserProfile is related to User, which had no SDL yet.
+// \`cedar generate sdl User\` replaces it with SDL that also has
+// queries and mutations for User.
 // If you edit this file, the hash below will stop matching and you'll
 // need to pass \`--force\` to overwrite it.
-// @cedar-generator-stub-hash 0393c2637174b7eb
+// @cedar-generator-stub-hash 1e6032487c99c861
 
 export const schema = gql\`
   type User {
     id: Int!
-    name: String
-    email: String!
-    isAdmin: Boolean!
-    profiles: [UserProfile]!
-  }
 
-  type Query {
-    users: [User!]! @requireAuth
+    # Uncomment the fields you want to expose. They can be read everywhere the
+    # API returns this type, including through relations from other models
+    # name: String
+    # email: String!
+    # isAdmin: Boolean!
+    # profiles: [UserProfile]!
   }
 \`
 "
 `;
 
-exports[`files with stubs > stubs a related model with a compound \`@@id\` without crashing 1`] = `
-"// Generated as a read-only stub by \`cedar generate sdl Warehouse\`,
-// because Warehouse has a relation to PartStock, which had no SDL yet.
-// Run \`cedar generate sdl PartStock\` to replace this stub with the real thing.
+exports[`files with stubs > generates stubs for missing related models 2`] = `
+"// Generated as a stub by \`cedar generate sdl UserProfile\`, because
+// UserProfile is related to User, which had no SDL yet.
+// \`cedar generate sdl User\` replaces it with SDL that also has
+// queries and mutations for User.
 // If you edit this file, the hash below will stop matching and you'll
 // need to pass \`--force\` to overwrite it.
-// @cedar-generator-stub-hash b33d5afd00d470fe
-
-import type { QueryResolvers, PartStockRelationResolvers } from 'types/graphql'
+// @cedar-generator-stub-hash 0397f3ae872210ce
 
 import { db } from 'src/lib/db'
+import type { User as PrismaUser } from 'src/lib/db'
 
-export const partStocks: QueryResolvers['partStocks'] = () => {
-  return db.partStock.findMany()
+interface RelationArgs {
+  root: PrismaUser
 }
 
-export const partStock: QueryResolvers['partStock'] = ({
-  partId,
-  warehouseId,
-}) => {
-  return db.partStock.findUnique({
-    where: { partId_warehouseId: { partId, warehouseId } },
-  })
+// These are used for the relations that are uncommented in the SDL
+export const User = {
+  profiles: (_obj: unknown, { root }: RelationArgs) => {
+    return db.user.findUniqueOrThrow({ where: { id: root.id } }).profiles()
+  },
+}
+"
+`;
+
+exports[`files with stubs > stubs a related model with a compound \`@@id\` without crashing 1`] = `
+"// Generated as a stub by \`cedar generate sdl Warehouse\`, because
+// Warehouse is related to PartStock, which had no SDL yet.
+// \`cedar generate sdl PartStock\` replaces it with SDL that also has
+// queries and mutations for PartStock.
+// If you edit this file, the hash below will stop matching and you'll
+// need to pass \`--force\` to overwrite it.
+// @cedar-generator-stub-hash 04649a8caf9ce8dd
+
+import { db } from 'src/lib/db'
+import type { PartStock as PrismaPartStock } from 'src/lib/db'
+
+interface RelationArgs {
+  root: PrismaPartStock
 }
 
-export const PartStock: PartStockRelationResolvers = {
-  part: (_obj, { root }) => {
+// These are used for the relations that are uncommented in the SDL
+export const PartStock = {
+  part: (_obj: unknown, { root }: RelationArgs) => {
     return db.partStock
       .findUniqueOrThrow({
         where: {
@@ -62,7 +79,7 @@ export const PartStock: PartStockRelationResolvers = {
       })
       .part()
   },
-  warehouse: (_obj, { root }) => {
+  warehouse: (_obj: unknown, { root }: RelationArgs) => {
     return db.partStock
       .findUniqueOrThrow({
         where: {
@@ -75,5 +92,42 @@ export const PartStock: PartStockRelationResolvers = {
       .warehouse()
   },
 }
+"
+`;
+
+exports[`stubs for different kinds of models > comments out the descriptions of commented fields 1`] = `
+"// Generated as a stub by \`cedar generate sdl Painting\`, because
+// Painting is related to Frame, which had no SDL yet.
+// \`cedar generate sdl Frame\` replaces it with SDL that also has
+// queries and mutations for Frame.
+// If you edit this file, the hash below will stop matching and you'll
+// need to pass \`--force\` to overwrite it.
+// @cedar-generator-stub-hash 29d416c8f8df65bb
+
+export const schema = gql\`
+  """
+  Representation of Frame.
+  """
+  type Frame {
+    "The code on the back of the frame"
+    code: String!
+
+    # Uncomment the fields you want to expose. They can be read everywhere the
+    # API returns this type, including through relations from other models
+    # "Description for color."
+    # color: Color!
+    # "Description for paintings."
+    # paintings: [Painting]!
+  }
+
+  """
+  A list of allowed colors.
+  """
+  enum Color {
+    RED
+    GREEN
+    BLUE
+  }
+\`
 "
 `;

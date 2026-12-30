@@ -267,6 +267,22 @@ export function checkTestDatabaseIdentity(
 }
 
 /**
+ * The connection strings Neon gives you have `sslmode=require`. `pg` handles
+ * that the same way as `verify-full`, but prints a security warning about it,
+ * once in every api test file. Only Neon's own hosts are changed, because their
+ * certificates are known to pass the verification.
+ */
+function withVerifyFullForNeon(url: string) {
+  const host = parseDatabaseIdentity(url)?.host
+
+  if (!host?.endsWith('.neon.tech') || url.includes('uselibpqcompat=')) {
+    return url
+  }
+
+  return url.replace(/([?&]sslmode=)require(?=&|$)/, '$1verify-full')
+}
+
+/**
  * Resolves the database the api tests run against: `TEST_DATABASE_URL`, or a
  * sqlite database in the project's generated directory when it isn't set.
  *
@@ -278,7 +294,9 @@ export function resolveTestDatabaseUrl(env: NodeJS.ProcessEnv = process.env) {
   const defaultDb = `file:${path.join(getPaths().generated.base, 'test.db')}`
 
   return {
-    url: env.TEST_DATABASE_URL || defaultDb,
+    url: env.TEST_DATABASE_URL
+      ? withVerifyFullForNeon(env.TEST_DATABASE_URL)
+      : defaultDb,
     usedFallback,
   }
 }

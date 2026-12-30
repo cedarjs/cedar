@@ -61,6 +61,8 @@ const SENSITIVE_ACCOUNT_FIELDS = [
   'webAuthnChallenge',
   'webAuthnUserHandle',
   'sessions',
+  'credentials',
+  'oauthIdentities',
 ]
 
 const accountFiles = async () => {
@@ -120,7 +122,7 @@ describe('sensitive fields', () => {
     expect(files[servicePath('accounts/accounts.ts')]).not.toContain('sessions')
   })
 
-  test('no SDL is generated for the sessions', async () => {
+  test('no SDL is generated for the models that dbAuth uses', async () => {
     expect(await missingRelatedModels('Account')).toEqual([])
   })
 
@@ -135,6 +137,8 @@ describe('sensitive fields', () => {
       'Account.webAuthnChallenge',
       'Account.webAuthnUserHandle',
       'Account.sessions',
+      'Account.credentials',
+      'Account.oauthIdentities',
     ])
 
     expect(await sdlHandler.redactedSensitiveFields(['Post'])).toEqual([])
@@ -162,6 +166,66 @@ describe('the redacted-fields note', () => {
     }
 
     expect(output).toContain('add them to the SDL file manually')
+  })
+})
+
+describe('the user model warning', () => {
+  const outputFor = async (model: string, crud: boolean) => {
+    await sdlHandler.printUserModelNote(model, crud)
+
+    return ansis.strip(vi.mocked(console).log.mock.calls.flat().join('\n'))
+  }
+
+  test('says that logged in users can read and change each other', async () => {
+    const output = await outputFor('Account', true)
+
+    expect(output).toContain(
+      'Everyone who is logged in can use the queries and mutations for Account',
+    )
+    expect(output).toContain('reading, changing and deleting other users')
+  })
+
+  test('only mentions reading when there are no mutations', async () => {
+    const output = await outputFor('Account', false)
+
+    expect(output).toContain('can use the queries for Account')
+    expect(output).not.toContain('changing')
+  })
+
+  test('is not printed for other models', async () => {
+    expect(await outputFor('Post', true)).toEqual('')
+    expect(await outputFor('Recipe', true)).toEqual('')
+  })
+
+  test('is not printed when only members can use the queries', async () => {
+    // Makes Account a model that belongs to an organization
+    vol.fromJSON({
+      '/path/to/project/api/src/lib/db.ts': `tenantField: 'email'`,
+    })
+    expect(await outputFor('Account', true)).toContain('Everyone who is')
+
+    vi.mocked(console).log.mockClear()
+    vol.fromJSON({
+      '/path/to/project/api/package.json': JSON.stringify({
+        dependencies: { '@cedarjs/tenancy': '8.0.0' },
+      }),
+    })
+    expect(await outputFor('Account', true)).toEqual('')
+  })
+
+  test('is printed when running the command', async () => {
+    await sdlHandler.handler({
+      model: 'Account',
+      crud: true,
+      force: true,
+      tests: true,
+      typescript: false,
+      docs: false,
+      rollback: false,
+    })
+
+    const output = vi.mocked(console).log.mock.calls.flat().join('\n')
+    expect(output).toContain('Everyone who is logged in')
   })
 })
 

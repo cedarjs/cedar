@@ -57,7 +57,7 @@ test('re-scaffolding a stubbed-out model replaces the stub with the real thing',
   }
   await writeFilesWithStubsTask(upFiles).run()
 
-  // Sanity check: User's SDL/service are the read-only stub versions on disk,
+  // Sanity check: User's SDL/service are the stub versions on disk,
   // and no web-side scaffold exists for User yet
   expect(memfs.readFileSync(sdlPath('users.sdl.js'), 'utf-8')).not.toContain(
     'type Mutation',

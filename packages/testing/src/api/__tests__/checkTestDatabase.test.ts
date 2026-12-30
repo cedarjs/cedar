@@ -5,6 +5,7 @@ const { getPrismaDatasourceProvider } = vi.hoisted(() => ({
 }))
 
 vi.mock('@cedarjs/project-config', () => ({
+  getPaths: () => ({ generated: { base: '/app/.cedar' } }),
   getPrismaDatasourceProvider,
 }))
 
@@ -12,6 +13,7 @@ import {
   checkTestDatabaseIdentity,
   checkTestDatabaseUrlMatchesProvider,
   redactDatabaseUrl,
+  resolveTestDatabaseUrl,
 } from '../checkTestDatabase.js'
 
 describe('redactDatabaseUrl', () => {
@@ -235,5 +237,31 @@ describe('checkTestDatabaseIdentity', () => {
         false,
       ),
     ).toThrow(/user:\*\*\*@host/)
+  })
+})
+
+describe('resolveTestDatabaseUrl', () => {
+  function resolve(url: string) {
+    return resolveTestDatabaseUrl({ TEST_DATABASE_URL: url }).url
+  }
+
+  it('uses sslmode=verify-full for Neon databases', () => {
+    expect(
+      resolve('postgres://u:p@ep-a.eu.aws.neon.tech/db?sslmode=require'),
+    ).toBe('postgres://u:p@ep-a.eu.aws.neon.tech/db?sslmode=verify-full')
+    expect(
+      resolve('postgres://u:p@ep-a.neon.tech/db?sslmode=require&a=b'),
+    ).toBe('postgres://u:p@ep-a.neon.tech/db?sslmode=verify-full&a=b')
+  })
+
+  it.each([
+    'postgres://u:p@localhost/db?sslmode=require',
+    'postgres://u:p@neon.tech.example.com/db?sslmode=require',
+    'postgres://u:p@ep-a.neon.tech/db?sslmode=disable',
+    'postgres://u:p@ep-a.neon.tech/db?uselibpqcompat=true&sslmode=require',
+    'postgres://u:p@ep-a.neon.tech/db',
+    'file:./test.db',
+  ])('leaves %s unchanged', (url) => {
+    expect(resolve(url)).toBe(url)
   })
 })
