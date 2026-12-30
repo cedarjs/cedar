@@ -699,6 +699,8 @@ Put the `<FieldError>` inside the group, and give it the same `name` as the grou
 
 If you use [`render`](#custom-rendering-with-render), it also gets an `id`. Put it on the element with the message.
 
+The group chooses the `id` of the `<FieldError>`. If you pass your own, also pass it to the group: `<FieldGroup aria-describedby="size-error">`.
+
 It works the same way for checkboxes that share a `name`. Give each field its own `id`, because `id` is the same as `name` by default.
 
 | Prop                             | Description                                                       |
