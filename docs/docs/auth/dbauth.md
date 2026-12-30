@@ -786,7 +786,36 @@ model Post {
 }
 ```
 
-1. Create the profile when the user signs up:
+1. Run `yarn cedar prisma migrate dev` to add the model to your database. If your app already has users, create profiles for them too.
+
+2. Ask for the name on the signup page. The generated page only has the username and password, so add a field to its form, and give the value to `signUp()`:
+
+   ```jsx title="web/src/pages/SignupPage/SignupPage.jsx"
+   const onSubmit = async (data) => {
+     const response = await signUp({
+       username: data.username,
+       password: data.password,
+       // highlight-next-line
+       name: data.name,
+     })
+     // ...
+   }
+
+   // In the form
+   <Label name="name" className="rw-label" errorClassName="rw-label rw-label-error">
+     Name
+   </Label>
+   <TextField
+     name="name"
+     className="rw-input"
+     errorClassName="rw-input rw-input-error"
+     autoComplete="name"
+     validation={{ required: { value: true, message: 'Name is required' } }}
+   />
+   <FieldError name="name" className="rw-field-error" />
+   ```
+
+3. Create the profile together with the user. What you give to `signUp()`, other than the username and password, is in `userAttributes`:
 
    ```javascript title="api/src/functions/auth.js"
    signup: {
@@ -804,9 +833,7 @@ model Post {
    }
    ```
 
-   If your app already has users, create profiles for them too.
-
-2. Add the profile to `getCurrentUser()`, so that you can show the user's name, and use the profile's `id` when they write a post:
+4. Add the profile to `getCurrentUser()`, so that you can show the user's name, and use the profile's `id` when they write a post:
 
    ```javascript title="api/src/lib/auth.js"
    return await db.user.findUnique({
@@ -821,9 +848,9 @@ model Post {
    })
    ```
 
-3. Run `yarn cedar g sdl Profile`. In the SDL file, remove `user` and `userId` from the type and the inputs, so that a profile doesn't lead to the user. Remove `createProfile` and `deleteProfile` too, because profiles belong to users who have signed up. Then remove the same things from the service and its test.
+5. Run `yarn cedar g sdl Profile`. In the SDL file, remove `user` and `userId` from the type and the inputs, so that a profile doesn't lead to the user. Remove `createProfile` and `deleteProfile` too, because profiles belong to users who have signed up. Then remove the same things from the service and its test.
 
-4. Everyone who is logged in can use the generated `updateProfile`. Make it change only the user's own profile:
+6. Everyone who is logged in can use the generated `updateProfile`. Make it change only the user's own profile:
 
    ```javascript title="api/src/services/profiles/profiles.js"
    export const updateProfile = ({ id, input }) => {
