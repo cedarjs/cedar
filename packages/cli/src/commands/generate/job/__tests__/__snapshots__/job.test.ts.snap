@@ -1,14 +1,12 @@
 // Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
 
 exports[`Single word default files > creates a single word job file > Scenario snapshot 1`] = `
-"import type { ScenarioData } from '@cedarjs/testing/api'
-
-export const standard = defineScenario({
+"export const standard = defineScenario({
   // Define the "fixture" to write into your test database here
   // See guide: https://cedarjs.com/docs/testing#scenarios
 })
 
-export type StandardScenario = ScenarioData<unknown>
+export type StandardScenario = typeof standard
 "
 `;
 

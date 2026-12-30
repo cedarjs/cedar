@@ -609,9 +609,7 @@ export const standard = defineScenario({
 <TabItem value="ts" label="TypeScript">
 
 ```ts title="api/src/services/comments.scenarios.ts"
-import type { Prisma } from 'api/db/generated/prisma/client.mts'
-
-export const standard = defineScenario<Prisma.CommentCreateArgs>({
+export const standard = defineScenario({
   comment: {
     one: {
       data: {
@@ -700,9 +698,7 @@ export const standard = defineScenario({
 <TabItem value="ts" label="TypeScript">
 
 ```ts title="api/src/services/comments/comments.scenarios.ts"
-import type { Prisma } from 'api/db/generated/prisma/client.mts'
-
-export const standard = defineScenario<Prisma.CommentCreateArgs>({
+export const standard = defineScenario({
   comment: {
     // highlight-start
     jane: {
@@ -771,14 +767,12 @@ export const postOnly = defineScenario({
 <TabItem value="ts" label="TypeScript">
 
 ```ts title="api/src/services/comments/comments.scenarios.ts"
-import type { Prisma } from 'api/db/generated/prisma/client.mts'
-
-export const standard = defineScenario<Prisma.CommentCreateArgs>({
+export const standard = defineScenario({
   // ...
 })
 
 // highlight-start
-export const postOnly = defineScenario<Prisma.PostCreateArgs>({
+export const postOnly = defineScenario({
   post: {
     bark: {
       data: {

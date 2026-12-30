@@ -101,62 +101,24 @@ Over on the api side, when you generate SDLs and Services, Cedar generates tests
 
 ### `defineScenario`
 
-This is actually a function, not a type, but it takes a lot of generics. Use as many or as few as you find helpful.
+This is actually a function, not a type, but it knows about all the models in your Prisma schema. Each record is checked against the `create` arguments of its own model, and the result has the types of the records that end up in the database:
 
-```
-defineScenario<PrismaCreateType, TName, TKey>
-```
-
-| Generic            | Description                                                                                           |
-| :----------------- | :---------------------------------------------------------------------------------------------------- |
-| `PrismaCreateType` | (Optional) the type imported from Prisma's create operation that goes into the "data" key             |
-| `TName`            | (Optional) the name or names of the models in your scenario                                           |
-| `TKeys`            | (Optional) the key(s) in your scenario. These are really only useful while you write out the scenario |
-
-An example:
-
-```ts title="posts.scenarios.ts"
-import type { Prisma } from 'api/db/generated/prisma/client.mts'
-
-export const standard = defineScenario<Prisma.PostCreateArgs, 'post', 'one'>({
-  //👇 TName
-  post: {
-    // 👇 TKey
-    one: {
-      // 👇 PrismaCreateType. Notice how we import the type from the generated Prisma client
-      data: { title: 'String', body: 'String', metadata: { foo: 'bar' } },
+```ts title="api/src/services/posts/posts.scenarios.ts"
+export const standard = defineScenario({
+  user: {
+    kris: {
+      data: { name: 'Kris' },
     },
   },
+  post: {
+    // `scenario.user.kris` is a `User`
+    one: (scenario) => ({
+      data: { title: 'String', userId: scenario.user.kris.id },
+    }),
+  },
 })
-```
 
-If you have more than one model in a single scenario, use unions:
-
-```ts
-defineScenario<Prisma.PostCreateArgs | Prisma.UserCreateArgs, 'post' | 'user'>
-```
-
-See [Typing Scenarios With Several Models](../testing.md#typing-scenarios-with-several-models) for a complete example.
-
-### `ScenarioData<TModel, TName, TKeys>`
-
-This utility type makes it easy for you to access data created by your scenarios in your tests.
-It takes three generic parameters:
-
-| Generic | Description                                                                     |
-| :------ | :------------------------------------------------------------------------------ |
-| `TData` | The Prisma model that'll be returned                                            |
-| `TName` | (Optional) the name of the model. ("post" in the example below)                 |
-| `TKeys` | (optional) the key(s) used to define the scenario. ("one" in the example below) |
-
-We know this is a lot of generics, but that's so you get to choose how specific you want to be with the types!
-
-```ts title="api/src/services/posts/posts.scenario.ts"
-import type { Post } from 'api/db/generated/prisma/client.mts'
-
-//...
-
-export type StandardScenario = ScenarioData<Post, 'post'>
+export type StandardScenario = typeof standard
 ```
 
 ```ts title="api/src/services/posts/posts.test.ts"
@@ -164,7 +126,62 @@ import type { StandardScenario } from './posts.scenarios.js'
 
 scenario('returns a single post', async (scenario: StandardScenario) => {
   const result = await post({ id: scenario.post.one.id })
+
+  expect(result?.userId).toEqual(scenario.user.kris.id)
 })
+```
+
+Relations are typed as `any`, because they're only there for records that ask for them with `include` or `select`.
+
+The types come from the `Prisma` namespace that `api/src/lib/db` exports. Without that file, the records in a scenario aren't checked.
+
+#### Type arguments
+
+You can also pass the types yourself. All records are then checked against the same type, and they're `any` in the result.
+
+```
+defineScenario<PrismaCreateType, TName, TKeys>
+```
+
+| Generic            | Description                                                                             |
+| :----------------- | :-------------------------------------------------------------------------------------- |
+| `PrismaCreateType` | The type of the arguments for Prisma's create operation. Use a union for several models |
+| `TName`            | (Optional) the name or names of the models in your scenario                             |
+| `TKeys`            | (Optional) the key(s) in your scenario                                                  |
+
+```ts title="api/src/services/posts/posts.scenarios.ts"
+import type { Prisma } from 'src/lib/db'
+
+export const standard = defineScenario<Prisma.PostCreateArgs, 'post', 'one'>({
+  //👇 TName
+  post: {
+    // 👇 TKeys
+    one: {
+      // 👇 PrismaCreateType
+      data: { title: 'String', body: 'String', metadata: { foo: 'bar' } },
+    },
+  },
+})
+```
+
+### `ScenarioData<TModel, TName, TKeys>`
+
+Use this type for the records of a scenario that passes type arguments to `defineScenario`. For other scenarios `typeof standard` has the right types.
+
+It takes three generic parameters:
+
+| Generic  | Description                                                                     |
+| :------- | :------------------------------------------------------------------------------ |
+| `TModel` | The Prisma model that'll be returned                                            |
+| `TName`  | (Optional) the name of the model. ("post" in the example below)                 |
+| `TKeys`  | (Optional) the key(s) used to define the scenario. ("one" in the example below) |
+
+```ts title="api/src/services/posts/posts.scenarios.ts"
+import type { Post } from 'src/lib/db'
+
+//...
+
+export type StandardScenario = ScenarioData<Post, 'post', 'one'>
 ```
 
 You can of course just define the type in the test file instead of importing it. Just be aware that if you change your scenario, you need to update the type in the test file too!

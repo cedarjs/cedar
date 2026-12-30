@@ -559,7 +559,6 @@ export const files = async ({
         prismaModel: model,
         idName,
         relations: modelRelations,
-        prismaImportSource,
         ...rest,
       },
     })

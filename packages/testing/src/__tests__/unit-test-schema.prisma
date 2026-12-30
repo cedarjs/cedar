@@ -1,0 +1,41 @@
+generator client {
+  provider   = "prisma-client"
+  engineType = "client"
+  output     = "./prisma-client"
+}
+
+datasource db {
+  provider = "sqlite"
+}
+
+enum Role {
+  PLAYER
+  GAME_MASTER
+}
+
+model User {
+  id     Int     @id @default(autoincrement())
+  email  String  @unique
+  role   Role    @default(PLAYER)
+  quests Quest[]
+}
+
+model Quest {
+  id        Int      @id @default(autoincrement())
+  title     String
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id])
+  userId    Int
+}
+
+// Prisma Client calls this one `db.aPIKey`
+model APIKey {
+  id  Int    @id @default(autoincrement())
+  key String
+}
+
+// Named like the `data` of Prisma's create args, and with a lowercase name
+model data {
+  id    Int    @id @default(autoincrement())
+  value String
+}

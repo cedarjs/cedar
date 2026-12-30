@@ -1783,3 +1783,38 @@ For code that works across organizations on purpose, such as an admin page, use
 `db.$withoutTenant()`. See
 [Rows that organizations share](https://cedarjs.com/docs/tenancy#rows-that-organizations-share)
 in the docs.
+
+## `defineScenario()` knows the types of your models
+
+In TypeScript, `defineScenario()` doesn't need any type arguments, also when a
+scenario has several models. Each record is checked against its own model, the
+functions in a scenario know which records there are, and `typeof standard` has the
+types for your tests:
+
+```ts
+export const standard = defineScenario({
+  user: {
+    kris: { data: { name: 'Kris' } },
+  },
+  post: {
+    first: (scenario) => ({
+      data: { title: 'First Post', authorId: scenario.user.kris.id },
+    }),
+  },
+})
+
+export type StandardScenario = typeof standard
+```
+
+The files that `yarn cedar generate` creates look like this too. See the
+[testing docs](https://cedarjs.com/docs/testing#typing-scenarios).
+
+### Upgrading
+
+Scenarios with type arguments, and `ScenarioData`, work the same as before. To use the
+inferred types, remove the type arguments and use `typeof standard` instead of
+`ScenarioData`.
+
+Scenarios without type arguments are checked against your Prisma models. If
+`yarn cedar type-check` finds errors in them, correct the data. A value from a
+variable can need `as const`, for example when the field is an enum.

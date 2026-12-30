@@ -1829,20 +1829,12 @@ export const standard = defineScenario({
 })
 ```
 
-#### Typing Scenarios With Several Models
+#### Typing Scenarios
 
-In TypeScript, a scenario with more than one model needs to know which types to expect. Without them, TypeScript expects every model to have the same fields as the first one. Pass a union of the `CreateArgs` types for all models in the scenario:
+In TypeScript, each record in a scenario is checked against its own model, and the `scenario` argument has the types of the records. Export the type of the scenario to use it in your tests:
 
 ```ts title="api/src/services/posts/posts.scenarios.ts"
-import type { Author, Post, Prisma } from 'api/db/generated/prisma/client.mts'
-
-import type { ScenarioData } from '@cedarjs/testing/api'
-
-// highlight-start
-export const standard = defineScenario<
-  Prisma.AuthorCreateArgs | Prisma.PostCreateArgs
->({
-  // highlight-end
+export const standard = defineScenario({
   author: {
     kris: {
       data: { name: 'Kris' },
@@ -1855,10 +1847,8 @@ export const standard = defineScenario<
   },
 })
 
-// highlight-start
-export type StandardScenario = ScenarioData<Author, 'author'> &
-  ScenarioData<Post, 'post'>
-// highlight-end
+// highlight-next-line
+export type StandardScenario = typeof standard
 ```
 
 Use `StandardScenario` in your tests to get the right types for the records:
