@@ -3,6 +3,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
+import { getAllEntries } from '@universal-deploy/store'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { cedarUniversalDeployPlugin } from '../vite-plugin-cedar-universal-deploy.js'
@@ -72,5 +73,120 @@ describe('cedarUniversalDeployPlugin', () => {
     )
 
     expect(await response.text()).toBe('/auth/signin')
+  })
+
+  describe('SPA fallback', () => {
+    const FALLBACK_ID = 'virtual:cedar-web:spa-fallback'
+
+    async function loadFallback() {
+      const plugin = cedarUniversalDeployPlugin({
+        apiRootPath: '/.api/functions',
+      })
+      const context = {
+        environment: { name: 'ssr', config: { consumer: 'server' } },
+      }
+      // Typed for Vite's full context and for hooks that are objects. The
+      // plugin defines it as a plain function that returns a string here
+      const load = plugin.load as unknown as (
+        this: typeof context,
+        id: string,
+      ) => Promise<string>
+      const code = await load.call(context, '\0' + FALLBACK_ID)
+      const modulePath = writeProjectFile('fallback.mjs', code)
+      const { default: entry } = await import(pathToFileURL(modulePath).href)
+
+      return (pathname: string, init?: RequestInit): Promise<Response> =>
+        entry.fetch(new Request('http://localhost' + pathname, init))
+    }
+
+    function runConfigHook(apiRootPath?: string) {
+      const { config } = cedarUniversalDeployPlugin({ apiRootPath })
+
+      if (!config || typeof config === 'function') {
+        throw new Error('Expected the config hook to be an object')
+      }
+
+      // The hook uses neither its context nor its arguments
+      const handler = config.handler as unknown as () => void
+      handler()
+    }
+
+    beforeEach(() => {
+      writeProjectFile('cedar.toml', '')
+      // The store is shared by everything in this process
+      vi.stubGlobal(Symbol.for('ud:store'), {
+        entries: [],
+      })
+    })
+
+    afterEach(() => {
+      vi.unstubAllGlobals()
+    })
+
+    it('is registered for all paths when there is an API prefix', () => {
+      runConfigHook('/.api/functions')
+
+      expect(getAllEntries()).toEqual([{ id: FALLBACK_ID, route: '/**' }])
+    })
+
+    it('is not registered without an API prefix', () => {
+      runConfigHook()
+
+      expect(getAllEntries()).toEqual([])
+    })
+
+    it('answers page loads with the HTML from the web build', async () => {
+      const html = '<div id="cedar-app"></div><script>`${"\\n"}`</script>'
+      writeProjectFile('web/dist/index.html', html)
+      const request = await loadFallback()
+
+      for (const pathname of ['/posts', '/posts/1?a=b', '/about.html']) {
+        const response = await request(pathname)
+
+        expect(response.status).toBe(200)
+        expect(response.headers.get('content-type')).toBe(
+          'text/html; charset=utf-8',
+        )
+        expect(await response.text()).toBe(html)
+      }
+
+      const headResponse = await request('/posts', { method: 'HEAD' })
+      expect(headResponse.status).toBe(200)
+      expect(await headResponse.text()).toBe('')
+    })
+
+    it('uses the HTML shell when the home page is prerendered', async () => {
+      const html = '<div id="cedar-app"></div>'
+      writeProjectFile('web/dist/200.html', html)
+      writeProjectFile(
+        'web/dist/index.html',
+        '<div id="cedar-app"><h1>Home</h1></div>',
+      )
+      const request = await loadFallback()
+
+      expect(await (await request('/posts')).text()).toBe(html)
+    })
+
+    it('answers everything else with a 404', async () => {
+      writeProjectFile('web/dist/index.html', '<div id="cedar-app"></div>')
+      const request = await loadFallback()
+
+      const responses = await Promise.all([
+        request('/.api/functions'),
+        request('/.api/functions/unknown'),
+        request('/assets/AboutPage-12ab34cd.js'),
+        request('/posts', { method: 'POST' }),
+      ])
+
+      expect(responses.map((response) => response.status)).toEqual([
+        404, 404, 404, 404,
+      ])
+    })
+
+    it('answers with a 404 when the web side has not been built', async () => {
+      const request = await loadFallback()
+
+      expect((await request('/posts')).status).toBe(404)
+    })
   })
 })

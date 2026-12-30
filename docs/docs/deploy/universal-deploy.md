@@ -179,6 +179,12 @@ Both `yarn cedar setup deploy netlify --ud` and
 `yarn cedar setup deploy vercel --ud` configure this automatically in their
 build commands.
 
+To try a build with a prefix locally, pass the same prefix when you serve it:
+
+```
+yarn cedar serve --ud --apiRootPath=/.api/functions
+```
+
 ### `CEDAR_API_ROOT_PATH` (environment variable)
 
 ```shell
@@ -214,6 +220,8 @@ export default {
 This is the [WinterTC](https://wintertc.org/) minimum common API — the same interface used by Cloudflare Workers, Deno Deploy, Bun, and others. Hosting provider adapters wrap this entry to handle their specific runtime environment.
 
 On the API side, GraphQL, auth, and your Cedar functions are all served through this single handler. On the web side, SSR (if configured) runs in the same process.
+
+When the app is built with an [API route prefix](#api-route-prefix), like it is for Netlify and Vercel, the same handler also answers page loads. The host serves the files in `web/dist` first: assets, and pages that are prerendered. For all other pages the handler returns your app's HTML, and the router in the browser shows the right page. Unknown API routes and missing files under `/assets/` get a 404.
 
 ## Troubleshooting
 
