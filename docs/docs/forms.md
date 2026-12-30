@@ -447,6 +447,20 @@ const PostForm = ({ post, tags, onSave }) => {
 - Each field needs its own `id`, because `id` is the same as `name` by default.
 - The values are always strings, and so are the ones in `defaultValues`. If your ids are integers, use `tag.id.toString()` there, or the boxes won't be checked. Convert them back in `onSubmit`, with `tagIds.map(Number)`.
 
+To save the values, add the field to both input types in the SDL. Use `[Int!]!` if your ids are integers:
+
+```graphql title="api/src/graphql/posts.sdl.js"
+input CreatePostInput {
+  # ...
+  tagIds: [String!]!
+}
+
+input UpdatePostInput {
+  # ...
+  tagIds: [String!]!
+}
+```
+
 In the service, turn the ids into relations with `connect` when you create the record, and with `set` when you update it, so that unchecked items are removed:
 
 ```js title="api/src/services/posts/posts.js"
