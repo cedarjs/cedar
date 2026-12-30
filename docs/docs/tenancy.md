@@ -169,6 +169,8 @@ equality to the arguments.
 | `update`, `updateMany`, `updateManyAndReturn`, `upsert.update`                                                                  | `data[tenantField]` rejected unless it equals `tenantId`; a row can never move to another organization                          |
 | Nested `create`/`createMany`/`update`/`updateMany`/`upsert` under a tenant-owned relation                                       | Same `data` rules, recursively                                                                                                  |
 | Nested `connect`/`connectOrCreate`/`disconnect`/`set`/`delete`/`deleteMany` targeting a tenant-owned model                      | `tenantField` added to the `where` (`{ id, organizationId }`); `connectOrCreate.create` gets `data` injection                   |
+| A foreign key to a tenant-owned model in any `data` (`projectId`), nested or not                                                | Checked with a lookup before the write; throws unless the row it points at is in the current organization                       |
+| `data` that moves a row through its relation to `Organization`, from either side                                                | Throws; `organization: { connect: { id } }` in an `update` is allowed for the current organization                              |
 | Nested list `include`/`select`/`_count.select` of a tenant-owned relation, reached from any model (including global ones)       | `where[tenantField] = tenantId` merged into the relation arguments                                                              |
 | `$queryRaw`, `$executeRaw`, `$queryRawUnsafe`, `$executeRawUnsafe` on a scoped client                                           | Throws `TenantScopeError`; raw SQL is only available on `db.$withoutTenant()`                                                   |
 
@@ -223,6 +225,12 @@ too; its type is `UnscopedClient<typeof db, typeof prismaClient>` from
   A `tx` has no `$forOrg` or `$withoutTenant`, since the client they returned
   would run outside the transaction. Start the transaction on the client you
   need instead: `db.$forOrg(orgId).$transaction(async (tx) => ...)`.
+- A write that sets a foreign key to a tenant-owned model makes one extra query
+  per foreign key, to check which organization the row it points at belongs to.
+  In an interactive transaction the check sees the rows you've already created
+  there. In the batch form, `db.$transaction([...])`, it doesn't, so use an
+  interactive transaction when one write points at a row that another one
+  creates.
 - `db.$withoutTenant()` disables the only check that turns a missing
   `organizationId` into an error. Code using it is responsible for every `where`
   and `data` it writes, which is why seeds and admin code are the intended
