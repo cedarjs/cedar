@@ -137,7 +137,12 @@ const removeScaffoldRoutes = async ({
   path,
   nestScaffoldByModel,
 }: ScaffoldTaskArgs) => {
-  const routes = await scaffoldRoutes({ model, path, nestScaffoldByModel })
+  const routes = await scaffoldRoutes({
+    model,
+    path,
+    nestScaffoldByModel,
+    createPage: true,
+  })
   const routesPath = getPaths().web.routes
   const routesContent = readFile(routesPath)
 
@@ -170,6 +175,9 @@ export const tasks = ({
             path,
             tests,
             nestScaffoldByModel,
+            // The scaffold has this page if the model's records could be
+            // created through GraphQL when it was generated
+            createPage: true,
           })
 
           return deleteFilesTask(f)

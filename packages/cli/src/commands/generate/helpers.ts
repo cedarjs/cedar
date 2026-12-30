@@ -82,7 +82,8 @@ export const SENSITIVE_FIELDS = [
 /**
  * The models that dbAuth uses internally. The generators skip relations to
  * them, so that generating the SDL for the user model doesn't let everyone with
- * access to it see where users are logged in, or what they log in with.
+ * access to it see where users are logged in, or what they log in with. SDL
+ * that's generated for one of these models is for admins (see `isAuthModel`).
  */
 const INTERNAL_AUTH_MODELS = [
   'UserSession',
@@ -95,6 +96,11 @@ interface NamedField {
   name: string
   type: string
   kind?: string
+}
+
+interface CreatableField extends NamedField {
+  isRequired: boolean
+  hasDefaultValue?: boolean
 }
 
 const isInternalAuthRelation = (field: NamedField) => {
@@ -125,6 +131,43 @@ export const redactedModelFields = (fields: readonly NamedField[]) => {
   }
 
   return redacted
+}
+
+/**
+ * Whether dbAuth uses the model to log users in. It's either the user model,
+ * which is the one with fields that dbAuth uses, or one of the models that
+ * dbAuth uses internally. Whoever can change their records can take over other
+ * users' accounts, so generated queries and mutations for them are for admins.
+ */
+export const isAuthModel = (model: {
+  name: string
+  fields: readonly NamedField[]
+}) => {
+  return (
+    INTERNAL_AUTH_MODELS.includes(model.name) ||
+    redactedModelFields(model.fields).length > 0
+  )
+}
+
+/**
+ * Returns the names of the fields that a new record has to have, but that the
+ * generated create input doesn't have, because they may contain sensitive data.
+ * If there are any, creating a record through GraphQL always fails, so the
+ * generators leave out everything that does.
+ */
+export const requiredRedactedFields = (fields: readonly CreatableField[]) => {
+  const redactedFields = redactedModelFields(fields)
+
+  return fields
+    .filter((field) => {
+      return (
+        redactedFields.includes(field.name) &&
+        field.kind !== 'object' &&
+        field.isRequired &&
+        !field.hasDefaultValue
+      )
+    })
+    .map((field) => field.name)
 }
 
 /**

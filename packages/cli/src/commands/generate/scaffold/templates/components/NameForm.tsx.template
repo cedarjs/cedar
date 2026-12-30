@@ -1,4 +1,4 @@
-import type { Edit${singularPascalName}By${pascalIdName}, Create${singularPascalName}Input } from 'types/graphql'
+import type { Edit${singularPascalName}By${pascalIdName}, <%= canCreate ? 'Create' : 'Update' %>${singularPascalName}Input } from 'types/graphql'
 
 import type { RWGqlError } from '@cedarjs/forms'
 import {
@@ -48,7 +48,7 @@ type Form${singularPascalName} = NonNullable<Edit${singularPascalName}By${pascal
 
 interface ${singularPascalName}FormProps {
   ${singularCamelName}?: Edit${singularPascalName}By${pascalIdName}['${singularCamelName}']
-  onSave: (data: Create${singularPascalName}Input) => void
+  onSave: (data: <%= canCreate ? 'Create' : 'Update' %>${singularPascalName}Input) => void
   error?: RWGqlError
   loading: boolean
 }

@@ -24,7 +24,7 @@ export const ${singularCamelName}: QueryResolvers['${singularCamelName}'] = ({ $
   return db.${singularCamelName}.findUnique({
     where: { ${idWhere} },
   })
-}<% } %><% if (crud) { %>
+}<% } %><% if (crud && canCreate) { %>
 
 export const create${singularPascalName}: MutationResolvers['create${singularPascalName}'] = ({ input }) => {
   return db.${singularCamelName}.create({<% if (nullableJsonFields.length) { %>
@@ -35,7 +35,7 @@ export const create${singularPascalName}: MutationResolvers['create${singularPas
     },<% } else { %>
     data: input,<% } %>
   })
-}
+}<% } %><% if (crud) { %>
 
 export const update${singularPascalName}: MutationResolvers['update${singularPascalName}'] = ({ ${idArgs}, input }) => {
   return db.${singularCamelName}.update({<% if (updateInputRequiredFields.length || nullableJsonFields.length) { %>

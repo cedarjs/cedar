@@ -11,6 +11,7 @@ import {
   nullableJsonFieldsInInput,
   nullableRelationsForModel,
   redactedModelFields,
+  requiredRedactedFields,
   relationsForModel,
   requiredFieldsInUpdateInput,
 } from '../helpers.js'
@@ -478,6 +479,7 @@ export const files = async ({
   let updateInputRequiredFields: string[] = []
   let nullableJsonFields: string[] = []
   let nullableRelations: string[] = []
+  let canCreate = true
 
   const schemaResult = await getSchema(model)
 
@@ -485,6 +487,7 @@ export const files = async ({
     updateInputRequiredFields = requiredFieldsInUpdateInput(schemaResult)
     nullableJsonFields = nullableJsonFieldsInInput(schemaResult)
     nullableRelations = nullableRelationsForModel(schemaResult)
+    canCreate = requiredRedactedFields(schemaResult.fields).length === 0
   }
 
   if (relations) {
@@ -507,6 +510,7 @@ export const files = async ({
       updateInputRequiredFields,
       nullableJsonFields,
       nullableRelations,
+      canCreate,
       ...rest,
     },
   })
@@ -537,6 +541,7 @@ export const files = async ({
         prismaModel: model,
         idName,
         prismaImportSource,
+        canCreate,
         ...rest,
       },
     })

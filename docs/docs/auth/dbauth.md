@@ -736,6 +736,170 @@ The `.env` file is set to be ignored by git and not committed to version control
 
 :::
 
+## What Other Users Can See
+
+The `User` model has what users log in with. `yarn cedar g sdl User` and `yarn cedar g scaffold User` leave out the password, the salt and other fields that dbAuth uses, and only let users with the role `ADMIN` use the queries and mutations:
+
+```graphql title="api/src/graphql/users.sdl.js"
+type Query {
+  users: [User!]! @requireAuth(roles: "ADMIN")
+  user(id: String!): User @requireAuth(roles: "ADMIN")
+}
+```
+
+If your admins have another role, change it here. If `hashedPassword` or `salt` is required and has no default value, there is no `createUser` mutation, because it can't set them. New users [sign up](#signuphandler) instead.
+
+The directives are for the queries and mutations, not for the `User` type. If a post has an `author` that is a `User`, everyone who can read the post can also read all fields that the `User` type has in the SDL file, like the author's email address.
+
+### Adding a Profile Model
+
+If your app shows users to each other, put what they may see in a model of its own, and use that in your relations. Then nothing that's public leads to the `User` model:
+
+```graphql title="api/db/schema.prisma"
+model User {
+  id             String   @id @default(uuid(7))
+  email          String   @unique
+  hashedPassword String
+  salt           String
+  roles          String?
+  // highlight-next-line
+  profile        Profile?
+}
+
+// highlight-start
+model Profile {
+  id     String @id @default(uuid(7))
+  name   String
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id])
+  posts  Post[]
+}
+// highlight-end
+
+model Post {
+  id       Int     @id @default(autoincrement())
+  title    String
+  // highlight-start
+  authorId String
+  author   Profile @relation(fields: [authorId], references: [id])
+  // highlight-end
+}
+```
+
+1. Run `yarn cedar prisma migrate dev` to change your database. If your app already has users, see [Moving Existing Data](#moving-existing-data) first.
+
+2. Ask for the name on the signup page. The generated page only has the username and password, so add a field to its form, and give the value to `signUp()`:
+
+   ```jsx title="web/src/pages/SignupPage/SignupPage.jsx"
+   const onSubmit = async (data) => {
+     const response = await signUp({
+       username: data.username,
+       password: data.password,
+       // highlight-next-line
+       name: data.name,
+     })
+     // ...
+   }
+
+   // In the form
+   <Label name="name" className="rw-label" errorClassName="rw-label rw-label-error">
+     Name
+   </Label>
+   <TextField
+     name="name"
+     className="rw-input"
+     errorClassName="rw-input rw-input-error"
+     autoComplete="name"
+     validation={{ required: { value: true, message: 'Name is required' } }}
+   />
+   <FieldError name="name" className="rw-field-error" />
+   ```
+
+3. Create the profile together with the user. What you give to `signUp()`, other than the username and password, is in `userAttributes`:
+
+   ```javascript title="api/src/functions/auth.js"
+   signup: {
+     handler: ({ username, hashedPassword, salt, userAttributes }) => {
+       return db.user.create({
+         data: {
+           email: username,
+           hashedPassword: hashedPassword,
+           salt: salt,
+           // highlight-next-line
+           profile: { create: { name: userAttributes.name } },
+         },
+       })
+     }
+   }
+   ```
+
+4. Add the profile to `getCurrentUser()`, so that you can show the user's name, and use the profile's `id` when they write a post:
+
+   ```javascript title="api/src/lib/auth.js"
+   return await db.user.findUnique({
+     where: { id: session.id },
+     select: {
+       id: true,
+       email: true,
+       roles: true,
+       // highlight-next-line
+       profile: { select: { id: true, name: true } },
+     },
+   })
+   ```
+
+5. Run `yarn cedar g sdl Profile`. In the SDL file, remove `user` and `userId` from the type and the inputs, so that a profile doesn't lead to the user. Remove `createProfile` and `deleteProfile` too, because profiles belong to users who have signed up. Then remove the same things from the service and its test.
+
+   If you already have SDL files for models that had a relation to `User`, change the type there too, like `author: User!` to `author: Profile!` in `posts.sdl.js`. Update the queries that use it, because a profile only has the fields you gave it. If `User` has an SDL file, remove the relations that have moved, like `posts`, from it and from the service. In a TypeScript project, `yarn cedar type-check` shows what else to change, like scenarios.
+
+6. Everyone who is logged in can use the generated `updateProfile`. Make it change only the user's own profile:
+
+   ```javascript title="api/src/services/profiles/profiles.js"
+   export const updateProfile = ({ id, input }) => {
+     return db.profile.update({
+       data: { name: input.name ?? undefined },
+       // highlight-next-line
+       where: { id, userId: context.currentUser.id },
+     })
+   }
+   ```
+
+   The generated test for `updateProfile` needs a user who is logged in. Add this before the call to `updateProfile()`:
+
+   ```javascript title="api/src/services/profiles/profiles.test.js"
+   mockCurrentUser({ id: scenario.profile.one.userId })
+   ```
+
+#### Moving Existing Data
+
+If your app has users and posts, `authorId` holds the ids of users, and has to hold the ids of profiles instead. The easiest way is to give the profiles of existing users the same id as the user. Then you don't have to change any posts:
+
+1. Add only the `Profile` model, without `posts`, and `profile` on `User`. Leave the relation between `Post` and `User` as it is. Run `yarn cedar prisma migrate dev`.
+2. Create the profiles with a [script](../cli-commands.md#generate-script), and run it with `yarn cedar exec createProfiles`:
+
+   ```javascript title="scripts/createProfiles.js"
+   import { db } from 'api/src/lib/db'
+
+   export default async () => {
+     const users = await db.user.findMany({ where: { profile: null } })
+
+     for (const user of users) {
+       await db.profile.create({
+         // Use the field that has the user's name in your app
+         data: { id: user.id, name: user.name, userId: user.id },
+       })
+     }
+   }
+   ```
+
+3. Change the relation on `Post` to `Profile`, and run `yarn cedar prisma migrate dev` again.
+
+In production, run the script after the first migration and before the second one.
+
+#### When You Don't Need It
+
+An app where users never see each other doesn't need a profile model. The cost is one more model, and a user without a profile is possible as far as the database is concerned.
+
 ## Ending Sessions
 
 dbAuth keeps track of where your users are logged in, so that a login can be ended before its cookie expires. Every login is saved as a row in the `UserSession` model in your database, and the session cookie holds the id of that row. A cookie is only accepted if the row is there. When a session is ended the row is deleted, and the browser that has the cookie is no longer logged in.

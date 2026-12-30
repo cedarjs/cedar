@@ -581,7 +581,9 @@ When a model gets an `organizationId`, switch its fields to
 its own. From then on `cedar generate sdl` and `cedar generate scaffold` pick
 the directive for you: `@requirePermission(permission: "organization.read")`
 for a model with an `organizationId` (or the field you gave `--tenant-field`)
-or an `Organization` relation, `@requireAuth` for one without. They tell a
+or an `Organization` relation, `@requireAuth` for one without. The user model
+that dbAuth uses is for admins, `@requireAuth(roles: "ADMIN")`, in both cases,
+because a member could otherwise change how other members log in. They tell a
 tenancy app by its api side depending on `@cedarjs/tenancy`. Change
 `organization.read` to a narrower permission where only some roles should get
 in.

@@ -35,7 +35,7 @@
   } %>
 <% if (prismaImport) { %>import { Prisma, ${prismaModel} } from '${prismaImportSource}'<% } else { %>import type { ${prismaModel} } from '${prismaImportSource}'<% } %>
 
-import { ${pluralCamelName}<% if (crud) { %>,${singularCamelName}, create${singularPascalName}, update${singularPascalName}, delete${singularPascalName}<% } %> } from './${pluralCamelName}.js'
+import { ${pluralCamelName}<% if (crud) { %>,${singularCamelName},<% if (canCreate) { %> create${singularPascalName},<% } %> update${singularPascalName}, delete${singularPascalName}<% } %> } from './${pluralCamelName}.js'
 import type { StandardScenario } from './${pluralCamelName}.scenarios.js'
 
 // Generated boilerplate tests do not account for all circumstances
@@ -57,7 +57,7 @@ describe('${pluralCamelName}', () => {
     expect(result).toEqual(scenario.${singularCamelName}.one)
   })
 
-  <% if (create) { %>scenario('creates a ${singularCamelName}', async (${transformValue(create).includes('scenario.') ? 'scenario: StandardScenario' : ''}) => {
+  <% if (canCreate && create) { %>scenario('creates a ${singularCamelName}', async (${transformValue(create).includes('scenario.') ? 'scenario: StandardScenario' : ''}) => {
     const result = await create${singularPascalName}({
       input: ${transformValue(create, undefined, true)},
     })

@@ -25,7 +25,7 @@ export default (file, api) => {
             return undefined
           }
 
-          if (line.trim() === 'users: [User!]! @requireAuth') {
+          if (line.trim().startsWith('users: [User!]! @requireAuth')) {
             return '    user(id: String!): User @skipAuth'
           }
 

@@ -28,6 +28,7 @@ vi.mock('node:fs', async (importOriginal) => {
   return { ...ufs, default: ufs }
 })
 
+import { requiredRedactedFields } from '../../helpers.js'
 import * as sdlHandler from '../sdlHandler.js'
 import { missingRelatedModels } from '../stubFiles.js'
 
@@ -169,48 +170,149 @@ describe('the redacted-fields note', () => {
   })
 })
 
-describe('the user model warning', () => {
+describe('SDL for models that dbAuth uses', () => {
+  const generate = async (name: string, crud = true) => {
+    const files = await sdlHandler.files({
+      name,
+      crud,
+      tests: true,
+      typescript: true,
+    })
+    const fileName = name[0].toLowerCase() + name.slice(1) + 's'
+
+    return {
+      sdl: files[sdlPath(`${fileName}.sdl.ts`)],
+      service: files[servicePath(`${fileName}/${fileName}.ts`)],
+      testFile: files[servicePath(`${fileName}/${fileName}.test.ts`)],
+    }
+  }
+
+  const directives = (sdl: string) => sdl.match(/@require\w+(\([^)]*\))?/g)
+
+  test.each(['Account', 'UserSession', 'UserCredential'])(
+    'only lets admins use the queries and mutations for %s',
+    async (model) => {
+      const { sdl } = await generate(model)
+      const used = directives(sdl)
+
+      expect(used?.length).toBeGreaterThanOrEqual(4)
+      expect(new Set(used)).toEqual(new Set(['@requireAuth(roles: "ADMIN")']))
+    },
+  )
+
+  test('only lets admins use the queries without mutations', async () => {
+    const { sdl } = await generate('Account', false)
+
+    expect(directives(sdl)).toEqual(['@requireAuth(roles: "ADMIN")'])
+  })
+
+  test('is for admins when the model belongs to an organization', async () => {
+    // Makes Account a model that belongs to an organization
+    vol.fromJSON({
+      '/path/to/project/api/src/lib/db.ts': `tenantField: 'email'`,
+      '/path/to/project/api/package.json': JSON.stringify({
+        dependencies: { '@cedarjs/tenancy': '8.0.0' },
+      }),
+    })
+    const { sdl } = await generate('Account')
+
+    expect(new Set(directives(sdl))).toEqual(
+      new Set(['@requireAuth(roles: "ADMIN")']),
+    )
+  })
+
+  test('lets everyone who is logged in use other models', async () => {
+    for (const model of ['Post', 'Recipe']) {
+      const { sdl } = await generate(model)
+
+      expect(new Set(directives(sdl))).toEqual(new Set(['@requireAuth']))
+    }
+  })
+
+  test('has no create when it would miss required fields', async () => {
+    const { sdl, service, testFile } = await generate('Account')
+
+    for (const content of [sdl, service, testFile]) {
+      expect(content).not.toMatch(/createAccount|CreateAccount/)
+      expect(content).toContain('updateAccount')
+      expect(content).toContain('deleteAccount')
+    }
+  })
+
+  test('has create when all required fields can be set', async () => {
+    const { sdl, service } = await generate('UserCredential')
+
+    expect(sdl).toContain('createUserCredential(')
+    expect(sdl).toContain('input CreateUserCredentialInput')
+    expect(service).toContain('export const createUserCredential')
+  })
+})
+
+describe('requiredRedactedFields', () => {
+  const field = {
+    name: 'hashedPassword',
+    type: 'String',
+    kind: 'scalar',
+    isRequired: true,
+  }
+
+  test('only has fields that a new record needs a value for', () => {
+    expect(requiredRedactedFields([field])).toEqual(['hashedPassword'])
+    expect(requiredRedactedFields([{ ...field, isRequired: false }])).toEqual(
+      [],
+    )
+    expect(
+      requiredRedactedFields([{ ...field, hasDefaultValue: true }]),
+    ).toEqual([])
+    expect(requiredRedactedFields([{ ...field, name: 'email' }])).toEqual([])
+    // Prisma has all relation lists as required
+    expect(
+      requiredRedactedFields([
+        { ...field, name: 'sessions', type: 'UserSession', kind: 'object' },
+      ]),
+    ).toEqual([])
+  })
+})
+
+describe('the auth model note', () => {
   const outputFor = async (model: string, crud: boolean) => {
-    await sdlHandler.printUserModelNote(model, crud)
+    await sdlHandler.printAuthModelNote(model, crud)
 
     return ansis.strip(vi.mocked(console).log.mock.calls.flat().join('\n'))
   }
 
-  test('says that logged in users can read and change each other', async () => {
+  test('says who can use the queries and mutations', async () => {
     const output = await outputFor('Account', true)
 
     expect(output).toContain(
-      'Everyone who is logged in can use the queries and mutations for Account',
+      'Only users with the role ADMIN can use the queries and mutations for ' +
+        'Account',
     )
-    expect(output).toContain('reading, changing and deleting other users')
+    expect(output).toContain(
+      "There is no `createAccount` mutation, because it can't set these " +
+        'required fields: hashedPassword, salt',
+    )
+    expect(output).toContain('can still be read through other models')
   })
 
-  test('only mentions reading when there are no mutations', async () => {
+  test('only mentions queries when there are no mutations', async () => {
     const output = await outputFor('Account', false)
 
     expect(output).toContain('can use the queries for Account')
-    expect(output).not.toContain('changing')
+    expect(output).not.toContain('mutation')
+  })
+
+  test("doesn't suggest showing users each other's credentials", async () => {
+    const output = await outputFor('UserCredential', true)
+
+    expect(output).toContain('Only users with the role ADMIN')
+    expect(output).not.toContain('There is no')
+    expect(output).not.toContain('through other models')
   })
 
   test('is not printed for other models', async () => {
     expect(await outputFor('Post', true)).toEqual('')
     expect(await outputFor('Recipe', true)).toEqual('')
-  })
-
-  test('is not printed when only members can use the queries', async () => {
-    // Makes Account a model that belongs to an organization
-    vol.fromJSON({
-      '/path/to/project/api/src/lib/db.ts': `tenantField: 'email'`,
-    })
-    expect(await outputFor('Account', true)).toContain('Everyone who is')
-
-    vi.mocked(console).log.mockClear()
-    vol.fromJSON({
-      '/path/to/project/api/package.json': JSON.stringify({
-        dependencies: { '@cedarjs/tenancy': '8.0.0' },
-      }),
-    })
-    expect(await outputFor('Account', true)).toEqual('')
   })
 
   test('is printed when running the command', async () => {
@@ -225,7 +327,7 @@ describe('the user model warning', () => {
     })
 
     const output = vi.mocked(console).log.mock.calls.flat().join('\n')
-    expect(output).toContain('Everyone who is logged in')
+    expect(output).toContain('Only users with the role ADMIN')
   })
 })
 
