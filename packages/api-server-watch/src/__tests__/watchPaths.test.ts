@@ -403,6 +403,17 @@ describe('watchPaths', () => {
       expect(ignoreFn(dbDir + '/generated/prisma-zod/index.ts')).toBe(true)
     })
 
+    it('does not ignore a Prisma client in node_modules', async () => {
+      const nodeModules = importStatementPath(path.join(tmpDir, 'node_modules'))
+      const clientDir = nodeModules + '/.prisma/client'
+      const ignoreFn = await getIgnoreFunction([clientDir])
+
+      expect(ignoreFn(clientDir)).toBe(false)
+      expect(ignoreFn(clientDir + '/index.js')).toBe(false)
+
+      expect(ignoreFn(nodeModules + '/@prisma/client/index.js')).toBe(true)
+    })
+
     it('handles various paths correctly', async () => {
       const ignoreFn = await getIgnoreFunction([])
 

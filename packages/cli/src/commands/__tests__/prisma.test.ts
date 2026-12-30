@@ -44,7 +44,7 @@ import { generatePrismaClient } from '../../lib/generatePrismaClient.js'
 import { handler } from '../prisma.js'
 
 beforeEach(() => {
-  vi.mocked(generatePrismaClient).mockClear()
+  vi.mocked(generatePrismaClient).mockReset().mockResolvedValue(true)
   vi.spyOn(console, 'info').mockImplementation(() => {})
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(fs, 'existsSync').mockReturnValue(true)
@@ -121,6 +121,8 @@ test.each([
     vi.mocked(generatePrismaClient).mockImplementation(async () => {
       // The database has to be updated first
       expect(execa.sync).toHaveBeenCalledOnce()
+
+      return true
     })
 
     await handler({ _: ['prisma'], $0: 'cedar', commands, ...options })
@@ -162,5 +164,18 @@ test('does not generate the Prisma client when the migration fails', async () =>
   ).rejects.toThrow('exit 3')
 
   expect(generatePrismaClient).not.toHaveBeenCalled()
+  exit.mockRestore()
+})
+
+test('fails when the Prisma client can not be generated', async () => {
+  const exit = vi.spyOn(process, 'exit').mockImplementation((code) => {
+    throw new Error(`exit ${code}`)
+  })
+  vi.mocked(generatePrismaClient).mockResolvedValue(false)
+
+  await expect(
+    handler({ _: ['prisma'], $0: 'cedar', commands: ['migrate', 'dev'] }),
+  ).rejects.toThrow('exit 1')
+
   exit.mockRestore()
 })

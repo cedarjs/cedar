@@ -141,10 +141,6 @@ export async function getIgnoreFunction(prismaClientDirs: string[]) {
   ]
 
   return (file: string) => {
-    if (file.includes('node_modules')) {
-      return true
-    }
-
     if (ignoredExtensions.some((ext) => file.endsWith(ext))) {
       return true
     }
@@ -158,10 +154,15 @@ export async function getIgnoreFunction(prismaClientDirs: string[]) {
       return true
     }
 
-    // The Prisma client is usually generated into the db directory, which is
-    // ignored below. The api server has to restart to load a new client.
+    // The Prisma client is usually generated into the db directory, and can be
+    // generated into node_modules. Both are ignored below, but the api server has
+    // to restart to load a new client.
     if (isPrismaClientFile(file, prismaClientDirs)) {
       return false
+    }
+
+    if (file.includes('node_modules')) {
+      return true
     }
 
     if (ignoredApiPaths.some((ignoredPath) => file.includes(ignoredPath))) {

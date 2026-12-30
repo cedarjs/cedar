@@ -137,7 +137,14 @@ export const handler = async ({
     // Prisma doesn't generate the client when it runs these commands. Without
     // a new client, the app can't use what was just added to the database.
     if (shouldGenerateClient) {
-      await generatePrismaClient({ verbose: false, force: true })
+      const isGenerated = await generatePrismaClient({
+        verbose: false,
+        force: true,
+      })
+
+      if (!isGenerated) {
+        throw new Error('Could not generate the Prisma client')
+      }
     }
   } catch (error: unknown) {
     errorTelemetry(

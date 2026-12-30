@@ -94,6 +94,9 @@ function storeSchemaHash(hash: string) {
  * Conditionally generate the prisma client. Uses a schema hash stored in
  * `.cedar/prisma-schema-hash` to skip regeneration when the schema hasn't
  * changed
+ *
+ * @returns `false` if generating the client failed, otherwise `true`. The error
+ * has already been printed.
  */
 export async function generatePrismaClient({
   verbose = true,
@@ -107,7 +110,7 @@ export async function generatePrismaClient({
 
     if (hash !== null && hash === storedHash) {
       // Schema hasn't changed since last generate, skip.
-      return
+      return true
     }
   }
 
@@ -129,4 +132,6 @@ export async function generatePrismaClient({
   if (isGenerated && hash !== null) {
     storeSchemaHash(hash)
   }
+
+  return isGenerated
 }

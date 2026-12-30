@@ -39,8 +39,8 @@ afterEach(() => {
 it('skips a schema that there already is a client for, unless forced', async () => {
   vi.mocked(runCommandTask).mockResolvedValue(true)
 
-  await generatePrismaClient()
-  await generatePrismaClient()
+  expect(await generatePrismaClient()).toBe(true)
+  expect(await generatePrismaClient()).toBe(true)
   expect(runCommandTask).toHaveBeenCalledTimes(1)
 
   await generatePrismaClient({ force: true })
@@ -50,8 +50,8 @@ it('skips a schema that there already is a client for, unless forced', async () 
 it('tries again after failing to generate the client', async () => {
   vi.mocked(runCommandTask).mockResolvedValue(false)
 
-  await generatePrismaClient()
-  await generatePrismaClient()
+  expect(await generatePrismaClient()).toBe(false)
+  expect(await generatePrismaClient()).toBe(false)
 
   expect(runCommandTask).toHaveBeenCalledTimes(2)
 })
