@@ -1,4 +1,4 @@
-import React from 'react'
+import React, { useContext } from 'react'
 
 import { get, useFormContext } from 'react-hook-form'
 import type {
@@ -6,7 +6,14 @@ import type {
   ValidateResult,
 } from 'react-hook-form'
 
+import { FieldGroupContext } from './FieldGroupContext.js'
+
 export interface FieldErrorRenderProps {
+  /**
+   * Only set inside a `<FieldGroup>` with the same `name`. Use it as the `id`
+   * of the element with the message, to make it the group's description.
+   */
+  id?: string
   /**
    * The error message. When the failed validation rule has no message of its
    * own this is the default message for the error's `type`.
@@ -104,6 +111,7 @@ export const FieldError = ({ name, render, ...rest }: FieldErrorProps) => {
   const {
     formState: { errors },
   } = useFormContext()
+  const group = useContext(FieldGroupContext)
 
   const validationError: HookFormFieldError | undefined = get(errors, name)
 
@@ -126,6 +134,7 @@ export const FieldError = ({ name, render, ...rest }: FieldErrorProps) => {
     return `${name} ${defaultMessages[String(type)] ?? DEFAULT_MESSAGES.validate}`
   }
 
+  const id = group?.name === name ? group.errorId : undefined
   const message =
     validationError.message || getDefaultMessage(validationError.type)
 
@@ -150,8 +159,12 @@ export const FieldError = ({ name, render, ...rest }: FieldErrorProps) => {
         ),
       )
 
-    return render({ message, messages, type: validationError.type })
+    return render({ id, message, messages, type: validationError.type })
   }
 
-  return message ? <span {...rest}>{message}</span> : null
+  return message ? (
+    <span id={id} {...rest}>
+      {message}
+    </span>
+  ) : null
 }
