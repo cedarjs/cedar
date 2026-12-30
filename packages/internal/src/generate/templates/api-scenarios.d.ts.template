@@ -1,10 +1,10 @@
 import type { Scenario, DefineScenario, DescribeScenario } from '@cedarjs/testing/api'
-
+${prismaImport}
 declare global {
   /**
    * Note that the scenario name must match the exports in your {model}.scenarios.ts file
    */
   const scenario: Scenario
   const describeScenario: DescribeScenario
-  const defineScenario: DefineScenario
+  const defineScenario: ${defineScenarioType}
 }

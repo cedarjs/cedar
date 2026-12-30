@@ -559,6 +559,7 @@ export const files = async ({
         prismaModel: model,
         idName,
         relations: modelRelations,
+        // Read by copies of the template that projects have customized
         prismaImportSource,
         ...rest,
       },

@@ -16,7 +16,7 @@ export default defineConfig({
     },
   ],
   test: {
-    exclude: [...configDefaults.exclude, '**/__fixtures__'],
+    exclude: [...configDefaults.exclude, '**/__fixtures__', '**/__typetests__'],
     environment: 'jsdom',
     // We enable globals here for use by babel-plugin-tester
     globals: true,

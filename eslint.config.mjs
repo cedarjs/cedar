@@ -62,6 +62,7 @@ export default [
       'packages/ownership/src/__tests__/prisma-client/*',
       'packages/ownership/src/__tests__/relations/generated/*',
       'packages/tenancy/src/__tests__/prisma-client/*',
+      'packages/testing/src/__tests__/prisma-client/*',
       'packages/uploads/src/__tests__/prisma-client/*',
       'packages/testing/config',
       'packages/testing/**/__fixtures__/**/*',

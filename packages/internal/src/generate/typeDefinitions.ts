@@ -3,7 +3,7 @@ import path from 'path'
 
 import { SourceMapGenerator } from 'source-map'
 
-import { getPaths, processPagesDir } from '@cedarjs/project-config'
+import { getPaths, processPagesDir, resolveFile } from '@cedarjs/project-config'
 
 import {
   getCellGqlFragment,
@@ -541,8 +541,25 @@ export const generateTypeDefTenancy = () => {
   return writeTypeDefIncludeFile('web-tenancy.d.ts.template')
 }
 
+/**
+ * The globals for scenarios. `defineScenario` gets the project's Prisma types,
+ * so that it can check each record against its own model. A project without
+ * `api/src/lib/db` has no Prisma types to give it.
+ */
 export const generateTypeDefScenarios = () => {
-  return writeTypeDefIncludeFile('api-scenarios.d.ts.template')
+  const dbPath = resolveFile(path.join(getPaths().api.lib, 'db'), [
+    '.ts',
+    '.js',
+  ])
+
+  return writeTypeDefIncludeFile('api-scenarios.d.ts.template', {
+    prismaImport: dbPath
+      ? "\nimport type { Prisma } from '../../../api/src/lib/db.js'\n"
+      : '',
+    defineScenarioType: dbPath
+      ? 'DefineScenario<Prisma.TypeMap>'
+      : 'DefineScenario',
+  })
 }
 
 export const generateTypeDefTestMocks = () => {

@@ -1,12 +1,8 @@
-import type { ScenarioData } from '@cedarjs/testing/api'
-
-import type { Prisma, User } from 'src/lib/db'
-
-export const standard = defineScenario<Prisma.UserCreateArgs>({
+export const standard = defineScenario({
   user: {
     one: {
       data: {
-        email: 'foo9@bar.com',
+        email: 'foo5@bar.com',
         hashedPassword: 'String',
         fullName: 'String',
         salt: 'String',
@@ -14,7 +10,7 @@ export const standard = defineScenario<Prisma.UserCreateArgs>({
     },
     two: {
       data: {
-        email: 'foo17@bar.com',
+        email: 'foo13@bar.com',
         hashedPassword: 'String',
         fullName: 'String',
         salt: 'String',
@@ -23,4 +19,4 @@ export const standard = defineScenario<Prisma.UserCreateArgs>({
   },
 })
 
-export type StandardScenario = ScenarioData<User, 'user'>
+export type StandardScenario = typeof standard

@@ -49,7 +49,9 @@
     "build:watch": "nodemon --watch src --ext 'js,jsx,ts,tsx' --ignore dist --exec 'yarn build'",
     "check:attw": "yarn cedar-fwtools-attw",
     "check:package": "concurrently npm:check:attw yarn:publint",
+    "setup:test": "prisma generate --config ./src/__tests__/prisma.config.ts",
     "test": "vitest run",
+    "test:types": "yarn setup:test && tstyche",
     "test:watch": "vitest watch"
   },
   "dependencies": {
@@ -79,9 +81,12 @@
     "@cedarjs/framework-tools": "workspace:*",
     "@cedarjs/router": "workspace:*",
     "@cedarjs/web": "workspace:*",
+    "@prisma/client": "catalog:prisma",
     "@types/dotenv-defaults": "catalog:",
     "concurrently": "catalog:",
+    "prisma": "catalog:prisma",
     "publint": "catalog:",
+    "tstyche": "catalog:",
     "typescript": "catalog:",
     "vite": "catalog:",
     "vitest": "catalog:"

@@ -1,1 +1,2 @@
 /config
+src/__tests__/prisma-client/*
