@@ -14,6 +14,7 @@ import { errorTelemetry } from '@cedarjs/telemetry'
 import {
   addRoutesToRouterTask,
   getPaths,
+  matchTrailingSlashes,
   readFile,
   transformTSToJSMap,
   writeFilesTask,
@@ -22,7 +23,11 @@ import {
   prepareForRollback,
   addFunctionToRollback,
 } from '../../../lib/rollback.js'
-import { findRouteConflicts, parseRoutes } from '../../../lib/routes.js'
+import {
+  findRouteConflicts,
+  parseRoutes,
+  withoutTrailingSlash,
+} from '../../../lib/routes.js'
 import type { ParsedRoute, RouteConflict } from '../../../lib/routes.js'
 import {
   pathName,
@@ -207,21 +212,38 @@ function getRouteConflictMessage(
     )
   }
 
-  const samePathConflict = conflicts.find(({ samePath }) => samePath)
+  const samePathRoute = conflicts.find(
+    ({ samePath }) => samePath,
+  )?.existingRoute
 
-  if (
-    samePathConflict &&
-    samePathConflict.existingRoute.page !== newRoute.page
-  ) {
-    lines.push(
-      `To show ${newRoute.page} at that path, use page={${newRoute.page}} ` +
-        `in the existing route.`,
-      '',
-    )
+  if (samePathRoute) {
+    const { page, path } = samePathRoute
+    // The parameters in the path have to be the ones the new page has as props
+    const hasOtherParams =
+      withoutTrailingSlash(path) !== withoutTrailingSlash(newRoute.path)
+    const props = [
+      hasOtherParams && `path="${newRoute.path}"`,
+      page !== newRoute.page && `page={${newRoute.page}}`,
+    ].filter(Boolean)
+
+    if (!page) {
+      // A redirect
+      lines.push(
+        `To show ${newRoute.page} at that path, replace the existing route ` +
+          `with the one below.`,
+        '',
+      )
+    } else if (props.length > 0) {
+      lines.push(
+        `To show ${newRoute.page} at that path, use ${props.join(' and ')} ` +
+          `in the existing route.`,
+        '',
+      )
+    }
   }
 
   const needsNew = [
-    samePathConflict && 'path',
+    samePathRoute && 'path',
     conflicts.some(({ sameName }) => sameName) && 'name',
   ].filter(Boolean)
 
@@ -311,15 +333,13 @@ export const handler = async ({
       {
         title: 'Updating routes file...',
         task: async (_ctx: unknown, task: { skip: (msg: string) => void }) => {
-          const newRoutes = routes({
-            name: pageName,
-            path: pathName(path, pageName),
-          })
-          const [newRoute] = parseRoutes(newRoutes[0])
-          const conflicts = findRouteConflicts(
-            readFile(getPaths().web.routes),
-            newRoute,
+          const routesContent = readFile(getPaths().web.routes)
+          const newRoutes = matchTrailingSlashes(
+            routesContent,
+            routes({ name: pageName, path: pathName(path, pageName) }),
           )
+          const [newRoute] = parseRoutes(newRoutes[0])
+          const conflicts = findRouteConflicts(routesContent, newRoute)
 
           // Of two routes with the same path only one is ever shown, and links
           // to a name that two routes have only go to one of them. So the app

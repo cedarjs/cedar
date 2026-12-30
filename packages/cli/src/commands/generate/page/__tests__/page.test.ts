@@ -577,6 +577,43 @@ describe('handler with a routes file that already has a similar route', () => {
     expect(message).toContain('add this one with another path:')
   })
 
+  test('same path with other parameters', async () => {
+    writeRoutes('<Route path="/quests/{slug}" page={APage} name="a" />')
+
+    const message = await generateQuestsPage({ path: '/quests/{id:Int}' })
+
+    expect(message).toContain(
+      'use path="/quests/{id:Int}" and page={QuestsPage} in the existing route',
+    )
+  })
+
+  test('same path as a redirect', async () => {
+    const routesContent = writeRoutes(
+      '<Route path="/quests" redirect="/all-quests" />',
+    )
+
+    const message = await generateQuestsPage({ path: '/quests' })
+
+    expect(vol.readFileSync(routesPath, 'utf-8')).toEqual(routesContent)
+    expect(message).toContain('replace the existing route with the one below')
+    expect(message).not.toContain('in the existing route')
+  })
+
+  test('same path when the router always has trailing slashes', async () => {
+    const routesContent = writeRoutes(
+      '<Route path="/quests/" page={QuestListPage} name="questList" />',
+    ).replace('<Router>', '<Router trailingSlashes="always">')
+    vol.writeFileSync(routesPath, routesContent)
+
+    const message = await generateQuestsPage({ path: '/quests' })
+
+    expect(vol.readFileSync(routesPath, 'utf-8')).toEqual(routesContent)
+    expect(message).toContain('use page={QuestsPage} in the existing route')
+    expect(message).toContain(
+      '<Route path="/quests/" page={QuestsPage} name="quests" />',
+    )
+  })
+
   test('same name', async () => {
     const routesContent = writeRoutes(
       '<Route path="/all-quests" page={AllQuestsPage} name="quests" />',

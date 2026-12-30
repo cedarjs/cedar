@@ -499,6 +499,28 @@ function wrapWithSet(
 }
 
 /**
+ * Adds a trailing slash to the paths of `routes` if the `<Router>` in
+ * `routesContent` has `trailingSlashes="always"`. Without it they'd never match
+ */
+export function matchTrailingSlashes(routesContent: string, routes: string[]) {
+  const routerParams = routesContent.match(/<Router(.*?)>/s)?.[1] ?? ''
+
+  if (!/trailingSlashes={?(["'])always\1}?/.test(routerParams)) {
+    return routes
+  }
+
+  // routes will be something like:
+  // ['<Route path="/foo" page={FooPage} name="foo"/>']
+  // and we need to replace `path="/foo"` with `path="/foo/"`
+  return routes.map((route) => {
+    if (route.length > 2000) {
+      throw new Error(`Route is too long to process:\n${route}`)
+    }
+    return route.replace(/ path="(.*?)\/?" /, ' path="$1/" ')
+  })
+}
+
+/**
  * Adds the routes that `routesContent` doesn't already have to its `<Router>`,
  * and returns the updated content
  */
@@ -521,19 +543,9 @@ export function addRoutesToRoutesContent(
       throw new Error('Could not find a <Router> element in the routes file')
     }
 
-    const [routerStart, routerParams, newLineAndIndent] = routerMatch
+    const [routerStart, , newLineAndIndent] = routerMatch
 
-    if (/trailingSlashes={?(["'])always\1}?/.test(routerParams)) {
-      // newRoutes will be something like:
-      // ['<Route path="/foo" page={FooPage} name="foo"/>']
-      // and we need to replace `path="/foo"` with `path="/foo/"`
-      newRoutes = newRoutes.map((route) => {
-        if (route.length > 2000) {
-          throw new Error(`Route is too long to process:\n${route}`)
-        }
-        return route.replace(/ path="(.*?)\/?" /, ' path="$1/" ')
-      })
-    }
+    newRoutes = matchTrailingSlashes(routesContent, newRoutes)
 
     const routesBatch = layout
       ? wrapWithSet(

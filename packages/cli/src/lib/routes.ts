@@ -84,7 +84,7 @@ function getStringValue(value: JSXAttribute['value'] | undefined) {
   return literal?.type === 'StringLiteral' ? literal.value : undefined
 }
 
-function withoutTrailingSlash(path: string | undefined) {
+export function withoutTrailingSlash(path: string | undefined) {
   return path?.replace(/\/$/, '')
 }
 
