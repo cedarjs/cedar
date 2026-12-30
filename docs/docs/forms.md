@@ -194,7 +194,7 @@ const ContactPage = () => {
 
 This helper renders a `<div role="alert">` so screen readers can announce a failed save. Pass a different `role` to change it or `role={undefined}` to omit it.
 
-By default, the `<p>` shows the error message. For field validation errors (`BAD_USER_INPUT`), it shows "Errors prevented this form from being saved" and lists the field errors in a `<ul>` below it.
+By default, the `<p>` shows the error message, and any field errors are listed in a `<ul>` below it. For [service validations](services.md#service-validations), the message is the same as the field error, so the `<p>` shows "Errors prevented this form from being saved" instead.
 
 Use `title` to customize the heading. When `title` replaces the error's own message and the list is otherwise empty, `<FormError>` moves that message to the list.
 

@@ -87,11 +87,6 @@ const FormError = (props: FormErrorProps) => {
   if (hasGraphQLError) {
     rootMessage = graphQLErrors[0].message ?? 'Something went wrong'
 
-    // override top-level message for ServiceValidation errorrs
-    if (graphQLErrors[0]?.extensions?.code === 'BAD_USER_INPUT') {
-      rootMessage = 'Errors prevented this form from being saved'
-    }
-
     const properties = graphQLErrors[0].extensions?.[
       'properties'
     ] as RwGqlErrorProperties
@@ -104,6 +99,12 @@ const FormError = (props: FormErrorProps) => {
           messages.push(fieldError)
         })
       }
+    }
+
+    // The message of a service validation error is the same as its field
+    // message. Use a generic heading, so that it isn't shown twice
+    if (messages.includes(rootMessage)) {
+      rootMessage = 'Errors prevented this form from being saved'
     }
   } else if (hasNetworkError) {
     rootMessage = rootMessage ?? 'An error has occurred'
@@ -129,12 +130,7 @@ const FormError = (props: FormErrorProps) => {
   }
 
   // Keep the error's own message when a custom title replaces it.
-  // BAD_USER_INPUT only has a generic heading.
-  if (
-    title != null &&
-    messages.length === 0 &&
-    graphQLErrors[0]?.extensions?.code !== 'BAD_USER_INPUT'
-  ) {
+  if (title != null && messages.length === 0) {
     messages.push(rootMessage)
   }
 

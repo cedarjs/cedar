@@ -59,6 +59,46 @@ describe('FormError', () => {
     expect(screen.getByRole('listitem')).toHaveTextContent('Email is required')
   })
 
+  it('shows the message of an input error as the heading', () => {
+    const error = {
+      message: 'Email is already taken',
+      errors: [
+        {
+          message: 'Email is already taken',
+          extensions: { code: 'BAD_USER_INPUT' },
+        },
+      ],
+    }
+
+    render(<FormError error={error} />)
+
+    expect(screen.getByRole('paragraph')).toHaveTextContent(
+      'Email is already taken',
+    )
+  })
+
+  it('does not repeat the message of a service validation error', () => {
+    const error = {
+      message: 'Email is required',
+      errors: [
+        {
+          message: 'Email is required',
+          extensions: {
+            code: 'BAD_USER_INPUT',
+            properties: { messages: { email: ['Email is required'] } },
+          },
+        },
+      ],
+    }
+
+    render(<FormError error={error} />)
+
+    expect(screen.getByRole('paragraph')).toHaveTextContent(
+      'Errors prevented this form from being saved',
+    )
+    expect(screen.getByRole('listitem')).toHaveTextContent('Email is required')
+  })
+
   it('lets apps opt out of the alert role', () => {
     render(<FormError error={{ message: 'Save failed' }} role={undefined} />)
 
