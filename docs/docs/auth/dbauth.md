@@ -864,6 +864,12 @@ model Post {
    }
    ```
 
+   The generated test for `updateProfile` needs a user who is logged in. Add this before the call to `updateProfile()`:
+
+   ```javascript title="api/src/services/profiles/profiles.test.js"
+   mockCurrentUser({ id: scenario.profile.one.userId })
+   ```
+
 #### Moving Existing Data
 
 If your app has users and posts, `authorId` holds the ids of users, and has to hold the ids of profiles instead. The easiest way is to give the profiles of existing users the same id as the user. Then you don't have to change any posts:
