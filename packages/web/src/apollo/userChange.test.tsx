@@ -185,10 +185,13 @@ describe.each(providers)('$name when the user changes', (options) => {
     auth = anna(),
     graphQLClientConfig,
     withAuth = true,
+    rerenderProvider = false,
   }: {
     auth?: AuthState
     graphQLClientConfig?: GraphQLClientConfigProp
     withAuth?: boolean
+    // Whether the component that renders the provider uses the auth state too
+    rerenderProvider?: boolean
   } = {}) {
     const DiaryCell = createCell({
       QUERY: DIARY_QUERY,
@@ -198,8 +201,12 @@ describe.each(providers)('$name when the user changes', (options) => {
       Success: ({ diary }: any) => show(diary.text),
     })
 
-    const app = (
-      <AuthProvider initialState={auth}>
+    const App = () => {
+      if (rerenderProvider) {
+        React.use(AuthStateContext)
+      }
+
+      return (
         <Provider
           logLevel="silent"
           graphQLClientConfig={graphQLClientConfig}
@@ -208,6 +215,12 @@ describe.each(providers)('$name when the user changes', (options) => {
           <Capture />
           <DiaryCell />
         </Provider>
+      )
+    }
+
+    const app = (
+      <AuthProvider initialState={auth}>
+        <App />
       </AuthProvider>
     )
 
@@ -292,6 +305,22 @@ describe.each(providers)('$name when the user changes', (options) => {
 
     screen.getByText('diary anna')
     expect([...new Set(rendered)]).toEqual(['loading', 'diary anna'])
+  })
+
+  test('it works when the provider is rendered again too', async () => {
+    await renderApp({ rerenderProvider: true })
+    await respondToAll()
+
+    await changeUser(LOGGED_OUT)
+    await respondToAll()
+
+    screen.getByText('diary visitor')
+    expect([...new Set(rendered)]).toEqual(['loading', 'diary visitor'])
+
+    // The user stays the same, so the Cell stays mounted
+    await changeUser({ ...LOGGED_OUT })
+
+    expect([...new Set(rendered)]).toEqual(['diary visitor'])
   })
 
   test('an error that a visitor got is gone after logging in', async () => {

@@ -113,16 +113,22 @@ export function useUserCache<TCache extends InMemoryCache>({
     userChanges: number
   }>(undefined)
 
-  if (ref.current?.sharedCache !== cache) {
-    ref.current = {
-      sharedCache: cache,
-      handle: createCacheHandle(cache),
-      userKey,
-      userChanges: 0,
-    }
+  ref.current ??= {
+    sharedCache: cache,
+    handle: createCacheHandle(cache),
+    userKey,
+    userChanges: 0,
   }
 
   const current = ref.current
+
+  // `CedarApolloProvider` creates a new cache every time it renders, unless the
+  // app passes its own. The components below are still the same ones though, so
+  // changes of the user have to be tracked across caches
+  if (current.sharedCache !== cache) {
+    current.sharedCache = cache
+    current.handle = createCacheHandle(cache)
+  }
 
   // This has to happen while rendering. In an effect it would be too late: the
   // components below have then already rendered what's in the cache
