@@ -197,6 +197,22 @@ describe('the user model warning', () => {
     expect(await outputFor('Recipe', true)).toEqual('')
   })
 
+  test('is not printed when only members can use the queries', async () => {
+    // Makes Account a model that belongs to an organization
+    vol.fromJSON({
+      '/path/to/project/api/src/lib/db.ts': `tenantField: 'email'`,
+    })
+    expect(await outputFor('Account', true)).toContain('Everyone who is')
+
+    vi.mocked(console).log.mockClear()
+    vol.fromJSON({
+      '/path/to/project/api/package.json': JSON.stringify({
+        dependencies: { '@cedarjs/tenancy': '8.0.0' },
+      }),
+    })
+    expect(await outputFor('Account', true)).toEqual('')
+  })
+
   test('is printed when running the command', async () => {
     await sdlHandler.handler({
       model: 'Account',

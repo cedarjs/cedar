@@ -16,6 +16,7 @@ import { pluralize } from '@cedarjs/utils/cedarPluralize'
 
 import {
   belongsToOrganization,
+  hasTenancy,
   withAuthDirective,
 } from '../../../lib/authDirective.js'
 import { transformTSToJS } from '../../../lib/index.js'
@@ -317,35 +318,48 @@ export const files = async ({
   }
 }
 
+interface RecordKey {
+  fields: readonly string[]
+  /** The name of the key in a Prisma `where`, if it has more than one field */
+  whereArg?: string
+}
+
 /**
- * Returns the fields that identify a single record of a model, and the name of
- * the Prisma `where` key for them if there's more than one
+ * Returns the fields that identify a single record of a model. That's the id,
+ * unless the model doesn't have one, or it may contain sensitive data
  */
 const recordKey = async (model: ModelSchema) => {
   const idName = await getIdName(model.name)
+  const redactedFields = modelRedactedFields(model)
+  const keys: RecordKey[] = [
+    typeof idName === 'object' ? idName : { fields: idName ? [idName] : [] },
+    ...model.fields
+      .filter((field) => field.isUnique)
+      .map((field) => ({ fields: [field.name] })),
+    ...(model.uniqueIndexes ?? []).map(({ name, fields }) => {
+      return { fields, whereArg: name || fields.join('_') }
+    }),
+  ]
+  const key = keys.find(({ fields }) => {
+    const keyFields = model.fields.filter(({ name }) => fields.includes(name))
 
-  if (typeof idName === 'object') {
-    return idName
+    return (
+      keyFields.length > 0 &&
+      keyFields.every((field) => {
+        return field.isRequired && !redactedFields.includes(field.name)
+      })
+    )
+  })
+
+  if (!key) {
+    throw new Error(
+      `Could not generate SDL for the related model \`${model.name}\`, because ` +
+        'all fields that identify a record may contain sensitive data. Add ' +
+        `an SDL file for ${model.name} first.`,
+    )
   }
 
-  // A Prisma model that doesn't have an id has something else that is unique
-  const fieldName =
-    idName ??
-    model.fields.find((field) => field.isUnique && field.isRequired)?.name
-
-  if (fieldName) {
-    return { fields: [fieldName] }
-  }
-
-  const uniqueIndex = model.uniqueIndexes?.[0]
-
-  if (!uniqueIndex) {
-    throw new Error(`Could not find a unique field in \`${model.name}\``)
-  }
-
-  const { name, fields } = uniqueIndex
-
-  return { fields, whereArg: name || fields.join('_') }
+  return key
 }
 
 /**
@@ -417,10 +431,9 @@ const stubModelFiles = async (
         templateVars: {
           relations,
           nullableRelations: nullableRelationsForModel(model),
-          where:
-            'whereArg' in key
-              ? `${key.whereArg}: { ${where.join(', ')} }`
-              : where.join(', '),
+          where: key.whereArg
+            ? `${key.whereArg}: { ${where.join(', ')} }`
+            : where.join(', '),
         },
         outputPath: path.join(componentName, `${componentName}.ts`),
       }),
@@ -545,13 +558,13 @@ export const printStubsNote = (name: string, stubModels: string[]) => {
 export const printUserModelNote = async (name: string, crud: boolean) => {
   const model = await getSchema(name)
 
-  // Only the user model has fields and relations that dbAuth uses. Models that
-  // belong to an organization are limited to its members
+  // Only the user model has fields and relations that dbAuth uses. In an app
+  // with tenancy, models that belong to an organization are limited to members
   if (
     !model ||
     !('fields' in model) ||
     modelRedactedFields(model).length === 0 ||
-    belongsToOrganization(model)
+    (hasTenancy() && belongsToOrganization(model))
   ) {
     return
   }

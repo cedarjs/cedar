@@ -205,6 +205,17 @@ describe('stubs for different kinds of models', () => {
     )
   })
 
+  test('does not use a sensitive field to identify a record', async () => {
+    const files = await stubsFor('PasswordReset')
+    const sdl = files[sdlPath('passwordResets.sdl.ts')]
+
+    expect(sdl).toMatch(/^ {4}requestId: String!$/m)
+    expect(sdl).not.toContain('resetToken')
+    await expect(stubsFor('PasswordResetWithoutRequest')).rejects.toThrow(
+      'Add an SDL file for PasswordResetWithoutRequest first',
+    )
+  })
+
   test('comments out the descriptions of commented fields', async () => {
     const files = await stubsFor('Frame', { docs: true })
 

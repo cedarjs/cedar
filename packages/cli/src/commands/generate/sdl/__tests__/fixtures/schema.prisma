@@ -206,8 +206,22 @@ model Frame {
 model Wall {
   room      String
   number    Int
+  label     String?
   height    Int
   paintings Painting[]
 
+  @@unique([room, label])
   @@unique([room, number])
+}
+
+// Used to test the stubs for models that have an id that may contain sensitive
+// data, with and without another unique field
+model PasswordReset {
+  resetToken String @id
+  requestId  String @unique
+}
+
+model PasswordResetWithoutRequest {
+  resetToken String @id
+  reason     String
 }
