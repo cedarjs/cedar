@@ -125,7 +125,8 @@ const getMockValue = (field: PrismaField): string | undefined => {
     case 'Json':
       return "{ foo: 'bar' }"
     case 'Bytes':
-      return 'new Uint8Array([1, 2, 3])'
+      // The bytes 1, 2 and 3 as base64, which is what the web side gets
+      return "'AQID'"
     default:
       return undefined
   }

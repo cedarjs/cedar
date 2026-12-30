@@ -542,8 +542,8 @@ describe('mapPrismaScalarToPagePropTsType', () => {
     expect(helpers.mapPrismaScalarToPagePropTsType('DateTime')).toBe('string')
   })
 
-  it('maps scalar type Bytes to TS type Uint8Array', () => {
-    expect(helpers.mapPrismaScalarToPagePropTsType('Bytes')).toBe('Uint8Array')
+  it('maps scalar type Bytes to TS type string', () => {
+    expect(helpers.mapPrismaScalarToPagePropTsType('Bytes')).toBe('string')
   })
 
   it('maps all other type not-known to TS to unknown', () => {

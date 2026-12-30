@@ -258,7 +258,7 @@ const prismaScalarToTsType: Record<string, string> = {
   Float: 'number',
   Decimal: 'number',
   DateTime: 'string',
-  Bytes: 'Uint8Array',
+  Bytes: 'string',
 }
 
 export const mapPrismaScalarToPagePropTsType = (

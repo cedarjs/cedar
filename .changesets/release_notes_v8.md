@@ -1405,7 +1405,7 @@ Convert between base64 and bytes on the web side like this:
 ```ts
 const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
 
-const base64 = btoa(
+const encoded = btoa(
   Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''),
 )
 ```
