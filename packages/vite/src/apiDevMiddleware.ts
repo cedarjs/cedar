@@ -502,7 +502,15 @@ function invalidateApiModules(
   invalidateModulesWithImporters(viteServer, apiModules)
 }
 
-export function setupHmrHandlers(viteServer: HmrViteServer): void {
+/**
+ * Reloads the API functions when API source files or the Prisma client change.
+ *
+ * The promise resolves when the Prisma client directories have been looked up.
+ * The handlers work before that too.
+ */
+export async function setupHmrHandlers(
+  viteServer: HmrViteServer,
+): Promise<void> {
   const cedarPaths = getPaths()
   const normalizedApiSrc = normalizePath(cedarPaths.api.src)
   const normalizedApiBase = normalizePath(cedarPaths.api.base)
@@ -606,6 +614,11 @@ export function setupHmrHandlers(viteServer: HmrViteServer): void {
     invalidateApiModules(viteServer, normalizedApiSrc)
     await loadApiFunctions(viteServer)
   })
+
+  // The lookup fails while the schema has a syntax error, and its result is
+  // kept. Doing it now, instead of on the first file event, keeps a half-typed
+  // schema change from being the one that's read.
+  await prismaClientFiles.load()
 }
 
 /**
@@ -752,7 +765,7 @@ export async function startApiDevMiddleware(): Promise<{
 
   console.log(ansis.dim.italic('Starting API dev server...'))
   await loadApiFunctions(viteServer)
-  setupHmrHandlers(viteServer)
+  void setupHmrHandlers(viteServer)
 
   const close = async () => {
     await viteServer.close()

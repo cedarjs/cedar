@@ -307,7 +307,7 @@ describe('reloading the Prisma client', () => {
 
     try {
       await loadApiFunctions(viteServer)
-      setupHmrHandlers(viteServer)
+      await setupHmrHandlers(viteServer)
       expect(await getVersion()).toBe('old')
 
       const ssrLoadModule = vi.spyOn(viteServer, 'ssrLoadModule')
@@ -334,12 +334,46 @@ describe('reloading the Prisma client', () => {
     }
   }, 30_000)
 
+  it('loads a new client after the schema had a syntax error', async () => {
+    const viteServer = await createApiViteServer()
+
+    try {
+      await loadApiFunctions(viteServer)
+      await setupHmrHandlers(viteServer)
+
+      const dbDir = path.join(projectPath, 'api/db')
+      const schemaPath = path.join(dbDir, 'schema.prisma')
+      const schema = fs.readFileSync(schemaPath, 'utf8')
+
+      // Saved halfway through adding a model
+      fs.writeFileSync(schemaPath, schema + 'model Quest {\n')
+      viteServer.watcher.emit('change', schemaPath)
+      // Long enough for the schema to be read, if the event makes that happen
+      await new Promise((resolve) => setTimeout(resolve, 1_500))
+
+      fs.writeFileSync(schemaPath, schema)
+      viteServer.watcher.emit('change', schemaPath)
+      writeClient('new')
+      viteServer.watcher.emit(
+        'change',
+        path.join(dbDir, 'generated/prisma/client.ts'),
+      )
+
+      await vi.waitFor(async () => expect(await getVersion()).toBe('new'), {
+        timeout: 10_000,
+        interval: 50,
+      })
+    } finally {
+      await viteServer.close()
+    }
+  }, 30_000)
+
   it('does not reload for other files in the db directory', async () => {
     const viteServer = await createApiViteServer()
 
     try {
       await loadApiFunctions(viteServer)
-      setupHmrHandlers(viteServer)
+      await setupHmrHandlers(viteServer)
 
       const ssrLoadModule = vi.spyOn(viteServer, 'ssrLoadModule')
       const dbDir = path.join(projectPath, 'api/db')
