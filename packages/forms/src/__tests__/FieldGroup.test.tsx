@@ -42,6 +42,9 @@ describe('FieldGroup', () => {
       expect(group).toHaveAccessibleDescription('Pick a size'),
     )
     expect(group).toHaveClass('error')
+    expect(screen.getByLabelText('Small')).not.toHaveAttribute(
+      'aria-describedby',
+    )
 
     await userEvent.click(screen.getByLabelText('Large'))
     await waitFor(() => expect(group).not.toHaveAttribute('aria-describedby'))
@@ -66,7 +69,6 @@ describe('FieldGroup', () => {
             render={({ id, message }) => <strong id={id}>{message}</strong>}
           />
         </FieldGroup>
-        <FieldError name="tags" data-testid="outside" />
       </Form>,
     )
 
@@ -75,6 +77,5 @@ describe('FieldGroup', () => {
         screen.getByRole('group', { name: 'Tags' }),
       ).toHaveAccessibleDescription('Pick up to three. Too many'),
     )
-    expect(screen.getByTestId('outside')).not.toHaveAttribute('id')
   })
 })

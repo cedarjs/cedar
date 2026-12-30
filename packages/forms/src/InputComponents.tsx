@@ -3,6 +3,7 @@ import React, { forwardRef } from 'react'
 
 import pascalcase from 'pascalcase'
 
+import { useDescribedBy } from './errorDescription.js'
 import type { FieldProps } from './FieldProps.js'
 import { useAriaInvalid } from './useAriaInvalid.js'
 import { useErrorStyles } from './useErrorStyles.js'
@@ -65,6 +66,7 @@ export const InputField = forwardRef(
     {
       name,
       id,
+      'aria-describedby': describedByProp,
       emptyAs,
       // for useErrorStyles
       errorClassName,
@@ -81,6 +83,7 @@ export const InputField = forwardRef(
     ref: ForwardedRef<HTMLInputElement>,
   ) => {
     const ariaInvalid = useAriaInvalid(name)
+    const describedBy = useDescribedBy(name, describedByProp)
 
     const styles = useErrorStyles({
       name,
@@ -107,6 +110,7 @@ export const InputField = forwardRef(
         id={id || name}
         // ARIA doesn't support `aria-invalid` on radio buttons
         aria-invalid={type === 'radio' ? undefined : ariaInvalid}
+        aria-describedby={describedBy}
         {...rest}
         type={type}
         {...styles}

@@ -1,6 +1,7 @@
 import type { ForwardedRef } from 'react'
 import React, { forwardRef } from 'react'
 
+import { useDescribedBy } from './errorDescription.js'
 import type { FieldProps } from './FieldProps.js'
 import { useAriaInvalid } from './useAriaInvalid.js'
 import { useErrorStyles } from './useErrorStyles.js'
@@ -17,6 +18,7 @@ export const SelectField = forwardRef(
     {
       name,
       id,
+      'aria-describedby': describedByProp,
       emptyAs,
 
       // for useErrorStyles
@@ -33,6 +35,7 @@ export const SelectField = forwardRef(
     ref: ForwardedRef<HTMLSelectElement>,
   ) => {
     const ariaInvalid = useAriaInvalid(name)
+    const describedBy = useDescribedBy(name, describedByProp)
 
     const styles = useErrorStyles({
       name,
@@ -57,6 +60,7 @@ export const SelectField = forwardRef(
       <select
         id={id || name}
         aria-invalid={ariaInvalid}
+        aria-describedby={describedBy}
         {...rest}
         {...styles}
         {...useRegisterReturn}

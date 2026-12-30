@@ -4,6 +4,7 @@ import type { ForwardedRef } from 'react'
 import { useForm, FormProvider } from 'react-hook-form'
 import type { FieldValues, UseFormReturn, UseFormProps } from 'react-hook-form'
 
+import { ErrorElementsProvider } from './errorDescription.js'
 import { ServerErrorsContext } from './ServerErrorsContext.js'
 
 export interface FormProps<
@@ -92,7 +93,9 @@ function FormInner<
           {}
         }
       >
-        <FormProvider {...formMethods}>{children}</FormProvider>
+        <FormProvider {...formMethods}>
+          <ErrorElementsProvider>{children}</ErrorElementsProvider>
+        </FormProvider>
       </ServerErrorsContext.Provider>
     </form>
   )

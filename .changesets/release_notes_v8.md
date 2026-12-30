@@ -1685,3 +1685,24 @@ If a Cell already has a `beforeQuery`, add `fetchPolicy: 'network-only'` to what
 returns. See the
 [forms docs](https://cedarjs.com/docs/forms#default-values-and-fresh-data) for more
 about default values.
+
+## Form fields are connected to their `<FieldError>`
+
+The fields in `@cedarjs/forms` have an `aria-describedby` that points to their
+`<FieldError>` while they have an error, so that screen readers read the message when
+the user gets to the field. An `aria-describedby` that you pass yourself is kept, and
+the error is added to it. Fields without a `<FieldError>` don't get the attribute.
+
+If you use `render`, put the `id` it gets on the element with the message:
+
+```tsx
+<FieldError
+  name="email"
+  render={({ id, message }) => <Alert id={id}>{message}</Alert>}
+/>
+```
+
+### Upgrading
+
+Update snapshot tests that include fields with errors. `<FieldError>` has an `id`
+that React generates, unless you pass your own.

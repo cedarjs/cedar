@@ -1,6 +1,7 @@
 import type { ForwardedRef } from 'react'
 import React, { forwardRef } from 'react'
 
+import { useDescribedBy } from './errorDescription.js'
 import type { FieldProps } from './FieldProps.js'
 import { useAriaInvalid } from './useAriaInvalid.js'
 import { useErrorStyles } from './useErrorStyles.js'
@@ -19,6 +20,7 @@ export const TextAreaField = forwardRef(
     {
       name,
       id,
+      'aria-describedby': describedByProp,
       emptyAs,
 
       // for useErrorStyles
@@ -36,6 +38,7 @@ export const TextAreaField = forwardRef(
     ref: ForwardedRef<HTMLTextAreaElement>,
   ) => {
     const ariaInvalid = useAriaInvalid(name)
+    const describedBy = useDescribedBy(name, describedByProp)
 
     const styles = useErrorStyles({
       name,
@@ -60,6 +63,7 @@ export const TextAreaField = forwardRef(
       <textarea
         id={id || name}
         aria-invalid={ariaInvalid}
+        aria-describedby={describedBy}
         {...rest}
         {...styles}
         {...useRegisterReturn}
