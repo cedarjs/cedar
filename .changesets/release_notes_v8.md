@@ -1526,3 +1526,20 @@ one:
 ### Upgrading
 
 Update snapshot tests that include `<FormError>`.
+
+## `<FormError>` shows the message of a `UserInputError`
+
+When a service throws a `UserInputError`, `<FormError>` uses its message as the
+heading:
+
+```ts
+throw new UserInputError('Email is already taken')
+```
+
+Errors from service validations, like
+`validate(input.email, 'Email', { presence: true })`, get the heading "Errors
+prevented this form from being saved", with the message in the list below it.
+
+### Upgrading
+
+Check that the messages you pass to `UserInputError` are written for your users.
