@@ -1,16 +1,12 @@
-import type { ScenarioData } from '@cedarjs/testing/api'
-
-import type { Prisma, Post } from 'src/lib/db'
-
-export const standard = defineScenario<Prisma.PostCreateArgs>({
+export const standard = defineScenario({
   post: {
     one: {
       data: {
-        title: 'String213',
+        title: 'String84',
         body: 'String',
         author: {
           create: {
-            email: 'foo13@bar.com',
+            email: 'foo9@bar.com',
             hashedPassword: 'String',
             fullName: 'String',
             salt: 'String',
@@ -20,11 +16,11 @@ export const standard = defineScenario<Prisma.PostCreateArgs>({
     },
     two: {
       data: {
-        title: 'String499',
+        title: 'String369',
         body: 'String',
         author: {
           create: {
-            email: 'foo27@bar.com',
+            email: 'foo23@bar.com',
             hashedPassword: 'String',
             fullName: 'String',
             salt: 'String',
@@ -35,4 +31,4 @@ export const standard = defineScenario<Prisma.PostCreateArgs>({
   },
 })
 
-export type StandardScenario = ScenarioData<Post, 'post'>
+export type StandardScenario = typeof standard
