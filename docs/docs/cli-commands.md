@@ -899,6 +899,12 @@ from `name` and the route parameter, if specified, will be added to the end.
 
 This also updates `Routes.js` in `./web/src`.
 
+If `Routes.js` already has a route with the same path or the same name, for
+example from a scaffold, the page is created but no route is added. The command
+prints the existing route, and what you can do to show your new page. Route
+parameters don't make paths different, so `/quote/{id}` and `/quote/{id:Int}` are
+the same path.
+
 | Arguments & Options  | Description                                                                          |
 | -------------------- | ------------------------------------------------------------------------------------ |
 | `name`               | Name of the page                                                                     |

@@ -163,3 +163,41 @@ test('cleans up route with a custom path from Routes.js', async () => {
     )
   })
 })
+
+test('keeps a route with the same name that shows another page', async () => {
+  const routesContent = [
+    '<Routes>',
+    '  <Set wrap={ScaffoldLayout}>',
+    '    <Route path="/about" page={AboutAboutPage} name="about" />',
+    '  </Set>',
+    '</Routes>',
+  ].join('\n')
+  vol.fromJSON({ [getPaths().web.routes]: routesContent })
+
+  await runTask(tasks({ name: 'About', path: '' }), 1)
+
+  expect(fs.readFileSync(getPaths().web.routes, 'utf-8')).toEqual(routesContent)
+})
+
+test('cleans up a route that is spread over several lines', async () => {
+  vol.fromJSON({
+    [getPaths().web.routes]: [
+      '<Routes>',
+      '  <Route',
+      "    name='about'",
+      '    page={AboutPage}',
+      "    path='/about'",
+      '  />',
+      '  <Route notfound page={NotFoundPage} />',
+      '</Routes>',
+    ].join('\n'),
+  })
+
+  await runTask(tasks({ name: 'About', path: '' }), 1)
+
+  expect(fs.readFileSync(getPaths().web.routes, 'utf-8')).toEqual(
+    ['<Routes>', '  <Route notfound page={NotFoundPage} />', '</Routes>'].join(
+      '\n',
+    ),
+  )
+})
