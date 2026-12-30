@@ -162,6 +162,7 @@ exports[`dbAuth > handler > process.exit behavior > exits when all files are ski
 exports[`dbAuth > handler > produces the correct files with both webAuthn and oauth enabled 1`] = `
 "import { useEffect, useRef, useState } from 'react'
 
+import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
 import {
   Form,
   Label,
@@ -173,8 +174,6 @@ import {
 import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
-
-import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
 
 import { useAuth } from 'src/auth'
 
@@ -218,7 +217,7 @@ const LoginPage = () => {
     )
 
     return () => controller.abort()
-  }, [loading, isAuthenticated, passkeyFailures])
+  }, [loading, isAuthenticated, logIn, passkeyFailures])
 
   const usernameRef = useRef(null)
   useEffect(() => {
@@ -2600,7 +2599,7 @@ const LoginPage = () => {
     )
 
     return () => controller.abort()
-  }, [loading, isAuthenticated, passkeyFailures])
+  }, [loading, isAuthenticated, logIn, passkeyFailures])
 
   const emailRef = useRef(null)
   useEffect(() => {
@@ -3235,7 +3234,7 @@ const LoginPage = () => {
     )
 
     return () => controller.abort()
-  }, [loading, isAuthenticated, passkeyFailures])
+  }, [loading, isAuthenticated, logIn, passkeyFailures])
 
   const emailRef = useRef(null)
   useEffect(() => {
@@ -5428,6 +5427,7 @@ export default SignupPage
 exports[`dbAuth > handler > produces the correct files with oauth enabled (detected via api package.json) 1`] = `
 "import { useEffect, useRef } from 'react'
 
+import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
 import {
   Form,
   Label,
@@ -5439,8 +5439,6 @@ import {
 import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
-
-import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
 
 import { useAuth } from 'src/auth'
 
@@ -5601,6 +5599,7 @@ export default LoginPage
 exports[`dbAuth > handler > produces the correct files with oauth enabled (detected via api package.json) 2`] = `
 "import { useEffect, useRef } from 'react'
 
+import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
 import {
   Form,
   Label,
@@ -5612,8 +5611,6 @@ import {
 import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
-
-import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
 
 import { useAuth } from 'src/auth'
 
@@ -6444,11 +6441,10 @@ exports[`dbAuth > when passwords are turned off > creates pages without password
 [
   "import { useEffect } from 'react'
 
+import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
 import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
-
-import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
 
 import { useAuth } from 'src/auth'
 
@@ -6525,11 +6521,10 @@ const LoginPage = () => {
 
 export default LoginPage
 ",
-  "import { Link, Redirect, routes } from '@cedarjs/router'
+  "import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
+import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { Toaster } from '@cedarjs/web/toast'
-
-import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
 
 import { useAuth } from 'src/auth'
 
@@ -7096,11 +7091,10 @@ exports[`dbAuth > when passwords are turned off > creates pages without password
 [
   "import { useEffect, useState } from 'react'
 
+import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
 import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
-
-import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
 
 import { useAuth } from 'src/auth'
 
@@ -7228,12 +7222,11 @@ export default LoginPage
 ",
   "import { useEffect, useRef, useState } from 'react'
 
+import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
 import { Form, Label, EmailField, FieldError, Submit } from '@cedarjs/forms'
 import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
-
-import { getOAuthUrl } from '@cedarjs/auth-dbauth-web/oauth'
 
 import { useAuth } from 'src/auth'
 
@@ -8090,7 +8083,7 @@ const LoginPage = () => {
     )
 
     return () => controller.abort()
-  }, [loading, isAuthenticated, passkeyFailures])
+  }, [loading, isAuthenticated, logIn, passkeyFailures])
 
   const epostadressRef = useRef<HTMLInputElement>(null)
   useEffect(() => {

@@ -666,11 +666,15 @@ const STUB_REQUIRE_AUTH_TEST_CASE = `  it('requireAuth has stub implementation. 
     expect(mockExecution).not.toThrowError()
   })`
 
+export type UserIdType = 'string' | 'number'
+
 /**
  * Test cases matching the `requireAuth` function that every auth provider's
  * setup generates. It throws when there is no current user.
  */
-const REQUIRE_AUTH_TEST_CASES = `  it('throws when there is no current user', () => {
+const requireAuthTestCases = (
+  userIdType: UserIdType,
+) => `  it('throws when there is no current user', () => {
     const mockExecution = mockRedwoodDirective(requireAuth, { context: {} })
 
     expect(mockExecution).toThrowError("You don't have permission to do that.")
@@ -680,7 +684,7 @@ const REQUIRE_AUTH_TEST_CASES = `  it('throws when there is no current user', ()
     // The mocked user should have the same shape as what getCurrentUser()
     // in api/src/lib/auth returns
     const mockExecution = mockRedwoodDirective(requireAuth, {
-      context: { currentUser: { id: 1 } },
+      context: { currentUser: { id: ${userIdType === 'number' ? '1' : "'1'"} } },
     })
 
     expect(mockExecution).not.toThrowError()
@@ -690,10 +694,14 @@ const REQUIRE_AUTH_TEST_CASES = `  it('throws when there is no current user', ()
  * Exported for testing
  *
  * @param content - The contents of requireAuth.test.{ts,js}
+ * @param userIdType - The type of the mocked user's `id`
  * @returns The content with the stub test case replaced, or `undefined` if
  *   the unmodified stub test case isn't part of the content
  */
-export const replaceStubRequireAuthTestCase = (content: string) => {
+export const replaceStubRequireAuthTestCase = (
+  content: string,
+  userIdType: UserIdType = 'string',
+) => {
   const eol = content.includes('\r\n') ? '\r\n' : '\n'
   const normalizedContent = content.replaceAll('\r\n', '\n')
 
@@ -702,7 +710,7 @@ export const replaceStubRequireAuthTestCase = (content: string) => {
   }
 
   return normalizedContent
-    .replace(STUB_REQUIRE_AUTH_TEST_CASE, REQUIRE_AUTH_TEST_CASES)
+    .replace(STUB_REQUIRE_AUTH_TEST_CASE, requireAuthTestCases(userIdType))
     .replaceAll('\n', eol)
 }
 
@@ -714,11 +722,16 @@ export const replaceStubRequireAuthTestCase = (content: string) => {
  * setup writes `api/src/lib/auth.{ts,js}` (for example, not when the user
  * declines overwriting existing files). Test files that don't contain the
  * unmodified stub test case are left as they are.
+ *
+ * @param userIdType - The type of `id` on the user that `getCurrentUser()`
+ *   returns. The mocked user has to match it for the test to type-check
  */
 export const updateRequireAuthTest = <
   Renderer extends typeof ListrRenderer,
   FallbackRenderer extends typeof ListrRenderer,
->() => ({
+>(
+  userIdType?: UserIdType,
+) => ({
   title: 'Updating requireAuth directive test...',
   task: (
     ctx: AuthGeneratorCtx,
@@ -748,7 +761,7 @@ export const updateRequireAuthTest = <
     }
 
     const content = fs.readFileSync(testFilePath, 'utf-8')
-    const newContent = replaceStubRequireAuthTestCase(content)
+    const newContent = replaceStubRequireAuthTestCase(content, userIdType)
 
     if (newContent === undefined) {
       task.skip('Keeping the customized requireAuth directive test as is')
