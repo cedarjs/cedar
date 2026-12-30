@@ -19,7 +19,9 @@ export const tenant = { id: undefined as string | undefined }
 
 export const db = basePrisma.$extends(
   createTenancyExtension<typeof basePrisma>({
-    models: { allExcept: ['user', 'organization', 'membership', 'tag'] },
+    models: {
+      allExcept: ['user', 'organization', 'membership', 'tag', 'subdomain'],
+    },
     getTenantId: () => tenant.id,
   }),
 )
@@ -45,6 +47,7 @@ export async function resetTestDb() {
   await basePrisma.projectSettings.deleteMany()
   await basePrisma.project.deleteMany()
   await basePrisma.tag.deleteMany()
+  await basePrisma.subdomain.deleteMany()
   await basePrisma.membership.deleteMany()
   await basePrisma.organization.deleteMany()
   await basePrisma.user.deleteMany()

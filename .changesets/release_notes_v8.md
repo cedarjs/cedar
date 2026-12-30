@@ -1706,3 +1706,54 @@ If you use `render`, put the `id` it gets on the element with the message:
 
 Update snapshot tests that include fields with errors. `<FieldError>` has an `id`
 that React generates, unless you pass your own.
+
+## Tenancy refuses more queries on rows that organizations share
+
+This only affects apps that use `@cedarjs/tenancy`.
+
+A row of a global model, one that's listed in `allExcept`, can be connected to
+rows of several organizations. These queries can't be limited to the current
+organization's rows, so they throw a `TenantScopeError`:
+
+- Reading a single tenant-owned row through a global one, with `include`,
+  `select`, or a relation resolver like
+  `db.subdomain.findUnique({ where: { id } }).project()`
+- `set` on a global row's list of tenant-owned rows
+- `connect`, `connectOrCreate` and `create` on an optional one-to-one relation
+  between a global row and a tenant-owned one. Creating a new global row together
+  with a tenant-owned one still works
+
+Lists of tenant-owned rows, and relations between tenant-owned rows, aren't
+affected.
+
+### Upgrading
+
+Change the queries that throw:
+
+```ts
+// Before
+db.subdomain.findUnique({ where: { id } }).project()
+// After
+db.project.findUnique({ where: { subdomainId: id } })
+
+// Before
+db.tag.update({ where: { id }, data: { projects: { set: [{ id: 'p1' }] } } })
+// After
+db.tag.update({
+  where: { id },
+  data: { projects: { connect: { id: 'p1' }, disconnect: { id: 'p2' } } },
+})
+
+// Before
+db.project.update({
+  where: { id },
+  data: { subdomain: { connect: { id: subdomainId } } },
+})
+// After. This fails if another project uses the subdomain
+db.project.update({ where: { id }, data: { subdomainId } })
+```
+
+For code that works across organizations on purpose, such as an admin page, use
+`db.$withoutTenant()`. See
+[Rows that organizations share](https://cedarjs.com/docs/tenancy#rows-that-organizations-share)
+in the docs.

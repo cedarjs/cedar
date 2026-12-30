@@ -242,7 +242,6 @@ export function createOwnershipExtension<TClient>(
       wording: WORDING,
       schema,
       scopes: resolveScopes(config.models, config.unscoped.map(String), schema),
-      allowUncheckedRelations: false,
     })
 
     // Both methods are typed by overload signatures. TypeScript infers `T` from

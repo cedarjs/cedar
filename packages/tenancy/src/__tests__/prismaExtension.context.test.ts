@@ -15,7 +15,9 @@ import { rawDb, resetTestDb } from './helpers/testDb.js'
 // `getTenantId` for speed and isolation.
 const contextScopedDb = rawDb.$extends(
   createTenancyExtension<typeof rawDb>({
-    models: { allExcept: ['user', 'organization', 'membership', 'tag'] },
+    models: {
+      allExcept: ['user', 'organization', 'membership', 'tag', 'subdomain'],
+    },
   }),
 )
 
@@ -137,7 +139,15 @@ describe('createTenancyExtension - model name validation', () => {
     expect(() =>
       rawDb.$extends(
         createTenancyExtension<typeof rawDb>({
-          models: { allExcept: ['user', 'organization', 'membership', 'tag'] },
+          models: {
+            allExcept: [
+              'user',
+              'organization',
+              'membership',
+              'tag',
+              'subdomain',
+            ],
+          },
         }),
       ),
     ).not.toThrow()
