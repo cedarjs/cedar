@@ -282,8 +282,10 @@ export function readUpdateDataFile(): UpdateData {
     )
     return persistedData
   } catch (error) {
-    // Return the default if no existing update file is found
-    if (isErrorWithCode(error, 'ENOENT')) {
+    // Return the default if there is no update file, or if it can't be parsed.
+    // The background check writes the file while other commands can read it, so
+    // it can be empty or cut off. The next check writes it again.
+    if (isErrorWithCode(error, 'ENOENT') || error instanceof SyntaxError) {
       return {
         localVersion: '0.0.0',
         remoteVersions: new Map(),
