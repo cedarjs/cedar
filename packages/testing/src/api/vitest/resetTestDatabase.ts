@@ -218,8 +218,8 @@ export async function prepareTestDatabase({
     fingerprint !== undefined &&
     fingerprint === readTestDatabaseStamp()
 
-  // The check takes a couple of seconds, so it's not repeated for watch mode
-  // reruns that don't reset the database
+  // The check has to start Prisma, so it's not repeated for watch mode reruns
+  // that don't reset the database
   const needsCheck =
     isAutomatic && !(isUpToDate && checkedDatabaseUrl === testDatabaseUrl)
   const isMissing =

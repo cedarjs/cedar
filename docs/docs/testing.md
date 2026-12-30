@@ -1428,7 +1428,6 @@ Set `TEST_DATABASE_URL` in these cases too:
 - Your database user isn't allowed to create databases. Then someone who is has to create the test database first.
 - You have several checkouts of your project (git worktrees, for example) with the same `DATABASE_URL`. They'd all get the same test database, and test runs at the same time would disturb each other.
 - You use PGlite. A PGlite server has the same database for every name, so the tests need a server of their own.
-- You run the tests often and want them to start a little faster. Checking that Cedar created the database takes a couple of seconds.
 
 ### Test Database Identity Guard
 
