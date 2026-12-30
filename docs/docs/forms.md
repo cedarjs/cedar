@@ -410,7 +410,7 @@ You can create a custom field that integrates with Cedar through the use of Ceda
 
 Using these two together you can create custom input fields that replicate a Cedar input field while also allowing for custom domain logic.
 
-Neither of them sets `aria-invalid`. Get the value from React Hook Form's [`getFieldState`](https://react-hook-form.com/docs/useform/getfieldstate), like in the example below, or from `fieldState.invalid` if you use a `Controller`.
+Neither of them sets `aria-invalid` or `aria-describedby`. Get the value for `aria-invalid` from React Hook Form's [`getFieldState`](https://react-hook-form.com/docs/useform/getfieldstate), like in the example below, or from `fieldState.invalid` if you use a `Controller`. For `aria-describedby`, give the `<FieldError>` an `id` and point to it while there's an error.
 
 In the following example we have an all-in-one custom required input field with label, input, and error display.
 
@@ -425,7 +425,7 @@ import {
 const RequiredField = ({ label, name, validation }) => {
   const register = useRegister({
     name,
-    validation: {...validation, required: true}
+    validation: { ...validation, required: true },
   })
 
   const { formState, getFieldState } = useFormContext()
@@ -445,15 +445,18 @@ const RequiredField = ({ label, name, validation }) => {
 
   return (
     <>
-      <label className={labelClassName} style={labelStyle}>{label}</label>
+      <label className={labelClassName} style={labelStyle}>
+        {label}
+      </label>
       <input
         className={inputClassName}
         style={inputStyle}
         aria-invalid={invalid}
+        aria-describedby={invalid ? `${name}-error` : undefined}
         type="text"
         {...register}
       />
-      <FieldError name={name}>
+      <FieldError name={name} id={`${name}-error`} />
     </>
   )
 }
@@ -706,6 +709,15 @@ Renders a `<span>` containing a validation error message if the field with the s
 >
 ```
 
+The field gets an `aria-describedby` that points to the `<FieldError>` while there's an error, so that screen readers read the message when the user gets to the field:
+
+```html
+<input id="name" name="name" aria-invalid="true" aria-describedby="_r_0_" />
+<span id="_r_0_" class="error-message">name is required</span>
+```
+
+If you pass your own `aria-describedby` to the field, for a help text for example, the error is added to it. You can also give the `<FieldError>` an `id` of your own.
+
 When the failed validation rule doesn't have a message, `<FieldError>` uses a default one based on the type of the error: "name is required", "name is too short", and so on. Errors of a type it has no specific message for, like the keys of a `validate` object, get "name is not valid".
 
 ### Custom rendering with `render`
@@ -714,6 +726,7 @@ Pass a `render` function to render something other than a `<span>`. It's only ca
 
 | Name       | Description                                                                                                                                         |
 | :--------- | :-------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `id`       | Put it on the element with the message, to connect the field to it for screen readers                                                               |
 | `message`  | The error message. Falls back to the default message described above                                                                                |
 | `messages` | The message of every failed validation rule, keyed by rule. Only set when the form is configured with `criteriaMode: 'all'`                         |
 | `type`     | What caused the error: the validation rule (`required`, `minLength`, ...), the key in a `validate` object, or `server` for errors from the API side |
@@ -721,7 +734,11 @@ Pass a `render` function to render something other than a `<span>`. It's only ca
 ```jsx
 <FieldError
   name="email"
-  render={({ message }) => <Alert severity="error">{message}</Alert>}
+  render={({ id, message }) => (
+    <Alert id={id} severity="error">
+      {message}
+    </Alert>
+  )}
 />
 ```
 
@@ -738,8 +755,8 @@ By default React Hook Form stops at a field's first failed rule. With `criteriaM
   />
   <FieldError
     name="password"
-    render={({ messages }) => (
-      <ul className="error-message">
+    render={({ id, messages }) => (
+      <ul id={id} className="error-message">
         {Object.entries(messages).map(([type, message]) => (
           <li key={type}>{message}</li>
         ))}
@@ -828,9 +845,7 @@ Put the `<FieldError>` inside the group, and give it the same `name` as the grou
 </fieldset>
 ```
 
-If you use [`render`](#custom-rendering-with-render), it also gets an `id`. Put it on the element with the message.
-
-The group chooses the `id` of the `<FieldError>`. If you pass your own, also pass it to the group: `<FieldGroup aria-describedby="size-error">`.
+The fields in the group don't get an `aria-describedby` of their own, so that screen readers don't repeat the error for each of them.
 
 It works the same way for [checkboxes that share a `name`](#picking-several-values-with-checkboxes). Give each field its own `id`, because `id` is the same as `name` by default.
 

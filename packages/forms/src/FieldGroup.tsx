@@ -1,8 +1,6 @@
-import React, { useId } from 'react'
+import React from 'react'
 
-import { get, useFormContext } from 'react-hook-form'
-
-import { FieldGroupContext } from './FieldGroupContext.js'
+import { FieldGroupNameContext, useDescribedBy } from './errorDescription.js'
 import type { FieldProps } from './FieldProps.js'
 import { useErrorStyles } from './useErrorStyles.js'
 
@@ -48,7 +46,7 @@ export const FieldGroup = ({
   legendClassName,
   legendStyle,
   children,
-  'aria-describedby': describedBy,
+  'aria-describedby': describedByProp,
   // for useErrorStyles
   errorClassName,
   errorStyle,
@@ -56,9 +54,7 @@ export const FieldGroup = ({
   style,
   ...rest
 }: FieldGroupProps) => {
-  const {
-    formState: { errors },
-  } = useFormContext()
+  const describedBy = useDescribedBy(name, describedByProp)
 
   const styles = useErrorStyles({
     name,
@@ -68,21 +64,14 @@ export const FieldGroup = ({
     style,
   })
 
-  const errorId = useId()
-  const descriptionIds = [describedBy, get(errors, name) && errorId]
-
   return (
-    <fieldset
-      {...rest}
-      {...styles}
-      aria-describedby={descriptionIds.filter(Boolean).join(' ') || undefined}
-    >
+    <fieldset {...rest} {...styles} aria-describedby={describedBy}>
       <legend className={legendClassName} style={legendStyle}>
         {legend}
       </legend>
-      <FieldGroupContext.Provider value={{ name, errorId }}>
+      <FieldGroupNameContext.Provider value={name}>
         {children}
-      </FieldGroupContext.Provider>
+      </FieldGroupNameContext.Provider>
     </fieldset>
   )
 }
