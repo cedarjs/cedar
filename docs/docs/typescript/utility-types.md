@@ -133,6 +133,8 @@ scenario('returns a single post', async (scenario: StandardScenario) => {
 
 The types don't keep track of the `select`, `omit` and `include` of each record. All fields are in the type, also the ones a record leaves out, and relations are typed as `any`.
 
+TypeScript doesn't report unknown extra fields in what a function returns. Missing fields and wrong types are errors in functions too.
+
 The types come from the `Prisma` namespace that `api/src/lib/db` exports. Without that file, the records in a scenario aren't checked.
 
 #### Type arguments
