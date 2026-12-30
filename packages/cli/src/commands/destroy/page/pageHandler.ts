@@ -1,13 +1,11 @@
 import camelcase from 'camelcase'
 import { Listr } from 'listr2'
+import pascalcase from 'pascalcase'
 
 import { colors as c } from '@cedarjs/cli-helpers/colors'
 import { recordTelemetryAttributes } from '@cedarjs/cli-helpers/telemetry'
 
-import {
-  deleteFilesTask,
-  removeRoutesFromRouterTask,
-} from '../../../lib/index.js'
+import { deleteFilesTask, removePageRouteTask } from '../../../lib/index.js'
 import { pathName } from '../../generate/helpers.js'
 import {
   files as pageFiles,
@@ -38,7 +36,8 @@ export const tasks = ({ name, path }: PageHandlerArgs) =>
       },
       {
         title: 'Cleaning up routes file...',
-        task: async () => removeRoutesFromRouterTask([camelcase(name)]),
+        task: async () =>
+          removePageRouteTask(camelcase(name), `${pascalcase(name)}Page`),
       },
     ],
     { rendererOptions: { collapseSubtasks: false }, exitOnError: true },

@@ -31,6 +31,7 @@ import {
 import { pluralize, singularize } from '@cedarjs/utils/cedarPluralize'
 
 import { addFileToRollback } from './rollback.js'
+import { isSameRoute, parseRoutes } from './routes.js'
 
 export { findUp }
 
@@ -498,6 +499,30 @@ function wrapWithSet(
 }
 
 /**
+ * Adds a trailing slash to the paths of `routes` if the `<Router>` in
+ * `routesContent` has `trailingSlashes="always"`. Without it they'd never match
+ */
+export function matchTrailingSlashes(routesContent: string, routes: string[]) {
+  const routerStart = routesContent.indexOf('<Router')
+  const routerEnd = routesContent.indexOf('>', routerStart)
+  const routerTag = routesContent.slice(routerStart, routerEnd)
+
+  if (!/trailingSlashes={?(["'])always\1}?/.test(routerTag)) {
+    return routes
+  }
+
+  // routes will be something like:
+  // ['<Route path="/foo" page={FooPage} name="foo"/>']
+  // and we need to replace `path="/foo"` with `path="/foo/"`
+  return routes.map((route) => {
+    if (route.length > 2000) {
+      throw new Error(`Route is too long to process:\n${route}`)
+    }
+    return route.replace(/ path="(.*?)\/?" /, ' path="$1/" ')
+  })
+}
+
+/**
  * Adds the routes that `routesContent` doesn't already have to its `<Router>`,
  * and returns the updated content
  */
@@ -507,7 +532,11 @@ export function addRoutesToRoutesContent(
   layout?: string,
   privateSetProps?: Record<string, string>,
 ): string {
-  let newRoutes = routes.filter((route) => !routesContent.match(route))
+  const existingRoutes = parseRoutes(routesContent)
+  let newRoutes = routes.filter((route) => {
+    const [newRoute] = parseRoutes(route)
+    return !existingRoutes.some((existing) => isSameRoute(existing, newRoute))
+  })
 
   if (newRoutes.length) {
     const routerMatch = routesContent.match(/\s*<Router(.*?)>(\s*)/s)
@@ -516,19 +545,9 @@ export function addRoutesToRoutesContent(
       throw new Error('Could not find a <Router> element in the routes file')
     }
 
-    const [routerStart, routerParams, newLineAndIndent] = routerMatch
+    const [routerStart, , newLineAndIndent] = routerMatch
 
-    if (/trailingSlashes={?(["'])always\1}?/.test(routerParams)) {
-      // newRoutes will be something like:
-      // ['<Route path="/foo" page={FooPage} name="foo"/>']
-      // and we need to replace `path="/foo"` with `path="/foo/"`
-      newRoutes = newRoutes.map((route) => {
-        if (route.length > 2000) {
-          throw new Error(`Route is too long to process:\n${route}`)
-        }
-        return route.replace(/ path="(.+?)" /, ' path="$1/" ')
-      })
-    }
+    newRoutes = matchTrailingSlashes(routesContent, newRoutes)
 
     const routesBatch = layout
       ? wrapWithSet(
@@ -617,19 +636,22 @@ function removeEmtpySet(routesContent: string, layout: string) {
 }
 
 /**
- * Remove named routes from the project's routes file.
- *
- * @param routes - Route names
+ * Removes the route with the given name and page from the project's routes file.
+ * A route with the same name that shows another page is kept
  */
-export function removeRoutesFromRouterTask(routes: string[], layout?: string) {
+export function removePageRouteTask(name: string, page: string) {
   const routesPath = getPaths().web.routes
-  const newRoutesContent = removeRoutesFromRoutesContent(
-    readFile(routesPath),
-    routes,
-    layout,
+  const routesContent = readFile(routesPath)
+  const route = parseRoutes(routesContent).find(
+    (route) => route.name === name && route.page === page,
   )
 
-  writeFile(routesPath, newRoutesContent, { overwriteExisting: true })
+  if (route) {
+    const before = routesContent.slice(0, route.start).trimEnd()
+    const newRoutesContent = before + routesContent.slice(route.end)
+
+    writeFile(routesPath, newRoutesContent, { overwriteExisting: true })
+  }
 }
 
 /**

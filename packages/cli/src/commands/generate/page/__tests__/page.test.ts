@@ -487,6 +487,166 @@ describe('handler', () => {
   })
 })
 
+describe('handler with a routes file that already has a similar route', () => {
+  const routesPath = path.join('/path/to/project/web/src/Routes.js')
+  const pagePath = path.join(
+    '/path/to/project/web/src/pages/QuestsPage/QuestsPage.jsx',
+  )
+
+  function writeRoutes(route: string) {
+    const routesContent = [
+      "import { Router, Route } from '@cedarjs/router'",
+      '',
+      'const Routes = () => {',
+      '  return (',
+      '    <Router>',
+      `      ${route}`,
+      '      <Route notfound page={NotFoundPage} />',
+      '    </Router>',
+      '  )',
+      '}',
+      '',
+      'export default Routes',
+    ].join('\n')
+
+    vol.fromJSON({ [routesPath]: routesContent, 'redwood.toml': '' }, '/')
+
+    return routesContent
+  }
+
+  async function generateQuestsPage(options: {
+    path: string
+    force?: boolean
+  }) {
+    const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+
+    try {
+      await page.handler({
+        name: 'quests',
+        force: false,
+        tests: false,
+        stories: false,
+        ...options,
+      })
+
+      // Vitest runs the task list with a renderer that also logs. The message
+      // comes after everything from the task list
+      return String(log.mock.calls.at(-1)?.[0])
+    } finally {
+      log.mockRestore()
+    }
+  }
+
+  beforeEach(() => {
+    vol.reset()
+  })
+
+  test('same path and name', async () => {
+    const routesContent = writeRoutes(
+      '<Route path="/quests" page={QuestQuestsPage} name="quests" />',
+    )
+
+    const message = await generateQuestsPage({ path: '/quests' })
+
+    expect(vol.existsSync(pagePath)).toBe(true)
+    expect(vol.readFileSync(routesPath, 'utf-8')).toEqual(routesContent)
+    expect(message).toContain('No route was added for QuestsPage')
+    expect(message).toContain(
+      '<Route path="/quests" page={QuestQuestsPage} name="quests" />',
+    )
+    expect(ensurePosixPath(message)).toContain(
+      '(same path and name, web/src/Routes.js:6)',
+    )
+    expect(message).toContain('use page={QuestsPage} in the existing route')
+    expect(message).toContain('add this one with another path and name')
+  })
+
+  test('same path', async () => {
+    const routesContent = writeRoutes(
+      '<Route path="/quests" page={QuestListPage} name="questList" />',
+    )
+
+    const message = await generateQuestsPage({ path: '/quests' })
+
+    expect(vol.existsSync(pagePath)).toBe(true)
+    expect(vol.readFileSync(routesPath, 'utf-8')).toEqual(routesContent)
+    expect(ensurePosixPath(message)).toContain(
+      '(same path, web/src/Routes.js:6)',
+    )
+    expect(message).toContain('use page={QuestsPage} in the existing route')
+    expect(message).toContain('add this one with another path:')
+  })
+
+  test('same path with other parameters', async () => {
+    writeRoutes('<Route path="/quests/{slug}" page={APage} name="a" />')
+
+    const message = await generateQuestsPage({ path: '/quests/{id:Int}' })
+
+    expect(message).toContain(
+      'use path="/quests/{id:Int}" and page={QuestsPage} in the existing route',
+    )
+  })
+
+  test('same path as a redirect', async () => {
+    const routesContent = writeRoutes(
+      '<Route path="/quests" redirect="/all-quests" />',
+    )
+
+    const message = await generateQuestsPage({ path: '/quests' })
+
+    expect(vol.readFileSync(routesPath, 'utf-8')).toEqual(routesContent)
+    expect(message).toContain('replace the existing route with the one below')
+    expect(message).not.toContain('in the existing route')
+  })
+
+  test('same path when the router always has trailing slashes', async () => {
+    const routesContent = writeRoutes(
+      '<Route path="/quests/" page={QuestListPage} name="questList" />',
+    ).replace('<Router>', '<Router trailingSlashes="always">')
+    vol.writeFileSync(routesPath, routesContent)
+
+    const message = await generateQuestsPage({ path: '/quests' })
+
+    expect(vol.readFileSync(routesPath, 'utf-8')).toEqual(routesContent)
+    expect(message).toContain('use page={QuestsPage} in the existing route')
+    expect(message).toContain(
+      '<Route path="/quests/" page={QuestsPage} name="quests" />',
+    )
+  })
+
+  test('same name', async () => {
+    const routesContent = writeRoutes(
+      '<Route path="/all-quests" page={AllQuestsPage} name="quests" />',
+    )
+
+    const message = await generateQuestsPage({ path: '/quests' })
+
+    expect(vol.existsSync(pagePath)).toBe(true)
+    expect(vol.readFileSync(routesPath, 'utf-8')).toEqual(routesContent)
+    expect(ensurePosixPath(message)).toContain(
+      '(same name, web/src/Routes.js:6)',
+    )
+    expect(message).not.toContain('in the existing route')
+    expect(message).toContain('add this one with another name:')
+  })
+
+  test('running the command again', async () => {
+    writeRoutes('<Route path="/" page={HomePage} name="home" />')
+
+    await generateQuestsPage({ path: '/quests' })
+    const routesContent = vol.readFileSync(routesPath, 'utf-8')
+
+    expect(routesContent).toContain(
+      '<Route path="/quests" page={QuestsPage} name="quests" />',
+    )
+
+    const message = await generateQuestsPage({ path: '/quests', force: true })
+
+    expect(vol.readFileSync(routesPath, 'utf-8')).toEqual(routesContent)
+    expect(message).not.toContain('No route was added')
+  })
+})
+
 describe('TS Files', async () => {
   const typescriptFiles = await pageHandler.files({
     name: 'TSFiles',

@@ -1,4 +1,5 @@
-import { execSync } from 'child_process'
+import { execSync } from 'node:child_process'
+import nodePath from 'node:path'
 
 import camelcase from 'camelcase'
 import { Listr } from 'listr2'
@@ -12,6 +13,9 @@ import { errorTelemetry } from '@cedarjs/telemetry'
 
 import {
   addRoutesToRouterTask,
+  getPaths,
+  matchTrailingSlashes,
+  readFile,
   transformTSToJSMap,
   writeFilesTask,
 } from '../../../lib/index.js'
@@ -19,6 +23,12 @@ import {
   prepareForRollback,
   addFunctionToRollback,
 } from '../../../lib/rollback.js'
+import {
+  findRouteConflicts,
+  parseRoutes,
+  withoutTrailingSlash,
+} from '../../../lib/routes.js'
+import type { ParsedRoute, RouteConflict } from '../../../lib/routes.js'
 import {
   pathName,
   mapRouteParamTypeToTsType,
@@ -174,6 +184,79 @@ export const routes = ({
   ]
 }
 
+/**
+ * Explains why the route for a new page isn't in the routes file, and what to
+ * do about it
+ */
+function getRouteConflictMessage(
+  newRoute: ParsedRoute,
+  conflicts: RouteConflict[],
+) {
+  const { base, web } = getPaths()
+  const routesFile = nodePath.relative(base, web.routes)
+  const lines = [
+    '',
+    c.warning(`No route was added for ${newRoute.page}`),
+    '',
+    'You already have:',
+    '',
+  ]
+
+  for (const { existingRoute, samePath, sameName } of conflicts) {
+    const same = [samePath && 'path', sameName && 'name'].filter(Boolean)
+
+    lines.push(
+      `  ${existingRoute.code.replace(/\s+/g, ' ')}`,
+      `  (same ${same.join(' and ')}, ${routesFile}:${existingRoute.line})`,
+      '',
+    )
+  }
+
+  const samePathRoute = conflicts.find(
+    ({ samePath }) => samePath,
+  )?.existingRoute
+
+  if (samePathRoute) {
+    const { page, path } = samePathRoute
+    // The parameters in the path have to be the ones the new page has as props
+    const hasOtherParams =
+      withoutTrailingSlash(path) !== withoutTrailingSlash(newRoute.path)
+    const props = [
+      hasOtherParams && `path="${newRoute.path}"`,
+      page !== newRoute.page && `page={${newRoute.page}}`,
+    ].filter(Boolean)
+
+    if (!page) {
+      // A redirect
+      lines.push(
+        `To show ${newRoute.page} at that path, replace the existing route ` +
+          `with the one below.`,
+        '',
+      )
+    } else if (props.length > 0) {
+      lines.push(
+        `To show ${newRoute.page} at that path, use ${props.join(' and ')} ` +
+          `in the existing route.`,
+        '',
+      )
+    }
+  }
+
+  const needsNew = [
+    samePathRoute && 'path',
+    conflicts.some(({ sameName }) => sameName) && 'name',
+  ].filter(Boolean)
+
+  lines.push(
+    `To have both routes, add this one with another ${needsNew.join(' and ')}:`,
+    '',
+    `  ${newRoute.code}`,
+    '',
+  )
+
+  return lines.join('\n')
+}
+
 export const handler = async ({
   name,
   path,
@@ -229,6 +312,8 @@ export const handler = async ({
     }
   }
 
+  let routeConflictMessage = ''
+
   const tasks = new Listr(
     [
       {
@@ -247,10 +332,25 @@ export const handler = async ({
       },
       {
         title: 'Updating routes file...',
-        task: async () => {
-          addRoutesToRouterTask(
+        task: async (_ctx: unknown, task: { skip: (msg: string) => void }) => {
+          const routesContent = readFile(getPaths().web.routes)
+          const newRoutes = matchTrailingSlashes(
+            routesContent,
             routes({ name: pageName, path: pathName(path, pageName) }),
           )
+          const [newRoute] = parseRoutes(newRoutes[0])
+          const conflicts = findRouteConflicts(routesContent, newRoute)
+
+          // Of two routes with the same path only one is ever shown, and links
+          // to a name that two routes have only go to one of them. So the app
+          // keeps working as it is when the new route is left out
+          if (conflicts.length > 0) {
+            routeConflictMessage = getRouteConflictMessage(newRoute, conflicts)
+            task.skip('No route added. See the message at the end')
+            return
+          }
+
+          addRoutesToRouterTask(newRoutes)
         },
       },
       {
@@ -288,6 +388,10 @@ export const handler = async ({
       prepareForRollback(tasks)
     }
     await tasks.run()
+
+    if (routeConflictMessage) {
+      console.log(routeConflictMessage)
+    }
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e)
     const exitCode =
