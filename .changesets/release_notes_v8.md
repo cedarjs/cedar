@@ -1393,6 +1393,42 @@ It also matters for tests and scripts that call `createGraphQLHandler` or
 If the build fails for a field that only has `@deprecated`, add `@requireAuth` to
 it, or `@skipAuth` if it should be public.
 
+## `Bytes` fields are sent as base64
+
+GraphQL queries can read Prisma `Bytes` fields. The `Byte` scalar, which the SDL
+generator uses for them, is a base64 string both when clients read it and when they
+send it. The generated types say `string` on the web side. On the api side, services
+get a `Buffer` and can return the `Uint8Array` that Prisma gives them.
+
+Convert between base64 and bytes on the web side like this:
+
+```ts
+const bytes = Uint8Array.from(atob(base64), (char) => char.charCodeAt(0))
+
+const encoded = btoa(
+  Array.from(bytes, (byte) => String.fromCharCode(byte)).join(''),
+)
+```
+
+`Uint8Array.fromBase64(base64)` and `bytes.toBase64()` do the same, but browsers have
+only all supported them since September 2025, and Node.js 24 doesn't have them. That
+means they don't work in web tests or when prerendering.
+
+### Upgrading
+
+This matters if you have a `Byte` field or argument in your SDL files:
+
+- Clients get a base64 string instead of an object like
+  `{ "type": "Buffer", "data": [1, 2, 3] }`. Update code that reads `data`.
+- Base64 is the only input format. Inline `{ type: "Buffer", data: [1, 2, 3] }`
+  objects are rejected.
+- **Convert hex strings to base64 before you send them.** The server can't always
+  tell them apart: a hex string whose length is a multiple of four, like a SHA-256
+  hash, is also valid base64. You don't get an error for it, and the wrong bytes are
+  stored.
+- Resolvers that return a hex string have the same problem: clients can get the wrong
+  bytes without an error. Return `Buffer.from(hex, 'hex')` instead.
+
 ## Generated SDL only has the `id` of related models
 
 When you run `yarn cedar g sdl Post` or `yarn cedar g scaffold Post`, and `Post` has a
@@ -1608,3 +1644,44 @@ group, not on the buttons in it. Put them in a `<FieldGroup>`, and use its
 
 Update snapshot tests that include fields with errors. If your CSS, or a CSS library
 you use, has styles for `[aria-invalid]`, check how your forms look with errors.
+
+## Scaffolded edit forms start with fresh data
+
+The edit Cells that `yarn cedar generate scaffold` creates wait for the server before
+they render the form. Input fields only read their default values once, so a form that
+renders with cached data keeps showing it, and saving the form can overwrite newer
+changes. The form also has a `key` with the id of the record, so that each record gets
+a new form.
+
+### Upgrading
+
+Edit Cells that are already in your app aren't changed. Add `beforeQuery` and the
+`key` to each of them, and to any other Cell that renders a form for editing a record:
+
+```tsx
+import type { EditPostByIdVariables } from 'types/graphql'
+
+import type { CellBeforeQueryResult } from '@cedarjs/web'
+
+export const beforeQuery = (
+  variables: EditPostByIdVariables,
+): CellBeforeQueryResult<EditPostByIdVariables> => ({
+  variables,
+  fetchPolicy: 'network-only',
+})
+```
+
+```tsx
+<PostForm
+  key={post.id}
+  post={post}
+  onSave={onSave}
+  error={error}
+  loading={loading}
+/>
+```
+
+If a Cell already has a `beforeQuery`, add `fetchPolicy: 'network-only'` to what it
+returns. See the
+[forms docs](https://cedarjs.com/docs/forms#default-values-and-fresh-data) for more
+about default values.

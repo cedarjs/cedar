@@ -103,10 +103,10 @@ Make sure you don't commit this file to your repo since it contains sensitive in
 
 ```bash
 DATABASE_URL=postgres://postgres:postgres@localhost:54322/postgres
-TEST_DATABASE_URL=postgres://postgres:postgres@localhost:54322/postgres
+TEST_DATABASE_URL=postgres://postgres:postgres@localhost:54322/postgres_test
 ```
 
-You need one connection string for your development database and one for your test database. Read more about it in the testing doc's [The Test Database](../testing#the-test-database) section.
+You need one connection string for your development database and one for your test database. They have to be different databases, because the tests delete everything in theirs. Prisma creates the test database if it doesn't exist. Read more about it in the testing doc's [The Test Database](../testing#the-test-database) section.
 
 Next, navigate to the `scripts/seed.ts` file. Uncomment the contents of the array that contains the "fake" users. We'll also use the `createMany` method for inserting records in the database so we can skip the duplicates (see the [Prisma docs](https://www.prisma.io/docs/reference/api-reference/prisma-client-reference#createmany) for more info). When you're all done, it should look like this:
 
@@ -198,7 +198,7 @@ on:
 
 env:
   DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
-  TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+  TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres_test
 
 jobs:
   build:
@@ -308,7 +308,7 @@ on:
 
 env:
   DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
-  TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres
+  TEST_DATABASE_URL: postgres://postgres:postgres@localhost:5432/postgres_test
 
 jobs:
   build:

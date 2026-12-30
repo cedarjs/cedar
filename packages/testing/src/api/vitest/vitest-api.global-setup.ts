@@ -1,7 +1,10 @@
 import type { TestProject } from 'vitest/node'
 
 import { loadProjectEnvFiles } from './loadProjectEnvFiles.js'
-import { prepareTestDatabase } from './resetTestDatabase.js'
+import {
+  checkUnpreparedTestDatabase,
+  prepareTestDatabase,
+} from './resetTestDatabase.js'
 
 /**
  * Gets the test database ready once for the whole run. Vitest calls a
@@ -27,6 +30,8 @@ export default async function setup(project: TestProject) {
   const env: NodeJS.ProcessEnv = { ...process.env, ...project.config.env }
 
   if (env.CEDAR_SKIP_DB_PUSH === '1') {
+    await checkUnpreparedTestDatabase(env)
+
     return
   }
 

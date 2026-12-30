@@ -815,6 +815,35 @@ function findLowercaseLiveQueryRecordKey() {
     .join('/')
 }
 
+/**
+ * Finds the files with GraphQL schemas that use the `Byte` scalar for a field or
+ * an argument
+ */
+async function findByteScalarUse() {
+  const files: string[] = []
+
+  if (!fs.existsSync(projectPaths.api.src)) {
+    return files
+  }
+
+  for await (const file of fs.promises.glob(apiSourcePatterns, {
+    cwd: projectPaths.api.src,
+    exclude,
+  })) {
+    const filePath = path.join(projectPaths.api.src, file)
+    const code = await fs.promises.readFile(filePath, 'utf8')
+
+    // Lines where the type comes after a `#` are commented out
+    if (/\bgql\b/.test(code) && /^[^#\n]*:[\s[]*Byte\b/m.test(code)) {
+      files.push(
+        path.relative(projectPaths.base, filePath).split(path.sep).join('/'),
+      )
+    }
+  }
+
+  return files.sort()
+}
+
 async function main() {
   // Set by any check that has found something the user must fix before
   // upgrading. Checked once at the end so every problem gets reported in one
@@ -1271,6 +1300,25 @@ async function main() {
         'type name. Translate it to the type name in the last key.',
       'Make the change by hand. Running `setup-live-queries` with `--force`\n' +
         'also overwrites your live query migration.',
+    ])
+  }
+
+  const byteScalarFiles = await findByteScalarUse()
+
+  if (byteScalarFiles.length > 0) {
+    warn('Byte fields are sent as base64 in GraphQL', [
+      'Found `Byte` fields or arguments in:\n\n' +
+        byteScalarFiles.map((file) => `  ${file}`).join('\n'),
+      'Clients get a base64 string instead of an object like\n' +
+        '`{ "type": "Buffer", "data": [1, 2, 3] }`. Update code that reads\n' +
+        '`data`. Clients also have to send base64.',
+      'If you send hex strings, or return them from a resolver, you have to\n' +
+        'convert them. Many hex strings, like SHA-256 hashes, are also valid\n' +
+        'base64. You do not get an error for those, but the bytes are wrong.\n' +
+        'In a resolver, return this instead:\n\n' +
+        "    Buffer.from(hex, 'hex')",
+      'The release notes show how to convert between base64 and bytes in the\n' +
+        'browser.',
     ])
   }
 
