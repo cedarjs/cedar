@@ -188,6 +188,22 @@ You can configure graphql-codegen in a number of different ways: `codegen.yml`, 
 
 For completeness, [here's the docs](https://www.graphql-code-generator.com/docs/config-reference/config-field) on configuring GraphQL Code Generator. Currently, Cedar only supports the root level `config` option.
 
+### `BigInt` values
+
+On the web side `BigInt` is typed as `number | string`. JSON has no `bigint`, so the GraphQL server sends a number when the value is a safe integer, and a string when it's larger than `Number.MAX_SAFE_INTEGER` (or smaller than `Number.MIN_SAFE_INTEGER`). You can send either of them in your variables.
+
+Showing the value works as it is. Convert it before you calculate with it:
+
+```ts
+// Exact for all values
+const total = BigInt(file.size) + BigInt(otherFile.size)
+
+// Fine when you know that the value is a safe integer
+const kilobytes = Number(file.size) / 1024
+```
+
+On the api side `BigInt` is typed as `bigint | number`.
+
 ## Experimental SDL Code Generation
 
 There is also an experimental code generator based on [sdl-codegen](https://github.com/sdl-codegen/sdl-codegen) available. sdl-codegen is a fresh implementation of code generation for service files, built with Cedar in mind. It is currently in opt-in and can be enabled by setting the `experimentalSdlCodeGen` flag to `true` in your `cedar.toml` file:
