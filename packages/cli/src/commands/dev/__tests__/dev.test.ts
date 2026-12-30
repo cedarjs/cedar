@@ -272,6 +272,56 @@ describe('yarn cedar dev', () => {
     expect(devCommand).toBeUndefined()
   })
 
+  describe('SITE_URL', () => {
+    afterEach(() => {
+      vi.unstubAllEnvs()
+    })
+
+    async function siteUrls(options: Parameters<typeof handler>[0]) {
+      await handler(options)
+
+      const jobs = vi.mocked(concurrently).mock.lastCall![0]
+
+      return Object.fromEntries(
+        jobs
+          .map((job) => asCommandInfo(job))
+          .filter((job) => job?.name !== 'gen')
+          .map((job) => [job?.name, job?.env?.SITE_URL]),
+      )
+    }
+
+    it('has the port of the web side', async () => {
+      vi.stubEnv('SITE_URL', undefined)
+
+      expect(await siteUrls({ workspace: ['api', 'web'] })).toEqual({
+        api: 'http://localhost:8910',
+        web: 'http://localhost:8910',
+      })
+      expect(await siteUrls({ workspace: ['api', 'web'], ud: true })).toEqual({
+        dev: 'http://localhost:8910',
+      })
+    })
+
+    it('has the port from --forward', async () => {
+      vi.stubEnv('SITE_URL', undefined)
+
+      expect(
+        await siteUrls({ workspace: ['api', 'web'], forward: '--port=3000' }),
+      ).toEqual({
+        api: 'http://localhost:3000',
+        web: 'http://localhost:3000',
+      })
+    })
+
+    it('keeps a value that is already set', async () => {
+      vi.stubEnv('SITE_URL', 'https://my-tunnel.example.com')
+
+      expect(await siteUrls({ workspace: ['api'] })).toEqual({
+        api: 'https://my-tunnel.example.com',
+      })
+    })
+  })
+
   it('Should include the gen watcher alongside the unified dev server', async () => {
     await handler({ workspace: ['api', 'web'], ud: true })
 

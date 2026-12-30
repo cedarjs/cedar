@@ -29,6 +29,7 @@ import {
   noteGenerate,
   notesCreatedUserModel,
   notePrivateSet,
+  noteSiteUrl,
   extraTask,
   createUserModelTask,
 } from './setupData.js'
@@ -116,6 +117,7 @@ export async function handler({
     }
   }
 
+  oneMoreThing.push(...noteSiteUrl)
   oneMoreThing.push(...notePrivateSet)
 
   let createDbUserModelTask: typeof createUserModelTask | undefined = undefined

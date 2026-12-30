@@ -1,5 +1,6 @@
 import type { APIGatewayProxyEvent, Context } from 'aws-lambda'
 
+import { getSiteUrl } from '@cedarjs/api'
 import { DbAuthHandler } from '@cedarjs/auth-dbauth-api'
 import type { DbAuthHandlerOptions, UserType } from '@cedarjs/auth-dbauth-api'
 
@@ -17,8 +18,12 @@ export const handler = async (
     // The browser gets the same answer whether the user exists or not. That's why
     // errors are only logged on the server, and what you return isn't used. The
     // `user` only has the fields listed in `allowedUserFields`.
+    //
+    // getSiteUrl() returns the address of your site. Netlify and Vercel tell it what
+    // the address is. On other hosts you have to set the `SITE_URL` environment
+    // variable. See https://cedarjs.com/docs/deploy/introduction#the-address-of-your-site
     handler: (user, resetToken) => {
-      const link = `http://localhost:8910/reset-password?resetToken=${resetToken}`
+      const link = `${getSiteUrl()}/reset-password?resetToken=${resetToken}`
 
       // TODO: Send the link to the user, for example in an email
       if (process.env.NODE_ENV !== 'development') {

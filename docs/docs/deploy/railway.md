@@ -29,6 +29,10 @@ production Cedar app. Before your first deploy, follow the steps below.
    - Variables tab: reference the database, usually
      `DATABASE_URL=${{Postgres.DATABASE_URL}}`. Possibly also
      `DIRECT_DATABASE_URL`
+   - Variables tab, if your app uses dbAuth: `SESSION_SECRET`, and `SITE_URL`
+     with [the address of your site](./introduction.md#the-address-of-your-site).
+     That's the domain of the **web** service, for example
+     `SITE_URL=https://example.com`
 4. On the **web** service:
    - Variables tab: same database URL(s) as the **api** service above.
    - Variables tab:

@@ -3,6 +3,7 @@
 exports[`generated auth function -- oauth template > matches snapshot for --oauth github 1`] = `
 "import type { APIGatewayProxyEvent, Context } from 'aws-lambda'
 
+import { getSiteUrl } from '@cedarjs/api'
 import {
   DbAuthHandler,
   PasswordValidationError,
@@ -21,14 +22,6 @@ import { db } from 'src/lib/db'
 // must match the callback URLs registered with each provider below (e.g.
 // \`\${apiUrl}/auth/oauth/google/callback\`).
 const OAUTH_BASE_PATH = '/auth/oauth'
-
-// The base URL of your deployed api side. Used to build the OAuth callback
-// URLs registered with each provider's developer console. Update the
-// production value once you know your deployed URL.
-const apiUrl =
-  process.env.NODE_ENV === 'development'
-    ? 'http://localhost:8911'
-    : 'https://server.com'
 
 const cookieAttributes = {
   HttpOnly: true,
@@ -58,8 +51,12 @@ export const handler = async (
     // The browser gets the same answer whether the user exists or not. That's why
     // errors are only logged on the server, and what you return isn't used. The
     // \`user\` only has the fields listed in \`allowedUserFields\`.
+    //
+    // getSiteUrl() returns the address of your site. Netlify and Vercel tell it what
+    // the address is. On other hosts you have to set the \`SITE_URL\` environment
+    // variable. See https://cedarjs.com/docs/deploy/introduction#the-address-of-your-site
     handler: (user, resetToken) => {
-      const link = \`http://localhost:8910/reset-password?resetToken=\${resetToken}\`
+      const link = \`\${getSiteUrl()}/reset-password?resetToken=\${resetToken}\`
 
       // TODO: Send the link to the user, for example in an email
       if (process.env.NODE_ENV !== 'development') {
@@ -116,6 +113,14 @@ export const handler = async (
   }
 
   if (event.path?.includes(OAUTH_BASE_PATH)) {
+    // The address of your api side. Used to build the OAuth callback URLs
+    // registered with each provider's developer console. If you change \`apiUrl\`
+    // in cedar.toml, change the path here too.
+    const apiUrl =
+      process.env.NODE_ENV === 'development'
+        ? 'http://localhost:8911'
+        : \`\${getSiteUrl()}/.api/functions\`
+
     const oauthHandler = new OAuthHandler(event, context, {
       // Provide prisma db client
       db: db,
@@ -387,6 +392,7 @@ export const handler = async (
 exports[`generated auth function -- oauth template > matches snapshot for --oauth google 1`] = `
 "import type { APIGatewayProxyEvent, Context } from 'aws-lambda'
 
+import { getSiteUrl } from '@cedarjs/api'
 import {
   DbAuthHandler,
   PasswordValidationError,
@@ -405,14 +411,6 @@ import { db } from 'src/lib/db'
 // must match the callback URLs registered with each provider below (e.g.
 // \`\${apiUrl}/auth/oauth/google/callback\`).
 const OAUTH_BASE_PATH = '/auth/oauth'
-
-// The base URL of your deployed api side. Used to build the OAuth callback
-// URLs registered with each provider's developer console. Update the
-// production value once you know your deployed URL.
-const apiUrl =
-  process.env.NODE_ENV === 'development'
-    ? 'http://localhost:8911'
-    : 'https://server.com'
 
 const cookieAttributes = {
   HttpOnly: true,
@@ -442,8 +440,12 @@ export const handler = async (
     // The browser gets the same answer whether the user exists or not. That's why
     // errors are only logged on the server, and what you return isn't used. The
     // \`user\` only has the fields listed in \`allowedUserFields\`.
+    //
+    // getSiteUrl() returns the address of your site. Netlify and Vercel tell it what
+    // the address is. On other hosts you have to set the \`SITE_URL\` environment
+    // variable. See https://cedarjs.com/docs/deploy/introduction#the-address-of-your-site
     handler: (user, resetToken) => {
-      const link = \`http://localhost:8910/reset-password?resetToken=\${resetToken}\`
+      const link = \`\${getSiteUrl()}/reset-password?resetToken=\${resetToken}\`
 
       // TODO: Send the link to the user, for example in an email
       if (process.env.NODE_ENV !== 'development') {
@@ -500,6 +502,14 @@ export const handler = async (
   }
 
   if (event.path?.includes(OAUTH_BASE_PATH)) {
+    // The address of your api side. Used to build the OAuth callback URLs
+    // registered with each provider's developer console. If you change \`apiUrl\`
+    // in cedar.toml, change the path here too.
+    const apiUrl =
+      process.env.NODE_ENV === 'development'
+        ? 'http://localhost:8911'
+        : \`\${getSiteUrl()}/.api/functions\`
+
     const oauthHandler = new OAuthHandler(event, context, {
       // Provide prisma db client
       db: db,
@@ -771,6 +781,7 @@ export const handler = async (
 exports[`generated auth function -- oauth template > matches snapshot for --oauth google,github 1`] = `
 "import type { APIGatewayProxyEvent, Context } from 'aws-lambda'
 
+import { getSiteUrl } from '@cedarjs/api'
 import {
   DbAuthHandler,
   PasswordValidationError,
@@ -790,14 +801,6 @@ import { db } from 'src/lib/db'
 // must match the callback URLs registered with each provider below (e.g.
 // \`\${apiUrl}/auth/oauth/google/callback\`).
 const OAUTH_BASE_PATH = '/auth/oauth'
-
-// The base URL of your deployed api side. Used to build the OAuth callback
-// URLs registered with each provider's developer console. Update the
-// production value once you know your deployed URL.
-const apiUrl =
-  process.env.NODE_ENV === 'development'
-    ? 'http://localhost:8911'
-    : 'https://server.com'
 
 const cookieAttributes = {
   HttpOnly: true,
@@ -827,8 +830,12 @@ export const handler = async (
     // The browser gets the same answer whether the user exists or not. That's why
     // errors are only logged on the server, and what you return isn't used. The
     // \`user\` only has the fields listed in \`allowedUserFields\`.
+    //
+    // getSiteUrl() returns the address of your site. Netlify and Vercel tell it what
+    // the address is. On other hosts you have to set the \`SITE_URL\` environment
+    // variable. See https://cedarjs.com/docs/deploy/introduction#the-address-of-your-site
     handler: (user, resetToken) => {
-      const link = \`http://localhost:8910/reset-password?resetToken=\${resetToken}\`
+      const link = \`\${getSiteUrl()}/reset-password?resetToken=\${resetToken}\`
 
       // TODO: Send the link to the user, for example in an email
       if (process.env.NODE_ENV !== 'development') {
@@ -885,6 +892,14 @@ export const handler = async (
   }
 
   if (event.path?.includes(OAUTH_BASE_PATH)) {
+    // The address of your api side. Used to build the OAuth callback URLs
+    // registered with each provider's developer console. If you change \`apiUrl\`
+    // in cedar.toml, change the path here too.
+    const apiUrl =
+      process.env.NODE_ENV === 'development'
+        ? 'http://localhost:8911'
+        : \`\${getSiteUrl()}/.api/functions\`
+
     const oauthHandler = new OAuthHandler(event, context, {
       // Provide prisma db client
       db: db,
@@ -1161,6 +1176,7 @@ export const handler = async (
 exports[`generated auth function -- oauth template > matches snapshot for --webauthn --oauth google,github (combined variant) 1`] = `
 "import type { APIGatewayProxyEvent, Context } from 'aws-lambda'
 
+import { getSiteUrl } from '@cedarjs/api'
 import {
   DbAuthHandler,
   PasswordValidationError,
@@ -1180,14 +1196,6 @@ import { db } from 'src/lib/db'
 // must match the callback URLs registered with each provider below (e.g.
 // \`\${apiUrl}/auth/oauth/google/callback\`).
 const OAUTH_BASE_PATH = '/auth/oauth'
-
-// The base URL of your deployed api side. Used to build the OAuth callback
-// URLs registered with each provider's developer console. Update the
-// production value once you know your deployed URL.
-const apiUrl =
-  process.env.NODE_ENV === 'development'
-    ? 'http://localhost:8911'
-    : 'https://server.com'
 
 const cookieAttributes = {
   HttpOnly: true,
@@ -1217,8 +1225,12 @@ export const handler = async (
     // The browser gets the same answer whether the user exists or not. That's why
     // errors are only logged on the server, and what you return isn't used. The
     // \`user\` only has the fields listed in \`allowedUserFields\`.
+    //
+    // getSiteUrl() returns the address of your site. Netlify and Vercel tell it what
+    // the address is. On other hosts you have to set the \`SITE_URL\` environment
+    // variable. See https://cedarjs.com/docs/deploy/introduction#the-address-of-your-site
     handler: (user, resetToken) => {
-      const link = \`http://localhost:8910/reset-password?resetToken=\${resetToken}\`
+      const link = \`\${getSiteUrl()}/reset-password?resetToken=\${resetToken}\`
 
       // TODO: Send the link to the user, for example in an email
       if (process.env.NODE_ENV !== 'development') {
@@ -1278,6 +1290,14 @@ export const handler = async (
   }
 
   if (event.path?.includes(OAUTH_BASE_PATH)) {
+    // The address of your api side. Used to build the OAuth callback URLs
+    // registered with each provider's developer console. If you change \`apiUrl\`
+    // in cedar.toml, change the path here too.
+    const apiUrl =
+      process.env.NODE_ENV === 'development'
+        ? 'http://localhost:8911'
+        : \`\${getSiteUrl()}/.api/functions\`
+
     const oauthHandler = new OAuthHandler(event, context, {
       // Provide prisma db client
       db: db,
@@ -1562,12 +1582,9 @@ export const handler = async (
     passkeys: {
       enabled: true,
       name: 'Cedar Application',
-      domain:
-        process.env.NODE_ENV === 'development' ? 'localhost' : 'server.com',
-      origin:
-        process.env.NODE_ENV === 'development'
-          ? 'http://localhost:8910'
-          : 'https://server.com',
+      // Passkeys only work on the domain where they were created
+      domain: new URL(getSiteUrl()).hostname,
+      origin: getSiteUrl(),
       type: 'platform',
       timeout: 60000,
       credentialFields: {

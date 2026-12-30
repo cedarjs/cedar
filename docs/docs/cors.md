@@ -124,6 +124,8 @@ const authHandler = new DbAuthHandler(event, context, {
 
 Just like the GraphQL config, `origin` is the domain(s) that requests come _from_ (the web side).
 
+You can also use [`getSiteUrl()`](deploy/introduction.md#the-address-of-your-site) from `@cedarjs/api` as the `origin` in both places, so that you only have to write the address once.
+
 ### Cookie Config
 
 In order to be able accept cookies from another domain we'll need to make a change to the `SameSite` option in `api/src/functions/auth.js` and set it to `None`:
