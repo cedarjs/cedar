@@ -88,14 +88,17 @@ export const standard = (/* vars, { ctx, req } */) => ({
     {
       __typename: 'CustomIdField',
       uuid: '42',
+      name: 'String',
     },
     {
       __typename: 'CustomIdField',
       uuid: '43',
+      name: 'String',
     },
     {
       __typename: 'CustomIdField',
       uuid: '44',
+      name: 'String',
     },
   ],
 })
@@ -214,6 +217,7 @@ export const standard = (/* vars, { ctx, req } */) => ({
   customIdField: {
     __typename: 'CustomIdField',
     uuid: '42',
+    name: 'String',
   },
 })
 "
@@ -338,7 +342,7 @@ export const Success = ({
 exports[`Fragment cells > generates a FRAGMENT cell for the given GraphQL type 2`] = `
 "import { render } from '@cedarjs/testing/web'
 
-import { Empty, Success } from './AuthorBioCell'
+import { Success } from './AuthorBioCell'
 import { standard } from './AuthorBioCell.mock'
 
 // Generated boilerplate tests do not account for all circumstances
@@ -348,12 +352,6 @@ import { standard } from './AuthorBioCell.mock'
 // https://cedarjs.com/docs/testing#expect-type-considerations
 
 describe('AuthorBioCell', () => {
-  it('renders Empty successfully', async () => {
-    expect(() => {
-      render(<Empty />)
-    }).not.toThrow()
-  })
-
   // When you're ready to test the actual output of your component render
   // you could test that, for example, certain text is present:
   //
@@ -402,6 +400,9 @@ export const standard = (/* vars, { ctx, req } */) => ({
   user: {
     __typename: 'User' as const,
     id: 42,
+    name: 'String',
+    email: 'foo@bar.com',
+    isAdmin: true,
   },
 })
 "
@@ -507,6 +508,8 @@ export const standard = (/* vars, { ctx, req } */) => ({
   userProfile: {
     __typename: 'UserProfile',
     id: 42,
+    username: 'String',
+    userId: 1,
   },
 })
 "
@@ -883,6 +886,8 @@ export const standard = (/* vars, { ctx, req } */) => ({
   userProfile: {
     __typename: 'UserProfile',
     id: 42,
+    username: 'String',
+    userId: 1,
   },
 })
 "
@@ -1000,6 +1005,9 @@ export const standard = (/* vars, { ctx, req } */) => ({
   user: {
     __typename: 'User',
     id: 42,
+    name: 'String',
+    email: 'foo@bar.com',
+    isAdmin: true,
   },
 })
 "
@@ -1117,6 +1125,8 @@ export const standard = (/* vars, { ctx, req } */) => ({
   userProfile: {
     __typename: 'UserProfile',
     id: 42,
+    username: 'String',
+    userId: 1,
   },
 })
 "
@@ -1408,6 +1418,8 @@ export const standard = (/* vars, { ctx, req } */) => ({
   userProfile: {
     __typename: 'UserProfile',
     id: 42,
+    username: 'String',
+    userId: 1,
   },
 })
 "
@@ -1608,6 +1620,9 @@ export const standard = (/* vars, { ctx, req } */) => ({
   address: {
     __typename: 'Address',
     id: '42',
+    street: 'String',
+    city: 'String',
+    country: 'String',
   },
 })
 "
@@ -1732,14 +1747,23 @@ export const standard = (/* vars, { ctx, req } */) => ({
     {
       __typename: 'Address',
       id: '42',
+      street: 'String',
+      city: 'String',
+      country: 'String',
     },
     {
       __typename: 'Address',
       id: '43',
+      street: 'String',
+      city: 'String',
+      country: 'String',
     },
     {
       __typename: 'Address',
       id: '44',
+      street: 'String',
+      city: 'String',
+      country: 'String',
     },
   ],
 })

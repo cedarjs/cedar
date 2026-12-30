@@ -19,7 +19,7 @@ import type {
 //   <${pascalName}Cell ${camelName}={something} />
 export const FRAGMENT = gql`
   fragment ${fragmentName} on ${fragmentOnType} {
-    id
+    ${idName}
   }
 `
 <% if (isEmpty) { %>

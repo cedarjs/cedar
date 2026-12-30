@@ -29,6 +29,28 @@ beforeAll(() => {
   vol.fromJSON({ 'redwood.toml': '' }, '/')
 })
 
+describe('without tests', () => {
+  test.each([true, false])(
+    'creates no test files with typescript: %s',
+    async (typescript) => {
+      const files = await scaffoldHandler.files({
+        ...getDefaultArgs(getYargsDefaults()),
+        docs: false,
+        model: 'Post',
+        tests: false,
+        typescript,
+        nestScaffoldByModel: true,
+      })
+      const fileNames = Object.keys(files).map((file) => path.basename(file))
+
+      expect(fileNames).toContain(
+        typescript ? 'formatters.tsx' : 'formatters.jsx',
+      )
+      expect(fileNames.filter((name) => name.includes('.test.'))).toEqual([])
+    },
+  )
+})
+
 describe('in javascript (default) mode', () => {
   let files: Record<string, string>
 

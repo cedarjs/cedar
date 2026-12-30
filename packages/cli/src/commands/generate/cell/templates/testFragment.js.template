@@ -1,6 +1,6 @@
 import { render } from '@cedarjs/testing/web'
 
-import { Empty, Success } from './${pascalName}Cell'
+import { Success } from './${pascalName}Cell'
 import { standard } from './${pascalName}Cell.mock'
 
 // Generated boilerplate tests do not account for all circumstances
@@ -10,12 +10,6 @@ import { standard } from './${pascalName}Cell.mock'
 // https://cedarjs.com/docs/testing#expect-type-considerations
 
 describe('${pascalName}Cell', () => {
-  it('renders Empty successfully', async () => {
-    expect(() => {
-      render(<Empty />)
-    }).not.toThrow()
-  })
-
   // When you're ready to test the actual output of your component render
   // you could test that, for example, certain text is present:
   //
