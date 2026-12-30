@@ -54,11 +54,11 @@ const ROUTES = [
 /**
  * Runs the scaffold tasks that update the routes file.
  */
-function updateRoutes() {
+function updateRoutes(model = 'Post', scaffoldPath = '') {
   const taskList = tasks({
     docs: false,
-    model: 'Post',
-    path: '',
+    model,
+    path: scaffoldPath,
     force: false,
     tests: false,
     typescript: false,
@@ -77,6 +77,11 @@ function updateRoutes() {
 
 function readRoutes() {
   return fs.readFileSync(getPaths().web.routes, 'utf-8')
+}
+
+/** Everything above the `Routes` component */
+function readRoutesImports() {
+  return readRoutes().split('const Routes = ')[0]
 }
 
 describe('updating the routes file', () => {
@@ -116,6 +121,138 @@ describe('updating the routes file', () => {
         '',
       ].join('\n'),
     )
+  })
+
+  // The `import-x/order` rule in `@cedarjs/eslint-config` wants imports from the
+  // same group in alphabetical order, with no empty lines between them
+  test.each([
+    { order: ['Amulet', 'Npc', 'Quest'] },
+    { order: ['Quest', 'Npc', 'Amulet'] },
+    { order: ['Npc', 'Quest', 'Amulet'] },
+  ])('sorts the layout imports when adding $order', async ({ order }) => {
+    for (const model of order) {
+      await updateRoutes(model)
+    }
+
+    expect(readRoutesImports()).toEqual(
+      [
+        "import { Set, Router, Route } from '@cedarjs/router'",
+        '',
+        "import AmuletsScaffoldLayout from 'src/layouts/AmuletsScaffoldLayout'",
+        "import NpcsScaffoldLayout from 'src/layouts/NpcsScaffoldLayout'",
+        "import QuestsScaffoldLayout from 'src/layouts/QuestsScaffoldLayout'",
+        '',
+        '',
+      ].join('\n'),
+    )
+  })
+
+  test('sorts layouts with a scaffold path by directory', async () => {
+    await updateRoutes('Amulet')
+    await updateRoutes('Quest', 'admin')
+    await updateRoutes('Npc', 'admin')
+
+    expect(readRoutesImports()).toEqual(
+      [
+        "import { Set, Router, Route } from '@cedarjs/router'",
+        '',
+        "import AdminNpcsScaffoldLayout from 'src/layouts/Admin/NpcsScaffoldLayout'",
+        "import AdminQuestsScaffoldLayout from 'src/layouts/Admin/QuestsScaffoldLayout'",
+        "import AmuletsScaffoldLayout from 'src/layouts/AmuletsScaffoldLayout'",
+        '',
+        '',
+      ].join('\n'),
+    )
+  })
+
+  test('adds the layout import between the imports that are there', async () => {
+    fs.writeFileSync(
+      getPaths().web.routes,
+      ROUTES.replace(
+        ROUTER_IMPORT,
+        [
+          'import {',
+          '  Router,',
+          '  Route,',
+          "} from '@cedarjs/router' // The router",
+          "import { toast } from '@cedarjs/web/toast'",
+          '',
+          '// Loaded with the first page',
+          "import HomePage from 'src/pages/HomePage'",
+          '',
+          "import { useAuth } from './auth.js'",
+        ].join('\n'),
+      ),
+    )
+
+    await updateRoutes()
+
+    expect(readRoutesImports()).toEqual(
+      [
+        'import {',
+        '  Set,',
+        '  Router,',
+        '  Route,',
+        "} from '@cedarjs/router' // The router",
+        "import { toast } from '@cedarjs/web/toast'",
+        '',
+        "import PostsScaffoldLayout from 'src/layouts/PostsScaffoldLayout'",
+        '// Loaded with the first page',
+        "import HomePage from 'src/pages/HomePage'",
+        '',
+        "import { useAuth } from './auth.js'",
+        '',
+        '',
+      ].join('\n'),
+    )
+  })
+
+  test('finds a router import with quotes in its comments', async () => {
+    fs.writeFileSync(
+      getPaths().web.routes,
+      ROUTES.replace(
+        ROUTER_IMPORT,
+        [
+          'import {',
+          "  Router, // Don't remove",
+          '  Route,',
+          "} from '@cedarjs/router'",
+        ].join('\n'),
+      ),
+    )
+
+    await updateRoutes()
+
+    expect(readRoutesImports()).toContain(
+      [
+        "} from '@cedarjs/router'",
+        '',
+        "import PostsScaffoldLayout from 'src/layouts/PostsScaffoldLayout'",
+        '',
+        '',
+      ].join('\n'),
+    )
+  })
+
+  test('adds the layout import when the layout has another name', async () => {
+    fs.writeFileSync(
+      getPaths().web.routes,
+      ROUTES.replace(
+        ROUTER_IMPORT,
+        [
+          ROUTER_IMPORT,
+          '',
+          "import PostsLayout from 'src/layouts/PostsScaffoldLayout'",
+        ].join('\n'),
+      ),
+    )
+
+    await updateRoutes()
+
+    expect(readRoutesImports()).toContain(
+      "import PostsScaffoldLayout from 'src/layouts/PostsScaffoldLayout'",
+    )
+    expect(readRoutesImports()).toContain('import PostsLayout from')
   })
 
   // Vite can miss all but the first of several quick writes to a file. See

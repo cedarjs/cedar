@@ -115,10 +115,16 @@ const removeLayoutImport = (
 
   // Matches the import with either quote style and an optional semicolon
   const importLayout = new RegExp(
-    `\\s*import ${importName} from (['"])${importPath}\\1;?`,
+    `(\\s*)import ${importName} from (['"])${importPath}\\2;?(\\s*)`,
   )
 
-  return routesContent.replace(importLayout, '')
+  // The import can be the first or the last one in its group. Keeping the
+  // longest space around it keeps the empty line between the groups
+  return routesContent.replace(
+    importLayout,
+    (_match, before: string, _quote, after: string) =>
+      before.length > after.length ? before : after,
+  )
 }
 
 /**
