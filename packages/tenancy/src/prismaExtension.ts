@@ -274,13 +274,14 @@ function getListFieldsByModel(
  */
 interface ForeignKey {
   relation: string
+  isRequired: boolean
   target: string
   fields: string[]
   references: string[]
 }
 
 const RELATION_PATTERN =
-  /^[ \t]*(\w+)[ \t]+(\w+)\??[ \t][^\n]*?@relation\(([^)]*)\)/gm
+  /^[ \t]*(\w+)[ \t]+(\w+)(\??)[ \t][^\n]*?@relation\(([^)]*)\)/gm
 
 function parseFieldList(relationArguments: string, name: string): string[] {
   const list = new RegExp(`\\b${name}\\s*:\\s*\\[([^\\]]*)\\]`).exec(
@@ -315,12 +316,18 @@ export function parseForeignKeysFromSchema(
     const foreignKeys: ForeignKey[] = []
 
     for (const match of body.matchAll(RELATION_PATTERN)) {
-      const [, relation, target, relationArguments] = match
+      const [, relation, target, optional, relationArguments] = match
       const fields = parseFieldList(relationArguments, 'fields')
       const references = parseFieldList(relationArguments, 'references')
 
       if (fields.length > 0 && fields.length === references.length) {
-        foreignKeys.push({ relation, target, fields, references })
+        foreignKeys.push({
+          relation,
+          isRequired: optional === '',
+          target,
+          fields,
+          references,
+        })
       }
     }
 
@@ -645,6 +652,29 @@ function findTenantForeignKeys(
   )
 }
 
+/**
+ * Whether a create leaves `foreignKey` null by not setting one of its fields.
+ * A field that's also in another foreign key doesn't count, because a nested
+ * create can get it from the parent row.
+ */
+function isLeftNull(
+  ctx: RewriteContext,
+  model: string,
+  foreignKey: ForeignKey,
+  data: UnknownRecord,
+): boolean {
+  const otherFields = (ctx.foreignKeysByModel.get(model) ?? [])
+    .filter((other) => other !== foreignKey)
+    .flatMap(({ fields }) => fields)
+
+  return (
+    !foreignKey.isRequired &&
+    foreignKey.fields.some(
+      (field) => data[field] === undefined && !otherFields.includes(field),
+    )
+  )
+}
+
 const NUMBER_OPERATIONS = ['increment', 'decrement', 'multiply', 'divide']
 
 /**
@@ -656,6 +686,7 @@ function collectRowReferences(
   ctx: RewriteContext,
   model: string,
   data: UnknownRecord,
+  { isCreate }: { isCreate: boolean },
 ): void {
   for (const foreignKey of ctx.foreignKeysByModel.get(model) ?? []) {
     if (!ctx.tenantModels.has(foreignKey.target)) {
@@ -702,6 +733,9 @@ function collectRowReferences(
     }
 
     if (values.includes(undefined)) {
+      if (isCreate && isLeftNull(ctx, model, foreignKey, data)) {
+        continue
+      }
       throw new TenantScopeError(
         `Set all of ${foreignKey.fields.join(', ')} on "${model}" together. ` +
           `They point at a "${foreignKey.target}" that has to be in the ` +
@@ -1019,7 +1053,7 @@ function injectCreateRowSingle(
     next[ctx.tenantField] = tenantId
   }
 
-  collectRowReferences(ctx, model, next)
+  collectRowReferences(ctx, model, next, { isCreate: true })
 
   if (!options.shallow) {
     for (const [key, value] of Object.entries(next)) {
@@ -1068,7 +1102,7 @@ function validateAndRecurseUpdateData(
     scopeTenantRelations(ctx, model, next)
   }
 
-  collectRowReferences(ctx, model, next)
+  collectRowReferences(ctx, model, next, { isCreate: false })
 
   for (const [key, value] of Object.entries(next)) {
     const field = findField(ctx.runtimeDataModel, model, key)

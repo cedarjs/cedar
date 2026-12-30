@@ -27,18 +27,21 @@ describe('parseForeignKeysFromSchema', () => {
     expect(foreignKeys.get('Task')).toEqual([
       {
         relation: 'project',
+        isRequired: true,
         target: 'Project',
         fields: ['projectId'],
         references: ['id'],
       },
       {
         relation: 'reviewer',
+        isRequired: false,
         target: 'User',
         fields: ['reviewedBy'],
         references: ['id'],
       },
       {
         relation: 'parent',
+        isRequired: false,
         target: 'Task',
         fields: ['parentId', 'orgId'],
         references: ['id', 'orgId'],

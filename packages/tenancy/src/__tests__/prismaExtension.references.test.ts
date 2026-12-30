@@ -202,13 +202,16 @@ describe('createTenancyExtension - references to other rows', () => {
       ).toBe(0)
     })
 
+    // Here, `Reminder` isn't tenant-owned, and `Membership` is
+    const reminderDb = rawDb.$extends(
+      createTenancyExtension<typeof rawDb>({
+        models: ['membership'],
+        getTenantId: () => 'org1',
+      }),
+    )
+
     it('checks the organization on a model that is not scoped', async () => {
-      const reminders = rawDb.$extends(
-        createTenancyExtension<typeof rawDb>({
-          models: ['membership'],
-          getTenantId: () => 'org1',
-        }),
-      ).reminder
+      const reminders = reminderDb.reminder
       const data = { assigneeId: 'membership1', organizationId: 'org1' }
 
       const { id } = await reminders.create({ data })
@@ -217,6 +220,23 @@ describe('createTenancyExtension - references to other rows', () => {
       ).rejects.toThrow(TenantScopeError)
       await expect(
         reminders.update({ where: { id }, data: { organizationId: 'org2' } }),
+      ).rejects.toThrow('Set all of assigneeId, organizationId')
+    })
+
+    it('can leave out an optional compound foreign key', async () => {
+      const data = { organizationId: 'org1' }
+
+      const reminder = await reminderDb.reminder.create({ data })
+      expect(reminder.assigneeId).toBeNull()
+      expect(await reminderDb.reminder.createMany({ data: [data] })).toEqual({
+        count: 1,
+      })
+      // `organizationId` comes from the organization, so it isn't left out
+      await expect(
+        reminderDb.organization.update({
+          where: { id: 'org2' },
+          data: { reminders: { create: { assigneeId: 'membership1' } } },
+        }),
       ).rejects.toThrow('Set all of assigneeId, organizationId')
     })
 
