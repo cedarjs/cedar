@@ -95,7 +95,7 @@ With Tailwind, use the `aria-invalid` variant. The rest of the field's classes s
 />
 ```
 
-With plain CSS, one rule can style all invalid fields in your app:
+With plain CSS, one rule can style all invalid fields in your app, except radio buttons:
 
 ```css title="web/src/index.css"
 [aria-invalid='true'] {
@@ -112,6 +112,8 @@ label:has(+ [aria-invalid='true'], [aria-invalid='true']) {
 ```
 
 If the label is somewhere else, use `errorClassName` on `<Label>`.
+
+Radio buttons don't get `aria-invalid`, because ARIA only supports it on a whole radio group, not on the buttons in it. Use `errorClassName` on `<RadioField>` and its `<Label>`.
 
 Pass your own `aria-invalid` to a field to override the value.
 

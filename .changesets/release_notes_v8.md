@@ -1546,16 +1546,19 @@ Check that the messages you pass to `UserInputError` are written for your users.
 
 ## Form fields with an error have `aria-invalid`
 
-The fields in `@cedarjs/forms` have `aria-invalid="true"` when they have an error,
-from validation or from the server. Screen readers can tell that the field is
-invalid, and you can style errors without repeating all classes in
-`errorClassName`:
+The fields in `@cedarjs/forms`, except radio buttons, have `aria-invalid="true"`
+when they have an error, from validation or from the server. Screen readers can
+tell that the field is invalid, and you can style errors without repeating all
+classes in `errorClassName`:
 
 ```tsx
 <TextField name="email" className="border aria-invalid:border-red-500" />
 ```
 
-`errorClassName` and `errorStyle` keep working. Pass your own
+Radio buttons are left out because ARIA only supports `aria-invalid` on a whole radio
+group, not on the buttons in it. Use `errorClassName` for them.
+
+`errorClassName` and `errorStyle` keep working for all fields. Pass your own
 `aria-invalid` to a field to override the value.
 
 ### Upgrading

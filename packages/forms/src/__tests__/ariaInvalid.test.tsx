@@ -31,7 +31,6 @@ const fields: [string, (props: TestFieldProps) => React.ReactNode][] = [
   ['TextField', (props) => <TextField {...props} />],
   ['NumberField', (props) => <NumberField {...props} />],
   ['DateField', (props) => <DateField {...props} />],
-  ['RadioField', (props) => <RadioField {...props} value="one" />],
   ['CheckboxField', (props) => <CheckboxField {...props} />],
   ['TextAreaField', (props) => <TextAreaField {...props} />],
   [
@@ -76,7 +75,7 @@ describe.each(fields)('aria-invalid on %s', (_name, renderField) => {
 
     if (field instanceof HTMLSelectElement) {
       await user.selectOptions(field, 'one')
-    } else if (field.matches('[type="checkbox"], [type="radio"]')) {
+    } else if (field.matches('[type="checkbox"]')) {
       await user.click(field)
     } else if (field.matches('[type="date"]')) {
       await user.type(field, '2026-01-01')
@@ -146,6 +145,41 @@ describe('aria-invalid', () => {
       ),
     )
     expect(screen.getByTestId('street')).not.toHaveAttribute('aria-invalid')
+  })
+
+  it('is not set on radio buttons, unless the app passes it', async () => {
+    render(
+      <Form error={serverError}>
+        <RadioField
+          id="one"
+          name="field"
+          value="one"
+          errorClassName="input-error"
+          data-testid="one"
+        />
+        <InputField
+          id="two"
+          type="radio"
+          name="field"
+          value="two"
+          data-testid="two"
+        />
+        <RadioField
+          id="three"
+          name="field"
+          value="three"
+          aria-invalid={true}
+          data-testid="three"
+        />
+      </Form>,
+    )
+
+    await waitFor(() =>
+      expect(screen.getByTestId('one')).toHaveClass('input-error'),
+    )
+    expect(screen.getByTestId('one')).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByTestId('two')).not.toHaveAttribute('aria-invalid')
+    expect(screen.getByTestId('three')).toHaveAttribute('aria-invalid', 'true')
   })
 
   it('is set together with errorClassName, and not on the label', async () => {

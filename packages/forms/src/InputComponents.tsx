@@ -105,7 +105,8 @@ export const InputField = forwardRef(
     return (
       <input
         id={id || name}
-        aria-invalid={ariaInvalid}
+        // ARIA doesn't support `aria-invalid` on radio buttons
+        aria-invalid={type === 'radio' ? undefined : ariaInvalid}
         {...rest}
         type={type}
         {...styles}
