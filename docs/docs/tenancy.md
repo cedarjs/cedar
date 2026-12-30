@@ -230,9 +230,10 @@ too; its type is `UnscopedClient<typeof db, typeof prismaClient>` from
   In an interactive transaction the check sees the rows you've already created
   there. In the batch form, `db.$transaction([...])`, it doesn't, so use an
   interactive transaction when one write points at a row that another one
-  creates. The rows of one `createMany` don't see each other either, so create
-  the rows that others point at first. Both branches of an `upsert`, and the
-  `create` of a `connectOrCreate`, are checked, whichever one ends up running.
+  creates. The rows of one `createMany` don't see each other either: see
+  [Rows that point at each other](#rows-that-point-at-each-other). Both branches
+  of an `upsert`, and the `create` of a `connectOrCreate`, are checked, whichever
+  one ends up running.
 - `db.$withoutTenant()` disables the only check that turns a missing
   `organizationId` into an error. Code using it is responsible for every `where`
   and `data` it writes, which is why seeds and admin code are the intended
@@ -240,6 +241,47 @@ too; its type is `UnscopedClient<typeof db, typeof prismaClient>` from
 - The extension targets Prisma 7 client extensions (`$extends`). It relies on
   the `prisma-client` generator's `_runtimeDataModel` to discover relations to
   tenant-owned models; it does not read `Prisma.dmmf`.
+
+### Rows that point at each other
+
+The rows of a tree, such as categories with a `parentId`, have to be created
+with parents before children. Generate the ids in your code, so that children
+know their parents' ids, and use one `createMany` per level in an interactive
+transaction:
+
+```ts
+await db.$transaction(async (tx) => {
+  // The roots, then their children, and so on. Every row has an
+  // `organizationId`, like in any other create.
+  for (const rows of levels) {
+    await tx.category.createMany({ data: rows })
+  }
+})
+```
+
+Every `parentId` is checked, with one extra query per 500 different parents in
+a level.
+
+For a very deep tree that can be a lot of queries. `db.$withoutTenant()` creates
+all the rows in one go, without checking them:
+
+```ts
+const organizationId = requireCurrentOrg().id
+
+await db.$withoutTenant().category.createMany({
+  // Parents before children
+  data: categories.map((category) => ({ ...category, organizationId })),
+})
+```
+
+Your code is then responsible for what the extension would have checked. Set
+`organizationId` last, so nothing in the input can override it, and make sure
+that every `parentId` is the id of another row in `categories`, or of a row in
+the current organization. To do this in a transaction, start it with
+`db.$withoutTenant().$transaction(...)`.
+
+A row that points at itself takes two writes: create it with `null`, then update
+it.
 
 ## Context helpers
 

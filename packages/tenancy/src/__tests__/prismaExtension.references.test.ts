@@ -263,6 +263,30 @@ describe('createTenancyExtension - references to other rows', () => {
       expect(await db.task.count({ where: { projectId: 'p3' } })).toBe(2)
     })
 
+    // The two ways the docs describe to create rows that point at each other
+    describe('a tree', () => {
+      const root = { id: 'root', name: 'Root', organizationId: 'org1' }
+      const child = { ...root, id: 'child', parentId: 'root' }
+
+      it('is created one level at a time', async () => {
+        await expect(
+          db.category.createMany({ data: [root, child] }),
+        ).rejects.toThrow(TenantScopeError)
+
+        await db.$transaction(async (tx) => {
+          for (const rows of [[root], [child]]) {
+            await tx.category.createMany({ data: rows })
+          }
+        })
+        expect(await db.category.count()).toBe(2)
+      })
+
+      it('is created in one go on a $withoutTenant client', async () => {
+        await db.$withoutTenant().category.createMany({ data: [root, child] })
+        expect(await db.category.count()).toBe(2)
+      })
+    })
+
     it('refuses inside an interactive transaction', async () => {
       await expectRefused(
         db.$transaction((tx) =>

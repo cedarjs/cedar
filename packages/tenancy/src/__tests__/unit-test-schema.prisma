@@ -153,6 +153,18 @@ model Reminder {
   @@index([organizationId])
 }
 
+// A tree: rows that point at other rows of the same model.
+model Category {
+  id             String     @id @default(uuid(7))
+  organizationId String
+  name           String
+  parentId       String?
+  parent         Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children       Category[] @relation("CategoryTree")
+
+  @@index([organizationId])
+}
+
 model RW_DataMigration {
   version    String   @id
   name       String
