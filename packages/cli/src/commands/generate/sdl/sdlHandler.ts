@@ -15,11 +15,11 @@ import { errorTelemetry } from '@cedarjs/telemetry'
 import { pluralize } from '@cedarjs/utils/cedarPluralize'
 
 import {
+  ADMIN_ROLE,
   belongsToOrganization,
-  hasTenancy,
   withAuthDirective,
 } from '../../../lib/authDirective.js'
-import { transformTSToJS } from '../../../lib/index.js'
+import { prettify, transformTSToJS } from '../../../lib/index.js'
 import {
   prepareForRollback,
   addFunctionToRollback,
@@ -31,9 +31,11 @@ import {
 } from '../../../lib/schemaHelpers.js'
 import {
   DEFAULT_IGNORE_FIELDS_FOR_INPUT,
+  isAuthModel,
   nullableRelationsForModel,
   redactedModelFields,
   relationsForModel,
+  requiredRedactedFields,
 } from '../helpers.js'
 import { files as serviceFiles, getIdName } from '../service/serviceHandler.js'
 import { templateForFile } from '../yargsHandlerHelpers.js'
@@ -84,6 +86,7 @@ interface ModelSchemaField {
   isList: boolean
   isRequired: boolean
   isUnique?: boolean
+  hasDefaultValue?: boolean
   default?: unknown
 }
 
@@ -268,7 +271,9 @@ const sdlFromSchemaModel = async (
     idName: idName(model, crud),
     relations: relationsForModel(model),
     enums,
+    canCreate: requiredRedactedFields(model.fields).length === 0,
     belongsToOrg: belongsToOrganization(model),
+    adminOnly: isAuthModel(model),
   }
 }
 
@@ -301,9 +306,14 @@ export const files = async ({
     outputPath: `${camelcase(pluralize(name))}.sdl.${extension}`,
   })
 
-  const sdl = withAuthDirective(content, {
-    belongsToOrg: sdlData.belongsToOrg,
-  })
+  // The other directives are longer, so lines may have to be wrapped
+  const sdl = await prettify(
+    'sdl.ts.template',
+    withAuthDirective(content, {
+      belongsToOrg: sdlData.belongsToOrg,
+      adminOnly: sdlData.adminOnly,
+    }),
+  )
   const template = typescript ? sdl : await transformTSToJS(outputPath, sdl)
 
   return {
@@ -551,42 +561,49 @@ export const printStubsNote = (name: string, stubModels: string[]) => {
 }
 
 /**
- * Prints a warning if the model is the one dbAuth uses for users, because
- * everyone who is logged in can use the queries and mutations that are
- * generated for it
+ * Prints who can use the generated queries and mutations, if the model is one
+ * that dbAuth uses to log users in
  */
-export const printUserModelNote = async (name: string, crud: boolean) => {
+export const printAuthModelNote = async (name: string, crud: boolean) => {
   const model = await getSchema(name)
 
-  // Only the user model has fields and relations that dbAuth uses. In an app
-  // with tenancy, models that belong to an organization are limited to members
-  if (
-    !model ||
-    !('fields' in model) ||
-    modelRedactedFields(model).length === 0 ||
-    (hasTenancy() && belongsToOrganization(model))
-  ) {
+  if (!model || !('fields' in model) || !isAuthModel(model)) {
     return
   }
 
   const graphqlDir = path.relative(getPaths().base, getPaths().api.graphql)
+  const missingFields = requiredRedactedFields(model.fields)
 
   console.log()
   console.log(
     c.warning(
-      crud
-        ? `Everyone who is logged in can use the queries and mutations for ` +
-            `${name}. That includes reading, changing and deleting other users.`
-        : `Everyone who is logged in can use the queries for ${name}. That ` +
-            'includes reading other users.',
+      `Only users with the role ${ADMIN_ROLE} can use the ` +
+        `${crud ? 'queries and mutations' : 'queries'} for ${name}, because ` +
+        'your app uses it to log users in. If your admins have another role, ' +
+        `change \`roles\` in ${graphqlDir}.`,
     ),
   )
-  console.log(
-    c.warning(
-      `You can limit who can use them in ${graphqlDir}, for example with ` +
-        '`@requireAuth(roles: "ADMIN")`.',
-    ),
-  )
+
+  if (crud && missingFields.length > 0) {
+    console.log(
+      c.warning(
+        `There is no \`create${name}\` mutation, because it can't set these ` +
+          `required fields: ${missingFields.join(', ')}`,
+      ),
+    )
+  }
+
+  // Only the user model has fields that other users may want to see
+  if (modelRedactedFields(model).length > 0) {
+    console.log(
+      c.warning(
+        `The fields of ${name} can still be read through other models, like ` +
+          'the author of a post. Put what other users may see in a separate ' +
+          'model instead: ' +
+          'https://cedarjs.com/docs/auth/dbauth#what-other-users-can-see',
+      ),
+    )
+  }
 }
 
 // TODO: Add --dry-run command
@@ -683,7 +700,7 @@ export const handler = async ({
     }
 
     printRedactedFieldsNote(redactedFields)
-    await printUserModelNote(name, crud)
+    await printAuthModelNote(name, crud)
   } catch (e: unknown) {
     const message = e instanceof Error ? e.message : String(e)
     const exitCode =

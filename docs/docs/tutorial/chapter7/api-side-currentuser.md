@@ -69,36 +69,8 @@ If you followed our recommendation in the Intermission to use the Example repo, 
 yarn cedar g sdl User --no-crud
 ```
 
-We'll comment out the sensitive fields of our GraphQL User type so there's no chance of them leaking:
+The generator leaves out the sensitive fields, like `hashedPassword` and `salt`, so there's no chance of them leaking. It also only lets users with the role `ADMIN` use the `users` query. We won't use that query in the tutorial, so it doesn't matter that our own role is called `admin`.
 
-<Tabs groupId="js-ts">
-<TabItem value="js" label="JavaScript">
-
-```js title="api/src/graphql/users.sdl.js"
-  type User {
-    ...
-    # hashedPassword: String!
-    # salt: String!
-    # resetToken: String
-    # resetTokenExpiresAt: DateTime
-  }
-```
-
-</TabItem>
-<TabItem value="ts" label="TypeScript">
-
-```ts title="api/src/graphql/users.sdl.ts"
-  type User {
-    ...
-    # hashedPassword: String!
-    # salt: String!
-    # resetToken: String
-    # resetTokenExpiresAt: DateTime
-  }
-```
-
-</TabItem>
-</Tabs>
 :::
 
 ### Migrate the Database

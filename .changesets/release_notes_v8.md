@@ -1452,8 +1452,7 @@ Uncommenting a field is enough to use it. That goes for relations too, because t
 generated service already has resolvers for them.
 
 The generators also skip relations to dbAuth's `UserCredential`, `OAuth` and `EmailLink`
-models, and they warn you that everyone who is logged in can use the queries and
-mutations you generate for your `User` model.
+models.
 
 ### Upgrading
 
@@ -1461,6 +1460,31 @@ Files you've already generated stay as they are. SDL files that start with
 `// Generated as a read-only stub by` have all fields, and a query that lets everyone who
 is logged in read all records. Look through yours, and remove what you don't want to
 expose.
+
+## Generated SDL for the user model is for admins
+
+`yarn cedar g sdl User` and `yarn cedar g scaffold User` only let users with the role
+`ADMIN` use the queries and mutations, if `User` is the model that dbAuth uses:
+
+```graphql
+type Query {
+  users: [User!]! @requireAuth(roles: "ADMIN")
+}
+```
+
+There is no `createUser` mutation and no page for creating users, because they can't set
+the password. The same goes for the `User` model in an app with tenancy, and for the
+models that dbAuth uses internally.
+
+If your app shows users to each other, see
+[What Other Users Can See](https://cedarjs.com/docs/auth/dbauth#what-other-users-can-see).
+
+### Upgrading
+
+Files you've already generated stay as they are. If you have an SDL file for your `User`
+model, look at who can use its queries and mutations. With `@requireAuth`, everyone who
+is logged in can read, change and delete other users. Add the role of your admins, for
+example `@requireAuth(roles: "ADMIN")`, or remove what you don't use.
 
 ## Live queries update when a nested record changes
 

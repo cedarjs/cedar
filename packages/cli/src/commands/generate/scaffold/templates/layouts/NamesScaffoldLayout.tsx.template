@@ -1,9 +1,11 @@
 import type { WrapperProps } from '@cedarjs/router'
-
+<% if (canCreate) { %>
 import ScaffoldLayout from '${importLayoutNames}'
-
+<% } else { %>import { Link, routes } from '@cedarjs/router'
+import { Toaster } from '@cedarjs/web/toast'
+<% } %>
 function ${pluralPascalName}ScaffoldLayout({ children }: WrapperProps) {
-  return (
+  return (<% if (canCreate) { %>
     <ScaffoldLayout
       title="${pluralPascalName}"
       titleTo="${pluralRouteName}"
@@ -11,7 +13,18 @@ function ${pluralPascalName}ScaffoldLayout({ children }: WrapperProps) {
       buttonTo="${newRouteName}"
     >
       {children}
-    </ScaffoldLayout>
+    </ScaffoldLayout><% } else { %>
+    <div className="rw-scaffold">
+      <Toaster toastOptions={{ className: 'rw-toast', duration: 6000 }} />
+      <header className="rw-header">
+        <h1 className="rw-heading rw-heading-primary">
+          <Link to={routes.${pluralRouteName}()} className="rw-link">
+            ${pluralPascalName}
+          </Link>
+        </h1>
+      </header>
+      <main className="rw-main">{children}</main>
+    </div><% } %>
   )
 }
 

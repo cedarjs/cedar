@@ -9,13 +9,8 @@ exports[`sensitive fields > are excluded from the generated SDL 1`] = `
   }
 
   type Query {
-    accounts: [Account!]! @requireAuth
-    account(id: Int!): Account @requireAuth
-  }
-
-  input CreateAccountInput {
-    email: String!
-    fullName: String!
+    accounts: [Account!]! @requireAuth(roles: "ADMIN")
+    account(id: Int!): Account @requireAuth(roles: "ADMIN")
   }
 
   input UpdateAccountInput {
@@ -24,9 +19,9 @@ exports[`sensitive fields > are excluded from the generated SDL 1`] = `
   }
 
   type Mutation {
-    createAccount(input: CreateAccountInput!): Account! @requireAuth
-    updateAccount(id: Int!, input: UpdateAccountInput!): Account! @requireAuth
-    deleteAccount(id: Int!): Account! @requireAuth
+    updateAccount(id: Int!, input: UpdateAccountInput!): Account!
+      @requireAuth(roles: "ADMIN")
+    deleteAccount(id: Int!): Account! @requireAuth(roles: "ADMIN")
   }
 \`
 "

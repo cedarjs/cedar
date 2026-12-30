@@ -44,6 +44,29 @@ describe('withAuthDirective', () => {
     )
     expect(withAuthDirective(sdl, { belongsToOrg: false })).toBe(sdl)
   })
+
+  it('asks for the admin role when only admins may use the data', () => {
+    fs.writeFileSync(
+      path.join(apiDir, 'package.json'),
+      JSON.stringify({ dependencies: { '@cedarjs/tenancy': '1.0.0' } }),
+    )
+    const adminSdl =
+      'todos: [Todo!]! @requireAuth(roles: "ADMIN") @requireAuthor'
+
+    for (const belongsToOrg of [true, false]) {
+      expect(withAuthDirective(sdl, { belongsToOrg, adminOnly: true })).toBe(
+        adminSdl,
+      )
+    }
+
+    // Directives that already have roles keep them
+    expect(
+      withAuthDirective('todos: [Todo!]! @requireAuth(roles: "OWNER")', {
+        belongsToOrg: false,
+        adminOnly: true,
+      }),
+    ).toBe('todos: [Todo!]! @requireAuth(roles: "OWNER")')
+  })
 })
 
 describe('belongsToOrganization', () => {

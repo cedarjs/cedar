@@ -736,6 +736,107 @@ The `.env` file is set to be ignored by git and not committed to version control
 
 :::
 
+## What Other Users Can See
+
+The `User` model has what users log in with. `yarn cedar g sdl User` and `yarn cedar g scaffold User` leave out the password, the salt and other fields that dbAuth uses, and only let users with the role `ADMIN` use the queries and mutations:
+
+```graphql title="api/src/graphql/users.sdl.js"
+type Query {
+  users: [User!]! @requireAuth(roles: "ADMIN")
+  user(id: String!): User @requireAuth(roles: "ADMIN")
+}
+```
+
+If your admins have another role, change it here. There is no `createUser` mutation, because it can't set the password. New users [sign up](#signuphandler) instead.
+
+The directives are for the queries and mutations, not for the `User` type. If a post has an `author` that is a `User`, everyone who can read the post can also read all fields that the `User` type has in the SDL file, like the author's email address.
+
+### Adding a Profile Model
+
+If your app shows users to each other, put what they may see in a model of its own, and use that in your relations. Then nothing that's public leads to the `User` model:
+
+```graphql title="api/db/schema.prisma"
+model User {
+  id             String   @id @default(uuid(7))
+  email          String   @unique
+  hashedPassword String
+  salt           String
+  roles          String?
+  // highlight-next-line
+  profile        Profile?
+}
+
+// highlight-start
+model Profile {
+  id     String @id @default(uuid(7))
+  name   String
+  userId String @unique
+  user   User   @relation(fields: [userId], references: [id])
+  posts  Post[]
+}
+// highlight-end
+
+model Post {
+  id       Int     @id @default(autoincrement())
+  title    String
+  // highlight-start
+  authorId String
+  author   Profile @relation(fields: [authorId], references: [id])
+  // highlight-end
+}
+```
+
+1. Create the profile when the user signs up:
+
+   ```javascript title="api/src/functions/auth.js"
+   signup: {
+     handler: ({ username, hashedPassword, salt, userAttributes }) => {
+       return db.user.create({
+         data: {
+           email: username,
+           hashedPassword: hashedPassword,
+           salt: salt,
+           // highlight-next-line
+           profile: { create: { name: userAttributes.name } },
+         },
+       })
+     }
+   }
+   ```
+
+   If your app already has users, create profiles for them too.
+
+2. Add the profile to `getCurrentUser()`, so that you can show the user's name, and use the profile's `id` when they write a post:
+
+   ```javascript title="api/src/lib/auth.js"
+   return await db.user.findUnique({
+     where: { id: session.id },
+     select: {
+       id: true,
+       email: true,
+       roles: true,
+       // highlight-next-line
+       profile: { select: { id: true, name: true } },
+     },
+   })
+   ```
+
+3. Run `yarn cedar g sdl Profile`. In the SDL file, remove `user` and `userId` from the type and the inputs, so that a profile doesn't lead to the user. Remove `createProfile` and `deleteProfile` too, because profiles belong to users who have signed up. Then remove the same things from the service and its test.
+
+4. Everyone who is logged in can use the generated `updateProfile`. Make it change only the user's own profile:
+
+   ```javascript title="api/src/services/profiles/profiles.js"
+   export const updateProfile = ({ id, input }) => {
+     return db.profile.update({
+       data: { name: input.name ?? undefined },
+       // highlight-next-line
+       where: { id, userId: context.currentUser.id },
+     })
+   }
+   ```
+
+An app where users never see each other doesn't need this. The cost is one more model, and a user without a profile is possible as far as the database is concerned.
+
 ## Ending Sessions
 
 dbAuth keeps track of where your users are logged in, so that a login can be ended before its cookie expires. Every login is saved as a row in the `UserSession` model in your database, and the session cookie holds the id of that row. A cookie is only accepted if the row is there. When a session is ended the row is deleted, and the browser that has the cookie is no longer logged in.

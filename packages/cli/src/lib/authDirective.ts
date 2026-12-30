@@ -70,15 +70,36 @@ export function belongsToOrganization(model: {
 }
 
 /**
- * Generated `source` with its `@requireAuth` directives switched to
- * `@requirePermission` with `MEMBER_PERMISSION` when the data belongs to an
- * organization in an app with tenancy. Unchanged otherwise: `@requireAuth`
- * is for data about the signed-in user.
+ * The role that generated fields ask for when only admins may use them
+ */
+export const ADMIN_ROLE = 'ADMIN'
+
+/**
+ * Generated `source` with its `@requireAuth` directives switched to ones that
+ * fit the data:
+ *
+ * - `@requireAuth` with `ADMIN_ROLE` when only admins may use it. That goes for
+ *   organization data too, because a member could otherwise change how other
+ *   members log in
+ * - `@requirePermission` with `MEMBER_PERMISSION` when the data belongs to an
+ *   organization in an app with tenancy
+ *
+ * Unchanged otherwise: `@requireAuth` is for data about the signed-in user.
  */
 export function withAuthDirective(
   source: string,
-  { belongsToOrg }: { belongsToOrg: boolean },
+  {
+    belongsToOrg,
+    adminOnly = false,
+  }: { belongsToOrg: boolean; adminOnly?: boolean },
 ) {
+  if (adminOnly) {
+    return source.replace(
+      /@requireAuth(?![\w$(])/g,
+      `@requireAuth(roles: "${ADMIN_ROLE}")`,
+    )
+  }
+
   if (!belongsToOrg || !hasTenancy()) {
     return source
   }

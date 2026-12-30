@@ -41,6 +41,9 @@ vi.mock('../../../../lib', async (importOriginal) => {
 // Called when the schema is looked up
 const onGetSchema = vi.hoisted(() => vi.fn())
 
+// Added to the fields of the model in the schema
+const extraFields = vi.hoisted((): Record<string, unknown>[] => [])
+
 vi.mock('../../../../lib/schemaHelpers', async (importOriginal) => {
   const originalSchemaHelpers = await importOriginal<typeof SchemaHelpers>()
   const nodePath = await import('node:path')
@@ -51,12 +54,14 @@ vi.mock('../../../../lib/schemaHelpers', async (importOriginal) => {
     getSchema: async () => {
       onGetSchema()
 
-      return JSON.parse(
+      const model = JSON.parse(
         nodeFs.readFileSync(
           nodePath.join(globalThis.__dirname, 'fixtures', 'post.json'),
           'utf-8',
         ),
       )
+
+      return { ...model, fields: [...model.fields, ...extraFields] }
     },
   }
 })
@@ -118,6 +123,7 @@ describe('rw destroy scaffold', () => {
     })
 
     afterEach(() => {
+      extraFields.length = 0
       vol.fromJSON(scaffoldTemplates)
       vi.spyOn(fs, 'unlinkSync').mockClear()
     })
@@ -143,6 +149,34 @@ describe('rw destroy scaffold', () => {
         expect(generatedFiles.length).toEqual(unlinkSpy.mock.calls.length)
         generatedFiles.forEach((f) => expect(unlinkSpy).toHaveBeenCalledWith(f))
       })
+    })
+
+    test('destroys the page for creating records when a new scaffold would not have it', async () => {
+      const newPostPage = Object.keys(vol.toJSON()).find((filePath) =>
+        filePath.endsWith('NewPostPage.jsx'),
+      )
+      expect(newPostPage).toBeDefined()
+
+      // Required, and not in the generated SDL
+      extraFields.push({
+        name: 'hashedPassword',
+        type: 'String',
+        kind: 'scalar',
+        isRequired: true,
+      })
+
+      const t = tasks({
+        model: 'Post',
+        tests: false,
+        nestScaffoldByModel: true,
+      })
+      await runTask(t, 0)
+      await runTask(t, 1)
+
+      expect(Object.keys(vol.toJSON())).not.toContain(newPostPage)
+      expect(fs.readFileSync(getPaths().web.routes, 'utf-8')).not.toContain(
+        'newPost',
+      )
     })
 
     describe('for typescript files', () => {

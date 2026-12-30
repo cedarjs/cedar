@@ -92,4 +92,69 @@ describe('scaffolding a model with sensitive fields', () => {
     expect(form).toContain('email')
     expect(form).toContain('fullName')
   })
+
+  test('has no page for creating records', async () => {
+    const paths = Object.keys(files).map(ensurePosixPath)
+
+    expect(paths.filter((filePath) => filePath.includes('New'))).toEqual([])
+    expect(
+      paths.some((filePath) => filePath.endsWith('EditAccountPage.jsx')),
+    ).toBe(true)
+
+    for (const [filePath, content] of Object.entries(files)) {
+      expect(content, filePath).not.toMatch(/newAccount|createAccount/i)
+    }
+
+    const routes = await scaffoldHandler.routes({ model: 'Account' })
+
+    expect(routes).toHaveLength(3)
+    expect(routes.join()).not.toContain('newAccount')
+  })
+
+  test('uses the update input in the form', async () => {
+    const tsFiles = await scaffoldHandler.files({
+      ...getDefaultArgs(getYargsDefaults()),
+      docs: false,
+      model: 'Account',
+      tests: false,
+      typescript: true,
+      nestScaffoldByModel: true,
+    })
+    const [, form] =
+      Object.entries(tsFiles).find(([filePath]) =>
+        filePath.endsWith('AccountForm.tsx'),
+      ) ?? []
+
+    expect(form).toContain('onSave: (data: UpdateAccountInput) => void')
+  })
+
+  test('has its own header, without a link to the missing page', () => {
+    const [, layout] =
+      Object.entries(files).find(([filePath]) =>
+        filePath.endsWith('AccountsScaffoldLayout.jsx'),
+      ) ?? []
+
+    expect(layout).toMatchSnapshot()
+  })
+
+  test('can list the files and routes for creating records', async () => {
+    // `destroy scaffold` uses this, because the app can have a scaffold with
+    // that page
+    const allFiles = await scaffoldHandler.files({
+      ...getDefaultArgs(getYargsDefaults()),
+      docs: false,
+      model: 'Account',
+      tests: true,
+      nestScaffoldByModel: true,
+      createPage: true,
+    })
+    const extraFiles = Object.keys(allFiles)
+      .filter((filePath) => !(filePath in files))
+      .map((filePath) => ensurePosixPath(filePath).split('/').at(-1))
+
+    expect(extraFiles.sort()).toEqual(['NewAccount.jsx', 'NewAccountPage.jsx'])
+    expect(
+      await scaffoldHandler.routes({ model: 'Account', createPage: true }),
+    ).toHaveLength(4)
+  })
 })
