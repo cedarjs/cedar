@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'path'
 
+import { parse } from '@babel/parser'
 import camelcase from 'camelcase'
 import { paramCase } from 'change-case'
 import humanize from 'humanize-string'
@@ -932,6 +933,38 @@ const getImportGroup = (source: string) => {
 }
 
 /**
+ * Finds the imports in `code`. Imports without names, like `import './a.css'`,
+ * are left out, because the `import-x/order` lint rule ignores them. Returns an
+ * empty array for code that can't be parsed
+ */
+const findImports = (code: string) => {
+  let program: ReturnType<typeof parse>['program']
+
+  try {
+    program = parse(code, {
+      sourceType: 'module',
+      plugins: ['jsx', 'typescript'],
+    }).program
+  } catch {
+    return []
+  }
+
+  return program.body
+    .filter((statement) => statement.type === 'ImportDeclaration')
+    .filter(({ specifiers }) => specifiers.length > 0)
+    .map(({ source, specifiers, end }) => {
+      const restOfLine = code.slice(end ?? 0).match(/^.*/)?.[0] ?? ''
+
+      return {
+        source: source.value,
+        names: specifiers.map(({ local }) => local.name),
+        // Includes a comment after the import
+        end: (end ?? 0) + restOfLine.length,
+      }
+    })
+}
+
+/**
  * Adds the layout import where the `import-x/order` lint rule wants it: in
  * alphabetical order among the other `src/` imports, with an empty line between
  * them and the imports before and after them
@@ -940,20 +973,18 @@ const addLayoutImport = (
   routesContent: string,
   model: string,
   scaffoldPath: string,
+  task: AnyListrTask,
 ) => {
   const { importName, importPath } = getScaffoldLayoutNames(model, scaffoldPath)
   const importLayout = `import ${importName} from '${importPath}'`
+  const imports = findImports(routesContent)
 
-  // Each match is a whole import, up to the end of the line it ends on
-  const imports = Array.from(
-    routesContent.matchAll(/^import [^'"]*['"]([^'"\n]+)['"][^\r\n]*/gm),
-    (match) => ({ source: match[1], end: match.index + match[0].length }),
-  )
+  if (imports.some(({ names }) => names.includes(importName))) {
+    return routesContent
+  }
 
-  if (
-    !imports.some(({ source }) => source === '@cedarjs/router') ||
-    imports.some(({ source }) => source === importPath)
-  ) {
+  if (!imports.some(({ source }) => source === '@cedarjs/router')) {
+    task.output = `Couldn't add "${importLayout}" to Routes.{jsx,tsx}`
     return routesContent
   }
 
@@ -1153,7 +1184,12 @@ const addScaffoldRoutes = async (
   const routesContent = readFile(routesPath)
   const unauthenticatedRoute = getUnauthenticatedRedirectRoute()
 
-  let newRoutesContent = addLayoutImport(routesContent, model, scaffoldPath)
+  let newRoutesContent = addLayoutImport(
+    routesContent,
+    model,
+    scaffoldPath,
+    task,
+  )
   newRoutesContent = addSetImport(newRoutesContent, task)
   newRoutesContent = addRoutesToRoutesContent(
     newRoutesContent,

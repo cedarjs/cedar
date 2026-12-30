@@ -207,6 +207,54 @@ describe('updating the routes file', () => {
     )
   })
 
+  test('finds a router import with quotes in its comments', async () => {
+    fs.writeFileSync(
+      getPaths().web.routes,
+      ROUTES.replace(
+        ROUTER_IMPORT,
+        [
+          'import {',
+          "  Router, // Don't remove",
+          '  Route,',
+          "} from '@cedarjs/router'",
+        ].join('\n'),
+      ),
+    )
+
+    await updateRoutes()
+
+    expect(readRoutesImports()).toContain(
+      [
+        "} from '@cedarjs/router'",
+        '',
+        "import PostsScaffoldLayout from 'src/layouts/PostsScaffoldLayout'",
+        '',
+        '',
+      ].join('\n'),
+    )
+  })
+
+  test('adds the layout import when the layout has another name', async () => {
+    fs.writeFileSync(
+      getPaths().web.routes,
+      ROUTES.replace(
+        ROUTER_IMPORT,
+        [
+          ROUTER_IMPORT,
+          '',
+          "import PostsLayout from 'src/layouts/PostsScaffoldLayout'",
+        ].join('\n'),
+      ),
+    )
+
+    await updateRoutes()
+
+    expect(readRoutesImports()).toContain(
+      "import PostsScaffoldLayout from 'src/layouts/PostsScaffoldLayout'",
+    )
+    expect(readRoutesImports()).toContain('import PostsLayout from')
+  })
+
   // Vite can miss all but the first of several quick writes to a file. See
   // `addScaffoldRoutes`
   test('writes the routes file once', async () => {
