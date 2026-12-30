@@ -1779,12 +1779,7 @@ This command seeds your database by running your project's `seed.{js,ts}` file w
 
 Prisma's got a great [seeding guide](https://www.prisma.io/docs/guides/prisma-guides/seed-database) that covers both the concepts and the nuts and bolts.
 
-> **Important:** Prisma Migrate also triggers seeding in the following scenarios:
->
-> - you manually run the `yarn cedar prisma migrate reset` command
-> - the database is reset interactively in the context of using `yarn cedar prisma migrate dev`—for example, as a result of migration history conflicts or database schema drift
->
-> If you want to use `yarn cedar prisma migrate dev` or `yarn cedar prisma migrate reset` without seeding, you can pass the `--skip-seed` flag.
+> **Important:** This is the only command that seeds your database. `yarn cedar prisma migrate dev` and `yarn cedar prisma migrate reset` don't, so run it after them when you need the data.
 
 While having a great seed might not be all that important at the start, as soon as you start collaborating with others, it becomes vital.
 
@@ -1803,7 +1798,7 @@ module.exports = defineConfig({
   // ...
 ```
 
-Prisma runs any command found in the `seed` setting when seeding via `yarn cedar prisma db seed` or `yarn cedar prisma migrate reset`.
+Prisma runs any command found in the `seed` setting when you run `yarn cedar prisma db seed`.
 Here we're using the Cedar [`exec` cli command](#exec) that runs a script.
 
 If you wanted to seed your database using a different method (like `psql` and an `.sql` script), you can do so by changing the "seed" script command.
@@ -1903,7 +1898,7 @@ yarn cedar prisma migrate deploy
 
 This command deletes and recreates the database, or performs a "soft reset" by removing all data, tables, indexes, and other artifacts.
 
-It'll also re-seed your database by automatically running the `db seed` command. See [prisma db seed](#prisma-db-seed).
+It doesn't seed your database. To do that, run [prisma db seed](#prisma-db-seed) afterwards.
 
 > **_Important:_** For use in development environments only
 
