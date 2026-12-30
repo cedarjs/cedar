@@ -27,13 +27,6 @@ const PostForm = (props: PostFormProps) => {
   return (
     <div className="rw-form-wrapper">
       <Form<FormPost> onSubmit={onSubmit} error={props.error}>
-        <FormError
-          error={props.error}
-          wrapperClassName="rw-form-error-wrapper"
-          titleClassName="rw-form-error-title"
-          listClassName="rw-form-error-list"
-        />
-
         <Label
           name="title"
           className="rw-label"
@@ -87,6 +80,13 @@ const PostForm = (props: PostFormProps) => {
         />
 
         <FieldError name="authorId" className="rw-field-error" />
+
+        <FormError
+          error={props.error}
+          wrapperClassName="rw-form-error-wrapper"
+          titleClassName="rw-form-error-title"
+          listClassName="rw-form-error-list"
+        />
 
         <div className="rw-button-group">
           <Submit disabled={props.loading} className="rw-button rw-button-blue">

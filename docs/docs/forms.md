@@ -28,7 +28,7 @@ import {
 | Component         | Description                                                                                                                                        |
 | :---------------- | :------------------------------------------------------------------------------------------------------------------------------------------------- |
 | `<Form>`          | Surrounds all components, providing form and error contexts                                                                                        |
-| `<FormError>`     | Displays error messages from the server. Typically placed at the top of your form                                                                  |
+| `<FormError>`     | Displays error messages from the server. Place it next to the submit button, so that it's in view after a failed save                              |
 | `<Label>`         | Used in place of the HTML `<label>` tag. Accepts error-styling props                                                                               |
 | `<InputField>`    | Used in place of the HTML `<input>` tag. Accepts validation and error-styling props (also see the list of input field components enumerated below) |
 | `<SelectField>`   | Used in place of the HTML `<select>` tag. Accepts validation and error-styling props                                                               |

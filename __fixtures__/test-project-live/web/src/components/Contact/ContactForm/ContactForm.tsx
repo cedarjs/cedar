@@ -27,13 +27,6 @@ const ContactForm = (props: ContactFormProps) => {
   return (
     <div className="rw-form-wrapper">
       <Form<FormContact> onSubmit={onSubmit} error={props.error}>
-        <FormError
-          error={props.error}
-          wrapperClassName="rw-form-error-wrapper"
-          titleClassName="rw-form-error-title"
-          listClassName="rw-form-error-list"
-        />
-
         <Label
           name="name"
           className="rw-label"
@@ -87,6 +80,13 @@ const ContactForm = (props: ContactFormProps) => {
         />
 
         <FieldError name="message" className="rw-field-error" />
+
+        <FormError
+          error={props.error}
+          wrapperClassName="rw-form-error-wrapper"
+          titleClassName="rw-form-error-title"
+          listClassName="rw-form-error-list"
+        />
 
         <div className="rw-button-group">
           <Submit disabled={props.loading} className="rw-button rw-button-blue">
