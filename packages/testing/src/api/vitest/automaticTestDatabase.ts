@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import { stripVTControlCharacters } from 'node:util'
 
 import { getPaths } from '@cedarjs/project-config'
 
@@ -81,11 +82,6 @@ export async function checkCreatedByCedar(
     return 'exists'
   }
 
-  // Prisma's code for a database that doesn't exist
-  if (/\bP1003\b/.test(output)) {
-    return 'missing'
-  }
-
   const url = redactDatabaseUrl(testDatabaseUrl)
 
   if (output.includes(NOT_CREATED_BY_CEDAR)) {
@@ -99,6 +95,13 @@ export async function checkCreatedByCedar(
         `the tests need a server of their own, because a PGlite server has ` +
         `the same database for every name.`,
     )
+  }
+
+  // Prisma's error for a database that doesn't exist. Only that line counts,
+  // because the output also has the path of the project, which can have the same
+  // code in it.
+  if (/^Error: P1003\b/m.test(stripVTControlCharacters(output))) {
+    return 'missing'
   }
 
   throw new Error(

@@ -139,6 +139,16 @@ describe('checkTestDatabaseIdentity', () => {
     ).not.toThrow()
   })
 
+  it('compares the whole name of a database with an encoded slash in it', () => {
+    expect(() =>
+      checkTestDatabaseIdentity(
+        'postgres://host:5432/team%2Fapp_test',
+        'postgres://host:5432/team%2Fapp',
+        false,
+      ),
+    ).not.toThrow()
+  })
+
   it('throws when the test URL is byte-identical to DATABASE_URL', () => {
     expect(() =>
       checkTestDatabaseIdentity(
@@ -298,6 +308,7 @@ describe('resolveTestDatabaseUrl', () => {
     // Postgres would cut off the end of `_test`
     `postgresql://localhost/${'a'.repeat(59)}`,
     `postgresql://localhost/${'å'.repeat(30)}`,
+    `postgresql://localhost/team%2F${'a'.repeat(54)}`,
     'mysql://localhost/blog',
     'file:./dev.db',
     'not a url',

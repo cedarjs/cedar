@@ -647,7 +647,8 @@ describe('a local Postgres database without TEST_DATABASE_URL', () => {
       failed: stderr !== undefined,
       exitCode: stderr === undefined ? 0 : 1,
       command: 'npx cedar prisma',
-      stdout: '',
+      // The Cedar CLI prints the command it runs, with the project's path
+      stdout: '$ yarn prisma db execute --config /P1003/api/prisma.config.cjs',
       stderr: stderr ?? '',
     } as execa.ExecaReturnValue
   }
@@ -694,10 +695,10 @@ describe('a local Postgres database without TEST_DATABASE_URL', () => {
       return prismaResult(
         checkError ??
           {
-            missing: 'Error: P1003\nDatabase `blog_test` does not exist',
+            missing: 'Error: P1003\n\nDatabase `blog_test` does not exist',
             'created by cedar': undefined,
             'created by someone else':
-              'ERROR: CEDAR_TEST_DATABASE_NOT_CREATED_BY_CEDAR',
+              'Error: ERROR: CEDAR_TEST_DATABASE_NOT_CREATED_BY_CEDAR',
           }[database],
       )
       // execa's overloads can't be matched by a function that only returns
@@ -712,6 +713,15 @@ describe('a local Postgres database without TEST_DATABASE_URL', () => {
   })
 
   it('creates and marks the test database when it is missing', async () => {
+    const prepareTestDatabase = await loadPrepareTestDatabase()
+
+    await prepareTestDatabase({ env })
+
+    expect(commands).toEqual(['check', 'reset', 'mark'])
+  })
+
+  it('creates the test database when Prisma prints its errors in color', async () => {
+    checkError = '\x1b[1m\x1b[31mError: \x1b[39m\x1b[22m\x1b[31mP1003\n'
     const prepareTestDatabase = await loadPrepareTestDatabase()
 
     await prepareTestDatabase({ env })

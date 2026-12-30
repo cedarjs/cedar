@@ -145,9 +145,9 @@ function parseSqlServerIdentity(url: string): DatabaseIdentity | undefined {
 function parseUriIdentity(url: string): DatabaseIdentity | undefined {
   try {
     const parsed = new URL(url)
+    // Split before decoding, because the name can have an encoded `/` in it
     const database =
-      decodeURIComponent(parsed.pathname.replace(/^\//, '')).split('/')[0] ||
-      undefined
+      decodeURIComponent(parsed.pathname.split('/')[1] ?? '') || undefined
 
     return {
       scheme: parsed.protocol.toLowerCase(),
