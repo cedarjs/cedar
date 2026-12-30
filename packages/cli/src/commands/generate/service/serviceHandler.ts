@@ -416,7 +416,7 @@ export const fieldsToUpdate = async (model: string) => {
   return { [fieldName]: newValue }
 }
 
-const getIdName = async (
+export const getIdName = async (
   model: string,
 ): Promise<string | CompositeIdName | undefined> => {
   const schemaResult = await getSchema(model)

@@ -44,6 +44,8 @@ import {
   files as sdlFiles,
   stubFiles as sdlStubFiles,
   printRedactedFieldsNote,
+  printStubsNote,
+  printUserModelNote,
   redactedSensitiveFields,
 } from '../sdl/sdlHandler.js'
 import {
@@ -1191,22 +1193,14 @@ export const handler = async ({
     }
     await t.run()
 
+    printStubsNote(name, missingModels)
+
     if (missingModels.length > 0) {
-      console.log()
       console.log(
         c.info(
-          `${name} has relations to models that don't have SDL files of ` +
-            `their own yet: ${missingModels.join(', ')}`,
+          'To generate full SDL and services for them instead, run one of the ' +
+            'following for each model:',
         ),
-      )
-      console.log(
-        c.info(
-          'Read-only SDL stubs were generated for them, since GraphQL type ' +
-            'generation fails otherwise.',
-        ),
-      )
-      console.log(
-        c.info('To replace a stub, run one of the following for each model:'),
       )
       for (const stubModel of missingModels) {
         console.log(
@@ -1225,6 +1219,7 @@ export const handler = async ({
     printRedactedFieldsNote(
       await redactedSensitiveFields([name, ...missingModels]),
     )
+    await printUserModelNote(name, true)
   } catch (e) {
     const message = e instanceof Error ? e.message : String(e)
     const exitCode =

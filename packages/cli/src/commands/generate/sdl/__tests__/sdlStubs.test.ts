@@ -84,7 +84,7 @@ describe('missingRelatedModels', () => {
 })
 
 describe('files with stubs', () => {
-  test('generates read-only stubs for missing related models', async () => {
+  test('generates stubs for missing related models', async () => {
     const missingModels = await missingRelatedModels('UserProfile')
     const files = {
       ...(await sdlHandler.files({
@@ -106,14 +106,17 @@ describe('files with stubs', () => {
     const stubSdl = files[sdlPath('users.sdl.ts')]
     expect(stubSdl).toBeDefined()
     expect(stubSdl).toContain('@cedar-generator-stub-hash')
-    // Stubs are read-only
+    // Generating SDL for UserProfile shouldn't expose data about users
+    expect(stubSdl).not.toContain('type Query')
     expect(stubSdl).not.toContain('type Mutation')
+    expect(stubSdl).toContain('    # email: String!')
     expect(isPristineStub(stubSdl)).toEqual(true)
     expect(stubSdl).toMatchSnapshot()
 
     const stubService = files[servicePath('users/users.ts')]
     expect(stubService).toBeDefined()
     expect(isPristineStub(stubService)).toEqual(true)
+    expect(stubService).toMatchSnapshot()
 
     // Stubs don't get test files
     expect(files).not.toHaveProperty([servicePath('users/users.test.ts')])
@@ -163,6 +166,73 @@ describe('files with stubs', () => {
     expect(stubService).toBeDefined()
     expect(stubService).not.toContain('where: { : ')
     expect(stubService).toMatchSnapshot()
+  })
+})
+
+describe('stubs for different kinds of models', () => {
+  const stubsFor = (model: string, options = {}) => {
+    return sdlHandler.stubFiles([model], 'Painting', {
+      typescript: true,
+      ...options,
+    })
+  }
+
+  test('defines the enums that commented fields use', async () => {
+    const files = await stubsFor('Frame')
+
+    expect(files[sdlPath('frames.sdl.ts')]).toContain('    # color: Color!')
+    expect(files[sdlPath('frames.sdl.ts')]).toContain('  enum Color {')
+  })
+
+  test('uses a unique field for models without an id', async () => {
+    const files = await stubsFor('Frame')
+
+    expect(files[sdlPath('frames.sdl.ts')]).toMatch(/^ {4}code: String!$/m)
+    expect(files[servicePath('frames/frames.ts')]).toContain(
+      'where: { code: root.code }',
+    )
+  })
+
+  test('uses a compound unique key for models without an id', async () => {
+    const files = await stubsFor('Wall')
+    const sdl = files[sdlPath('walls.sdl.ts')]
+
+    expect(sdl).toMatch(/^ {4}room: String!$/m)
+    expect(sdl).toMatch(/^ {4}number: Int!$/m)
+    expect(sdl).toContain('    # height: Int!')
+    expect(files[servicePath('walls/walls.ts')]).toContain(
+      'where: { room_number: { room: root.room, number: root.number } }',
+    )
+  })
+
+  test('does not use a sensitive field to identify a record', async () => {
+    const files = await stubsFor('PasswordReset')
+    const sdl = files[sdlPath('passwordResets.sdl.ts')]
+
+    expect(sdl).toMatch(/^ {4}requestId: String!$/m)
+    expect(sdl).not.toContain('resetToken')
+    await expect(stubsFor('PasswordResetWithoutRequest')).rejects.toThrow(
+      'Add an SDL file for PasswordResetWithoutRequest first',
+    )
+  })
+
+  test('comments out the descriptions of commented fields', async () => {
+    const files = await stubsFor('Frame', { docs: true })
+
+    expect(files[sdlPath('frames.sdl.ts')]).toMatchSnapshot()
+  })
+
+  test('leaves out the fields and models that dbAuth uses', async () => {
+    const files = await stubsFor('Account')
+    const sdl = files[sdlPath('accounts.sdl.ts')]
+
+    expect(sdl).toContain('# email: String!')
+    expect(sdl).not.toContain('hashedPassword')
+    expect(sdl).not.toContain('UserSession')
+    expect(sdl).not.toContain('UserCredential')
+    expect(sdl).not.toContain('OAuth')
+    // There are no other relations that need a resolver
+    expect(Object.keys(files)).toEqual([sdlPath('accounts.sdl.ts')])
   })
 })
 

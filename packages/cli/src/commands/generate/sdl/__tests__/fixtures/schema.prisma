@@ -130,6 +130,8 @@ model Account {
   webAuthnChallenge   String?   @unique
   webAuthnUserHandle  String?
   sessions            UserSession[]
+  credentials         UserCredential[]
+  oauthIdentities     OAuth[]
 }
 
 model UserSession {
@@ -141,6 +143,22 @@ model UserSession {
   expiresAt DateTime
 
   @@index([accountId])
+}
+
+model UserCredential {
+  id        String  @id
+  accountId Int
+  account   Account @relation(fields: [accountId], references: [id])
+  publicKey Bytes
+  counter   BigInt
+}
+
+model OAuth {
+  id             String  @id
+  provider       String
+  providerUserId String
+  accountId      Int
+  account        Account @relation(fields: [accountId], references: [id])
 }
 
 // A junction table with a compound `@@id`, used to test that generating SDL
@@ -165,4 +183,45 @@ model PartStock {
   warehouse   Warehouse @relation(fields: [warehouseId], references: [id])
 
   @@id([partId, warehouseId])
+}
+
+// Used to test the stubs for models that have an enum field, a unique field
+// instead of an id, and a compound unique key instead of an id
+model Painting {
+  id         Int    @id @default(autoincrement())
+  frameCode  String
+  frame      Frame  @relation(fields: [frameCode], references: [code])
+  wallRoom   String
+  wallNumber Int
+  wall       Wall   @relation(fields: [wallRoom, wallNumber], references: [room, number])
+}
+
+model Frame {
+  /// The code on the back of the frame
+  code      String     @unique
+  color     Color
+  paintings Painting[]
+}
+
+model Wall {
+  room      String
+  number    Int
+  label     String?
+  height    Int
+  paintings Painting[]
+
+  @@unique([room, label])
+  @@unique([room, number])
+}
+
+// Used to test the stubs for models that have an id that may contain sensitive
+// data, with and without another unique field
+model PasswordReset {
+  resetToken String @id
+  requestId  String @unique
+}
+
+model PasswordResetWithoutRequest {
+  resetToken String @id
+  reason     String
 }

@@ -82,9 +82,14 @@ export const SENSITIVE_FIELDS = [
 /**
  * The models that dbAuth uses internally. The generators skip relations to
  * them, so that generating the SDL for the user model doesn't let everyone with
- * access to it see where users are logged in.
+ * access to it see where users are logged in, or what they log in with.
  */
-const INTERNAL_AUTH_MODELS = ['UserSession']
+const INTERNAL_AUTH_MODELS = [
+  'UserSession',
+  'UserCredential',
+  'OAuth',
+  'EmailLink',
+]
 
 interface NamedField {
   name: string

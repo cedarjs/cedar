@@ -1,0 +1,13 @@
+import { db } from 'src/lib/db'
+import type { ${name} as Prisma${name} } from 'src/lib/db'
+
+interface RelationArgs {
+  root: Prisma${name}
+}
+
+// These are used for the relations that are uncommented in the SDL
+export const ${name} = {<% relations.forEach((relation) => { %>
+  ${relation}: (_obj: unknown, { root }: RelationArgs) => {
+    return db.${singularCamelName}.findUnique<%= nullableRelations.includes(relation) ? '' : 'OrThrow' %>({ where: { ${where} } }).${relation}()
+  },<% }) %>
+}

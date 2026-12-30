@@ -1,0 +1,22 @@
+export const schema = gql`
+  <% if (docs) { %>
+  """${modelDescription}"""
+  <% } %>
+  type ${name} {
+    ${keyFields}<% if (commentedFields) { %>
+
+    # Uncomment the fields you want to expose. They can be read everywhere the
+    # API returns this type, including through relations from other models
+    ${commentedFields}<% } %>
+  }
+<% enums.forEach((enumDef) => {
+  const enumDescription = enumDef.documentation || `Possible values for ${enumDef.name}`
+  %>
+  <% if (docs) { %>
+  """${enumDescription}"""
+  <% } %>
+  enum ${enumDef.name} {<% enumDef.values.forEach((value) => { %>
+    ${value.name}<% }) %>
+  }
+<% }) %>
+`
