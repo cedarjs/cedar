@@ -54,14 +54,14 @@ const ${pluralPascalName}List = ({ ${pluralCamelName} }: Find${pluralPascalName}
               <td>
                 <nav className="rw-table-actions">
                   <Link
-                    to={routes.${singularRouteName}({ ${idName}: ${singularCamelName}.${idName} })}
+                    to={routes.${singularRouteName}({ ${idName}: ${idRouteArg} })}
                     title={'Show ${singularCamelName} ' + ${singularCamelName}.${idName} + ' detail'}
                     className="rw-button rw-button-small"
                   >
                     Show
                   </Link>
                   <Link
-                    to={routes.${editRouteName}({ ${idName}: ${singularCamelName}.${idName} })}
+                    to={routes.${editRouteName}({ ${idName}: ${idRouteArg} })}
                     title={'Edit ${singularCamelName} ' + ${singularCamelName}.${idName}}
                     className="rw-button rw-button-small rw-button-blue"
                   >
