@@ -428,6 +428,45 @@ describe('rw destroy scaffold', () => {
       expect(updatedRoutes).not.toContain('name="posts"')
     })
 
+    test.each([
+      { position: 'first', others: ['Quests', 'Tags'] },
+      { position: 'middle', others: ['Amulets', 'Quests'] },
+      { position: 'last', others: ['Amulets', 'Npcs'] },
+    ])(
+      'keeps the empty lines around the layout imports when it is $position',
+      async ({ others }) => {
+        const toImport = (name: string) =>
+          `import ${name}ScaffoldLayout from 'src/layouts/${name}ScaffoldLayout'`
+        const toRoutes = (names: string[]) =>
+          [
+            "import { Router, Route } from '@cedarjs/router'",
+            '',
+            ...names.map(toImport),
+            '',
+            "import { useAuth } from './auth.js'",
+            '',
+            'const Routes = () => <Router useAuth={useAuth}></Router>',
+          ].join('\n')
+
+        fs.writeFileSync(
+          getPaths().web.routes,
+          toRoutes([...others, 'Posts'].sort()),
+        )
+
+        const t = tasks({
+          model: 'Post',
+          tests: false,
+          nestScaffoldByModel: true,
+        })
+
+        await runTask(t, 1)
+
+        expect(fs.readFileSync(getPaths().web.routes, 'utf-8')).toEqual(
+          toRoutes(others),
+        )
+      },
+    )
+
     test('keeps PrivateSet in the router import when removing Set', async () => {
       fs.writeFileSync(
         getPaths().web.routes,

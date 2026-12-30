@@ -900,6 +900,42 @@ export const routes = async ({
   ]
 }
 
+/**
+ * Compares two import sources the way the `import-x/order` rule in
+ * `@cedarjs/eslint-config` sorts them: packages first, then `src/` imports,
+ * then relative imports, and alphabetically within each of those groups
+ */
+const compareImportSources = (a: string, b: string) => {
+  const groupDifference = getImportGroup(a) - getImportGroup(b)
+
+  if (groupDifference !== 0) {
+    return groupDifference
+  }
+
+  const aSegments = a.toLowerCase().split('/')
+  const bSegments = b.toLowerCase().split('/')
+  const index = aSegments.findIndex((segment, i) => segment !== bSegments[i])
+
+  if (index === -1) {
+    return aSegments.length - bSegments.length
+  }
+
+  return aSegments[index] < (bSegments[index] ?? '') ? -1 : 1
+}
+
+const getImportGroup = (source: string) => {
+  if (source.startsWith('.')) {
+    return 2
+  }
+
+  return source.startsWith('src/') ? 1 : 0
+}
+
+/**
+ * Adds the layout import where the `import-x/order` lint rule wants it: in
+ * alphabetical order among the other `src/` imports, with an empty line between
+ * them and the imports before and after them
+ */
 const addLayoutImport = (
   routesContent: string,
   model: string,
@@ -908,14 +944,37 @@ const addLayoutImport = (
   const { importName, importPath } = getScaffoldLayoutNames(model, scaffoldPath)
   const importLayout = `import ${importName} from '${importPath}'`
 
-  if (routesContent.match(importLayout)) {
+  // Each match is a whole import, up to the end of the line it ends on
+  const imports = Array.from(
+    routesContent.matchAll(/^import [^'"]*['"]([^'"\n]+)['"][^\r\n]*/gm),
+    (match) => ({ source: match[1], end: match.index + match[0].length }),
+  )
+
+  if (
+    !imports.some(({ source }) => source === '@cedarjs/router') ||
+    imports.some(({ source }) => source === importPath)
+  ) {
     return routesContent
   }
 
-  return routesContent.replace(
-    /['"]@cedarjs\/router['"](\s*)/,
-    `'@cedarjs/router'\n\n${importLayout}$1`,
+  const previousIndex = imports.findLastIndex(
+    ({ source }) => compareImportSources(source, importPath) < 0,
   )
+  const previous = imports[previousIndex]
+  const next = imports[previousIndex + 1]
+  const contentBefore = routesContent.slice(0, previous.end)
+  const contentAfter = routesContent.slice(previous.end)
+  const group = getImportGroup(importPath)
+
+  if (getImportGroup(previous.source) === group) {
+    return `${contentBefore}\n${importLayout}${contentAfter}`
+  }
+
+  if (next && getImportGroup(next.source) === group) {
+    return `${contentBefore}\n\n${importLayout}\n${contentAfter.trimStart()}`
+  }
+
+  return `${contentBefore}\n\n${importLayout}${contentAfter}`
 }
 
 // The part of a Listr task wrapper that the task helpers below use. Picking
