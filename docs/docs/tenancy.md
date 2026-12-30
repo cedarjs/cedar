@@ -186,6 +186,11 @@ Global models (anything not listed as tenant-owned) are never restricted
 directly, but their nested tenant-owned relations are still scoped by the
 "nested list" row above.
 
+If you connect rows of different organizations with `db.$withoutTenant()`, a row
+can point at another organization's row. Prisma can't filter a relation to a
+single row, so `include` and `select` then return that row, and a nested `upsert`
+updates it. A nested `update` or `delete` throws.
+
 ### Escape hatches
 
 ```ts

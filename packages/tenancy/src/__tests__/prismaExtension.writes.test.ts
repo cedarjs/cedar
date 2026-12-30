@@ -264,6 +264,37 @@ describe('createTenancyExtension - writes', () => {
     })
   })
 
+  describe('nested update and delete of a single row', () => {
+    it('only reach rows in the same organization', async () => {
+      const all = db.$withoutTenant()
+      await all.task.create({
+        data: {
+          id: 't1',
+          title: 'Task',
+          organizationId: 'org1',
+          projectId: 'p2',
+        },
+      })
+
+      for (const project of [
+        { update: { name: 'x' } },
+        { update: { data: { name: 'x' } } },
+      ]) {
+        await expect(
+          db.task.update({ where: { id: 't1' }, data: { project } }),
+        ).rejects.toThrow(/No 'Project' record/)
+      }
+
+      await all.task.update({ where: { id: 't1' }, data: { projectId: 'p1' } })
+      const task = await db.task.update({
+        where: { id: 't1' },
+        data: { project: { update: { name: 'Changed' } } },
+        include: { project: true },
+      })
+      expect(task.project.name).toBe('Changed')
+    })
+  })
+
   describe('$transaction', () => {
     it('stays scoped inside an interactive transaction', async () => {
       const project = await db.$transaction(async (tx) => {

@@ -164,6 +164,67 @@ describe('updates and deletes', () => {
     ])
   })
 
+  it('can’t change another user’s row that an own row points at', async () => {
+    await rawDb.journalEntry.update({
+      where: { id: 'ilsa-entry' },
+      data: { npcId: 'eve-npc' },
+    })
+
+    const operations = [
+      { update: { name: 'x' } },
+      { update: { data: { name: 'x' } } },
+      { delete: true },
+      { delete: { name: "eve's NPC" } },
+    ]
+
+    for (const npc of operations) {
+      await expect(
+        db.journalEntry.update({ where: { id: 'ilsa-entry' }, data: { npc } }),
+      ).rejects.toThrow(/No 'Npc' record/)
+    }
+
+    expect(await rawDb.npc.findUnique({ where: { id: 'eve-npc' } })).toEqual(
+      expect.objectContaining({ name: "eve's NPC" }),
+    )
+
+    // The reference itself is the user's own, so it can be removed
+    await db.journalEntry.update({
+      where: { id: 'ilsa-entry' },
+      data: { npc: { disconnect: true } },
+    })
+    expect(
+      await rawDb.journalEntry.findUnique({ where: { id: 'ilsa-entry' } }),
+    ).toEqual(expect.objectContaining({ npcId: null }))
+  })
+
+  it('change the user’s own row that an own row points at', async () => {
+    const write = (npc: object) =>
+      db.journalEntry.update({ where: { id: 'ilsa-entry' }, data: { npc } })
+
+    await write({
+      upsert: {
+        create: { id: 'new', name: 'New', userId: 'ilsa' },
+        update: { name: 'x' },
+      },
+    })
+    expect(await rawDb.npc.findUnique({ where: { id: 'new' } })).toEqual(
+      expect.objectContaining({ name: 'New' }),
+    )
+
+    await write({ connect: { id: 'ilsa-npc' } })
+    await write({ update: { name: 'Changed' } })
+    expect(await rawDb.npc.findUnique({ where: { id: 'ilsa-npc' } })).toEqual(
+      expect.objectContaining({ name: 'Changed' }),
+    )
+    await db.journalEntry.update({
+      where: { id: 'ilsa-entry' },
+      data: { quest: { update: { title: 'Changed' } } },
+    })
+
+    await write({ delete: true })
+    expect(await rawDb.npc.findUnique({ where: { id: 'ilsa-npc' } })).toBeNull()
+  })
+
   it('can’t disconnect another user’s rows from a shared row', async () => {
     await expect(
       db.tag.update({ where: { id: 'tag' }, data: { quests: { set: [] } } }),

@@ -77,15 +77,17 @@ export const handler = async () => {
         title: 'Adding the ownership extension to api/src/lib/db...',
         task: async (_ctx, task) => {
           const original = fs.readFileSync(dbPath, 'utf-8')
-          const { error } = await runTransform({
+          const { error, ok, nochange } = await runTransform({
             transformPath: path.join(import.meta.dirname, 'dbCodemod.js'),
             targetPaths: [dbPath],
             options: { owners },
           })
 
-          if (error) {
+          // A file that can't be parsed gives no message, and is counted as
+          // neither changed nor unchanged
+          if (error || ok + nochange === 0) {
             throw new Error(
-              CODEMOD_ERRORS[error] ??
+              CODEMOD_ERRORS[error ?? ''] ??
                 'Could not update api/src/lib/db. See ' +
                   `${DOCS_URL} for how to add the extension by hand.`,
             )

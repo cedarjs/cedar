@@ -1236,21 +1236,30 @@ function processUpsertEntry(
 
 /**
  * Gives the operations on a single related row a `where`, which Prisma
- * otherwise leaves out, so the scope's filter can be added to it. It's needed
- * when the row is reached from an unscoped model. A row that's reached from a
- * scoped one is in the same scope.
+ * otherwise leaves out, so the scope's filter can be added to it. A row that's
+ * reached from a scoped one needs it too: an unscoped client can connect rows
+ * of different scopes, and so can rows from before the extension was added.
+ *
+ * From a scoped row (`fromScoped`), two operations are left as they are:
+ *
+ * - `disconnect`, because only the scoped row changes.
+ * - `upsert`, because with a filter Prisma throws when there is no related row
+ *   yet and the foreign key is on the scoped row.
  */
-function scopeToOneOperations(operations: UnknownRecord): void {
+function scopeToOneOperations(
+  operations: UnknownRecord,
+  { fromScoped }: { fromScoped: boolean },
+): void {
   const { update, upsert } = operations
 
   if (isPlainObject(update) && !(isUpdateEnvelope(update) && update.where)) {
     const data = isUpdateEnvelope(update) ? update.data : update
     operations.update = { where: {}, data }
   }
-  if (isPlainObject(upsert)) {
+  if (isPlainObject(upsert) && !fromScoped) {
     operations.upsert = { ...upsert, where: upsert.where ?? {} }
   }
-  if (operations.disconnect === true) {
+  if (operations.disconnect === true && !fromScoped) {
     operations.disconnect = {}
   }
   if (operations.delete === true) {
@@ -1395,12 +1404,8 @@ function processRelationOperations(
   checkReplacedRows(ctx, model, field, next, options)
   scopeManyOperations(ctx, field, next)
 
-  if (
-    ctx.scopes.has(targetModel) &&
-    !ctx.scopes.has(model) &&
-    !isListRelationField(ctx, model, field)
-  ) {
-    scopeToOneOperations(next)
+  if (ctx.scopes.has(targetModel) && !isListRelationField(ctx, model, field)) {
+    scopeToOneOperations(next, { fromScoped: ctx.scopes.has(model) })
   }
 
   if ('create' in next) {
