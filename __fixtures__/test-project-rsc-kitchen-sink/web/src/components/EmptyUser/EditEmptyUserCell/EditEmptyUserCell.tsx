@@ -87,7 +87,7 @@ export const Success = ({ emptyUser }: CellSuccessProps<EditEmptyUserById>) => {
       </header>
       <div className="rw-segment-main">
         <EmptyUserForm
-          key={emptyUser.id}
+          key={emptyUser?.id}
           emptyUser={emptyUser}
           onSave={onSave}
           error={error}
