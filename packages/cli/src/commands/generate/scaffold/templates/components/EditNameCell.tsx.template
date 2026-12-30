@@ -1,5 +1,6 @@
 ${useClientDirective}import type {
   Edit${singularPascalName}By${pascalIdName},
+  Edit${singularPascalName}By${pascalIdName}Variables,
   Update${singularPascalName}Input,
   Update${singularPascalName}Mutation,
   Update${singularPascalName}MutationVariables
@@ -10,6 +11,7 @@ import type {
   CellSuccessProps,
   CellFailureProps,
   TypedDocumentNode,
+  CellBeforeQueryResult,
 } from '@cedarjs/web'
 import { useMutation } from '@cedarjs/web'
 import { toast } from '@cedarjs/web/toast'
@@ -23,6 +25,15 @@ export const QUERY: TypedDocumentNode<Edit${singularPascalName}By${pascalIdName}
     }
   }
 `
+
+// The form's fields only read their default values once, so the Cell waits for
+// fresh data here. With cached data the form could show, and save, old values
+export const beforeQuery = (
+  variables: Edit${singularPascalName}By${pascalIdName}Variables
+): CellBeforeQueryResult<Edit${singularPascalName}By${pascalIdName}Variables> => ({
+  variables,
+  fetchPolicy: 'network-only',
+})
 
 const UPDATE_${singularConstantName}_MUTATION: TypedDocumentNode<
   Update${singularPascalName}Mutation,
@@ -67,7 +78,7 @@ export const Success = ({ ${singularCamelName} }: CellSuccessProps<Edit${singula
         <h2 className="rw-heading rw-heading-secondary">Edit ${singularPascalName} {${singularCamelName}.${idName}}</h2>
       </header>
       <div className="rw-segment-main">
-        <${singularPascalName}Form ${singularCamelName}={${singularCamelName}} onSave={onSave} error={error} loading={loading} />
+        <${singularPascalName}Form key={${singularCamelName}.${idName}} ${singularCamelName}={${singularCamelName}} onSave={onSave} error={error} loading={loading} />
       </div>
     </div>
   )

@@ -1,5 +1,7 @@
 export * from '@testing-library/react'
 
+export { userEvent } from '@testing-library/user-event'
+
 // https://testing-library.com/docs/react-testing-library/setup#custom-render
 export {
   customRender as render,

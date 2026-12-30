@@ -62,6 +62,11 @@ services:
   healthCheckPath: /graphql/health
 
   envVars:
+  # The address of the web service. dbAuth needs it for passkeys, and for links
+  # in emails:
+  #
+  # - key: SITE_URL
+  #   value: https://${PROJECT_NAME}-web.onrender.com
 ${database}
 `
 }

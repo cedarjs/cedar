@@ -104,7 +104,7 @@ Write for readers who see only the **current** state of the code and have no his
 - Test files in `tasks/netlify-tests/`:
   - `vitest.config.mts` — vitest runner config (setupFiles, include patterns)
   - `vitest.setup.mts` — validates `NETLIFY_DEPLOY_URL` env var, sets `process.env.DEPLOY_URL`
-  - `netlify.test.mts` — tests API `handleRequest`, legacy handlers, web SPA shell, pages that aren't prerendered, and 404s against deployed Netlify URL
+  - `netlify.test.mts` — tests API `handleRequest`, legacy handlers, the address from `getSiteUrl()`, web SPA shell, pages that aren't prerendered, and 404s against deployed Netlify URL
   - `skew-protection.test.mts` — tests skew protection across two deploys: the cookie is only set on HTML, old assets and API routes are served by the old deploy for its token (cookie, header, query), page loads always get the latest deploy
 - CI workflow in `.github/workflows/e2e-netlify.yml`:
   - Uses `__fixtures__/test-project/` as the test project (ESM, needed by Netlify vite plugin)
@@ -121,5 +121,6 @@ Write for readers who see only the **current** state of the code and have no his
 - Fixture functions in `__fixtures__/test-project/api/src/functions/`:
   - `hello.ts` — `handleRequest` export, returns `{ data, url }`
   - `legacyHello.ts` — legacy handler export, returns `{ data }`
-  - Both created by step 11 of `tasks/test-project/rebuild-test-project-fixture.mts`
+  - `siteUrl.ts` — returns `{ siteUrl }` from `getSiteUrl()`, which the Netlify and Vercel tests compare with the site's address
+  - All created by step 11 of `tasks/test-project/rebuild-test-project-fixture.mts`
 - Secrets `NETLIFY_SITE_ID` and `NETLIFY_AUTH_TOKEN` are set as GitHub secrets

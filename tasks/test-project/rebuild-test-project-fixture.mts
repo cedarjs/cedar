@@ -872,6 +872,19 @@ async function rebuildTestProject() {
           '',
         ].join('\n'),
       )
+
+      fs.writeFileSync(
+        path.join(functionsDir, 'siteUrl.ts'),
+        [
+          "import { getSiteUrl } from '@cedarjs/api'",
+          '',
+          "/** The Netlify and Vercel e2e tests compare this with the site's real address */",
+          'export async function handleRequest() {',
+          '  return Response.json({ siteUrl: getSiteUrl() })',
+          '}',
+          '',
+        ].join('\n'),
+      )
     },
   })
 

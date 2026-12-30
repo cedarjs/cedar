@@ -16,6 +16,6 @@ description: How to deploy a Cedar app to AWS via Flightcontrol
    2. Click the Cedar preset
    3. Click "Create project" (do not add services to the UI during this step, the flightcontrol.json you added will be used for service config)
 5. After project is created, add your env vars under Environment Settings.
-   1. If using dbAuth, add the session secret key env variable in the Flightcontrol dashboard.
+   1. If using dbAuth, add the session secret key env variable in the Flightcontrol dashboard, and set `SITE_URL` to [the address of your site](./introduction.md#the-address-of-your-site).
 
 If you have _any_ problems or questions, Flightcontrol is very responsive. [See their support options](https://www.flightcontrol.dev/docs/troubleshooting/contacting-support).

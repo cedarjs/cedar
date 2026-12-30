@@ -386,6 +386,12 @@ export const handler = async ({
     exitWithError(undefined, { message })
   }
 
+  // What `getSiteUrl()` in `@cedarjs/api` returns. Has the port that the web
+  // side is using, which the api side doesn't know
+  const siteUrlEnv = {
+    SITE_URL: process.env.SITE_URL || `http://localhost:${webAvailablePort}`,
+  }
+
   const jobs: (Partial<Command> & {
     name: string
     command: string
@@ -400,6 +406,7 @@ export const handler = async ({
       command: unifiedDevCommand,
 
       env: {
+        ...siteUrlEnv,
         NODE_ENV: 'development',
         NODE_OPTIONS: getDevNodeOptions(),
       },
@@ -422,6 +429,7 @@ export const handler = async ({
             `| ${formatRunBinCommand('cedar-log-formatter')}"`,
         ]),
         env: {
+          ...siteUrlEnv,
           NODE_ENV: 'development',
           NODE_OPTIONS: getDevNodeOptions(),
         },
@@ -441,6 +449,7 @@ export const handler = async ({
         name: 'web',
         command: webCommand,
         env: {
+          ...siteUrlEnv,
           NODE_ENV: 'development',
         },
         prefixColor: 'blue',
@@ -509,6 +518,7 @@ export const handler = async ({
         `--watch "${cedarPaths.api.dist}"`,
         `--exec "${formatRunBinCommand('cedar-jobs', ['work'])}"`,
       ]),
+      env: siteUrlEnv,
       prefixColor: 'magenta',
     })
   }

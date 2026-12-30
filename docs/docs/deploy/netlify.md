@@ -29,6 +29,15 @@ For the complete deployment process on Netlify, see the [Tutorial Deployment sec
 Netlify deploys set up through [universal deploy](universal-deploy.md) get [skew protection](universal-deploy.md#skew-protection), which keeps tabs that are open during a deploy working.
 :::
 
+## Deploy Previews
+
+[`getSiteUrl()`](./introduction.md#the-address-of-your-site) returns the main address of your site in Deploy Previews too, because Netlify doesn't give functions the address of the preview. For an app with dbAuth this means that:
+
+- passkeys don't work in Deploy Previews
+- links to reset a password and to log in go to your main site
+
+Test them in development instead, or on a branch that always has the same address. Set the `SITE_URL` environment variable to that address for the branch in Netlify's settings, and then deploy the branch again.
+
 :::note
 Netlify ships only the files it can trace from your API's imports. If your app runs child scripts with [`@cedarjs/locked-child`](https://github.com/cedarjs/locked-child), which nothing imports, `netlify.toml` needs `included_files = ["api/dist/ud/locked-children/**"]` under `[functions]`.
 :::

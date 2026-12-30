@@ -1544,6 +1544,48 @@ prevented this form from being saved", with the message in the list below it.
 
 Check that the messages you pass to `UserInputError` are written for your users.
 
+## `BigInt` is `number | string` on the web side
+
+The GraphQL server sends `BigInt` values that are too large for a JavaScript number
+as strings. The generated types for the web side say so: `BigInt` is typed as
+`number | string`, both for the data you get and for the variables you send.
+
+Nothing changes at runtime.
+
+### Upgrading
+
+This only affects apps with `BigInt` in their GraphQL schema. Showing a `BigInt` value
+works as it is, and so does sending a number. Where TypeScript reports an error,
+convert the value first:
+
+```ts
+// Exact for all values
+const total = BigInt(file.size) + BigInt(otherFile.size)
+
+// Fine when you know that the value is a safe integer
+const kilobytes = Number(file.size) / 1024
+```
+
+## `<FieldGroup>` for radio buttons and checkboxes
+
+`@cedarjs/forms` has a `<FieldGroup>` for fields that share a `name`. It renders a
+`<fieldset>` with a `<legend>`, and connects the `<FieldError>` inside it to the
+group, so that screen readers can read the error:
+
+```tsx
+<FieldGroup name="size" legend="Size">
+  <label>
+    <RadioField id="size-small" name="size" value="SMALL" /> Small
+  </label>
+  <label>
+    <RadioField id="size-large" name="size" value="LARGE" /> Large
+  </label>
+  <FieldError name="size" />
+</FieldGroup>
+```
+
+See the [forms docs](https://cedarjs.com/docs/forms#fieldgroup).
+
 ## Form fields with an error have `aria-invalid`
 
 The fields in `@cedarjs/forms`, except radio buttons, have `aria-invalid="true"`
@@ -1556,7 +1598,8 @@ classes in `errorClassName`:
 ```
 
 Radio buttons are left out because ARIA only supports `aria-invalid` on a whole radio
-group, not on the buttons in it. Use `errorClassName` for them.
+group, not on the buttons in it. Put them in a `<FieldGroup>`, and use its
+`errorClassName` to style errors.
 
 `errorClassName` and `errorStyle` keep working for all fields. Pass your own
 `aria-invalid` to a field to override the value.

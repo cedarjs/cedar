@@ -102,6 +102,7 @@ The redirect URI is significant — it must exactly match what's registered with
 Setup writes (or updates) `api/src/functions/auth.ts` so that any request under `/auth/oauth` is routed to an `OAuthHandler` instead of the regular `DbAuthHandler`:
 
 ```ts title="api/src/functions/auth.ts"
+import { getSiteUrl } from '@cedarjs/api'
 import {
   OAuthHandler,
   googleProvider,
@@ -119,6 +120,11 @@ export const handler = async (event, context) => {
   }
 
   if (event.path?.includes(OAUTH_BASE_PATH)) {
+    const apiUrl =
+      process.env.NODE_ENV === 'development'
+        ? 'http://localhost:8911'
+        : `${getSiteUrl()}/.api/functions`
+
     const oauthHandler = new OAuthHandler(event, context, {
       db,
       authModelAccessor: 'user',
@@ -179,7 +185,7 @@ export const handler = async (event, context) => {
 
 The only part you're expected to edit by hand is that `signup.handler` — decide what to do when the provider doesn't return an email (some GitHub accounts keep theirs private), and add any other user fields you want to populate on first sign-in. If you want to keep some users out, do that in `login.handler` (see [Keeping users out](#keeping-users-out)). Everything else — routing, redirect URIs, provider config — is generated. To change the providers later, either edit them in this file, or re-run setup with a different `--oauth` list and let it overwrite the file. Overwriting replaces your own changes too, so copy them back afterwards.
 
-Update `apiUrl` at the top of the file (or however you already derive your deployed api URL) once you know your production host — it's used to build every provider's redirect URI.
+`apiUrl` is used to build every provider's redirect URI. In production it's [the address of your site](../deploy/introduction.md#the-address-of-your-site) followed by `/.api/functions`. The path has to be the same as `apiUrl` in `cedar.toml`, so change it if yours is different. `yarn cedar setup deploy netlify` and `yarn cedar setup deploy vercel` change it to `/.netlify/functions` and `/api`, unless you use `--ud`. If your api side has an address of its own, use that instead.
 
 ### 5. Generate login/signup pages (optional)
 

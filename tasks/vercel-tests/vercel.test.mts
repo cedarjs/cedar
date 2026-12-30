@@ -37,6 +37,12 @@ describe('Vercel deployment', () => {
     expect(res.body).toEqual({ data: 'hello from legacy handler' })
   })
 
+  it('tells the api side the address of the site', async () => {
+    const res = await fetchJson(url('/.api/functions/siteUrl'))
+    expect(res.status).toEqual(200)
+    expect(res.body).toEqual({ siteUrl: new URL(deployUrl()).origin })
+  })
+
   it('serves GraphQL endpoint', async () => {
     const gql = JSON.stringify({ query: '{ posts { id } }' })
     const res = await fetchJson(url('/.api/functions/graphql'), {

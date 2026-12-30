@@ -29,6 +29,7 @@ model Organization {
   updatedAt   DateTime     @updatedAt
   memberships Membership[]
   projects    Project[]
+  reminders   Reminder[]
 }
 
 model Membership {
@@ -47,8 +48,10 @@ model Membership {
   invitees        Membership[] @relation("Inviter")
   assignedTasks   Task[]
   ownedDocuments  Document[]
+  reminders       Reminder[]
 
   @@unique([userId, organizationId])
+  @@unique([id, organizationId])
   @@index([organizationId])
 }
 
@@ -114,6 +117,70 @@ model Tag {
   id       String    @id @default(uuid(7))
   name     String
   projects Project[]
+}
+
+// A compound primary key that includes the organization, and a relation to it
+// where the organization has a foreign key field of its own, next to the
+// `organizationId` that `Shortcut` is scoped by.
+model Folder {
+  id             String
+  organizationId String
+  shortcuts      Shortcut[]
+
+  @@id([id, organizationId])
+}
+
+model Shortcut {
+  id             String @id @default(uuid(7))
+  organizationId String
+  folderId       String
+  folderOrgId    String
+  folder         Folder @relation(fields: [folderId, folderOrgId], references: [id, organizationId])
+
+  @@index([organizationId])
+}
+
+// `assignee` points at a model that isn't tenant-owned, with a foreign key that
+// includes the organization. It comes before `organization` on purpose: both
+// relations can change `organizationId`, in whichever order they're declared.
+model Reminder {
+  id             String       @id @default(uuid(7))
+  organizationId String
+  assigneeId     String?
+  assignee       Membership?  @relation(fields: [assigneeId, organizationId], references: [id, organizationId])
+  organization   Organization @relation(fields: [organizationId], references: [id])
+
+  @@index([organizationId])
+}
+
+// `Bytes` as a primary key and as a foreign key.
+model Image {
+  hash           Bytes       @id
+  organizationId String
+  uses           ImageUse[]
+
+  @@index([organizationId])
+}
+
+model ImageUse {
+  id             String @id @default(uuid(7))
+  organizationId String
+  imageHash      Bytes
+  image          Image  @relation(fields: [imageHash], references: [hash])
+
+  @@index([organizationId])
+}
+
+// A tree: rows that point at other rows of the same model.
+model Category {
+  id             String     @id @default(uuid(7))
+  organizationId String
+  name           String
+  parentId       String?
+  parent         Category?  @relation("CategoryTree", fields: [parentId], references: [id])
+  children       Category[] @relation("CategoryTree")
+
+  @@index([organizationId])
 }
 
 model RW_DataMigration {

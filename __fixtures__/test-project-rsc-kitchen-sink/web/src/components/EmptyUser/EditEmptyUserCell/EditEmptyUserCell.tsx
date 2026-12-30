@@ -2,6 +2,7 @@
 
 import type {
   EditEmptyUserById,
+  EditEmptyUserByIdVariables,
   UpdateEmptyUserInput,
   UpdateEmptyUserMutationVariables,
 } from 'types/graphql'
@@ -11,6 +12,7 @@ import type {
   CellSuccessProps,
   CellFailureProps,
   TypedDocumentNode,
+  CellBeforeQueryResult,
 } from '@cedarjs/web'
 import { useMutation } from '@cedarjs/web'
 import { toast } from '@cedarjs/web/toast'
@@ -26,6 +28,15 @@ export const QUERY: TypedDocumentNode<EditEmptyUserById> = gql`
     }
   }
 `
+
+// The form's fields only read their default values once, so the Cell waits for
+// fresh data here. With cached data the form could show, and save, old values
+export const beforeQuery = (
+  variables: EditEmptyUserByIdVariables
+): CellBeforeQueryResult<EditEmptyUserByIdVariables> => ({
+  variables,
+  fetchPolicy: 'network-only',
+})
 
 const UPDATE_EMPTY_USER_MUTATION: TypedDocumentNode<
   EditEmptyUserById,
@@ -76,6 +87,7 @@ export const Success = ({ emptyUser }: CellSuccessProps<EditEmptyUserById>) => {
       </header>
       <div className="rw-segment-main">
         <EmptyUserForm
+          key={emptyUser?.id}
           emptyUser={emptyUser}
           onSave={onSave}
           error={error}
