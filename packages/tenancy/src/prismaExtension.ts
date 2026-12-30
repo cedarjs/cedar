@@ -186,7 +186,7 @@ export function createTenancyExtension<TClient>(
       wording: WORDING,
       schema,
       scopes: new Map([...tenantModels].map((model) => [model, tenantField])),
-      allowToOneFromUnscoped: true,
+      allowUncheckedRelations: true,
     })
 
     // `$forOrg` and `$withoutTenant` are typed by overload signatures rather

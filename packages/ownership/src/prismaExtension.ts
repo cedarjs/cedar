@@ -121,10 +121,12 @@ function resolveScopes(
   }
 
   const accessors = [...nameByAccessor.keys()]
-  const configured = [...Object.keys(models), ...unscoped]
+  // A model that's set to `undefined` doesn't count as configured
+  const owned = Object.keys(models).filter((name) => models[name] !== undefined)
+  const configured = [...owned, ...unscoped]
   const unknown = configured.filter((name) => !nameByAccessor.has(name))
   const missing = accessors.filter((name) => !configured.includes(name))
-  const duplicate = unscoped.filter((name) => name in models)
+  const duplicate = unscoped.filter((name) => owned.includes(name))
 
   if (unknown.length > 0) {
     throw new OwnershipError(
@@ -240,7 +242,7 @@ export function createOwnershipExtension<TClient>(
       wording: WORDING,
       schema,
       scopes: resolveScopes(config.models, config.unscoped.map(String), schema),
-      allowToOneFromUnscoped: false,
+      allowUncheckedRelations: false,
     })
 
     // Both methods are typed by overload signatures. TypeScript infers `T` from

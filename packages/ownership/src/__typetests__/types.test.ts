@@ -19,7 +19,7 @@ const db = prismaClient.$extends(
       journalEntry: { through: 'quest' },
       attachment: { through: 'journalEntry' },
     },
-    unscoped: ['user', 'tag'],
+    unscoped: ['user', 'tag', 'home'],
   }),
 )
 

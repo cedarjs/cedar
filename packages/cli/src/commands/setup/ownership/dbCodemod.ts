@@ -13,7 +13,8 @@ import type { Owners } from './findOwners.js'
  *     }),
  *   )
  *
- * It's added after any other `$extends`. `options.owners` has the models.
+ * It's added after any other `$extends`. `options.owners` has the models. A
+ * JavaScript file doesn't get the type argument.
  *
  * Throws `CEDAR_CODEMOD_ERR_TENANCY` when `db` already has the tenancy
  * extension, `CEDAR_CODEMOD_ERR_OLD_FORMAT` when it's an inline
@@ -76,13 +77,18 @@ export default function transform(
 
   const { models, unscoped }: Owners = options.owners
 
+  // JavaScript has no type arguments. It would parse this one as comparisons
+  const typeArgument = /\.[cm]?tsx?$/.test(fileInfo.path)
+    ? '<typeof prismaClient>'
+    : ''
+
   // Added as text, for the type argument, and so that Prettier can keep the
   // options on as few lines as possible. The call is only in the file once.
   return root
     .toSource()
     .replace(
       'createOwnershipExtension()',
-      'createOwnershipExtension<typeof prismaClient>({\n' +
+      `createOwnershipExtension${typeArgument}({\n` +
         `models: ${JSON.stringify(models)},\n` +
         `unscoped: ${JSON.stringify(unscoped)} })`,
     )

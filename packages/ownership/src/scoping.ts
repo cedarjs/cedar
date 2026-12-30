@@ -121,11 +121,14 @@ function getInlineSchemaText(client: unknown): string | undefined {
 
 /**
  * Removes `//` and block comments from a schema, so that a model that's
- * commented out isn't read as one. A string can contain `//`, as in a URL.
+ * commented out isn't read as one. A string can contain `//`, as in a URL. The
+ * end of a string or block comment is optional in the pattern, so that one
+ * that's never closed is matched in one go, instead of being retried from each
+ * of its characters.
  */
 function stripComments(schemaText: string): string {
   return schemaText.replace(
-    /"(?:\\.|[^"\\\n])*"|\/\/[^\n]*|\/\*[\s\S]*?\*\//g,
+    /"(?:\\.|[^"\\\n])*"?|\/\/[^\n]*|\/\*(?:[^*]|\*(?!\/))*(?:\*\/)?/g,
     (match) => (match.startsWith('"') ? match : ' '),
   )
 }
@@ -461,7 +464,7 @@ export type ModelScope = string | { through: string }
 interface RewriteContext {
   wording: ScopeWording
   scopes: Map<string, ModelScope>
-  allowToOneFromUnscoped: boolean
+  allowUncheckedRelations: boolean
   runtimeDataModel: RuntimeDataModel
   listFieldsByModel: Map<string, ParsedModelFields> | undefined
   foreignKeysByModel: Map<string, ForeignKey[]>
@@ -1274,6 +1277,71 @@ function scopeManyOperations(
   }
 }
 
+/**
+ * Refuses the nested writes that can disconnect another scope's row from a row
+ * of a model that isn't scoped, which any scope's rows can be connected to:
+ *
+ * - `set` on a list, which disconnects every row that isn't in the new list.
+ * - Connecting a one-to-one relation, which disconnects the row that's
+ *   connected already. When its foreign key is required, Prisma throws instead.
+ */
+function checkReplacedRows(
+  ctx: RewriteContext,
+  model: string,
+  field: RuntimeField,
+  { connect, connectOrCreate, create, set }: UnknownRecord,
+): void {
+  const { noun, unscopedMethod } = ctx.wording
+  const fromScoped = ctx.scopes.has(model)
+
+  if (
+    ctx.allowUncheckedRelations ||
+    fromScoped === ctx.scopes.has(field.type)
+  ) {
+    return
+  }
+
+  if (set && !fromScoped) {
+    throw ctx.wording.createError(
+      `Cannot use \`set\` on "${model}.${field.name}", because it also ` +
+        `disconnects other ${noun}s' rows. Use \`connect\` and ` +
+        `\`disconnect\` instead, or \`db.${unscopedMethod}()\`.`,
+    )
+  }
+
+  const scopedModel = fromScoped ? model : field.type
+  const otherModel = fromScoped ? field.type : model
+  const findSide = (name: string) =>
+    ctx.runtimeDataModel.models[name]?.fields.find(
+      ({ relationName }) => relationName === field.relationName,
+    )
+  const otherSide = findSide(otherModel)
+  const foreignKey = ctx.foreignKeysByModel
+    .get(scopedModel)
+    ?.find(({ relation }) => relation === findSide(scopedModel)?.name)
+
+  if (
+    !otherSide ||
+    isListRelationField(ctx, otherModel, otherSide) ||
+    !foreignKey ||
+    foreignKey.isRequired ||
+    findScopeForeignKeys(ctx, scopedModel).includes(foreignKey)
+  ) {
+    return
+  }
+
+  // A row of the model that isn't scoped can be created from the scoped side,
+  // because nothing is connected to a new row
+  if (connect || connectOrCreate || (create && !fromScoped)) {
+    throw ctx.wording.createError(
+      `Cannot connect "${model}.${field.name}", because that disconnects the ` +
+        `"${scopedModel}" that is connected already, which could be another ` +
+        `${noun}'s. Set "${scopedModel}.${foreignKey.fields.join('", "')}" ` +
+        `instead, or use \`db.${unscopedMethod}()\`.`,
+    )
+  }
+}
+
 function isScopedThroughAnotherRow(ctx: RewriteContext, model: string) {
   return ctx.scopes.has(model) && getScopeField(ctx, model) === undefined
 }
@@ -1314,6 +1382,7 @@ function processRelationOperations(
   const next: UnknownRecord = { ...opsValue }
 
   validateScopeBackRelation(ctx, field, next)
+  checkReplacedRows(ctx, model, field, next)
   scopeManyOperations(ctx, field, next)
 
   if (
@@ -1402,7 +1471,7 @@ function walkRelationIncludeValue(
   if (
     value &&
     !isList &&
-    !ctx.allowToOneFromUnscoped &&
+    !ctx.allowUncheckedRelations &&
     ctx.scopes.has(targetModel) &&
     !ctx.scopes.has(model)
   ) {
@@ -1707,11 +1776,12 @@ export interface ScopingOptions {
   /** The scoped models, by their name in the schema (`Project`). */
   scopes: Map<string, ModelScope>
   /**
-   * Whether queries can read a single related row of a scoped model through a
-   * model that isn't scoped, like `user.include.profile`. Prisma can't filter
-   * those rows, so they can belong to another scope.
+   * Whether queries can use relations between a scoped model and one that
+   * isn't scoped in ways that Prisma can't filter: reading a single related
+   * row, like `user.include.profile`, and the writes that
+   * `checkReplacedRows` describes. Those can reach another scope's rows.
    */
-  allowToOneFromUnscoped: boolean
+  allowUncheckedRelations: boolean
 }
 
 /**
@@ -1720,12 +1790,12 @@ export interface ScopingOptions {
  * and types are its own.
  */
 export function createScoping(client: unknown, options: ScopingOptions) {
-  const { schema, wording, scopes, allowToOneFromUnscoped } = options
+  const { schema, wording, scopes, allowUncheckedRelations } = options
   const { runtimeDataModel, listFieldsByModel, foreignKeysByModel } = schema
   const config = {
     wording,
     scopes,
-    allowToOneFromUnscoped,
+    allowUncheckedRelations,
     runtimeDataModel,
     listFieldsByModel,
     foreignKeysByModel,

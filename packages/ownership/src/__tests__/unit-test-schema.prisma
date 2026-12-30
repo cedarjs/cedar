@@ -43,6 +43,8 @@ model Npc {
   questsGiven Quest[]        @relation("QuestGiver")
   involvedIn  Quest[]        @relation("InvolvedNpcs")
   mentions    JournalEntry[]
+  home        Home?          @relation(fields: [homeId], references: [id])
+  homeId      String?        @unique
 }
 
 // Belongs to a user through its quest
@@ -69,6 +71,13 @@ model Tag {
   id     String  @id @default(uuid(7))
   name   String
   quests Quest[]
+}
+
+// Shared by all users, and home to one NPC at a time
+model Home {
+  id       String @id @default(uuid(7))
+  name     String
+  resident Npc?
 }
 
 model RW_DataMigration {

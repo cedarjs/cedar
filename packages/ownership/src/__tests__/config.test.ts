@@ -13,7 +13,7 @@ const valid = {
     journalEntry: { through: 'quest' },
     attachment: { through: 'journalEntry' },
   },
-  unscoped: ['user', 'tag'],
+  unscoped: ['user', 'tag', 'home'],
 } satisfies OwnershipConfig<typeof rawDb>
 
 function extend(config: { models?: object; unscoped?: string[] }) {
@@ -25,13 +25,16 @@ function extend(config: { models?: object; unscoped?: string[] }) {
 describe('createOwnershipExtension config', () => {
   it('has to mention every model of the app', () => {
     expect(extend({})).not.toThrow()
-    expect(extend({ unscoped: ['user'] })).toThrow(
+    expect(extend({ unscoped: ['user', 'home'] })).toThrow(
       'Who owns the rows of "tag"?',
     )
-    expect(extend({ unscoped: ['user', 'tag', 'qest'] })).toThrow(
+    expect(extend({ models: { ...valid.models, quest: undefined } })).toThrow(
+      'Who owns the rows of "quest"?',
+    )
+    expect(extend({ unscoped: ['user', 'tag', 'home', 'qest'] })).toThrow(
       'There is no model called "qest"',
     )
-    expect(extend({ unscoped: ['user', 'tag', 'quest'] })).toThrow(
+    expect(extend({ unscoped: ['user', 'tag', 'home', 'quest'] })).toThrow(
       '"quest" can\'t be in both',
     )
   })

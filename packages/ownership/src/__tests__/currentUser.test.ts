@@ -13,7 +13,7 @@ import { rawDb, resetTestDb } from './helpers/testDb.js'
 const db = rawDb.$extends(
   createOwnershipExtension<typeof rawDb>({
     models: { quest: 'userId', npc: 'userId' },
-    unscoped: ['user', 'profile', 'journalEntry', 'attachment', 'tag'],
+    unscoped: ['user', 'profile', 'journalEntry', 'attachment', 'tag', 'home'],
   }),
 )
 

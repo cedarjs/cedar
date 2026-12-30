@@ -62,16 +62,17 @@ extension last if `db` has several.
 
 ## What it does
 
-| Query                                    | What happens                                                                                                                                              |
-| ---------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Reads, updates and deletes               | Only find the current user's rows. Somebody else's row is treated like one that doesn't exist.                                                            |
-| Creates                                  | The new row has to belong to the current user. Prisma's types ask for the `userId`, so pass it.                                                           |
-| Anything that points at another row      | That row has to belong to the current user too, whether you set `questGiverId` or use `connect`. A foreign key costs one extra query, to look the row up. |
-| Lists that you `include`                 | Only have the current user's rows.                                                                                                                        |
-| A single row through an `unscoped` model | `db.user.findMany({ include: { profile: true } })` throws, because Prisma can't filter that row. Query it on its own instead: `db.profile.findFirst()`.   |
-| Creating rows through the user           | `db.user.update({ data: { quests: { create } } })` throws. Create the quest on its own instead.                                                           |
-| Raw SQL                                  | Throws. Use `db.$forAllUsers()`, and write the filter yourself.                                                                                           |
-| No signed-in user                        | Throws an `OwnershipError`, except for `unscoped` models.                                                                                                 |
+| Query                                       | What happens                                                                                                                                              |
+| ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Reads, updates and deletes                  | Only find the current user's rows. Somebody else's row is treated like one that doesn't exist.                                                            |
+| Creates                                     | The new row has to belong to the current user. Prisma's types ask for the `userId`, so pass it.                                                           |
+| Anything that points at another row         | That row has to belong to the current user too, whether you set `questGiverId` or use `connect`. A foreign key costs one extra query, to look the row up. |
+| Lists that you `include`                    | Only have the current user's rows.                                                                                                                        |
+| A single row through an `unscoped` model    | `db.user.findMany({ include: { profile: true } })` throws, because Prisma can't filter that row. Query it on its own instead: `db.profile.findFirst()`.   |
+| Creating rows through the user              | `db.user.update({ data: { quests: { create } } })` throws. Create the quest on its own instead.                                                           |
+| Replacing what a shared row is connected to | `db.tag.update({ data: { quests: { set } } })` throws, because it would disconnect other users' quests from the tag. Use `connect` and `disconnect`.      |
+| Raw SQL                                     | Throws. Use `db.$forAllUsers()`, and write the filter yourself.                                                                                           |
+| No signed-in user                           | Throws an `OwnershipError`, except for `unscoped` models.                                                                                                 |
 
 Use `requireCurrentUserId()` for the `userId` of a new row:
 
@@ -150,6 +151,10 @@ rows belong to somebody else.
 - For a model with `through`, `updateMany` and `deleteMany` inside another write
   only work from the row it belongs through, such as `journalEntries` in a
   `quest.update()`. From any other row they throw.
+- When a row of an `unscoped` model can only have one row connected to it, like a
+  seat with one booking, `seat: { connect }` throws if the booking's `seatId` is
+  optional. Prisma would take the seat from the booking that has it. Set
+  `seatId` instead, which fails when the seat is taken.
 - The rows of one `createMany` don't see each other. To create
   [rows that point at each other](tenancy.md#rows-that-point-at-each-other),
   create the ones that are pointed at first.

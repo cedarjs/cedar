@@ -164,6 +164,81 @@ describe('updates and deletes', () => {
     ])
   })
 
+  it('can’t disconnect another user’s rows from a shared row', async () => {
+    await expect(
+      db.tag.update({ where: { id: 'tag' }, data: { quests: { set: [] } } }),
+    ).rejects.toThrow('Cannot use `set` on "Tag.quests"')
+
+    await db.tag.update({
+      where: { id: 'tag' },
+      data: { quests: { disconnect: { id: 'ilsa-quest' } } },
+    })
+    // From the quest it only replaces the quest's own tags
+    await db.quest.update({
+      where: { id: 'ilsa-quest' },
+      data: { tags: { set: [{ id: 'tag' }] } },
+    })
+    await db.quest.update({
+      where: { id: 'ilsa-quest' },
+      data: { tags: { set: [] } },
+    })
+
+    expect(
+      await rawDb.quest.findMany({ where: { tags: { some: {} } } }),
+    ).toEqual([expect.objectContaining({ id: 'eve-quest' })])
+  })
+
+  it('can’t take a one-to-one relation from another user’s row', async () => {
+    await rawDb.npc.update({
+      where: { id: 'eve-npc' },
+      data: { homeId: 'home' },
+    })
+
+    const home = { connect: { id: 'home' } }
+    const npc = { id: 'new', name: 'New', userId: 'ilsa' }
+    const residents = [
+      { connect: { id: 'ilsa-npc' } },
+      { create: npc },
+      { connectOrCreate: { where: { id: 'ilsa-npc' }, create: npc } },
+    ]
+    const cannotConnect = /Cannot connect "(Npc.home|Home.resident)"/
+
+    await expect(
+      db.npc.update({ where: { id: 'ilsa-npc' }, data: { home } }),
+    ).rejects.toThrow(cannotConnect)
+    await expect(
+      db.npc.create({
+        data: { name: 'New', user: { connect: { id: 'ilsa' } }, home },
+      }),
+    ).rejects.toThrow(cannotConnect)
+    for (const resident of residents) {
+      await expect(
+        db.home.update({ where: { id: 'home' }, data: { resident } }),
+      ).rejects.toThrow(cannotConnect)
+    }
+    await expect(
+      db.home.update({
+        where: { id: 'home' },
+        data: { resident: { upsert: { create: npc, update: { name: 'x' } } } },
+      }),
+    ).rejects.toThrow()
+    await expect(
+      db.npc.update({ where: { id: 'ilsa-npc' }, data: { homeId: 'home' } }),
+    ).rejects.toThrow('Unique constraint failed')
+
+    expect(await rawDb.npc.findUnique({ where: { id: 'eve-npc' } })).toEqual(
+      expect.objectContaining({ homeId: 'home', name: "eve's NPC" }),
+    )
+
+    // A new home is empty
+    const moved = await db.npc.update({
+      where: { id: 'ilsa-npc' },
+      data: { home: { create: { name: 'Mill' } } },
+      include: { home: true },
+    })
+    expect(moved.home?.name).toBe('Mill')
+  })
+
   it('allow nested many operations from the row they belong through', async () => {
     await rawDb.journalEntry.update({
       where: { id: 'eve-entry' },

@@ -29,8 +29,8 @@ afterEach(() => {
   fs.rmSync(tempDir, { recursive: true, force: true })
 })
 
-async function run(source: string) {
-  const dbPath = path.join(tempDir, 'db.ts')
+async function run(source: string, fileName = 'db.ts') {
+  const dbPath = path.join(tempDir, fileName)
   fs.writeFileSync(dbPath, source)
   const { error } = await runTransform({
     transformPath: path.join(import.meta.dirname, '../dbCodemod.ts'),
@@ -65,6 +65,13 @@ describe('ownership dbCodemod', () => {
         `export const db = prismaClient.$extends(storagePrismaExtension).$extends(${extension})`,
       ),
     )
+  })
+
+  it('leaves the type argument out of a JavaScript file', async () => {
+    const { output } = await run(readFixture('defaultDb.input.ts'), 'db.js')
+
+    expect(output).toContain('$extends(createOwnershipExtension({')
+    expect(output).not.toContain('typeof prismaClient')
   })
 
   it('leaves a db that already has the extension as it is', async () => {
