@@ -1824,9 +1824,53 @@ export const standard = defineScenario({
 })
 ```
 
+#### Typing Scenarios With Several Models
+
+In TypeScript, a scenario with more than one model needs to know which types to expect. Without them, TypeScript expects every model to have the same fields as the first one. Pass a union of the `CreateArgs` types for all models in the scenario:
+
+```ts title="api/src/services/posts/posts.scenarios.ts"
+import type { Author, Post, Prisma } from 'api/db/generated/prisma/client.mts'
+
+import type { ScenarioData } from '@cedarjs/testing/api'
+
+// highlight-start
+export const standard = defineScenario<
+  Prisma.AuthorCreateArgs | Prisma.PostCreateArgs
+>({
+  // highlight-end
+  author: {
+    kris: {
+      data: { name: 'Kris' },
+    },
+  },
+  post: {
+    first: (scenario) => ({
+      data: { name: 'First Post', authorId: scenario.author.kris.id },
+    }),
+  },
+})
+
+// highlight-start
+export type StandardScenario = ScenarioData<Author, 'author'> &
+  ScenarioData<Post, 'post'>
+// highlight-end
+```
+
+Use `StandardScenario` in your tests to get the right types for the records:
+
+```ts title="api/src/services/posts/posts.test.ts"
+import type { StandardScenario } from './posts.scenarios.js'
+
+scenario('returns a single post', async (scenario: StandardScenario) => {
+  const result = await post({ id: scenario.post.first.id })
+
+  expect(result?.authorId).toEqual(scenario.author.kris.id)
+})
+```
+
 :::tip
 
-Looking for info on how TypeScript works with Scenarios? Check out the [Utility Types](typescript/utility-types.md#scenarios--testing) doc
+Looking for more info on how TypeScript works with Scenarios? Check out the [Utility Types](typescript/utility-types.md#scenarios--testing) doc
 
 :::
 

@@ -4,22 +4,28 @@ import type { A } from 'ts-toolbelt'
  * Use this function to define your scenario.
  *
  * @example
- * export const standard = defineScenario({
+ * export const standard = defineScenario<Prisma.UserCreateArgs>({
  *   user: {
  *     dom: {
- *       name: 'Dom Saadi',
- *       email: 'dom@cedarjs.com',
+ *       data: { name: 'Dom Saadi', email: 'dom@cedarjs.com' },
  *     },
  *   },
  * })
  *
  * @example
- * export const standard = defineScenario<Prisma.CreateUserArgs>({
+ * // With several models, pass a union of their types
+ * export const standard = defineScenario<
+ *   Prisma.UserCreateArgs | Prisma.PostCreateArgs
+ * >({
  *   user: {
  *     dom: {
- *       name: 'Dom Saadi',
- *       email: 'dom@cedarjs.com',
+ *       data: { name: 'Dom Saadi', email: 'dom@cedarjs.com' },
  *     },
+ *   },
+ *   post: {
+ *     first: (scenario) => ({
+ *       data: { title: 'First Post', authorId: scenario.user.dom.id },
+ *     }),
  *   },
  * })
  */
