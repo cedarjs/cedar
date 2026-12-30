@@ -208,6 +208,10 @@ too; its type is `UnscopedClient<typeof db, typeof prismaClient>` from
 | Public page reading one organization's data for an unauthenticated visitor   | `db.$forOrg(orgId)`                       | No user, so `setCurrentOrg` refuses to set a `currentOrg`                        |
 | One request that must touch two organizations                                | `db.$forOrg(otherId)` for the second side | Context holds one organization at a time                                         |
 
+Support staff who work in one customer's organization at a time don't need
+either of them: see [Superusers](how-to/multi-tenancy.md#9-superusers-your-own-staff-in-every-organization)
+in the how-to.
+
 ### Caveats
 
 - `$on` must be attached to the base client before `$extends`. The `db.ts`

@@ -985,6 +985,9 @@ db.$withoutTenant() // an unscoped client for system code
 | Public page reading one organization's data for an unauthenticated visitor               | `db.$forOrg(orgId)`                       | No user, so `setCurrentOrg` refuses to set a `currentOrg`                        |
 | One request that must touch two organizations (org-to-org transfer, "copy to other org") | `db.$forOrg(otherId)` for the second side | Context holds one organization at a time                                         |
 
+Support staff who work in one customer's organization at a time don't need
+either of them: see [section 9](#9-superusers-your-own-staff-in-every-organization).
+
 ### Jobs
 
 Pass `organizationId` as a job argument and scope inside `perform()`, the same
@@ -1273,7 +1276,174 @@ export const AgencyRollupReportJob = jobs.createJob({
 })
 ```
 
-## 9. Pitfalls
+## 9. Superusers: your own staff in every organization
+
+Support staff often need to open a customer's organization to help them. Another
+common shape the tooling doesn't generate is a superuser: one of your own
+people, who can open every organization without being a member of it.
+
+`getCurrentUser` gives them a membership in each organization for the request
+only, with nothing stored in the `Membership` table. After that they work like
+any other member. They open one organization at a time, on the same pages and
+with the same services, and `db` stays scoped to it. That's safer than building
+support pages on `db.$withoutTenant()`, where one missing `where` shows or
+changes another customer's data. Use `$withoutTenant()` for what really spans
+organizations, such as statistics for the whole platform.
+
+### Schema and permissions
+
+Add a field to `User`:
+
+```prisma title="api/db/schema.prisma"
+model User {
+  // ...
+  // highlight-next-line
+  superuser   Boolean      @default(false)
+}
+```
+
+Then add a role with everything an owner may do, and a permission that no other
+role has. `canGrantRole` only lets someone give a role if they hold every
+permission it has, so `superusers.manage` keeps owners from making anyone a
+superuser:
+
+```ts title="packages/permissions/src/index.ts"
+export const permissions = definePermissions({
+  permissions: [
+    'organization.read',
+    'organization.manage',
+    'members.manage',
+    // highlight-next-line
+    'superusers.manage',
+  ],
+  roles: {
+    // highlight-start
+    superuser: [
+      'organization.read',
+      'organization.manage',
+      'members.manage',
+      'superusers.manage',
+    ],
+    // highlight-end
+    owner: ['organization.read', 'organization.manage', 'members.manage'],
+    admin: ['organization.read', 'members.manage'],
+    member: ['organization.read'],
+  },
+})
+```
+
+### Memberships for the request
+
+```ts title="api/src/lib/superusers.ts"
+import { getCurrentOrg } from '@cedarjs/tenancy'
+
+import { db } from 'src/lib/db'
+
+export const SUPERUSER_ROLE = 'superuser'
+
+/** Whether the signed-in user is in the current organization as a superuser */
+export const isSuperuser = () => getCurrentOrg()?.role === SUPERUSER_ROLE
+
+/** A membership in every organization. None of them are in the database. */
+export const superuserMemberships = async () => {
+  const organizations = await db.organization.findMany({
+    select: { id: true, slug: true, name: true },
+    orderBy: { name: 'asc' },
+  })
+
+  return organizations.map((organization) => ({
+    id: `superuser:${organization.id}`,
+    organizationId: organization.id,
+    role: SUPERUSER_ROLE,
+    organization,
+  }))
+}
+```
+
+```ts title="api/src/lib/auth.ts"
+export const getCurrentUser = async (session: Decoded) => {
+  // ...
+
+  const user = await db.user.findUnique({
+    where: { id: session.id },
+    select: {
+      id: true,
+      email: true,
+      // highlight-next-line
+      superuser: true,
+      memberships: {
+        // ...
+      },
+    },
+  })
+
+  return withPermissions(
+    // highlight-start
+    user?.superuser
+      ? { ...user, memberships: await superuserMemberships() }
+      : user
+    // highlight-end
+  )
+}
+```
+
+This looks up every organization on each request and sends the list to the
+browser, so it's not a fit for an app with many thousands of them.
+
+### What to change in the generated services
+
+A superuser's `currentOrg.membershipId` isn't the id of a row, so it can't be
+stored in a foreign key to `Membership`. The generated `inviteMember` does that.
+It also accepts every role in the definitions, and `superuser` should never be
+on a stored membership:
+
+```ts title="api/src/services/organizations/organizations.ts"
+export const inviteMember = async ({ input }) => {
+  const currentOrg = requireCurrentOrg()
+
+  if (
+    !Object.hasOwn(permissions.roles, input.role) ||
+    // highlight-next-line
+    input.role === SUPERUSER_ROLE
+  ) {
+    // ...
+  }
+
+  // ...
+
+  const membership = await db.membership.create({
+    data: {
+      role: input.role,
+      organizationId: currentOrg.id,
+      // highlight-next-line
+      invitedById: isSuperuser() ? null : currentOrg.membershipId,
+      invitationToken,
+      invitationExpiresAt,
+    },
+  })
+
+  // ...
+}
+```
+
+Do the same wherever your own code stores the current membership's id. To record
+who did something, a `userId` works for superusers too.
+
+Superusers can do everything an owner can. If something is only for the customer,
+such as accepting your terms, check `isSuperuser()` in that service.
+
+### Who can be a superuser
+
+- Set the first one with a script or directly in the database. After that, guard
+  the mutations that give and take it with
+  `@requirePermission(permission: "superusers.manage")`.
+- Leave `superuser` out of every other input type. In a scaffolded
+  `UpdateUserInput` it would let anyone who may edit a user make them a
+  superuser.
+- One superuser's login opens every customer's data. Require a strong login for
+  them, such as a passkey, and log which organizations they open.
+
+## 10. Pitfalls
 
 A few mistakes the
 [Ravion](https://www.ravion.com/blog/ultimate-guide-to-multi-tenant-saas-data-modeling)
