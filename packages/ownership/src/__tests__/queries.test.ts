@@ -225,6 +225,52 @@ describe('updates and deletes', () => {
     expect(await rawDb.npc.findUnique({ where: { id: 'ilsa-npc' } })).toBeNull()
   })
 
+  it('update a field that is called `data` on a single row', async () => {
+    await rawDb.journalEntry.update({
+      where: { id: 'ilsa-entry' },
+      data: { npcId: 'ilsa-npc' },
+    })
+
+    const updates = [
+      { data: 'text' },
+      { data: { age: 40 } },
+      { data: { data: { age: 41 } } },
+      { where: { name: "ilsa's NPC" }, data: { data: { age: 42 } } },
+      { name: "ilsa's NPC", data: { age: 43 } },
+    ]
+    const saved: unknown[] = []
+
+    for (const update of updates) {
+      const entry = await db.journalEntry.update({
+        where: { id: 'ilsa-entry' },
+        data: { npc: { update } },
+        include: { npc: true },
+      })
+      saved.push(entry.npc?.data)
+    }
+
+    expect(saved).toEqual([
+      'text',
+      { age: 40 },
+      { age: 41 },
+      { age: 42 },
+      { age: 43 },
+    ])
+
+    await rawDb.journalEntry.update({
+      where: { id: 'ilsa-entry' },
+      data: { npcId: 'eve-npc' },
+    })
+    for (const update of updates) {
+      await expect(
+        db.journalEntry.update({
+          where: { id: 'ilsa-entry' },
+          data: { npc: { update } },
+        }),
+      ).rejects.toThrow(/No 'Npc' record/)
+    }
+  })
+
   it('can’t disconnect another user’s rows from a shared row', async () => {
     await expect(
       db.tag.update({ where: { id: 'tag' }, data: { quests: { set: [] } } }),

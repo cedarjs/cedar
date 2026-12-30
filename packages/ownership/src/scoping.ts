@@ -1168,12 +1168,29 @@ function validateAndRecurseUpdateData(
 /**
  * The to-many nested `update` shape is `{ where, data }`. The to-one shape is
  * either that, with an optional `where`, or the `data` object directly. Any
- * other key means it's the latter, for a model with a field called `data`.
+ * other key means it's the latter. So does a `data` that isn't an object of
+ * `model`'s fields, for a model with a field that's called `data` itself.
  */
-function isUpdateEnvelope(entry: UnknownRecord): boolean {
+function isUpdateEnvelope(
+  ctx: RewriteContext,
+  model: string,
+  entry: UnknownRecord,
+): boolean {
+  const { data } = entry
+
+  if (
+    !isPlainObject(data) ||
+    !Object.keys(entry).every((key) => key === 'where' || key === 'data')
+  ) {
+    return false
+  }
+
   return (
-    'data' in entry &&
-    Object.keys(entry).every((key) => key === 'where' || key === 'data')
+    'where' in entry ||
+    !findField(ctx.runtimeDataModel, model, 'data') ||
+    Object.keys(data).every((key) =>
+      findField(ctx.runtimeDataModel, model, key),
+    )
   )
 }
 
@@ -1186,7 +1203,7 @@ function processUpdateEntry(
     return entry
   }
 
-  if (isUpdateEnvelope(entry)) {
+  if (isUpdateEnvelope(ctx, model, entry)) {
     return {
       ...entry,
       ...('where' in entry && {
@@ -1247,14 +1264,17 @@ function processUpsertEntry(
  *   yet and the foreign key is on the scoped row.
  */
 function scopeToOneOperations(
+  ctx: RewriteContext,
+  model: string,
   operations: UnknownRecord,
   { fromScoped }: { fromScoped: boolean },
 ): void {
   const { update, upsert } = operations
 
-  if (isPlainObject(update) && !(isUpdateEnvelope(update) && update.where)) {
-    const data = isUpdateEnvelope(update) ? update.data : update
-    operations.update = { where: {}, data }
+  if (isPlainObject(update)) {
+    operations.update = isUpdateEnvelope(ctx, model, update)
+      ? { ...update, where: update.where ?? {} }
+      : { where: {}, data: update }
   }
   if (isPlainObject(upsert) && !fromScoped) {
     operations.upsert = { ...upsert, where: upsert.where ?? {} }
@@ -1405,7 +1425,9 @@ function processRelationOperations(
   scopeManyOperations(ctx, field, next)
 
   if (ctx.scopes.has(targetModel) && !isListRelationField(ctx, model, field)) {
-    scopeToOneOperations(next, { fromScoped: ctx.scopes.has(model) })
+    scopeToOneOperations(ctx, targetModel, next, {
+      fromScoped: ctx.scopes.has(model),
+    })
   }
 
   if ('create' in next) {
