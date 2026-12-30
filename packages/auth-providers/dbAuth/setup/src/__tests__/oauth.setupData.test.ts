@@ -1,6 +1,7 @@
 import fs from 'node:fs'
 import path from 'node:path'
 
+import * as prettier from 'prettier'
 import { describe, it, expect, vi } from 'vitest'
 
 // `../oauth.setupData` pulls in `./shared.js`, which calls `getPaths()` at
@@ -174,6 +175,47 @@ describe('generated auth function -- oauth template', () => {
     expect(webAuthnTemplate).not.toContain('OAuthHandler')
     expect(webAuthnTemplate).toContain('credentialModelAccessor')
   })
+})
+
+describe('formatting of the generated auth function', () => {
+  const providerLists: OAuthProviderName[][] = [
+    [],
+    ['google'],
+    ['github'],
+    ['google', 'github'],
+  ]
+  const variants = providerLists.flatMap((providers) =>
+    [false, true].flatMap((webAuthn) =>
+      [false, true].map((emailLinks) => ({ providers, webAuthn, emailLinks })),
+    ),
+  )
+
+  it.each(variants)(
+    'follows the Prettier config of new apps for %j',
+    async ({ providers, webAuthn, emailLinks }) => {
+      const rendered = renderAuthTemplate(template, {
+        webAuthn,
+        oauth: providers.length > 0,
+        emailLinks,
+      })
+      const content =
+        providers.length > 0 ? render(rendered, providers) : rendered
+
+      const appDir = path.resolve(
+        __dirname,
+        '../../../../../create-cedar-app/templates/ts',
+      )
+      const config = await prettier.resolveConfig(
+        path.join(appDir, 'api/src/functions/auth.ts'),
+      )
+
+      // Makes sure that it's the config of the app, and not the framework's
+      expect(config?.trailingComma).toBe('es5')
+      expect(content).toBe(
+        await prettier.format(content, { ...config, parser: 'typescript' }),
+      )
+    },
+  )
 })
 
 describe('idempotency', () => {

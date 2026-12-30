@@ -1,6 +1,7 @@
 <% const hasForm = passwords || emailLinks %>import { useEffect<% if (hasForm) { %>, useRef<% } %><% if (webauthn || emailLinks) { %>, useState<% } %> } from 'react'
 <% if (emailLinks) { %>
-import { sendEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'<% } %><% if (hasForm) { %>
+import { sendEmailLink } from '@cedarjs/auth-dbauth-web/emailLink'<% } %><% if (oauth) { %>
+import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'<% } %><% if (hasForm) { %>
 import {
   Form,
   Label,
@@ -13,9 +14,7 @@ import {
 import { Link, Redirect, routes } from '@cedarjs/router'
 import { Metadata } from '@cedarjs/web'
 import { toast, Toaster } from '@cedarjs/web/toast'
-<% if (oauth) { %>
-import { getOAuthUrl, getOAuthError } from '@cedarjs/auth-dbauth-web/oauth'
-<% } %>
+
 import { useAuth } from 'src/auth'
 <% if (webauthn) { %>
 const WELCOME_MESSAGE = 'Welcome back!'

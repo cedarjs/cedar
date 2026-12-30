@@ -395,7 +395,26 @@ export function pruneOAuthProviders(
     }
   }
 
-  return result
+  return formatOAuthImport(result)
+}
+
+/**
+ * Puts the import from `@cedarjs/auth-dbauth-oauth` on one line if it fits, like
+ * Prettier does. How long it is depends on which providers it has
+ */
+function formatOAuthImport(content: string) {
+  return content.replace(
+    /^import \{\n([^}]*)\} from '@cedarjs\/auth-dbauth-oauth'$/m,
+    (multiLineImport, specifiers: string) => {
+      const names = specifiers
+        .split(',')
+        .map((name) => name.trim())
+        .filter(Boolean)
+      const oneLineImport = `import { ${names.join(', ')} } from '@cedarjs/auth-dbauth-oauth'`
+
+      return oneLineImport.length <= 80 ? oneLineImport : multiLineImport
+    },
+  )
 }
 
 function escapeRegExp(str: string) {

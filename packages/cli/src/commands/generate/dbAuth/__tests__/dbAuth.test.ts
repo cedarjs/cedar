@@ -596,6 +596,47 @@ describe('dbAuth', () => {
     )
   })
 
+  describe('imports', () => {
+    const booleans = [false, true]
+    const variants = booleans.flatMap((passwords) =>
+      booleans.flatMap((webauthn) =>
+        booleans.flatMap((oauth) =>
+          booleans.map((emailLinks) => ({
+            passwords,
+            webauthn,
+            oauth,
+            emailLinks,
+          })),
+        ),
+      ),
+    )
+
+    it.each(
+      // There has to be some way to log in
+      variants.filter((variant) => Object.values(variant).some(Boolean)),
+    )('from Cedar are sorted and in one group for %j', async (options) => {
+      const files = await dbAuth.files({ typescript: true, ...options })
+      const pages = Object.entries(files).filter(([file]) =>
+        file.endsWith('Page.tsx'),
+      )
+
+      expect(pages.length).toBeGreaterThan(0)
+
+      for (const [file, content] of pages) {
+        const cedarGroups = content
+          .split('\n\n')
+          .filter((group) => group.includes("from '@cedarjs/"))
+        const sources = Array.from(
+          content.matchAll(/from '(@cedarjs\/.*)'/g),
+          (match) => match[1],
+        )
+
+        expect(cedarGroups, file).toHaveLength(1)
+        expect(sources, file).toEqual([...sources].sort())
+      }
+    })
+  })
+
   describe('the scaffold CSS file', () => {
     const scaffoldCssPath = path.normalize(
       '/path/to/project/web/src/scaffold.css',
