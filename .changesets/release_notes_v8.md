@@ -1543,3 +1543,23 @@ prevented this form from being saved", with the message in the list below it.
 ### Upgrading
 
 Check that the messages you pass to `UserInputError` are written for your users.
+
+## `<FieldGroup>` for radio buttons and checkboxes
+
+`@cedarjs/forms` has a `<FieldGroup>` for fields that share a `name`. It renders a
+`<fieldset>` with a `<legend>`, and connects the `<FieldError>` inside it to the
+group, so that screen readers can read the error:
+
+```tsx
+<FieldGroup name="size" legend="Size">
+  <label>
+    <RadioField id="size-small" name="size" value="SMALL" /> Small
+  </label>
+  <label>
+    <RadioField id="size-large" name="size" value="LARGE" /> Large
+  </label>
+  <FieldError name="size" />
+</FieldGroup>
+```
+
+See the [forms docs](https://cedarjs.com/docs/forms#fieldgroup).

@@ -34,6 +34,7 @@ import {
 | `<SelectField>`   | Used in place of the HTML `<select>` tag. Accepts validation and error-styling props                                                               |
 | `<TextAreaField>` | Used in place of the HTML `<textarea>` tag. Accepts validation and error-styling props                                                             |
 | `<FieldError>`    | Displays error messages if the field with the same `name` prop has validation errors. Only renders if there's an error on the associated field     |
+| `<FieldGroup>`    | Groups fields that share a `name`, like radio buttons, and connects them to their error for screen readers                                         |
 | `<Submit>`        | Used in place of `<button type="submit">`. Triggers validation and "submission" (executes the function passed to `<Form>`'s `onSubmit` prop)       |
 
 All HTML `<input>` types are also available as components. They follow the naming convention `<TypeField>` where `Type` is one of the [HTML input types](https://developer.mozilla.org/en-US/docs/Web/HTML/Element/input#input_types).
@@ -657,3 +658,54 @@ There are no default messages for `root` errors: without a `message` (and withou
 `@cedarjs/forms` also exports React Hook Form's own [`<ErrorMessage>`](https://react-hook-form.com/docs/useformstate/errormessage) component. It doesn't have default messages, so it renders an empty string for a rule like `required: true`, and it doesn't take `className` or `style`. Prefer `<FieldError>` unless you have a specific need for it.
 
 :::
+
+## `<FieldGroup>`
+
+Radio buttons that belong together share a `name`, and each one has its own label. Wrap them in a `<FieldGroup>` to show what they're about. It renders a `<fieldset>` with a `<legend>`, which screen readers read when the user gets to the group:
+
+```jsx
+<FieldGroup name="size" legend="Size" errorClassName="group-error">
+  <label>
+    <RadioField
+      id="size-small"
+      name="size"
+      value="SMALL"
+      validation={{ required: 'Pick a size' }}
+    />
+    Small
+  </label>
+  <label>
+    <RadioField
+      id="size-large"
+      name="size"
+      value="LARGE"
+      validation={{ required: 'Pick a size' }}
+    />
+    Large
+  </label>
+  <FieldError name="size" className="error-message" />
+</FieldGroup>
+```
+
+Put the `<FieldError>` inside the group, and give it the same `name` as the group. When there's an error, it becomes the group's description:
+
+```html
+<fieldset class="group-error" aria-describedby="_r_0_">
+  <legend>Size</legend>
+  <!-- ... -->
+  <span id="_r_0_" class="error-message">Pick a size</span>
+</fieldset>
+```
+
+If you use [`render`](#custom-rendering-with-render), it also gets an `id`. Put it on the element with the message.
+
+It works the same way for checkboxes that share a `name`. Give each field its own `id`, because `id` is the same as `name` by default.
+
+| Prop                             | Description                                                       |
+| -------------------------------- | ----------------------------------------------------------------- |
+| `name`                           | The name that the fields in the group share                       |
+| `legend`                         | What the group is about, for example the question it's asking     |
+| `legendClassName`, `legendStyle` | The class name and style for the `<legend>`                       |
+| `errorClassName`, `errorStyle`   | The class name and style for the `<fieldset>` if there's an error |
+
+All other props are passed on to the `<fieldset>`.
