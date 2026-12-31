@@ -10,6 +10,7 @@ import { colors as c } from '@cedarjs/cli-helpers/colors'
 import { getPrettierOptions } from '@cedarjs/cli-helpers/fileHelpers'
 import { addApiPackages } from '@cedarjs/cli-helpers/installHelpers'
 import { formatCedarCommand } from '@cedarjs/cli-helpers/packageManager/display'
+import { runBinSync } from '@cedarjs/cli-helpers/packageManager/exec'
 import { errorTelemetry } from '@cedarjs/telemetry'
 
 import { getPaths } from '../../../lib/index.js'
@@ -110,6 +111,21 @@ export const handler = async () => {
       {
         ...addApiPackages([`@cedarjs/ownership@${cedarVersion}`]),
         title: 'Adding @cedarjs/ownership to your api side...',
+      },
+      {
+        title: 'Linting api/src/lib/db...',
+        skip: () => isAlreadySetUp,
+        task: (_ctx, task) => {
+          // Sorts the imports the way the app's lint rules want them
+          try {
+            runBinSync('eslint', ['--fix', dbPath], { cwd: paths.base })
+          } catch {
+            task.skip(
+              'api/src/lib/db still has lint errors. Run ' +
+                `${formatCedarCommand(['lint'])} to see them.`,
+            )
+          }
+        },
       },
       {
         title: 'Next steps...',
