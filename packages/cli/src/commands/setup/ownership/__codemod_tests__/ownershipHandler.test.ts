@@ -5,6 +5,8 @@ import { stripVTControlCharacters } from 'node:util'
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
+import { runBinSync } from '@cedarjs/cli-helpers/packageManager/exec'
+
 import type * as RunTransformModule from '../../../../lib/runTransform.js'
 import { handler } from '../ownershipHandler.js'
 
@@ -14,8 +16,12 @@ vi.mock('@cedarjs/cli-helpers/packageManager/display', () => ({
   formatCedarCommand: (args: string[] = []) => `yarn cedar ${args.join(' ')}`,
 }))
 
+vi.mock('@cedarjs/cli-helpers/packageManager/exec', () => ({
+  runBinSync: vi.fn(),
+}))
+
 vi.mock('@cedarjs/cli-helpers/installHelpers', () => ({
-  addApiPackages: () => ({}),
+  addApiPackages: () => ({ task: () => {} }),
 }))
 
 vi.mock('@cedarjs/telemetry', () => ({ errorTelemetry: vi.fn() }))
@@ -54,6 +60,15 @@ vi.mock('../../../../lib/runTransform.js', async (importOriginal) => {
   }
 })
 
+const DB_SOURCE = `import { PrismaClient } from 'api/db/generated/prisma/client.mts'
+
+import { logger } from './logger.js'
+
+const prismaClient = new PrismaClient({ log: logger })
+
+export const db = prismaClient
+`
+
 describe('setup ownership', () => {
   let dbPath: string
 
@@ -77,7 +92,39 @@ describe('setup ownership', () => {
 
   afterEach(() => {
     vi.restoreAllMocks()
+    vi.mocked(runBinSync).mockReset()
     fs.rmSync(project.base, { recursive: true, force: true })
+  })
+
+  it('lints the db file it changed, and only then', async () => {
+    fs.writeFileSync(dbPath, DB_SOURCE)
+
+    await handler()
+
+    expect(runBinSync).toHaveBeenCalledExactlyOnceWith(
+      'eslint',
+      ['--fix', dbPath],
+      { cwd: project.base },
+    )
+
+    const source = fs.readFileSync(dbPath, 'utf-8')
+    await handler()
+
+    expect(runBinSync).toHaveBeenCalledOnce()
+    expect(fs.readFileSync(dbPath, 'utf-8')).toBe(source)
+  })
+
+  it('succeeds when the db file still has lint errors', async () => {
+    fs.writeFileSync(dbPath, DB_SOURCE)
+    vi.mocked(runBinSync).mockImplementation(() => {
+      throw new Error('eslint failed')
+    })
+
+    await handler()
+
+    expect(fs.readFileSync(dbPath, 'utf-8')).toContain(
+      'createOwnershipExtension<typeof prismaClient>',
+    )
   })
 
   it('fails when the db file can’t be parsed', async () => {
