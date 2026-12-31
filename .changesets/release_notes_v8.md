@@ -1510,29 +1510,51 @@ query @live {
 This only affects apps that have run
 `yarn cedar experimental setup-live-queries`. The code that listens for database
 changes is part of your app, so you need to update it yourself. `yarn cedar
-upgrade` tells you if your app needs the change.
+upgrade` warns if your record keys start with a lowercase letter.
 
-In `api/src/lib/liveQueriesListener.ts`, change `getKeysToInvalidate()` to this:
+Tables without an `id` column, including Prisma's implicit join tables, send
+`null` for `recordId`. Update `getKeysToInvalidate()` to invalidate the query keys
+for every change.
 
-```ts
-function getKeysToInvalidate({ table, recordId }: GetKeysToInvalidateArgs) {
+In TypeScript (`api/src/lib/liveQueriesListener.ts`), change `recordId` to
+`string | null` in both `NotificationPayload` and `GetKeysToInvalidateArgs`.
+Keep the signature `function getKeysToInvalidate({ table, recordId }: GetKeysToInvalidateArgs)`
+and use the function body below.
+
+In JavaScript (`api/src/lib/liveQueriesListener.js`), use the whole function below.
+
+```js
+function getKeysToInvalidate({ table, recordId }) {
   // Using `toLowerCase()` rather than `toLocaleLowerCase()` because we want
   // consistent casing across all locales.
   const fieldName = table.charAt(0).toLowerCase() + table.slice(1)
 
-  const keys = [
-    `Query.${fieldName}`,
-    `Query.${pluralize(fieldName)}`,
-    `${table}:${recordId}`,
-  ]
+  const keys = [`Query.${fieldName}`, `Query.${pluralize(fieldName)}`]
+
+  if (recordId != null) {
+    keys.push(`${table}:${recordId}`)
+  }
 
   return keys
 }
 ```
 
-The last key has to match the name of the GraphQL type, for example `User:1`. If
+The record key has to match the name of the GraphQL type, for example `User:1`. If
 a model uses `@@map`, its table name is different from its type name, and you need
 to translate the name here.
+
+To support writes to tables without an `id`, update the trigger function too.
+If you've applied the live query migration, keep it intact. Running
+`setup-live-queries` with `--force` overwrites it.
+
+1. After upgrading, run
+   `yarn cedar prisma migrate dev --create-only --name live_queries_optional_id`.
+2. In the new `migration.sql`, copy only the first function from
+   `node_modules/@cedarjs/cli/dist/commands/experimental/live-queries/templates/migration.sql.template`,
+   from `CREATE OR REPLACE FUNCTION cedar_notify_table_change()` through
+   `$$ LANGUAGE plpgsql;`.
+3. Run `yarn cedar prisma migrate dev` to apply it. The existing triggers use
+   the updated function.
 
 ## gqlorm: public queries and mutations are opt-in
 

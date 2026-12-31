@@ -2,10 +2,17 @@ CREATE OR REPLACE FUNCTION cedar_notify_table_change() RETURNS TRIGGER AS $$
 DECLARE
   record_id text;
 BEGIN
-  IF (TG_OP = 'DELETE') THEN
-    record_id := OLD.id::text;
-  ELSE
-    record_id := NEW.id::text;
+  -- Prisma join tables and models with custom keys can lack an id column.
+  IF EXISTS (
+    SELECT 1 FROM pg_catalog.pg_attribute
+    WHERE attrelid = TG_RELID AND attname = 'id'
+      AND attnum > 0 AND NOT attisdropped
+  ) THEN
+    IF (TG_OP = 'DELETE') THEN
+      record_id := OLD.id::text;
+    ELSE
+      record_id := NEW.id::text;
+    END IF;
   END IF;
 
   PERFORM pg_notify(

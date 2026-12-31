@@ -3176,6 +3176,7 @@ __metadata:
     "@cedarjs/utils": "workspace:*"
     "@cedarjs/vite": "workspace:*"
     "@cedarjs/web-server": "workspace:*"
+    "@electric-sql/pglite": "npm:0.6.1"
     "@listr2/prompt-adapter-enquirer": "catalog:"
     "@prisma/dmmf": "catalog:prisma"
     "@prisma/internals": "catalog:prisma"

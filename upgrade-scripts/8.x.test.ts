@@ -975,7 +975,10 @@ describe('8.x: live query record keys', () => {
     assert.equal(status, 0)
     assert.match(stdout, TITLE)
     assert.match(stdout, /^ {2}api\/src\/lib\/liveQueriesListener\.ts$/m)
-    assert.match(stdout, /^ {6}`\$\{table\}:\$\{recordId\}`,$/m)
+    assert.match(
+      stdout,
+      /^ {4}if \(recordId != null\) \{\n {6}keys\.push\(`\$\{table\}:\$\{recordId\}`\)\n {4}\}$/m,
+    )
     assert.match(stdout, /If a model uses `@@map`/)
   })
 
