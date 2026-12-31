@@ -1513,12 +1513,18 @@ changes is part of your app, so you need to update it yourself. `yarn cedar
 upgrade` warns if your record keys start with a lowercase letter.
 
 Tables without an `id` column, including Prisma's implicit join tables, send
-`null` for `recordId`. In `api/src/lib/liveQueriesListener.ts`, change `recordId`
-to `string | null` in both `NotificationPayload` and `GetKeysToInvalidateArgs`.
-Update `getKeysToInvalidate()` to invalidate the query keys for every change:
+`null` for `recordId`. Update `getKeysToInvalidate()` to invalidate the query keys
+for every change.
 
-```ts
-function getKeysToInvalidate({ table, recordId }: GetKeysToInvalidateArgs) {
+In TypeScript (`api/src/lib/liveQueriesListener.ts`), change `recordId` to
+`string | null` in both `NotificationPayload` and `GetKeysToInvalidateArgs`.
+Keep the signature `function getKeysToInvalidate({ table, recordId }: GetKeysToInvalidateArgs)`
+and use the function body below.
+
+In JavaScript (`api/src/lib/liveQueriesListener.js`), use the whole function below.
+
+```js
+function getKeysToInvalidate({ table, recordId }) {
   // Using `toLowerCase()` rather than `toLocaleLowerCase()` because we want
   // consistent casing across all locales.
   const fieldName = table.charAt(0).toLowerCase() + table.slice(1)

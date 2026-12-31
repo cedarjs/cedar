@@ -89,6 +89,7 @@
   },
   "devDependencies": {
     "@cedarjs/framework-tools": "workspace:*",
+    "@electric-sql/pglite": "0.6.1",
     "@prisma/dmmf": "catalog:prisma",
     "@types/archiver": "^7.0.0",
     "@types/envinfo": "7.8.4",
