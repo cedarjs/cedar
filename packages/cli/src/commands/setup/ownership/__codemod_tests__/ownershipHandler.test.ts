@@ -21,7 +21,7 @@ vi.mock('@cedarjs/cli-helpers/packageManager/exec', () => ({
 }))
 
 vi.mock('@cedarjs/cli-helpers/installHelpers', () => ({
-  addApiPackages: () => ({ task: () => {} }),
+  addApiPackages: () => ({ task: vi.fn() }),
 }))
 
 vi.mock('@cedarjs/telemetry', () => ({ errorTelemetry: vi.fn() }))
