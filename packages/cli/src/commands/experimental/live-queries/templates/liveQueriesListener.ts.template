@@ -16,7 +16,7 @@ let connectionGeneration = 0
 
 interface GetKeysToInvalidateArgs {
   table: string
-  recordId: string
+  recordId: string | null
 }
 
 function getKeysToInvalidate({ table, recordId }: GetKeysToInvalidateArgs) {
@@ -24,11 +24,11 @@ function getKeysToInvalidate({ table, recordId }: GetKeysToInvalidateArgs) {
   // consistent casing across all locales.
   const fieldName = table.charAt(0).toLowerCase() + table.slice(1)
 
-  const keys = [
-    `Query.${fieldName}`,
-    `Query.${pluralize(fieldName)}`,
-    `${table}:${recordId}`,
-  ]
+  const keys = [`Query.${fieldName}`, `Query.${pluralize(fieldName)}`]
+
+  if (recordId != null) {
+    keys.push(`${table}:${recordId}`)
+  }
 
   return keys
 }
@@ -52,7 +52,7 @@ function reconnect(generation: number) {
 interface NotificationPayload {
   table: string
   operation: string
-  recordId: string
+  recordId: string | null
 }
 
 async function onNotification(payload: string | undefined) {

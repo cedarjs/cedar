@@ -1289,15 +1289,14 @@ async function main() {
       'Live queries keep track of records by GraphQL type name, like `User:1`.\n' +
         'The code in your app uses `user:1`, so a live query does not update\n' +
         'when a record nested in its result changes.',
-      'In `getKeysToInvalidate()`, use the table name as it is in the last key:\n\n' +
+      'In `getKeysToInvalidate()`, use the table name for the record key:\n\n' +
         '    const fieldName = table.charAt(0).toLowerCase() + table.slice(1)\n\n' +
-        '    const keys = [\n' +
-        '      `Query.${fieldName}`,\n' +
-        '      `Query.${pluralize(fieldName)}`,\n' +
-        '      `${table}:${recordId}`,\n' +
-        '    ]',
+        '    const keys = [`Query.${fieldName}`, `Query.${pluralize(fieldName)}`]\n\n' +
+        '    if (recordId != null) {\n' +
+        '      keys.push(`${table}:${recordId}`)\n' +
+        '    }',
       'If a model uses `@@map`, its table name is different from its GraphQL\n' +
-        'type name. Translate it to the type name in the last key.',
+        'type name. Translate it to the type name in the record key.',
       'Make the change by hand. Running `setup-live-queries` with `--force`\n' +
         'also overwrites your live query migration.',
     ])
