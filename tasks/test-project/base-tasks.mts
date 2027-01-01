@@ -495,6 +495,25 @@ export function apiTasksList({
       },
     },
     {
+      title: 'Add tests that import the database late',
+      task: () => {
+        fs.copyFileSync(
+          fullPath('api/src/services/contacts/contacts.scenarios'),
+          fullPath('api/src/services/contacts/lateDbImport.scenarios'),
+        )
+
+        fs.copyFileSync(
+          path.join(
+            import.meta.dirname,
+            'templates',
+            'api',
+            'contacts.lateDbImport.test.ts.template',
+          ),
+          fullPath('api/src/services/contacts/lateDbImport.test'),
+        )
+      },
+    },
+    {
       // This is probably more of a web side task really, but the scaffolded
       // pages aren't generated until we get here to the api side tasks. So
       // instead of doing some up in the web side tasks, and then the rest here

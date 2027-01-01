@@ -248,10 +248,6 @@ function buildDescribeScenario(describeFunc: Describe) {
 }
 
 async function configureTeardown() {
-  if (!wasDbImported()) {
-    return
-  }
-
   const { tables } = await getTestDatabaseSchema()
 
   // check if pre-defined delete order already exists and if so, use it to start
@@ -298,23 +294,15 @@ beforeAll(async () => {
     await getProjectDb()
   }
 
-  await configureTeardown()
   await emptyTables()
 })
 
 afterAll(async () => {
-  // A file that only imports the database inside a test hadn't imported it
-  // yet when `beforeAll` ran, so the order to empty the tables in still has
-  // to be worked out. Emptying the tables here keeps that file's rows out of
-  // the next file.
+  // Emptying the tables here keeps this file's rows out of the next file.
   //
   // After a failed reset the database is in an unknown state, and the file
   // has already failed with the reason, so there is nothing to empty.
   if (!inject('cedarTestDatabaseError')) {
-    if (teardownOrder.length === 0) {
-      await configureTeardown()
-    }
-
     const tablesWereEmptied = await emptyTables()
 
     // Every row this file wrote is gone. When nothing was emptied (the
@@ -374,6 +362,12 @@ async function emptyTables() {
 async function teardown() {
   if (!wasDbImported()) {
     return false
+  }
+
+  // A test file can import the database as late as inside a test, so the order
+  // to empty the tables in is worked out the first time it's needed
+  if (teardownOrder.length === 0) {
+    await configureTeardown()
   }
 
   const { provider } = await getTestDatabaseSchema()
