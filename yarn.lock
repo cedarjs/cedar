@@ -15857,6 +15857,7 @@ __metadata:
     execa: "catalog:"
     gradient-string: "npm:3.0.0"
     klaw-sync: "npm:7.0.0"
+    prisma: "catalog:prisma"
     termi-link: "catalog:"
     untildify: "npm:4.0.0"
     uuid: "catalog:"
