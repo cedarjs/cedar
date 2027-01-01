@@ -95,6 +95,28 @@ export const Loading = (props: CellLoadingProps<FindBlogPostQueryVariables>) => 
 )
 ```
 
+### `WithFragments<TData>`
+
+The generated type for a query leaves out the fields that only a child Cell's `FRAGMENT` lists. `WithFragments` adds them, which is what you need for mocks and test data:
+
+```ts title="web/src/components/BlogPostCell/BlogPostCell.mock.ts"
+import type { FindBlogPostQuery } from 'types/graphql'
+
+// highlight-next-line
+import type { WithFragments } from '@cedarjs/web'
+
+export const standard = (): WithFragments<FindBlogPostQuery> => ({
+  post: {
+    id: 1,
+    author: { id: 2, email: 'kris@example.com' },
+  },
+})
+```
+
+See [Each Cell lists the fields it reads](../cells.md#each-cell-lists-the-fields-it-reads).
+
+---
+
 ## Scenarios & Testing
 
 Over on the api side, when you generate SDLs and Services, Cedar generates tests and scenarios with all the types required. Let's take a deeper look at scenario types.

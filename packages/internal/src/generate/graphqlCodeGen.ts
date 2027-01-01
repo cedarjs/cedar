@@ -27,6 +27,7 @@ import {
 } from '@cedarjs/project-config'
 import { getPackageManager } from '@cedarjs/project-config/packageManager'
 
+import { unmaskSharedFragments } from '../fragmentCells.js'
 import { getTsConfigs } from '../project.js'
 
 import * as rwTypescriptResolvers from './plugins/rw-typescript-resolvers/index.js'
@@ -169,6 +170,11 @@ export const generateTypeDefGraphQLWeb = async (): Promise<TypeDefResult> => {
         // them by name, without an import
         importSchemaTypesFrom: filename,
         namespacedImportName: '',
+        // Leaves the fields that only a child Cell's `FRAGMENT` lists out of
+        // the parent's type. `unmaskSharedFragments` adds the `@unmask`
+        // directive to the spreads whose fields should be included
+        inlineFragmentTypes: 'mask',
+        customDirectives: { apolloUnmask: true },
       },
       codegenPlugin: typescriptOperations,
     },
@@ -179,7 +185,7 @@ export const generateTypeDefGraphQLWeb = async (): Promise<TypeDefResult> => {
   try {
     return {
       typeDefFiles: await runCodegenGraphQL(
-        documents,
+        unmaskSharedFragments(documents),
         extraPlugins,
         filename,
         CodegenSide.WEB,

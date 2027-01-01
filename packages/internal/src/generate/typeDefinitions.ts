@@ -6,18 +6,14 @@ import { SourceMapGenerator } from 'source-map'
 import { getPaths, processPagesDir, resolveFile } from '@cedarjs/project-config'
 
 import {
-  getCellGqlFragment,
   getCellGqlQuery,
   fileToAst,
   getDefaultExportLocation,
   getNamedExports,
 } from '../ast.js'
 import { findCells, findDirectoryNamedModules } from '../files.js'
-import {
-  parseGqlFragmentName,
-  parseGqlFragmentPropName,
-  parseGqlQueryToAst,
-} from '../gql.js'
+import { getFragmentCell } from '../fragmentCells.js'
+import { parseGqlQueryToAst } from '../gql.js'
 import { getJsxElements } from '../jsx.js'
 
 import {
@@ -183,13 +179,7 @@ export const generateMirrorCell = (p: string, rwjsPaths = getPaths()) => {
     (component) => component.name === 'QUERY',
   )
   const cellQuery = getCellGqlQuery(fileContents)
-  const cellFragment = hasQuery ? undefined : getCellGqlFragment(fileContents)
-  const cellFragmentName = cellFragment
-    ? parseGqlFragmentName(cellFragment)
-    : undefined
-  const cellFragmentPropName = cellFragment
-    ? parseGqlFragmentPropName(cellFragment, name)
-    : undefined
+  const fragmentCell = getFragmentCell(p)
 
   let typeDefContents: string
 
@@ -205,7 +195,7 @@ export const generateMirrorCell = (p: string, rwjsPaths = getPaths()) => {
         queryVariablesType: `${gqlDoc?.name}Variables`,
       },
     )
-  } else if (cellFragmentName && cellFragmentPropName) {
+  } else if (fragmentCell) {
     // Fragment Cells don't have a QUERY. They receive their data through the
     // prop named after their fragment instead, typed by the fragment they
     // export.
@@ -217,8 +207,8 @@ export const generateMirrorCell = (p: string, rwjsPaths = getPaths()) => {
       typeDefPath,
       {
         name,
-        fragmentType: cellFragmentName,
-        fragmentPropName: cellFragmentPropName,
+        fragmentType: fragmentCell.fragmentName,
+        fragmentPropName: fragmentCell.propName,
       },
     )
   } else if (hasQuery) {
