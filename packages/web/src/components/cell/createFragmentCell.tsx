@@ -1,14 +1,26 @@
 import React from 'react'
 
 import type { OperationVariables } from '@apollo/client'
-import type { DocumentNode, FragmentDefinitionNode } from 'graphql'
-import { Kind } from 'graphql'
+import { useQuery } from '@apollo/client/react'
+import type {
+  DocumentNode,
+  FragmentDefinitionNode,
+  VariableDefinitionNode,
+} from 'graphql'
+import {
+  getOperationAST,
+  Kind,
+  OperationTypeNode,
+  separateOperations,
+  visit,
+} from 'graphql'
 
 import { fragmentRegistry, useFragment } from '../../apollo/fragmentRegistry.js'
 
 import { useCellOperationVariables } from './CellOperationVariablesContext.js'
-import type { CreateCellProps } from './cellTypes.js'
+import type { CreateCellProps, DataObject } from './cellTypes.js'
 import { isDataEmpty } from './isCellEmpty.js'
+import { useCellPolling } from './useCellPolling.js'
 
 function getFragmentDefinition(
   fragment: DocumentNode,
@@ -84,15 +96,114 @@ function isDataRef(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null
 }
 
+function prepareRefetch(
+  query: DocumentNode,
+  fragmentName: string,
+  displayName: string,
+) {
+  const operation = getOperationAST(query)
+  if (operation?.operation !== OperationTypeNode.QUERY) {
+    throw new Error(`REFETCH in ${displayName} must contain a single query.`)
+  }
+
+  const definitions = operation.variableDefinitions ?? []
+  if (
+    !definitions.some((definition) => definition.variable.name.value === 'id')
+  ) {
+    throw new Error(`REFETCH in ${displayName} must declare the $id variable.`)
+  }
+
+  // Only definitions reachable from the query count. A provider can register
+  // additional fragments when it renders, after the Cell module is imported.
+  const operationName = operation.name?.value ?? ''
+  function reachableFragments() {
+    const document = separateOperations(fragmentRegistry.transform(query))[
+      operationName
+    ]
+    const names = new Set(
+      document.definitions
+        .filter((definition) => definition.kind === Kind.FRAGMENT_DEFINITION)
+        .map((definition) => definition.name.value),
+    )
+    return { document, names }
+  }
+
+  const { document, names } = reachableFragments()
+  if (names.has(fragmentName)) {
+    return { definitions }
+  }
+
+  let unresolved = false
+  visit(document, {
+    FragmentSpread(node) {
+      if (!names.has(node.name.value)) {
+        unresolved = true
+      }
+    },
+  })
+  const message = `REFETCH in ${displayName} must spread the Cell's FRAGMENT (...${fragmentName}).`
+  if (!unresolved) {
+    throw new Error(message)
+  }
+
+  return {
+    definitions,
+    validate() {
+      if (!reachableFragments().names.has(fragmentName)) {
+        throw new Error(message)
+      }
+    },
+  }
+}
+
+function getRefetchVariables(
+  definitions: readonly VariableDefinitionNode[],
+  id: unknown,
+  parentVariables: OperationVariables | undefined,
+  displayName: string,
+) {
+  if (typeof id !== 'number' && typeof id !== 'string') {
+    throw new Error(
+      `REFETCH in ${displayName} requires an id. Select id in the Cell's FRAGMENT.`,
+    )
+  }
+
+  const variables: OperationVariables = { id }
+  for (const definition of definitions) {
+    const name = definition.variable.name.value
+    if (name === 'id') {
+      continue
+    }
+
+    const value =
+      parentVariables && Object.hasOwn(parentVariables, name)
+        ? parentVariables[name]
+        : undefined
+    if (
+      definition.type.kind === Kind.NON_NULL_TYPE &&
+      (value === null || (value === undefined && !definition.defaultValue))
+    ) {
+      throw new Error(
+        `REFETCH in ${displayName} requires $${name}. Pass it from the parent query Cell or give the variable a default.`,
+      )
+    }
+    if (value !== undefined) {
+      variables[name] = value
+    }
+  }
+  return variables
+}
+
 /**
  * Creates a Cell out of a GraphQL fragment and components that render its
  * data.
  *
- * Fragment Cells don't fire queries of their own. A parent Cell spreads the
+ * A fragment Cell reads its initial data from its parent. The parent spreads the
  * fragment in its QUERY and passes the matching slice of the query result
  * down via a prop named after the fragment (see `getFragmentPropName`).
  * `Success` receives the data as that same prop. The data is read
- * synchronously, so fragment Cells never render `Loading`.
+ * synchronously, so fragment Cells never render `Loading`. An optional
+ * REFETCH query lets the Cell refresh its entity in the cache.
  *
  * When the GraphQL client supports it (Apollo does), the fragment data is
  * read from the client's cache, so the Cell re-renders when other queries or
@@ -107,6 +218,10 @@ export function createFragmentCell<
   GQLResult = any,
 >({
   FRAGMENT,
+  REFETCH,
+  pollWhile,
+  pollInterval,
+  pollFor,
   afterQuery = (data) => data,
   isEmpty = isDataEmpty,
   Empty,
@@ -127,6 +242,11 @@ export function createFragmentCell<
   const fragmentDefinition = getFragmentDefinition(fragment, displayName)
   const fragmentName = fragmentDefinition.name.value
   const propName = getFragmentPropName(fragmentDefinition, displayName)
+  if (pollWhile && !REFETCH) {
+    throw new Error(
+      `pollWhile in ${displayName} requires a REFETCH query. Export REFETCH or poll the parent query Cell.`,
+    )
+  }
 
   // Registering the fragment makes it possible for parent Cells to spread it
   // in their QUERY by name, without having to interpolate the fragment
@@ -134,6 +254,58 @@ export function createFragmentCell<
   // always before the parent (which imports the Cell to render it) fires its
   // query.
   fragmentRegistry.register(fragment)
+
+  const refetchQuery = REFETCH
+    ? prepareRefetch(REFETCH, fragmentName, displayName)
+    : undefined
+
+  function RefetchableSuccess({
+    query,
+    variables,
+    active,
+    successProps,
+  }: {
+    query: DocumentNode
+    variables: OperationVariables
+    active: boolean
+    successProps: DataObject
+  }) {
+    // A skipped query can be refetched explicitly. Its result goes into
+    // Apollo's normalized cache, which the fragment already subscribes to.
+    const {
+      client,
+      observable,
+      refetch: runQuery,
+    } = useQuery<DataObject>(query, {
+      skip: true,
+      variables,
+    })
+    const hasId = variables.id != null
+    const refetch = React.useCallback(
+      () => (hasId ? runQuery() : Promise.resolve()),
+      [hasId, runQuery],
+    )
+
+    const { startPolling, stopPolling } = useCellPolling({
+      refetch,
+      observable,
+      active,
+      pollInterval,
+      pollFor,
+      client,
+      variables,
+    })
+
+    // See the generic Success props assertion in NamedCell below
+    return (
+      <Success
+        {...(successProps as any)}
+        refetch={refetch}
+        startPolling={startPolling}
+        stopPolling={stopPolling}
+      />
+    )
+  }
 
   function NamedCell(props: React.PropsWithChildren<CellProps>) {
     const { children: _, [propName]: rawSlice, ...rest } = props
@@ -190,6 +362,27 @@ export function createFragmentCell<
 
     if (isEmpty({ [propName]: data }, { isDataEmpty }) && Empty) {
       return <Empty {...(successProps as any)} />
+    }
+
+    if (REFETCH && refetchQuery) {
+      refetchQuery.validate?.()
+      const variables = dataRef
+        ? getRefetchVariables(
+            refetchQuery.definitions,
+            dataRef.id,
+            operationVariables,
+            displayName,
+          )
+        : {}
+
+      return (
+        <RefetchableSuccess
+          query={REFETCH}
+          variables={variables}
+          active={!!dataRef && (pollWhile?.(afterQueryData) ?? false)}
+          successProps={successProps}
+        />
+      )
     }
 
     return <Success {...(successProps as any)} />

@@ -2,13 +2,19 @@ import { parse as parsePath } from 'node:path'
 
 import babelGenerator from '@babel/generator'
 import { parse } from '@babel/parser'
-import babelTraverse from '@babel/traverse'
-import type * as t from '@babel/types'
+import * as t from '@babel/types'
+import {
+  getOperationAST,
+  Kind,
+  OperationTypeNode,
+  parse as parseGraphQL,
+  separateOperations,
+  visit,
+} from 'graphql'
 import type { Plugin } from 'vite'
 
 // This plugin is used both by prerender (ESM) and vite (CJS in current Cedar
 // apps), that's why we need to do this
-const traverse = babelTraverse.default || babelTraverse
 const generate = babelGenerator.default || babelGenerator
 
 // A cell can export the declarations below.
@@ -24,6 +30,108 @@ const EXPECTED_EXPORTS_FROM_CELL = [
   'Failure',
   'Empty',
 ]
+
+const CLIENT_EXPORTS = ['REFETCH', 'pollWhile', 'pollInterval', 'pollFor']
+
+// Imported or interpolated documents aren't available until runtime.
+function staticDocument(node?: t.Expression | null) {
+  while (
+    t.isTSAsExpression(node) ||
+    t.isTSSatisfiesExpression(node) ||
+    t.isTSNonNullExpression(node)
+  ) {
+    node = node.expression
+  }
+
+  let source
+  if (
+    t.isTaggedTemplateExpression(node) &&
+    t.isIdentifier(node.tag, { name: 'gql' })
+  ) {
+    source = node.quasi
+  } else if (
+    t.isCallExpression(node) &&
+    t.isIdentifier(node.callee) &&
+    ['gql', 'graphql'].includes(node.callee.name)
+  ) {
+    source = node.arguments[0]
+  }
+  if (t.isStringLiteral(source)) {
+    return parseGraphQL(source.value)
+  }
+  if (t.isTemplateLiteral(source) && !source.expressions.length) {
+    return parseGraphQL(source.quasis[0].value.raw)
+  }
+  return undefined
+}
+
+function validateRefetch(
+  cellExports: Map<string, t.Expression | null | undefined>,
+  id: string,
+) {
+  const fragmentCell =
+    cellExports.has('FRAGMENT') &&
+    !cellExports.has('QUERY') &&
+    !cellExports.has('data')
+  if (!cellExports.has('REFETCH')) {
+    if (fragmentCell && cellExports.has('pollWhile')) {
+      throw new Error(
+        `${id}: pollWhile on a fragment Cell requires a REFETCH query.`,
+      )
+    }
+    return
+  }
+
+  if (!fragmentCell) {
+    throw new Error(
+      `${id}: REFETCH requires a fragment Cell. Export FRAGMENT without QUERY or data.`,
+    )
+  }
+
+  const document = staticDocument(cellExports.get('REFETCH'))
+  if (!document) {
+    return
+  }
+
+  const operation = getOperationAST(document)
+  if (operation?.operation !== OperationTypeNode.QUERY) {
+    throw new Error(`${id}: REFETCH must contain a single query.`)
+  }
+  const variables = operation.variableDefinitions ?? []
+  if (!variables.some(({ variable }) => variable.name.value === 'id')) {
+    throw new Error(`${id}: REFETCH must declare the $id variable.`)
+  }
+
+  const fragment = staticDocument(
+    cellExports.get('FRAGMENT'),
+  )?.definitions.find(
+    (definition) => definition.kind === Kind.FRAGMENT_DEFINITION,
+  )
+  if (fragment) {
+    const name = fragment.name.value
+    // A spread without a local definition can reach this Cell through the
+    // fragment registry. The Cell checks the expanded query at runtime.
+    const localFragments = new Set(
+      document.definitions
+        .filter((definition) => definition.kind === Kind.FRAGMENT_DEFINITION)
+        .map((definition) => definition.name.value),
+    )
+    let found = false
+    const reachable = separateOperations(document)[operation.name?.value ?? '']
+    visit(reachable, {
+      FragmentSpread(node) {
+        if (node.name.value === name || !localFragments.has(node.name.value)) {
+          found = true
+        }
+      },
+    })
+    if (!found) {
+      throw new Error(
+        `${id}: REFETCH must spread the Cell's FRAGMENT (...${name}).`,
+      )
+    }
+  }
+}
 
 /**
  * Vite plugin that wraps files with a suffix of `Cell` in CedarJS's `createCell`
@@ -46,9 +154,9 @@ const EXPECTED_EXPORTS_FROM_CELL = [
  * export default MyCell
  * ```
  */
-export function cedarCellTransform(): Plugin {
+export function cedarCellTransform({ prerender = false } = {}): Plugin {
   return {
-    name: 'vite-plugin-cedar-cell',
+    name: prerender ? 'cedar-cell-transform' : 'vite-plugin-cedar-cell',
     transform(code: string, id: string) {
       // Only process files that end with 'Cell' (e.g., UserCell.tsx, PostCell.js)
       if (!id.match(/Cell\.[jt]sx?$/)) {
@@ -58,9 +166,9 @@ export function cedarCellTransform(): Plugin {
       // Extract the filename without extension (e.g., "UserCell" from "/path/to/UserCell.tsx")
       const cellComponentName = parsePath(id).name
 
+      let ast
       try {
-        // Parse the code into an AST
-        const ast = parse(code, {
+        ast = parse(code, {
           sourceType: 'module',
           plugins: [
             'jsx',
@@ -77,171 +185,91 @@ export function cedarCellTransform(): Plugin {
             'optionalChaining',
           ],
         })
-
-        const exportNames: string[] = []
-        let hasDefaultExport = false
-
-        // Traverse the AST to collect export information
-        traverse(ast, {
-          ExportDefaultDeclaration() {
-            hasDefaultExport = true
-          },
-          ExportNamedDeclaration(path) {
-            const declaration = path.node.declaration
-
-            if (!declaration) {
-              return
-            }
-
-            let name: string | undefined
-            if (declaration.type === 'VariableDeclaration') {
-              const id = declaration.declarations[0].id as t.Identifier
-              name = id.name
-            }
-            if (declaration.type === 'FunctionDeclaration') {
-              name = declaration?.id?.name
-            }
-
-            if (name && EXPECTED_EXPORTS_FROM_CELL.includes(name)) {
-              exportNames.push(name)
-            }
-          },
-        })
-
-        const hasQueryOrDataExport =
-          exportNames.includes('QUERY') ||
-          exportNames.includes('FRAGMENT') ||
-          exportNames.includes('data')
-
-        // If the file already has a default export then
-        //   1. It's likely not a cell, or it's a cell that's already been
-        //      wrapped in `createCell`
-        //   2. If we added another default export we'd be breaking JS module
-        //      rules. There can only be one default export.
-        // If there's no `QUERY`, `FRAGMENT` or `data` export it's not a valid
-        // cell
-        if (hasDefaultExport || !hasQueryOrDataExport) {
-          return null
-        }
-
-        // Determine which create function to use based on exports
-        const createCellHookName = exportNames.includes('data')
-          ? 'createServerCell'
-          : 'createCell'
-        const importFrom = exportNames.includes('data')
-          ? '@cedarjs/web/dist/components/cell/createServerCell'
-          : '@cedarjs/web'
-
-        // Transform the AST
-        traverse(ast, {
-          Program(path) {
-            // Insert import at the top of the file
-            const importDeclaration = {
-              type: 'ImportDeclaration' as const,
-              specifiers: [
-                {
-                  type: 'ImportSpecifier' as const,
-                  imported: {
-                    type: 'Identifier' as const,
-                    name: createCellHookName,
-                  },
-                  local: {
-                    type: 'Identifier' as const,
-                    name: createCellHookName,
-                  },
-                },
-              ],
-              source: { type: 'StringLiteral' as const, value: importFrom },
-            }
-            path.node.body.unshift(importDeclaration)
-
-            // Create the object properties for the createCell call
-            const objectProperties = [
-              ...exportNames.map((name) => ({
-                type: 'ObjectProperty' as const,
-                key: { type: 'Identifier' as const, name },
-                value: { type: 'Identifier' as const, name },
-                shorthand: true,
-                computed: false,
-              })),
-              // Add the displayName property
-              {
-                type: 'ObjectProperty' as const,
-                key: { type: 'Identifier' as const, name: 'displayName' },
-                value: {
-                  type: 'StringLiteral' as const,
-                  value: parsePath(id).name,
-                },
-                shorthand: false,
-                computed: false,
-              },
-            ]
-
-            // Assign the `createCell(...)` call to a named `const` and
-            // export that binding by reference, rather than exporting the
-            // call expression directly as an anonymous default export.
-            // React Fast Refresh requires a named binding to register a
-            // component as an HMR boundary -- an anonymous default export
-            // of a call expression is exactly the shape it declines to
-            // handle, so editing a Cell would otherwise force a full
-            // remount of the nearest refresh-eligible ancestor (typically
-            // the Page), discarding any state held in the Cell's subtree.
-
-            const cellVariableDeclaration = {
-              type: 'VariableDeclaration' as const,
-              kind: 'const' as const,
-              declarations: [
-                {
-                  type: 'VariableDeclarator' as const,
-                  id: {
-                    type: 'Identifier' as const,
-                    name: cellComponentName,
-                  },
-                  init: {
-                    type: 'CallExpression' as const,
-                    callee: {
-                      type: 'Identifier' as const,
-                      name: createCellHookName,
-                    },
-                    arguments: [
-                      {
-                        type: 'ObjectExpression' as const,
-                        properties: objectProperties,
-                      },
-                    ],
-                  },
-                },
-              ],
-            }
-            path.node.body.push(cellVariableDeclaration)
-
-            // Insert export default at the bottom of the file
-            const exportDefaultDeclaration = {
-              type: 'ExportDefaultDeclaration' as const,
-              declaration: {
-                type: 'Identifier' as const,
-                name: cellComponentName,
-              },
-            }
-            path.node.body.push(exportDefaultDeclaration)
-          },
-        })
-
-        // Generate the transformed code
-        const result = generate(ast, {
-          retainLines: true,
-          compact: false,
-        })
-
-        return {
-          code: result.code,
-          map: result.map,
-        }
       } catch (error) {
-        // If parsing fails, return null
         console.warn(`Failed to transform Cell file ${id}:`, error)
         return null
       }
+
+      const cellExports = new Map<string, t.Expression | null | undefined>()
+      for (const statement of ast.program.body) {
+        // A default export means the Cell is already wrapped.
+        if (t.isExportDefaultDeclaration(statement)) {
+          return null
+        }
+        if (!t.isExportNamedDeclaration(statement)) {
+          continue
+        }
+
+        const declaration = statement.declaration
+        if (t.isVariableDeclaration(declaration)) {
+          for (const { id, init } of declaration.declarations) {
+            if (t.isIdentifier(id)) {
+              cellExports.set(id.name, init)
+            }
+          }
+        } else if (t.isFunctionDeclaration(declaration) && declaration.id) {
+          cellExports.set(declaration.id.name, undefined)
+        }
+      }
+
+      const server = cellExports.has('data')
+      if (
+        !server &&
+        !cellExports.has('QUERY') &&
+        !cellExports.has('FRAGMENT')
+      ) {
+        return null
+      }
+
+      validateRefetch(cellExports, id)
+      const createCell = t.identifier(
+        server ? 'createServerCell' : 'createCell',
+      )
+      const importFrom = server
+        ? '@cedarjs/web/dist/components/cell/createServerCell'
+        : '@cedarjs/web'
+      ast.program.body.unshift(
+        t.importDeclaration(
+          [t.importSpecifier(createCell, createCell)],
+          t.stringLiteral(importFrom),
+        ),
+      )
+
+      const properties = []
+      for (const name of cellExports.keys()) {
+        if (
+          EXPECTED_EXPORTS_FROM_CELL.includes(name) ||
+          (!server && CLIENT_EXPORTS.includes(name))
+        ) {
+          const key = t.identifier(name)
+          properties.push(t.objectProperty(key, key, false, true))
+        }
+      }
+      properties.push(
+        t.objectProperty(
+          t.identifier('displayName'),
+          t.stringLiteral(cellComponentName),
+        ),
+      )
+
+      const cell = t.callExpression(createCell, [
+        t.objectExpression(properties),
+      ])
+      if (prerender) {
+        ast.program.body.push(t.exportDefaultDeclaration(cell))
+      } else {
+        // React Fast Refresh needs a named binding for the Cell to be an HMR boundary.
+        const component = t.identifier(cellComponentName)
+        ast.program.body.push(
+          t.variableDeclaration('const', [
+            t.variableDeclarator(component, cell),
+          ]),
+          t.exportDefaultDeclaration(component),
+        )
+      }
+
+      const result = generate(ast, { retainLines: true, compact: false })
+      return { code: result.code, map: result.map }
     },
   }
 }

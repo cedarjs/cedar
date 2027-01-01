@@ -680,6 +680,94 @@ then keeps the object as part of its parent. A fragment Cell for such a type
 doesn't get live updates of its own, so a regular component that takes the data
 as a prop often does the job just as well.
 
+### Refreshing one fragment Cell
+
+A page might load an order, its files and its delivery history in a single
+query. When a background job generates a thumbnail, only the files need
+refreshing. Export a `REFETCH` query that fetches the object by `$id` and
+spreads the Cell's fragment.
+
+```tsx title="web/src/components/OrderFilesCell/OrderFilesCell.tsx"
+import type { FragmentCellRefetchProps } from '@cedarjs/web'
+import type { OrderFilesCellFragment } from 'types/graphql'
+
+export const FRAGMENT = gql`
+  fragment OrderFilesCellFragment on Order {
+    id
+    files {
+      id
+      name
+      previewPending
+    }
+  }
+`
+
+export const REFETCH = gql`
+  query RefreshOrderFiles($id: Int!) {
+    order(id: $id) {
+      ...OrderFilesCellFragment
+    }
+  }
+`
+
+type Data = { order: OrderFilesCellFragment }
+
+export const Success = ({
+  order,
+  refetch,
+}: Data & FragmentCellRefetchProps) => (
+  <>
+    <button onClick={() => refetch().catch(console.error)}>
+      Refresh files
+    </button>
+    {order.files.map((file) => (
+      <p key={file.id}>
+        {file.name} {file.previewPending && '(processing)'}
+      </p>
+    ))}
+  </>
+)
+```
+
+The first render still reads the parent's data. Clicking the button runs
+`RefreshOrderFiles` with the order's own `id`, even when the parent query has
+an `id` variable of its own. `REFETCH` reserves `$id` for the entity. If a
+fragment field needs the parent's ID as an argument, use a different variable
+name such as `$parentId` in the parent query, the fragment and `REFETCH`.
+Cedar takes other variables declared by `REFETCH` from the nearest query Cell.
+Declare any variables that the fragment uses, with matching types. Apollo
+writes the answer to its cache, so other components watching that order see
+the same update.
+
+`Success` also receives `startPolling(milliseconds)` and `stopPolling()`.
+Use them for manual control. To refresh the entire parent query, use
+[`useCellRefetch`](#refetching-a-cell-from-a-component-below-it).
+
+### Polling while work is pending
+
+A query Cell can repeat its `QUERY`. A fragment Cell needs a `REFETCH` query
+to poll. For example, add these exports to the file above to check for
+thumbnails until all the files are ready:
+
+```ts
+export const pollWhile = ({ order }: Data) =>
+  order.files.some((file) => file.previewPending)
+
+export const pollInterval = 3000
+export const pollFor = 120_000
+```
+
+Cedar checks `pollWhile` on the data returned by `afterQuery` when rendering
+`Success`. Both durations are optional and measured in milliseconds. The
+defaults shown above wait three seconds between requests and limit each run
+to two minutes. A slow request finishes before the next wait starts. A
+hidden tab sends no polls, and time in the background counts towards the
+limit. Polling stops when the condition becomes false, a refetch fails or
+the Cell unmounts.
+
+Each instance has its own timer. For a list with many pending items, poll
+the query Cell that loads the list to refresh them in one request.
+
 ## Refetching a Cell From a Component Below It
 
 A mutation in one part of a page often changes what other parts of the page
@@ -786,8 +874,8 @@ data, so the button can't be clicked again while the page shows old data.
 
 A few things to know about `useCellRefetch`:
 
-- It refetches the nearest Cell with a `QUERY` above the component. Fragment
-  Cells don't have a query of their own, so they're passed over. It works in the
+- It refetches the nearest Cell with a `QUERY` above the component. It skips
+  fragment Cells even when they export `REFETCH`. The hook works in the query
   Cell's own `Success`, `Empty`, `Failure` and `Loading` too, and in components
   that aren't Cells, like a dialog or a table row.
 - `refetch` runs the Cell's whole query, with the variables it already has. It

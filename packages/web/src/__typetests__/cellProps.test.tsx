@@ -12,6 +12,7 @@ import type {
   CellLoadingProps,
   CellProps,
   CellSuccessProps,
+  FragmentCellRefetchProps,
   TypedDocumentNode,
 } from '@cedarjs/web'
 import type { CellQueryTypes } from '@cedarjs/web/cellTypes'
@@ -388,6 +389,37 @@ describe('CellProps mapper type', () => {
         bogusProp: 'should not be allowed',
       })
     })
+  })
+
+  test('a fragment Cell supplies its own refetch controls to Success', () => {
+    const FRAGMENT = gql`
+      fragment RecipeCellFragment on Recipe {
+        id
+        name
+      }
+    `
+    const REFETCH = gql`
+      query RefreshRecipe($id: ID!) {
+        recipe(id: $id) {
+          ...RecipeCellFragment
+        }
+      }
+    `
+    type Data = { recipe: Recipe }
+    const Success = ({ recipe, refetch }: Data & FragmentCellRefetchProps) => (
+      <button onClick={refetch}>{recipe.name}</button>
+    )
+    const RecipeCell = createCell<Data, EmptyVariables, Data>({
+      FRAGMENT,
+      REFETCH,
+      Success,
+    })
+    expect(
+      <RecipeCell recipe={{ id: '1', name: 'Pie' }} />,
+    ).type.not.toRaiseError()
+    expect(
+      createCell<Data, EmptyVariables, Data>({ FRAGMENT, Success }),
+    ).type.toRaiseError()
   })
 
   describe('createCell checks Success/Empty/Failure/Loading against the real QUERY type', () => {

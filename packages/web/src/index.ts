@@ -30,6 +30,7 @@ export type {
   CellFailureProps,
   CellLoadingProps,
   CellSuccessProps,
+  FragmentCellRefetchProps,
   CellSuccessData,
   CellBeforeQueryOptions,
   CellBeforeQueryResult,

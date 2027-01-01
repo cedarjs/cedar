@@ -24,6 +24,7 @@ import type {
   SuspenseCellQueryResult,
 } from './cellTypes.js'
 import { isDataEmpty } from './isCellEmpty.js'
+import { CellPolling } from './useCellPolling.js'
 
 type AnyObj = Record<string, unknown>
 /**
@@ -40,6 +41,9 @@ export function createSuspendingCell<
 ): React.FC<CellProps> {
   const {
     QUERY,
+    pollWhile,
+    pollInterval,
+    pollFor,
     // Unlike in createCell this is destructured from a variable rather than
     // from an annotated parameter, so the default's return type has to be
     // spelled out. Without it the inferred object literal type widens the
@@ -92,7 +96,8 @@ export function createSuspendingCell<
     // Apollo Client exposes a query reference's variables only through its
     // internal API. `useReadQuery` above re-renders this component whenever
     // the query reference changes, so this always reads the current value
-    const operationVariables = unwrapQueryRef(queryRef)?.observable.variables
+    const observable = unwrapQueryRef(queryRef)?.observable
+    const operationVariables = observable?.variables
 
     const queryResultWithNetworkStatus: SuspenseCellQueryResult = {
       ...suspenseQueryResult,
@@ -131,6 +136,17 @@ export function createSuspendingCell<
 
     return (
       <CellOperationVariablesProvider variables={operationVariables}>
+        {pollWhile && (
+          <CellPolling
+            client={suspenseQueryResult.client}
+            observable={observable}
+            variables={operationVariables}
+            refetch={suspenseQueryResult.refetch}
+            active={pollWhile(afterQueryData)}
+            pollInterval={props.pollInterval}
+            pollFor={pollFor}
+          />
+        )}
         {successElement}
       </CellOperationVariablesProvider>
     )
@@ -165,8 +181,9 @@ export function createSuspendingCell<
     // `beforeQuery`'s options are typed against `useQuery`, which accepts a
     // slightly wider `fetchPolicy` than `useBackgroundQuery` does. Streaming
     // Cells that set one of the extra policies aren't supported
-    const backgroundQueryOptions = options as
-      SkipToken | useBackgroundQuery.Options<OperationVariables>
+    const backgroundQueryOptions = (
+      pollWhile && queryOptions ? { ...queryOptions, pollInterval: 0 } : options
+    ) as SkipToken | useBackgroundQuery.Options<OperationVariables>
 
     // The query document is untyped, so Apollo Client would infer `unknown` for
     // the data. Cells treat query results as `DataObject`s, same as `useQuery`
@@ -279,6 +296,9 @@ export function createSuspendingCell<
           {wrapInSuspenseIfLoadingPresent(
             <SuspendingSuccess
               userProps={props}
+              pollInterval={
+                pollInterval ?? (queryOptions.pollInterval || undefined)
+              }
               queryRef={queryRef}
               suspenseQueryResult={suspenseQueryResult}
             />,

@@ -103,6 +103,131 @@ describe('redwoodCellTransform', () => {
     expect(result.code).toContain('displayName: "AuthorCell"')
   })
 
+  describe('polling exports', () => {
+    const fragment = 'export const FRAGMENT = gql`fragment Card on User { id }`'
+    const query = 'export const QUERY = gql`query { user { id } }`'
+    const polling = `
+      export function pollWhile({ user }) { return user.pending }
+      export const pollInterval = 500, pollFor = 5000
+    `
+
+    function transform(input: string, cellPlugin = plugin) {
+      // @ts-expect-error The PluginOption type doesn't guarantee transform method exists
+      return cellPlugin.transform(input, '/path/to/UserCell.tsx')
+    }
+
+    it('passes the refetch query and polling options to a fragment Cell', () => {
+      const result = transform(`
+        ${fragment}
+        export const REFETCH = gql\`
+          query Refresh($id: ID!) { user(id: $id) { ...Card } }
+        \`
+        ${polling}
+      `)
+
+      expect(result.code).toContain(
+        'createCell({ FRAGMENT, REFETCH, pollWhile, pollInterval, pollFor,',
+      )
+    })
+
+    it('polls QUERY even when the Cell also exports a fragment', () => {
+      const result = transform(`${fragment}\n${query}\n${polling}`)
+      expect(result.code).toContain(
+        'createCell({ FRAGMENT, QUERY, pollWhile, pollInterval, pollFor,',
+      )
+    })
+
+    it('uses the same options and an anonymous export for prerender', () => {
+      const result = transform(
+        `${fragment}
+          export const REFETCH = userDocument
+          ${polling}
+        `,
+        cedarCellTransform({ prerender: true }),
+      )
+      expect(result.code).toContain(
+        'export default createCell({ FRAGMENT, REFETCH, pollWhile, pollInterval, pollFor,',
+      )
+    })
+
+    it('keeps polling options out of server Cells', () => {
+      const result = transform(`export const data = () => ({}); ${polling}`)
+      expect(result.code).toContain('createServerCell({ data, displayName:')
+    })
+
+    it('requires REFETCH for fragment polling', () => {
+      expect(() => transform(`${fragment}\n${polling}`)).toThrow(
+        /UserCell.*pollWhile.*REFETCH/,
+      )
+    })
+
+    it.each([query, 'export const data = () => ({})'])(
+      'rejects REFETCH alongside %s',
+      (other) => {
+        expect(() =>
+          transform(`${fragment}\n${other}\nexport const REFETCH = document`),
+        ).toThrow(/UserCell.*REFETCH.*fragment Cell/)
+      },
+    )
+
+    it('requires a query that spreads the Cell fragment', () => {
+      expect(() =>
+        transform(`import { gql } from 'graphql-tag'
+          ${fragment}
+          export const REFETCH = graphql(
+            'query ($id: ID!) { user(id: $id) { ...Other } } fragment Other on User { id }',
+            [FRAGMENT],
+          ) as TypedDocumentNode
+        `),
+      ).toThrow(/UserCell.*REFETCH.*\.\.\.Card/)
+      expect(() =>
+        transform(`${fragment}
+          export const REFETCH = gql\`mutation { save { ...Card } }\`
+        `),
+      ).toThrow(/UserCell.*REFETCH.*query/)
+      expect(() =>
+        transform(`${fragment}
+          export const REFETCH = gql\`query { viewer { ...Card } }\`
+        `),
+      ).toThrow(/UserCell.*REFETCH.*\$id/)
+    })
+
+    it('defers dynamic documents to the Cell', () => {
+      const result = transform(`${fragment}
+        export const REFETCH = gql\`query { user { \${selection} } }\`
+      `)
+      expect(result.code).toContain('createCell({ FRAGMENT, REFETCH,')
+    })
+
+    it('leaves document lookups for runtime validation', () => {
+      const result = transform(`${fragment}
+        export const REFETCH = getDocument('RefreshUser')
+      `)
+      expect(result.code).toContain('createCell({ FRAGMENT, REFETCH,')
+    })
+
+    it('leaves unrelated components with a REFETCH constant alone', () => {
+      expect(transform('export const REFETCH = 1')).toBeNull()
+    })
+
+    it('defers a spread through a registered fragment to the Cell', () => {
+      const result = transform(`${fragment}
+        export const REFETCH = gql\`query ($id: ID!) { user(id: $id) { ...Details } }\`
+      `)
+      expect(result.code).toContain('createCell({ FRAGMENT, REFETCH,')
+    })
+
+    it('allows a spread reached through another fragment', () => {
+      const result = transform(`${fragment}
+        export const REFETCH = gql\`
+          query ($id: ID!) { user(id: $id) { ...Details } }
+          fragment Details on User { ...Card }
+        \`
+      `)
+      expect(result.code).toContain('createCell({ FRAGMENT, REFETCH,')
+    })
+  })
+
   it('should not transform files that do not end with Cell', async () => {
     const input = `
       export const QUERY = gql\`query { users { id } }\`
