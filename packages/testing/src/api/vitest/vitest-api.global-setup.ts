@@ -5,6 +5,7 @@ import {
   checkUnpreparedTestDatabase,
   prepareTestDatabase,
 } from './resetTestDatabase.js'
+import { readTestDatabaseSchema } from './testDatabaseSchema.js'
 
 /**
  * Gets the test database ready once for the whole run. Vitest calls a
@@ -31,6 +32,8 @@ export default async function setup(project: TestProject) {
 
   if (env.CEDAR_SKIP_DB_PUSH === '1') {
     await checkUnpreparedTestDatabase(env)
+    await provideTestDatabaseSchema(project)
+    project.onTestsRerun(() => provideTestDatabaseSchema(project))
 
     return
   }
@@ -39,6 +42,7 @@ export default async function setup(project: TestProject) {
     force: env.CEDAR_FORCE_DB_PUSH === '1',
     env,
   })
+  await provideTestDatabaseSchema(project)
   project.provide('cedarTestDatabaseError', '')
 
   project.onTestsRerun(async (specifications) => {
@@ -50,6 +54,7 @@ export default async function setup(project: TestProject) {
 
     try {
       await prepareTestDatabase({ env })
+      await provideTestDatabaseSchema(project)
       project.provide('cedarTestDatabaseError', '')
     } catch (e) {
       // An error thrown here would end the watch process. The reason is
@@ -62,4 +67,15 @@ export default async function setup(project: TestProject) {
       )
     }
   })
+}
+
+/**
+ * Reads the schema once for all test files. An app without a database doesn't
+ * have one to read, and its tests should still run, so a failure is left to the
+ * test files that do use the database.
+ */
+async function provideTestDatabaseSchema(project: TestProject) {
+  const schema = await readTestDatabaseSchema().catch(() => undefined)
+
+  project.provide('cedarTestDatabaseSchema', schema)
 }

@@ -12,7 +12,7 @@ import {
 } from 'vitest'
 
 import type { CurrentUser } from '@cedarjs/auth'
-import { getPaths, getPrismaSchemas } from '@cedarjs/project-config'
+import { getPaths } from '@cedarjs/project-config'
 
 import { loadAppPermissions } from '../../permissions/loadAppPermissions.js'
 import {
@@ -24,7 +24,12 @@ import {
 import { defineScenario } from '../scenario.js'
 import type { DefineScenario } from '../scenario.js'
 
-import { emptyTablesInWorkingOrder } from './teardown.js'
+import {
+  emptyTablesInWorkingOrder,
+  toSinglePostgresStatement,
+} from './teardown.js'
+import { readTestDatabaseSchema } from './testDatabaseSchema.js'
+import type { TestDatabaseSchema } from './testDatabaseSchema.js'
 import {
   isTestDatabaseMarkedInUse,
   markTestDatabaseInUse,
@@ -79,6 +84,11 @@ declare module 'vitest' {
      * before a watch mode rerun, or an empty string when it is ready.
      */
     cedarTestDatabaseError: string
+    /**
+     * What emptying the test database needs to know about the Prisma schema,
+     * or `undefined` when the global setup couldn't read the schema.
+     */
+    cedarTestDatabaseSchema: TestDatabaseSchema | undefined
   }
 }
 
@@ -242,15 +252,7 @@ async function configureTeardown() {
     return
   }
 
-  const { getDMMF } = await import('@prisma/internals')
-
-  // @NOTE prisma utils are available in cli lib/schemaHelpers
-  // But avoid importing them, to prevent memory leaks in jest
-  const result = await getPrismaSchemas()
-  const schema = await getDMMF({ datamodel: result.schemas })
-  const schemaModels = schema.datamodel.models.map((m) => {
-    return m.dbName || m.name
-  })
+  const { tables } = await getTestDatabaseSchema()
 
   // check if pre-defined delete order already exists and if so, use it to start
   if (fs.existsSync(TEARDOWN_CACHE_PATH)) {
@@ -261,11 +263,11 @@ async function configureTeardown() {
   // models. A model that was added, removed or renamed since the cache was
   // built means starting over from the schema's own order.
   const cacheMatchesSchema =
-    teardownOrder.length === schemaModels.length &&
-    schemaModels.every((modelName) => teardownOrder.includes(modelName))
+    teardownOrder.length === tables.length &&
+    tables.every((table) => teardownOrder.includes(table))
 
   if (!cacheMatchesSchema) {
-    teardownOrder = schemaModels
+    teardownOrder = tables
   }
 
   // keep a copy of the original order to compare against
@@ -374,13 +376,28 @@ async function teardown() {
     return false
   }
 
-  const quoteStyle = await getQuoteStyle()
+  const { provider } = await getTestDatabaseSchema()
   const projectDb = await getProjectDb()
 
-  teardownOrder = await emptyTablesInWorkingOrder(teardownOrder, (modelName) =>
-    projectDb.$executeRawUnsafe(
-      `DELETE FROM ${quoteStyle}${modelName}${quoteStyle}`,
-    ),
+  const quote = provider === 'mysql' ? '`' : '"'
+  const deleteFrom = (table: string) => `DELETE FROM ${quote}${table}${quote}`
+
+  if (provider === 'postgresql') {
+    try {
+      await projectDb.$executeRawUnsafe(
+        toSinglePostgresStatement(teardownOrder.map(deleteFrom)),
+      )
+
+      return true
+    } catch {
+      // Most likely a foreign key that needs another order. Nothing was
+      // deleted. Emptying one table at a time finds the order that works, or
+      // the table that can't be emptied.
+    }
+  }
+
+  teardownOrder = await emptyTablesInWorkingOrder(teardownOrder, (table) =>
+    projectDb.$executeRawUnsafe(deleteFrom(table)),
   )
 
   // if the order of delete changed, write out the cached file again
@@ -471,30 +488,15 @@ const wasDbImported = () => {
   return Boolean(globalThis.__cedarjs_db_imported__)
 }
 
-let quoteStyle: string
-// determine what kind of quotes are needed around table names in raw SQL
-async function getQuoteStyle() {
-  const { getConfig: getPrismaConfig } = await import('@prisma/internals')
+let testDatabaseSchema: TestDatabaseSchema | undefined
 
-  // @NOTE prisma utils are available in cli lib/schemaHelpers
-  // But avoid importing them, to prevent memory leaks in jest
-  const result = await getPrismaSchemas()
+async function getTestDatabaseSchema() {
+  // Reading the schema here when the global setup couldn't makes the test files
+  // that use the database fail with the reason, and only those
+  testDatabaseSchema ??=
+    inject('cedarTestDatabaseSchema') ?? (await readTestDatabaseSchema())
 
-  if (!quoteStyle) {
-    const config = await getPrismaConfig({
-      datamodel: result.schemas,
-    })
-
-    switch (config.datasources?.[0]?.provider) {
-      case 'mysql':
-        quoteStyle = '`'
-        break
-      default:
-        quoteStyle = '"'
-    }
-  }
-
-  return quoteStyle
+  return testDatabaseSchema
 }
 
 /**

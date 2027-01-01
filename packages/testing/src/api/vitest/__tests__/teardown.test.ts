@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest'
 import {
   emptyTablesInWorkingOrder,
   isHandledTeardownError,
+  toSinglePostgresStatement,
 } from '../teardown.js'
 
 /**
@@ -148,5 +149,19 @@ describe('emptyTablesInWorkingOrder', () => {
 
     await expect(run).rejects.toMatchObject({ code: 'P2010' })
     expect(attempts).toBe(1)
+  })
+})
+
+describe('toSinglePostgresStatement', () => {
+  it('runs the statements in order', () => {
+    expect(
+      toSinglePostgresStatement(['DELETE FROM "Post"', 'DELETE FROM "User"']),
+    ).toBe(
+      'DO $cedar$ BEGIN DELETE FROM "Post"; DELETE FROM "User"; END $cedar$',
+    )
+  })
+
+  it('is valid without any statements', () => {
+    expect(toSinglePostgresStatement([])).toBe('DO $cedar$ BEGIN  END $cedar$')
   })
 })

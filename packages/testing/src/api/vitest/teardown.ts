@@ -84,3 +84,17 @@ export async function emptyTablesInWorkingOrder(
 
   return remaining.filter((name) => name !== null)
 }
+
+/**
+ * Combines SQL statements into one that runs them in order, so that they only
+ * take a single round trip to the database. If one of them fails, none of them
+ * have any effect.
+ *
+ * A `DO` block ends each statement before it starts the next one, so triggers
+ * and foreign keys work as if the statements were sent one by one.
+ */
+export function toSinglePostgresStatement(statements: string[]) {
+  const body = statements.map((statement) => `${statement};`).join(' ')
+
+  return `DO $cedar$ BEGIN ${body} END $cedar$`
+}

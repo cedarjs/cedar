@@ -7,10 +7,12 @@ const {
   checkUnpreparedTestDatabase,
   loadProjectEnvFiles,
   prepareTestDatabase,
+  readTestDatabaseSchema,
 } = vi.hoisted(() => ({
   checkUnpreparedTestDatabase: vi.fn(),
   loadProjectEnvFiles: vi.fn(),
   prepareTestDatabase: vi.fn(),
+  readTestDatabaseSchema: vi.fn(),
 }))
 
 vi.mock('../loadProjectEnvFiles.js', () => ({
@@ -20,6 +22,10 @@ vi.mock('../loadProjectEnvFiles.js', () => ({
 vi.mock('../resetTestDatabase.js', () => ({
   checkUnpreparedTestDatabase,
   prepareTestDatabase,
+}))
+
+vi.mock('../testDatabaseSchema.js', () => ({
+  readTestDatabaseSchema,
 }))
 
 type RerunListener = (specifications: TestSpecification[]) => Promise<void>
@@ -45,7 +51,6 @@ function createProject(testEnv: Record<string, string> = {}) {
   return {
     project,
     provide,
-    listeners,
     rerun: (specProject: TestProject = project) => {
       // The global setup only reads `project` off a specification
       const spec = { project: specProject } as unknown as TestSpecification
@@ -55,10 +60,14 @@ function createProject(testEnv: Record<string, string> = {}) {
   }
 }
 
+const schema = { provider: 'sqlite', tables: ['User'] }
+
 beforeEach(() => {
   checkUnpreparedTestDatabase.mockReset()
   prepareTestDatabase.mockReset()
   loadProjectEnvFiles.mockReset()
+  readTestDatabaseSchema.mockReset()
+  readTestDatabaseSchema.mockResolvedValue(schema)
 
   delete process.env.CEDAR_SKIP_DB_PUSH
   delete process.env.CEDAR_FORCE_DB_PUSH
@@ -130,12 +139,12 @@ describe('api global setup', () => {
   it('does not touch the test database when CEDAR_SKIP_DB_PUSH is set', async () => {
     process.env.CEDAR_SKIP_DB_PUSH = '1'
     process.env.CEDAR_FORCE_DB_PUSH = '1'
-    const { project, listeners } = createProject()
+    const { project, rerun } = createProject()
 
     await setup(project)
+    await rerun()
 
     expect(prepareTestDatabase).not.toHaveBeenCalled()
-    expect(listeners).toHaveLength(0)
   })
 
   it('checks that the test database can be used when CEDAR_SKIP_DB_PUSH is set', async () => {
@@ -198,5 +207,34 @@ describe('api global setup', () => {
     await rerun()
 
     expect(provide).toHaveBeenLastCalledWith('cedarTestDatabaseError', '')
+  })
+
+  it.each(['0', '1'])(
+    'reads the schema once for all test files and again before a rerun (CEDAR_SKIP_DB_PUSH=%s)',
+    async (skipDbPush) => {
+      process.env.CEDAR_SKIP_DB_PUSH = skipDbPush
+      const { project, provide, rerun } = createProject()
+
+      await setup(project)
+
+      expect(readTestDatabaseSchema).toHaveBeenCalledTimes(1)
+      expect(provide).toHaveBeenCalledWith('cedarTestDatabaseSchema', schema)
+
+      const newSchema = { provider: 'sqlite', tables: ['User', 'Post'] }
+      readTestDatabaseSchema.mockResolvedValue(newSchema)
+      await rerun()
+
+      expect(provide).toHaveBeenCalledWith('cedarTestDatabaseSchema', newSchema)
+    },
+  )
+
+  it("leaves a schema that can't be read to the test files that need it", async () => {
+    process.env.CEDAR_SKIP_DB_PUSH = '1'
+    readTestDatabaseSchema.mockRejectedValue(new Error('No schema'))
+    const { project, provide } = createProject()
+
+    await expect(setup(project)).resolves.toBeUndefined()
+
+    expect(provide).toHaveBeenCalledWith('cedarTestDatabaseSchema', undefined)
   })
 })
