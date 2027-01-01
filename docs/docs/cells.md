@@ -321,8 +321,8 @@ export const isEmpty = (data, { isDataEmpty }) => {
 
 :::warning[Deprecated]
 
-`afterQuery` is deprecated and will be removed in Cedar v9. Transform the data
-inside `Success` instead.
+`afterQuery` is deprecated and will be removed in a future major release.
+Transform the data inside `Success` instead.
 
 :::
 

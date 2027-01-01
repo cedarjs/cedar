@@ -26,8 +26,9 @@ export function createCell<
   if (createCellProps.afterQuery && process.env.NODE_ENV === 'development') {
     console.warn(
       `The \`afterQuery\` export in ${createCellProps.displayName ?? 'a Cell'} ` +
-        'is deprecated and will be removed in Cedar v9. Transform the data ' +
-        'inside `Success`, and inside `Empty` if it uses the data, instead. ' +
+        'is deprecated and will be removed in a future major release. ' +
+        'Transform the data inside `Success`, and inside `Empty` if it uses ' +
+        'the data, instead. ' +
         'See https://cedarjs.com/docs/cells#afterquery',
     )
   }

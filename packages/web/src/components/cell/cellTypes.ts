@@ -259,7 +259,8 @@ export interface CreateCellProps<
    * and `Empty`.
    *
    * @deprecated Transform the data inside `Success`, and inside `Empty` if it
-   * uses the data, instead. `afterQuery` will be removed in Cedar v9.
+   * uses the data, instead. `afterQuery` will be removed in a future major
+   * release.
    */
   afterQuery?: (data: DataObject) => DataObject
   /**

@@ -1843,9 +1843,10 @@ variable can need `as const`, for example when the field is an enum.
 
 ## `afterQuery` in Cells is deprecated
 
-The `afterQuery` export still works, but it will be removed in Cedar v9. A Cell
-that exports it logs a warning in the browser console in development. The
-`--after-query` flag of `yarn cedar generate cell` is deprecated too.
+The `afterQuery` export still works, but it will be removed in a future major
+release. A Cell that exports it logs a warning in the browser console in
+development. The `--after-query` flag of `yarn cedar generate cell` is deprecated
+too.
 
 `afterQuery` transforms the data before `Success` and `Empty` get it, and both
 of them can do that themselves. TypeScript then also knows the type of the
