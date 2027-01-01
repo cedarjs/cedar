@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'tstyche'
 
-import type { CellSuccessData } from '@cedarjs/web'
+import type { CellSuccessData, CellSuccessProps } from '@cedarjs/web'
 
 describe('CellSuccessData', () => {
   describe('when there is exactly one non-typename property', () => {
@@ -44,5 +44,16 @@ describe('CellSuccessData', () => {
 
       expect(value).type.toBe<{ foo?: string | null; bar?: string | null }>()
     })
+  })
+})
+
+describe('CellSuccessProps', () => {
+  it('keeps the types in a list of a union apart', () => {
+    type User = { email: string }
+    type Post = { title: string }
+
+    expect<CellSuccessProps<{ search: (User | Post)[] }>['search']>().type.toBe<
+      (User | Post)[]
+    >()
   })
 })
