@@ -36,15 +36,16 @@ type UnionToIntersection<U> = (
   ? I
   : never
 
-/** Only assignable to itself, also when `T` is assignable to another type */
-type Exactly<T> = (arg: T) => T
-
 /**
  * Whether there's a masking key anywhere in `T`. Types without one are left as
  * they are, which matters for scalars that are mapped to a class, like `Date`.
  *
  * `TSeen` has the types that are already being looked at. It makes this stop
- * for types that refer to themselves, like the one for JSON.
+ * for types that refer to themselves, like the one for JSON. The function types
+ * in it are only assignable to each other when their `T`s are identical. It's
+ * not enough that the `T`s are assignable to each other, because objects that
+ * only differ in their optional keys are. TypeScript doesn't make that
+ * distinction if the function type is moved to a type alias.
  */
 type ContainsMasking<T, TSeen = never> =
   true extends IsAny<T>
@@ -52,15 +53,18 @@ type ContainsMasking<T, TSeen = never> =
     : T extends (...args: never[]) => unknown
       ? false
       : T extends object
-        ? Exactly<T> extends TSeen
+        ? (<U>() => U extends T ? 1 : 2) extends TSeen
           ? false
           : T extends readonly unknown[]
-            ? ContainsMasking<T[number], TSeen | Exactly<T>>
+            ? ContainsMasking<T[number], TSeen | (<U>() => U extends T ? 1 : 2)>
             : // An index signature matches all keys, and only scalars have one
               string extends keyof T
               ? false
               : [MaskingKey & keyof T] extends [never]
-                ? ContainsMasking<T[keyof T], TSeen | Exactly<T>>
+                ? ContainsMasking<
+                    T[keyof T],
+                    TSeen | (<U>() => U extends T ? 1 : 2)
+                  >
                 : true
         : false
 

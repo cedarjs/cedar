@@ -125,8 +125,8 @@ whose QUERY lacks the spread gets a TypeScript error at the JSX usage site.
 - The mirror template types the data prop with `FragmentCellData` from
   `@cedarjs/web`, which wraps Apollo's `FragmentType`. Mirrors don't import from
   `@apollo/client`, because apps don't depend on it directly. With a strict
-  package manager the import wouldn't resolve, and the prop would silently be
-  `any`.
+  package manager the import wouldn't resolve. The prop would then be `any`, and
+  `yarn cedar type-check` wouldn't report it, because it uses `--skipLibCheck`.
 - `WithFragments` is Cedar's own version of Apollo's `Unmasked`. Apollo's merges
   fragments by `__typename`, which the generated types only have when the query
   selects it. Codegen already writes one object per concrete type for interfaces

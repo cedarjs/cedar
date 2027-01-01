@@ -200,13 +200,18 @@ describe('WithFragments', () => {
     }>()
   })
 
-  it('finds fragments in an object that its optional parent field also matches', () => {
+  it('finds fragments in objects that are assignable to the one around them', () => {
+    // Codegen makes fields with `@include` or `@skip` optional
     type Query = {
       comment: { id: string; parent?: { id: string; author: Author } }
+      post: { id: string; offices: { id: string }[]; author?: Author | null }
     }
-    type Parent = NonNullable<WithFragments<Query>['comment']['parent']>
+    type Full = WithFragments<Query>
+    type Parent = NonNullable<Full['comment']['parent']>
+    type PostAuthor = NonNullable<Full['post']['author']>
 
     expect<Parent['author']['email']>().type.toBe<string>()
+    expect<PostAuthor['email']>().type.toBe<string>()
   })
 
   it('leaves scalars that are tuples as they are', () => {
