@@ -680,9 +680,6 @@ import humanize from 'humanize-string'
 
 const MAX_STRING_LENGTH = 150
 
-// In the user's language and time zone, for example "Jan 20, 2027, 3:45 PM"
-const DATE_TIME_FORMAT = { dateStyle: 'medium', timeStyle: 'short' }
-
 export const formatEnum = (values) => {
   let output = ''
 
@@ -724,18 +721,27 @@ export const jsonTruncate = (obj) => {
   return truncate(JSON.stringify(obj, null, 2))
 }
 
-export function timeTag(dateTime) {
+// In the user's language and time zone, for example "Jan 20, 2027, 3:45 PM"
+export function timeTag(dateTime, timeStyle = 'short') {
   let output = ''
 
   if (dateTime) {
     output = (
       <time dateTime={dateTime} title={dateTime}>
-        {new Date(dateTime).toLocaleString(undefined, DATE_TIME_FORMAT)}
+        {new Date(dateTime).toLocaleString(undefined, {
+          dateStyle: 'medium',
+          timeStyle,
+        })}
       </time>
     )
   }
 
   return output
+}
+
+// For example "Jan 20, 2027, 3:45:12 PM"
+export function timeTagWithSeconds(dateTime) {
+  return timeTag(dateTime, 'medium')
 }
 
 export const checkboxInputTag = (checked) => {
@@ -752,6 +758,7 @@ import {
   jsonTruncate,
   truncate,
   timeTag,
+  timeTagWithSeconds,
   jsonDisplay,
   checkboxInputTag,
 } from './formatters.js'
@@ -849,17 +856,28 @@ describe('jsonTruncate', () => {
 })
 
 describe('timeTag', () => {
-  it('renders a date', () => {
-    const isoString = '1970-08-20T12:00:00.000Z'
+  it('renders a date, without seconds', () => {
+    const isoString = '1970-08-20T12:00:34.000Z'
 
     render(<div>{timeTag(isoString)}</div>)
 
     // The title has the exact time
     expect(screen.getByTitle(isoString)).toHaveTextContent(/1970/)
+    expect(screen.getByTitle(isoString)).not.toHaveTextContent(/34/)
   })
 
   it('can take an empty input string', async () => {
     expect(timeTag('')).toEqual('')
+  })
+})
+
+describe('timeTagWithSeconds', () => {
+  it('renders a date, with seconds', () => {
+    const isoString = '1970-08-20T12:00:34.000Z'
+
+    render(<div>{timeTagWithSeconds(isoString)}</div>)
+
+    expect(screen.getByTitle(isoString)).toHaveTextContent(/1970.*34/)
   })
 })
 
@@ -1175,7 +1193,11 @@ exports[`in javascript (default) mode > creates a show component 1`] = `
 import { useMutation } from '@cedarjs/web'
 import { toast } from '@cedarjs/web/toast'
 
-import { checkboxInputTag, jsonDisplay, timeTag } from 'src/lib/formatters.js'
+import {
+  checkboxInputTag,
+  jsonDisplay,
+  timeTagWithSeconds,
+} from 'src/lib/formatters.js'
 
 const DELETE_POST_MUTATION = gql\`
   mutation DeletePostMutation($id: Int!) {
@@ -1238,7 +1260,7 @@ const Post = ({ post }) => {
             </tr>
             <tr>
               <th>Posted at</th>
-              <td>{timeTag(post.postedAt)}</td>
+              <td>{timeTagWithSeconds(post.postedAt)}</td>
             </tr>
             <tr>
               <th>Is pinned</th>
@@ -2611,9 +2633,6 @@ import humanize from 'humanize-string'
 
 const MAX_STRING_LENGTH = 150
 
-// In the user's language and time zone, for example "Jan 20, 2027, 3:45 PM"
-const DATE_TIME_FORMAT = { dateStyle: 'medium', timeStyle: 'short' } as const
-
 export const formatEnum = (values: string | string[] | null | undefined) => {
   let output = ''
 
@@ -2655,18 +2674,30 @@ export const jsonTruncate = (obj: unknown) => {
   return truncate(JSON.stringify(obj, null, 2))
 }
 
-export function timeTag(dateTime: string | undefined | null) {
+// In the user's language and time zone, for example "Jan 20, 2027, 3:45 PM"
+export function timeTag(
+  dateTime: string | undefined | null,
+  timeStyle: 'short' | 'medium' = 'short'
+) {
   let output: string | React.JSX.Element = ''
 
   if (dateTime) {
     output = (
       <time dateTime={dateTime} title={dateTime}>
-        {new Date(dateTime).toLocaleString(undefined, DATE_TIME_FORMAT)}
+        {new Date(dateTime).toLocaleString(undefined, {
+          dateStyle: 'medium',
+          timeStyle,
+        })}
       </time>
     )
   }
 
   return output
+}
+
+// For example "Jan 20, 2027, 3:45:12 PM"
+export function timeTagWithSeconds(dateTime: string | undefined | null) {
+  return timeTag(dateTime, 'medium')
 }
 
 export const checkboxInputTag = (checked: boolean | null | undefined) => {
@@ -2683,6 +2714,7 @@ import {
   jsonTruncate,
   truncate,
   timeTag,
+  timeTagWithSeconds,
   jsonDisplay,
   checkboxInputTag,
 } from './formatters.js'
@@ -2780,17 +2812,28 @@ describe('jsonTruncate', () => {
 })
 
 describe('timeTag', () => {
-  it('renders a date', () => {
-    const isoString = '1970-08-20T12:00:00.000Z'
+  it('renders a date, without seconds', () => {
+    const isoString = '1970-08-20T12:00:34.000Z'
 
     render(<div>{timeTag(isoString)}</div>)
 
     // The title has the exact time
     expect(screen.getByTitle(isoString)).toHaveTextContent(/1970/)
+    expect(screen.getByTitle(isoString)).not.toHaveTextContent(/34/)
   })
 
   it('can take an empty input string', async () => {
     expect(timeTag('')).toEqual('')
+  })
+})
+
+describe('timeTagWithSeconds', () => {
+  it('renders a date, with seconds', () => {
+    const isoString = '1970-08-20T12:00:34.000Z'
+
+    render(<div>{timeTagWithSeconds(isoString)}</div>)
+
+    expect(screen.getByTitle(isoString)).toHaveTextContent(/1970.*34/)
   })
 })
 
@@ -3154,7 +3197,11 @@ import { useMutation } from '@cedarjs/web'
 import type { TypedDocumentNode } from '@cedarjs/web'
 import { toast } from '@cedarjs/web/toast'
 
-import { checkboxInputTag, jsonDisplay, timeTag } from 'src/lib/formatters.js'
+import {
+  checkboxInputTag,
+  jsonDisplay,
+  timeTagWithSeconds,
+} from 'src/lib/formatters.js'
 
 const DELETE_POST_MUTATION: TypedDocumentNode<
   DeletePostMutation,
@@ -3224,7 +3271,7 @@ const Post = ({ post }: Props) => {
             </tr>
             <tr>
               <th>Posted at</th>
-              <td>{timeTag(post.postedAt)}</td>
+              <td>{timeTagWithSeconds(post.postedAt)}</td>
             </tr>
             <tr>
               <th>Is pinned</th>

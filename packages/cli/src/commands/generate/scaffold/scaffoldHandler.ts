@@ -482,6 +482,28 @@ const formatters = async (
   return fileList
 }
 
+/**
+ * Scaffolds don't overwrite the project's formatters, and the template can be
+ * customized, so they don't always have all the functions of the default template
+ */
+const hasFormatter = (formatterName: string) => {
+  const projectFormatters = ['.tsx', '.jsx', '.ts', '.js']
+    .map((ext) => path.join(getPaths().web.src, 'lib', 'formatters' + ext))
+    .find((formattersPath) => fs.existsSync(formattersPath))
+
+  const source = fs.readFileSync(
+    projectFormatters ??
+      customOrDefaultTemplatePath({
+        side: 'web',
+        generator: 'scaffold',
+        templatePath: path.join('lib', 'formatters.tsx.template'),
+      }),
+    'utf-8',
+  )
+
+  return source.includes(formatterName)
+}
+
 const modelRelatedVariables = (model: ScaffoldModel) => {
   type ValidationResult = string | false
   interface ComponentMetadataEntry {
@@ -519,7 +541,9 @@ const modelRelatedVariables = (model: ScaffoldModel) => {
       componentName: 'DatetimeLocalField',
       deserializeFunction: 'formatDatetime',
       listDisplayFunction: 'timeTag',
-      displayFunction: 'timeTag',
+      displayFunction: hasFormatter('timeTagWithSeconds')
+        ? 'timeTagWithSeconds'
+        : 'timeTag',
     },
     Int: {
       componentName: 'NumberField',

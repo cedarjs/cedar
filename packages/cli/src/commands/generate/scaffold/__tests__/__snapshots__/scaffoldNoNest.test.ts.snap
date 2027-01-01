@@ -478,7 +478,11 @@ exports[`in javascript (default) mode > creates a show component 1`] = `
 import { useMutation } from '@cedarjs/web'
 import { toast } from '@cedarjs/web/toast'
 
-import { checkboxInputTag, jsonDisplay, timeTag } from 'src/lib/formatters.js'
+import {
+  checkboxInputTag,
+  jsonDisplay,
+  timeTagWithSeconds,
+} from 'src/lib/formatters.js'
 
 const DELETE_POST_MUTATION = gql\`
   mutation DeletePostMutation($id: Int!) {
@@ -541,7 +545,7 @@ const Post = ({ post }) => {
             </tr>
             <tr>
               <th>Posted at</th>
-              <td>{timeTag(post.postedAt)}</td>
+              <td>{timeTagWithSeconds(post.postedAt)}</td>
             </tr>
             <tr>
               <th>Is pinned</th>
@@ -1965,7 +1969,11 @@ import { useMutation } from '@cedarjs/web'
 import type { TypedDocumentNode } from '@cedarjs/web'
 import { toast } from '@cedarjs/web/toast'
 
-import { checkboxInputTag, jsonDisplay, timeTag } from 'src/lib/formatters.js'
+import {
+  checkboxInputTag,
+  jsonDisplay,
+  timeTagWithSeconds,
+} from 'src/lib/formatters.js'
 
 const DELETE_POST_MUTATION: TypedDocumentNode<
   DeletePostMutation,
@@ -2035,7 +2043,7 @@ const Post = ({ post }: Props) => {
             </tr>
             <tr>
               <th>Posted at</th>
-              <td>{timeTag(post.postedAt)}</td>
+              <td>{timeTagWithSeconds(post.postedAt)}</td>
             </tr>
             <tr>
               <th>Is pinned</th>

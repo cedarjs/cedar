@@ -1177,7 +1177,7 @@ All scaffolds, and the pages from [`generate dbAuth`](#generate-dbauth), share t
 
 Both files are yours to change. The generators only write them when they don't exist, even with `--force`. To get the styles and formatters of the Cedar version you're using, delete the files and generate a scaffold again.
 
-Lists show one line of text per cell, and only the end of ids from functions like `cuid()` and `uuid()`. The full value is in the cell's `title`, and on the details page.
+Lists show one line of text per cell, and only the end of ids from functions like `cuid()` and `uuid()`. The full value is in the cell's `title`, and on the details page. Dates have seconds on the details page, but not in lists.
 
 **Nesting of Components and Pages**
 

@@ -4,9 +4,6 @@ import humanize from 'humanize-string'
 
 const MAX_STRING_LENGTH = 150
 
-// In the user's language and time zone, for example "Jan 20, 2027, 3:45 PM"
-const DATE_TIME_FORMAT = { dateStyle: 'medium', timeStyle: 'short' } as const
-
 export const formatEnum = (values: string | string[] | null | undefined) => {
   let output = ''
 
@@ -48,7 +45,11 @@ export const jsonTruncate = (obj: unknown) => {
   return truncate(JSON.stringify(obj, null, 2))
 }
 
-export function timeTag(dateTime: <%= parsedDateTime ? 'Date' : 'string' %> | undefined | null) {
+// In the user's language and time zone, for example "Jan 20, 2027, 3:45 PM"
+export function timeTag(
+  dateTime: <%= parsedDateTime ? 'Date' : 'string' %> | undefined | null,
+  timeStyle: 'short' | 'medium' = 'short'
+) {
   let output: string | React.JSX.Element = ''
 
   if (dateTime) {
@@ -58,20 +59,27 @@ export function timeTag(dateTime: <%= parsedDateTime ? 'Date' : 'string' %> | un
 
       output = (
         <time dateTime={isoString} title={isoString}>
-          {dateTime.toLocaleString(undefined, DATE_TIME_FORMAT)}
+          {dateTime.toLocaleString(undefined, { dateStyle: 'medium', timeStyle })}
         </time>
       )
     }
 <% } else { %>
     output = (
       <time dateTime={dateTime} title={dateTime}>
-        {new Date(dateTime).toLocaleString(undefined, DATE_TIME_FORMAT)}
+        {new Date(dateTime).toLocaleString(undefined, { dateStyle: 'medium', timeStyle })}
       </time>
     )
 <% } %>
   }
 
   return output
+}
+
+// For example "Jan 20, 2027, 3:45:12 PM"
+export function timeTagWithSeconds(
+  dateTime: <%= parsedDateTime ? 'Date' : 'string' %> | undefined | null
+) {
+  return timeTag(dateTime, 'medium')
 }
 
 export const checkboxInputTag = (checked: boolean | null | undefined) => {

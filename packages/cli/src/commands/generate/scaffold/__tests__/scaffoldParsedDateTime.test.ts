@@ -77,13 +77,10 @@ describe('with graphql.parsedScalars.DateTime = "Date"', () => {
   test('timeTag takes a Date', () => {
     const formatters = tsFiles[path.normalize(`${formattersPath}.tsx`)]
 
-    expect(formatters).toContain(
-      'export function timeTag(dateTime: Date | undefined | null) {',
-    )
+    expect(formatters).toContain('dateTime: Date | undefined | null')
+    expect(formatters).not.toContain('dateTime: string')
     expect(formatters).toContain('dateTime.toISOString()')
-    expect(formatters).toContain(
-      'dateTime.toLocaleString(undefined, DATE_TIME_FORMAT)',
-    )
+    expect(formatters).toContain('{dateTime.toLocaleString(undefined, {')
     // `toISOString()` throws on an invalid Date, unlike `toLocaleString()`, so
     // the generated code checks validity before calling it
     expect(formatters).toContain('if (!Number.isNaN(dateTime.getTime())) {')

@@ -5,6 +5,7 @@ import {
   jsonTruncate,
   truncate,
   timeTag,
+  timeTagWithSeconds,
   jsonDisplay,
   checkboxInputTag,
 } from './formatters.js'
@@ -102,17 +103,28 @@ describe('jsonTruncate', () => {
 })
 
 describe('timeTag', () => {
-  it('renders a date', () => {
-    const isoString = '1970-08-20T12:00:00.000Z'
+  it('renders a date, without seconds', () => {
+    const isoString = '1970-08-20T12:00:34.000Z'
 
     render(<div>{timeTag(isoString)}</div>)
 
     // The title has the exact time
     expect(screen.getByTitle(isoString)).toHaveTextContent(/1970/)
+    expect(screen.getByTitle(isoString)).not.toHaveTextContent(/34/)
   })
 
   it('can take an empty input string', async () => {
     expect(timeTag('')).toEqual('')
+  })
+})
+
+describe('timeTagWithSeconds', () => {
+  it('renders a date, with seconds', () => {
+    const isoString = '1970-08-20T12:00:34.000Z'
+
+    render(<div>{timeTagWithSeconds(isoString)}</div>)
+
+    expect(screen.getByTitle(isoString)).toHaveTextContent(/1970.*34/)
   })
 })
 
