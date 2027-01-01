@@ -14,6 +14,8 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket'
 
 const url = new URL(workerData.databaseUrl)
 const port = parseInt(url.port, 10)
+// IPv6 addresses have brackets around them in URLs, but not when listening
+const host = url.hostname.replace(/^\[(.*)\]$/, '$1')
 const databaseName = url.pathname.slice(1)
 
 // PGlite only has one database, so each database name gets a PGlite of its own.
@@ -35,7 +37,7 @@ async function startServer() {
   const pgliteServer = new PGLiteSocketServer({
     db: pglite,
     port,
-    host: url.hostname,
+    host,
     // The default is 1, but Prisma opens several connections. 100 is also
     // PostgreSQL's default
     maxConnections: 100,
@@ -79,7 +81,7 @@ function isServerRunning() {
 
 /** Returns the host and port of the server to use */
 async function getServerAddress() {
-  if (!(await isPortInUse(port, url.hostname))) {
+  if (!(await isPortInUse(port, host))) {
     return startServer()
   }
 
