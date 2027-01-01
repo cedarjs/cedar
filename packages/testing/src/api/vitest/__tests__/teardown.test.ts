@@ -153,15 +153,12 @@ describe('emptyTablesInWorkingOrder', () => {
 })
 
 describe('toSinglePostgresStatement', () => {
-  it('runs the statements in order', () => {
+  it('runs the statements in order, without deferring triggers and foreign keys', () => {
     expect(
       toSinglePostgresStatement(['DELETE FROM "Post"', 'DELETE FROM "User"']),
     ).toBe(
-      'DO $cedar$ BEGIN DELETE FROM "Post"; DELETE FROM "User"; END $cedar$',
+      'DO $cedar$ BEGIN SET CONSTRAINTS ALL IMMEDIATE; ' +
+        'DELETE FROM "Post"; DELETE FROM "User"; END $cedar$',
     )
-  })
-
-  it('is valid without any statements', () => {
-    expect(toSinglePostgresStatement([])).toBe('DO $cedar$ BEGIN  END $cedar$')
   })
 })

@@ -91,10 +91,11 @@ export async function emptyTablesInWorkingOrder(
  * have any effect.
  *
  * A `DO` block ends each statement before it starts the next one, so triggers
- * and foreign keys work as if the statements were sent one by one.
+ * and foreign keys work as if the statements were sent one by one. Deferred ones
+ * would wait for the end of the block, so they are made immediate.
  */
 export function toSinglePostgresStatement(statements: string[]) {
   const body = statements.map((statement) => `${statement};`).join(' ')
 
-  return `DO $cedar$ BEGIN ${body} END $cedar$`
+  return `DO $cedar$ BEGIN SET CONSTRAINTS ALL IMMEDIATE; ${body} END $cedar$`
 }
