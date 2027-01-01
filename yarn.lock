@@ -3176,7 +3176,7 @@ __metadata:
     "@cedarjs/utils": "workspace:*"
     "@cedarjs/vite": "workspace:*"
     "@cedarjs/web-server": "workspace:*"
-    "@electric-sql/pglite": "npm:0.6.1"
+    "@electric-sql/pglite": "npm:0.6.4"
     "@listr2/prompt-adapter-enquirer": "catalog:"
     "@prisma/dmmf": "catalog:prisma"
     "@prisma/internals": "catalog:prisma"
@@ -4712,6 +4712,13 @@ __metadata:
   version: 0.6.1
   resolution: "@electric-sql/pglite@npm:0.6.1"
   checksum: 10c0/4898b81c35fef671c78ea0867097c399f281f99cb2d2c8a4fed246f12a4e079744613d1901393e95efbc97cc89db354ec1cefb0ae3fcf5e303e5f875c38c9c5d
+  languageName: node
+  linkType: hard
+
+"@electric-sql/pglite@npm:0.6.4":
+  version: 0.6.4
+  resolution: "@electric-sql/pglite@npm:0.6.4"
+  checksum: 10c0/98be612a794e53141af23a89afeb15543a7e81fa798112607866287798fc0a2a50e3fd3eb0f5129aa349847fef28fe9c65078e1d4fab8ad08dda4b01569373ca
   languageName: node
   linkType: hard
 
