@@ -77,12 +77,11 @@ describe('with graphql.parsedScalars.DateTime = "Date"', () => {
   test('timeTag takes a Date', () => {
     const formatters = tsFiles[path.normalize(`${formattersPath}.tsx`)]
 
-    expect(formatters).toContain(
-      'export function timeTag(dateTime: Date | undefined | null) {',
-    )
+    expect(formatters).toContain('dateTime: Date | undefined | null')
+    expect(formatters).not.toContain('dateTime: string')
     expect(formatters).toContain('dateTime.toISOString()')
-    expect(formatters).toContain('dateTime.toUTCString()')
-    // `toISOString()` throws on an invalid Date, unlike `toUTCString()`, so
+    expect(formatters).toContain('{dateTime.toLocaleString(undefined, {')
+    // `toISOString()` throws on an invalid Date, unlike `toLocaleString()`, so
     // the generated code checks validity before calling it
     expect(formatters).toContain('if (!Number.isNaN(dateTime.getTime())) {')
   })
@@ -90,9 +89,9 @@ describe('with graphql.parsedScalars.DateTime = "Date"', () => {
   test('the timeTag tests pass a Date', () => {
     const formattersTest = tsFiles[path.normalize(`${formattersTestPath}.tsx`)]
 
-    expect(formattersTest).toContain("timeTag(new Date('1970-08-20'))")
+    expect(formattersTest).toContain('timeTag(new Date(isoString))')
     expect(formattersTest).toContain('expect(timeTag(null)).toEqual')
-    expect(formattersTest).not.toContain('toUTCString())')
+    expect(formattersTest).not.toContain('timeTag(isoString)')
   })
 
   test('the JavaScript form has the same helper without types', () => {

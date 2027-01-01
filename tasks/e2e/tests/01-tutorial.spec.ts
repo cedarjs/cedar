@@ -178,7 +178,7 @@ test.describe('The Cedar Tutorial - Golden path edition', () => {
     // Scaffold CSS
     await expect(page.locator('a.rw-button.rw-button-green')).toHaveCSS(
       'background-color',
-      'rgb(72, 187, 120)',
+      'rgb(0, 130, 54)',
     )
 
     await page.getByRole('link', { name: 'New Post' }).click()
@@ -191,7 +191,7 @@ test.describe('The Cedar Tutorial - Golden path edition', () => {
     await page.locator('input#body').fill('Hello world!')
     await expect(page.locator('button.rw-button.rw-button-blue')).toHaveCSS(
       'background-color',
-      'rgb(49, 130, 206)',
+      'rgb(21, 93, 252)',
     )
     await page.getByRole('button', { name: 'Save' }).click()
 

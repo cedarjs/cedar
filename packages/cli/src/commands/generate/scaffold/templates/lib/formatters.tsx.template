@@ -26,20 +26,30 @@ export const jsonDisplay = (obj: unknown) => {
 }
 
 export const truncate = (value: string | number | null | undefined) => {
-  let output = value?.toString() ?? ''
+  const text = value?.toString()
 
-  if (output.length > MAX_STRING_LENGTH) {
-    output = output.substring(0, MAX_STRING_LENGTH) + '...'
+  if (!text) {
+    return ''
   }
 
-  return output
+  return (
+    <span title={text}>
+      {text.length > MAX_STRING_LENGTH
+        ? text.substring(0, MAX_STRING_LENGTH) + '...'
+        : text}
+    </span>
+  )
 }
 
 export const jsonTruncate = (obj: unknown) => {
   return truncate(JSON.stringify(obj, null, 2))
 }
 
-export function timeTag(dateTime: <%= parsedDateTime ? 'Date' : 'string' %> | undefined | null) {
+// In the user's language and time zone, for example "Jan 20, 2027, 3:45 PM"
+export function timeTag(
+  dateTime: <%= parsedDateTime ? 'Date' : 'string' %> | undefined | null,
+  timeStyle: 'short' | 'medium' = 'short'
+) {
   let output: string | React.JSX.Element = ''
 
   if (dateTime) {
@@ -49,20 +59,27 @@ export function timeTag(dateTime: <%= parsedDateTime ? 'Date' : 'string' %> | un
 
       output = (
         <time dateTime={isoString} title={isoString}>
-          {dateTime.toUTCString()}
+          {dateTime.toLocaleString(undefined, { dateStyle: 'medium', timeStyle })}
         </time>
       )
     }
 <% } else { %>
     output = (
       <time dateTime={dateTime} title={dateTime}>
-        {new Date(dateTime).toUTCString()}
+        {new Date(dateTime).toLocaleString(undefined, { dateStyle: 'medium', timeStyle })}
       </time>
     )
 <% } %>
   }
 
   return output
+}
+
+// For example "Jan 20, 2027, 3:45:12 PM"
+export function timeTagWithSeconds(
+  dateTime: <%= parsedDateTime ? 'Date' : 'string' %> | undefined | null
+) {
+  return timeTag(dateTime, 'medium')
 }
 
 export const checkboxInputTag = (checked: boolean | null | undefined) => {

@@ -9,7 +9,7 @@ import { useMutation } from '@cedarjs/web'
 import type { TypedDocumentNode } from '@cedarjs/web'
 import { toast } from '@cedarjs/web/toast'
 
-import { timeTag } from 'src/lib/formatters.js'
+import { timeTagWithSeconds } from 'src/lib/formatters.js'
 
 const DELETE_CONTACT_MUTATION: TypedDocumentNode<
   DeleteContactMutation,
@@ -71,7 +71,7 @@ const Contact = ({ contact }: Props) => {
             </tr>
             <tr>
               <th>Created at</th>
-              <td>{timeTag(contact.createdAt)}</td>
+              <td>{timeTagWithSeconds(contact.createdAt)}</td>
             </tr>
           </tbody>
         </table>

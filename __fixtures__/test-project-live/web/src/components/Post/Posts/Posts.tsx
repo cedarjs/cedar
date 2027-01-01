@@ -63,7 +63,7 @@ const PostsList = ({ posts }: FindPosts) => {
               <td>{truncate(post.id)}</td>
               <td>{truncate(post.title)}</td>
               <td>{truncate(post.body)}</td>
-              <td>{truncate(post.authorId)}</td>
+              <td title={post.authorId}>{post.authorId.slice(-8)}</td>
               <td>{timeTag(post.createdAt)}</td>
               <td>
                 <nav className="rw-table-actions">

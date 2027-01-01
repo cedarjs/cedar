@@ -1171,6 +1171,14 @@ details.
 
 See [Creating a Post Editor](tutorial/chapter2/getting-dynamic.md#creating-a-post-editor).
 
+**Styles and Formatters**
+
+All scaffolds, and the pages from [`generate dbAuth`](#generate-dbauth), share the styles in `web/src/scaffold.css`. The scaffolds also share the functions in `web/src/lib/formatters.tsx`, which format values like dates and long texts.
+
+Both files are yours to change. The generators only write them when they don't exist, even with `--force`. To get the styles and formatters of the Cedar version you're using, delete the two files and the formatters' test, `web/src/lib/formatters.test.tsx`, and generate a scaffold for a new model. For a model that already has a scaffold you need `--force`, which also replaces the other files in that scaffold. In JavaScript projects, the formatters and their test end in `.jsx`.
+
+Lists show one line of text per cell, and only the end of ids from functions like `cuid()` and `uuid()`. The full value is in the cell's `title`, and on the details page. Dates have seconds on the details page, but not in lists.
+
 **Nesting of Components and Pages**
 
 By default, redwood will nest the components and pages in a directory named as per the model. For example (where `post` is the model):
