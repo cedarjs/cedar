@@ -1,7 +1,18 @@
 import { once } from 'node:events'
 import { Worker } from 'node:worker_threads'
 
-import { defineConfig, env } from 'prisma/config'
+import { defineConfig } from 'prisma/config'
+
+// Hosts with connection pooling, like Neon, have a separate address for direct
+// connections, which migrations need. Commands like `prisma generate` also work
+// when neither variable is set. The ones that use the database stop with an error
+const databaseUrl = process.env.DIRECT_DATABASE_URL || process.env.DATABASE_URL
+
+// PGlite is the database on your own computer. Any other address is for a
+// PostgreSQL server, which Prisma connects to directly
+const usesPglite = ['localhost', '127.0.0.1', '[::1]'].includes(
+  URL.parse(databaseUrl ?? '')?.hostname ?? '',
+)
 
 /** The Prisma command, without any options that come before it */
 function getPrismaCommand() {
@@ -74,12 +85,7 @@ function commandNeedsShadowDatabase() {
   )
 }
 
-async function startPglite(databaseUrl: string | undefined) {
-  if (!databaseUrl) {
-    console.error('DATABASE_URL environment variable is not set')
-    return
-  }
-
+async function startPglite(databaseUrl: string) {
   try {
     await startPgliteWorker({ databaseUrl })
   } catch (error) {
@@ -97,22 +103,21 @@ async function startPglite(databaseUrl: string | undefined) {
   }
 }
 
-const config = defineConfig({
+if (databaseUrl && usesPglite && commandNeedsDatabase()) {
+  await startPglite(databaseUrl)
+}
+
+export default defineConfig({
   schema: 'db/schema.prisma',
   migrations: {
     path: 'db/migrations',
     seed: 'yarn cedar exec seed',
   },
   datasource: {
-    url: env('DATABASE_URL'),
-    shadowDatabaseUrl: commandNeedsShadowDatabase()
-      ? await startShadowDatabase()
-      : undefined,
+    url: databaseUrl,
+    shadowDatabaseUrl:
+      usesPglite && commandNeedsShadowDatabase()
+        ? await startShadowDatabase()
+        : undefined,
   },
 })
-
-if (commandNeedsDatabase()) {
-  await startPglite(config.datasource?.url)
-}
-
-export default config

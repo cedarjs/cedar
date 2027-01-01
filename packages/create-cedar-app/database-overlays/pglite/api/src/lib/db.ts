@@ -13,20 +13,25 @@ import { logger } from './logger.js'
 export * from 'api/db/generated/prisma/client.mts'
 
 if (!process.env.DATABASE_URL) {
-  throw new Error('DATABASE_URL environment variable is not set')
+  throw new Error('DATABASE_URL is not set. See .env.example')
 }
 
 const connectionString = process.env.DATABASE_URL
+const databaseHost = URL.parse(connectionString)?.hostname ?? ''
 
-const pgliteWorker = new Worker(
-  path.join(getPaths().api.base, 'db', 'pglite-server.mjs'),
-  { workerData: { databaseUrl: connectionString } },
-)
+// PGlite is the database on your own computer. Any other address is for a
+// PostgreSQL server, which Prisma connects to directly
+if (['localhost', '127.0.0.1', '[::1]'].includes(databaseHost)) {
+  const workerPath = path.join(getPaths().api.base, 'db', 'pglite-server.mjs')
+  const pgliteWorker = new Worker(workerPath, {
+    workerData: { databaseUrl: connectionString },
+  })
 
-await once(pgliteWorker, 'message')
+  await once(pgliteWorker, 'message')
 
-// Lets scripts exit when they're done, even though PGlite is still running
-pgliteWorker.unref()
+  // Lets scripts exit when they're done, even though PGlite is still running
+  pgliteWorker.unref()
+}
 
 const adapter = new PrismaPg({ connectionString })
 const prismaClient = new PrismaClient({
