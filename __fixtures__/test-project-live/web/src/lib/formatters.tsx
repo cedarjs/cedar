@@ -4,6 +4,9 @@ import humanize from 'humanize-string'
 
 const MAX_STRING_LENGTH = 150
 
+// In the user's language and time zone, for example "Jan 20, 2027, 3:45 PM"
+const DATE_TIME_FORMAT = { dateStyle: 'medium', timeStyle: 'short' } as const
+
 export const formatEnum = (values: string | string[] | null | undefined) => {
   let output = ''
 
@@ -26,13 +29,19 @@ export const jsonDisplay = (obj: unknown) => {
 }
 
 export const truncate = (value: string | number | null | undefined) => {
-  let output = value?.toString() ?? ''
+  const text = value?.toString()
 
-  if (output.length > MAX_STRING_LENGTH) {
-    output = output.substring(0, MAX_STRING_LENGTH) + '...'
+  if (!text) {
+    return ''
   }
 
-  return output
+  return (
+    <span title={text}>
+      {text.length > MAX_STRING_LENGTH
+        ? text.substring(0, MAX_STRING_LENGTH) + '...'
+        : text}
+    </span>
+  )
 }
 
 export const jsonTruncate = (obj: unknown) => {
@@ -45,7 +54,7 @@ export function timeTag(dateTime: string | undefined | null) {
   if (dateTime) {
     output = (
       <time dateTime={dateTime} title={dateTime}>
-        {new Date(dateTime).toUTCString()}
+        {new Date(dateTime).toLocaleString(undefined, DATE_TIME_FORMAT)}
       </time>
     )
   }

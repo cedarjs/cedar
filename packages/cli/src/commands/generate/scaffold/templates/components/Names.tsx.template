@@ -49,8 +49,15 @@ const ${pluralPascalName}List = ({ ${pluralCamelName} }: Find${pluralPascalName}
         </thead>
         <tbody>
           {${pluralCamelName}.map((${singularCamelName}) => (
-            <tr key={${singularCamelName}.${idName}}><% columns.forEach(column => { %>
-              <td>{${column.listDisplayFunction}(${singularCamelName}.${column.name})}</td><% }) %>
+            <tr key={${singularCamelName}.${idName}}><% columns.forEach(column => {
+              const value = `${singularCamelName}.${column.name}`
+              if (!generatedIdColumns.includes(column.name)) { %>
+              <td>{${column.listDisplayFunction}(${value})}</td><%
+              } else if (column.isRequired) { %>
+              <td title={${value}}>{${value}.slice(-8)}</td><%
+              } else { %>
+              <td title={${value} ?? undefined}>{${value}?.slice(-8)}</td><%
+              } }) %>
               <td>
                 <nav className="rw-table-actions">
                   <Link

@@ -115,3 +115,24 @@ model Account {
   webAuthnChallenge   String?   @unique
   webAuthnUserHandle  String?
 }
+
+model PetOwner {
+  id   String @id @default(cuid())
+  name String
+  pets Pet[]
+}
+
+model PetBreed {
+  slug String @id
+  name String
+  pets Pet[]
+}
+
+model Pet {
+  id         Int      @id @default(autoincrement())
+  ownerId    String
+  owner      PetOwner @relation(fields: [ownerId], references: [id])
+  breedSlug  String
+  breed      PetBreed @relation(fields: [breedSlug], references: [slug])
+  externalId String?  @default(uuid())
+}

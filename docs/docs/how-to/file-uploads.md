@@ -241,12 +241,13 @@ Now try uploading a file and saving the form:
 
 It worked! Next let's update the display here to actually show the image as a thumbnail and make it clickable to see the full version:
 
-```jsx {76-78} title="web/src/components/Images/Images.js"
+```jsx {51-53} title="web/src/components/Images/Images.js"
 import { useMutation } from '@cedarjs/web'
 import { toast } from '@cedarjs/web/toast'
 import { Link, routes } from '@cedarjs/router'
 
 import { QUERY } from 'src/components/Image/ImagesCell'
+import { truncate } from 'src/lib/formatters'
 
 const DELETE_IMAGE_MUTATION = gql`
   mutation DeleteImageMutation($id: Int!) {
@@ -255,32 +256,6 @@ const DELETE_IMAGE_MUTATION = gql`
     }
   }
 `
-
-const MAX_STRING_LENGTH = 150
-
-const truncate = (text) => {
-  let output = text
-  if (text && text.length > MAX_STRING_LENGTH) {
-    output = output.substring(0, MAX_STRING_LENGTH) + '...'
-  }
-  return output
-}
-
-const jsonTruncate = (obj) => {
-  return truncate(JSON.stringify(obj, null, 2))
-}
-
-const timeTag = (datetime) => {
-  return (
-    <time dateTime={datetime} title={datetime}>
-      {new Date(datetime).toUTCString()}
-    </time>
-  )
-}
-
-const checkboxInputTag = (checked) => {
-  return <input type="checkbox" checked={checked} disabled />
-}
 
 const ImagesList = ({ images }) => {
   const [deleteImage] = useMutation(DELETE_IMAGE_MUTATION, {

@@ -89,6 +89,8 @@ import { useMutation } from '@cedarjs/web'
 import { toast } from '@cedarjs/web/toast'
 import { Link, routes, navigate } from '@cedarjs/router'
 
+import { timeTag } from 'src/lib/formatters'
+
 const DELETE_USER_MUTATION = gql`
   mutation DeleteUserMutation($id: String!) {
     deleteUser(id: $id) {
@@ -104,14 +106,6 @@ const EMAIL_USER_MUTATION = gql`
     }
   }
 `
-
-const timeTag = (datetime) => {
-  return (
-    <time dateTime={datetime} title={datetime}>
-      {new Date(datetime).toUTCString()}
-    </time>
-  )
-}
 
 const User = ({ user }) => {
   const [deleteUser] = useMutation(DELETE_USER_MUTATION, {
