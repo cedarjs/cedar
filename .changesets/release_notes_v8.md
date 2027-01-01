@@ -1840,3 +1840,38 @@ arguments and use `typeof standard` instead of `ScenarioData`.
 Scenarios without type arguments are checked against your Prisma models. If
 `yarn cedar type-check` finds errors in them, correct the data. A value from a
 variable can need `as const`, for example when the field is an enum.
+
+## `afterQuery` in Cells is deprecated
+
+The `afterQuery` export still works, but it will be removed in Cedar v9. A Cell
+that exports it logs a warning in the browser console in development. The
+`--after-query` flag of `yarn cedar generate cell` is deprecated too.
+
+`afterQuery` transforms the data before `Success` and `Empty` get it, and both
+of them can do that themselves. TypeScript then also knows the type of the
+transformed data.
+
+### Upgrading
+
+Move the code in `afterQuery` to `Success`:
+
+```jsx
+// Before
+export const afterQuery = ({ event }) => ({
+  event: { ...event, startsAt: new Date(event.startsAt) },
+})
+
+export const Success = ({ event }) => (
+  <p>Starts {event.startsAt.toLocaleDateString()}</p>
+)
+
+// After
+export const Success = ({ event }) => {
+  const startsAt = new Date(event.startsAt)
+
+  return <p>Starts {startsAt.toLocaleDateString()}</p>
+}
+```
+
+If `Empty` uses the transformed data too, put the code in a function that both
+components call.

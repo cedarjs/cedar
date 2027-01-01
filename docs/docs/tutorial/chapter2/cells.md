@@ -93,7 +93,7 @@ Once the query returns, it will display one of three states:
 - If the data return is empty (`null` or empty array), the `Empty` component
 - Otherwise, the `Success` component
 
-There are also some lifecycle helpers like `beforeQuery` (for manipulating any props before being given to the `QUERY`) and `afterQuery` (for manipulating the data returned from GraphQL but before being sent to the `Success` component).
+There are also some lifecycle helpers like `beforeQuery` (for manipulating any props before being given to the `QUERY`) and `isEmpty` (for deciding when to show the `Empty` component).
 
 The minimum you need for a cell are the `QUERY` and `Success` exports. If you don't export an `Empty` component, empty results will be sent to your `Success` component. If you don't provide a `Failure` component, you'll get error output sent to the console.
 

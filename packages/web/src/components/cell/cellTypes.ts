@@ -255,7 +255,11 @@ export interface CreateCellProps<
     | ((props: CellProps) => CellBeforeQueryResult<CellVariables>)
     | (() => CellBeforeQueryResult<CellVariables>)
   /**
-   * Sanitize the data returned from the query.
+   * Transform the data returned from the query before it's passed to `Success`
+   * and `Empty`.
+   *
+   * @deprecated Transform the data inside `Success`, and inside `Empty` if it
+   * uses the data, instead. `afterQuery` will be removed in Cedar v9.
    */
   afterQuery?: (data: DataObject) => DataObject
   /**

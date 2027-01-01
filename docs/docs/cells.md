@@ -73,7 +73,6 @@ With Cells, you have a total of seven exports to work with:
 | `QUERY`       | `string,function` | The query to execute                                         |
 | `beforeQuery` | `function`        | Lifecycle hook; prepares variables and options for the query |
 | `isEmpty`     | `function`        | Lifecycle hook; decides if the Cell should render Empty      |
-| `afterQuery`  | `function`        | Lifecycle hook; sanitizes data returned from the query       |
 | `Loading`     | `component`       | If the request is in flight, render this component           |
 | `Empty`       | `component`       | If there's no data (`null` or `[]`), render this component   |
 | `Failure`     | `component`       | If something went wrong, render this component               |
@@ -148,7 +147,7 @@ This means you can think backwards about your Cell's props from your SDL: whatev
 
 `beforeQuery` is a lifecycle hook. The best way to think about it is as a chance to configure [Apollo Client's `useQuery` hook](https://www.apollographql.com/docs/react/api/react/hooks#options).
 
-You can scaffold a typed `beforeQuery` stub with the cell generator's `--before-query` flag (`isEmpty` and `afterQuery` have `--is-empty` and `--after-query` equivalents):
+You can scaffold a typed `beforeQuery` stub with the cell generator's `--before-query` flag (`isEmpty` has an `--is-empty` equivalent):
 
 ```bash
 yarn cedar generate cell Post --before-query
@@ -320,10 +319,42 @@ export const isEmpty = (data, { isDataEmpty }) => {
 
 ### afterQuery
 
-`afterQuery` is a lifecycle hook. It runs just before data gets to `Success`.
-Use it to sanitize data returned from `QUERY` before it gets there.
+:::warning[Deprecated]
 
-By default, `afterQuery` just returns the data as it is:
+`afterQuery` is deprecated and will be removed in Cedar v9. Transform the data
+inside `Success` instead.
+
+:::
+
+`afterQuery` is a lifecycle hook. It gets the data returned from `QUERY`, and
+what it returns is passed to `Success` and `Empty` as props:
+
+```jsx
+export const afterQuery = ({ event }) => ({
+  event: { ...event, startsAt: new Date(event.startsAt) },
+})
+
+export const Success = ({ event }) => (
+  <p>Starts {event.startsAt.toLocaleDateString()}</p>
+)
+```
+
+A Cell without `afterQuery` does the same in `Success`, where TypeScript knows
+the type of the transformed data:
+
+```jsx
+export const Success = ({ event }) => {
+  const startsAt = new Date(event.startsAt)
+
+  return <p>Starts {startsAt.toLocaleDateString()}</p>
+}
+```
+
+If `Empty` uses the transformed data too, put the code in a function that both
+components call.
+
+`isEmpty` gets the data as `QUERY` returned it, so `afterQuery` has no say in
+whether the Cell renders `Empty` or `Success`.
 
 ### Loading
 
@@ -628,8 +659,8 @@ A few things to know about fragment Cells:
   you'll get a TypeScript error right where the fragment Cell is rendered.
 - There's no `Loading` or `Failure` state. The data is read synchronously from
   the parent's query result, so by the time a fragment Cell renders, the data is
-  already there. `Empty`, `isEmpty`, and `afterQuery` work like they do in
-  regular Cells, and a `null` data prop (a nullable field, or a partial error
+  already there. `Empty` and `isEmpty` work like they do in regular Cells, and a
+  `null` data prop (a nullable field, or a partial error
   when the parent uses `errorPolicy: 'all'`) renders `Empty`.
 - Include the type's `id` in the fragment. With it, the Cell reads its data live
   from the GraphQL client's cache, so it automatically re-renders when a
