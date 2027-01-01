@@ -107,6 +107,28 @@ describe('WithFragments', () => {
     }>()
   })
 
+  it('includes a fragment that another fragment spreads on the same object', () => {
+    type ProfileCellFragment = { name: string } & {
+      ' $fragmentRefs'?: { AuthorCellFragment: AuthorCellFragment }
+    } & { ' $fragmentName'?: 'ProfileCellFragment' }
+    type FindUser = {
+      user: { ' $fragmentRefs'?: { ProfileCellFragment: ProfileCellFragment } }
+    }
+    type FullUser = WithFragments<FindUser>['user']
+
+    expect<FullUser>().type.toBeAssignableFrom<{
+      name: string
+      id: string
+      email: string
+      offices: []
+    }>()
+    expect<FullUser>().type.not.toBeAssignableFrom<{ name: string }>()
+    expect<FullUser['email']>().type.toBe<string>()
+    expect<
+      FragmentCellData<ProfileCellFragment>
+    >().type.toBeAssignableFrom<FullUser>()
+  })
+
   it('can be used as the generated type, and as the data of the child Cell', () => {
     expect<FindPost>().type.toBeAssignableFrom<WithFragments<FindPost>>()
     expect<FragmentCellData<AuthorCellFragment>>().type.toBeAssignableFrom<

@@ -57,10 +57,17 @@ type FragmentRefs<T> = T extends { ' $fragmentRefs'?: infer Refs }
   ? NonNullable<Refs>
   : never
 
-/** All fields of the fragments that are spread in `T` */
+/**
+ * All fields of the fragments that are spread in `T`, including those of
+ * fragments that the fragments themselves spread
+ */
 type SpreadFields<T> = ' $fragmentRefs' extends keyof T
-  ? UnionToIntersection<FragmentRefs<T>[keyof FragmentRefs<T>]>
+  ? UnionToIntersection<
+      WithSpreadFields<FragmentRefs<T>[keyof FragmentRefs<T>]>
+    >
   : unknown
+
+type WithSpreadFields<T> = T extends unknown ? T & SpreadFields<T> : never
 
 /**
  * What makes `T` accepted as the data prop of the fragment Cells it has the
