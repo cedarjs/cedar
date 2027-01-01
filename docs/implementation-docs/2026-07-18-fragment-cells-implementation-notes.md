@@ -111,13 +111,26 @@ generate-time, `web` on DocumentNodes at runtime, and neither package should
 depend on the other for this.
 
 The prop-name symmetry (parent passes `author` in, `Success` receives `author`
-out) is what makes the missing-spread failure mode self-diagnosing: the mirror
-types the input prop with the codegen fragment type, so a parent whose QUERY
-lacks the spread gets a TypeScript error listing the missing fields at the JSX
-usage site. This was verified empirically — see the DX section of the
-future-work doc.
+out) is what makes the missing-spread failure mode self-diagnosing: a parent
+whose QUERY lacks the spread gets a TypeScript error at the JSX usage site.
 
 ## Type generation details
+
+- The web types are generated with `inlineFragmentTypes: 'mask'`, so a parent's
+  type has a `' $fragmentRefs'` reference to a child Cell's fragment in place of
+  its fields. Codegen masks every spread, so `unmaskSharedFragments`
+  (`packages/internal/src/fragmentCells.ts`) first adds `@unmask` to all spreads
+  except those of another Cell's `FRAGMENT`. It only changes the documents in
+  memory. Apollo's `dataMasking` stays off, see above.
+- The mirror template types the data prop with `FragmentCellData` from
+  `@cedarjs/web`, which wraps Apollo's `FragmentType`. Mirrors don't import from
+  `@apollo/client`, because apps don't depend on it directly. With a strict
+  package manager the import wouldn't resolve, and the prop would silently be
+  `any`.
+- `WithFragments` is Cedar's own version of Apollo's `Unmasked`. Apollo's merges
+  fragments by `__typename`, which the generated types only have when the query
+  selects it. Codegen already writes one object per concrete type for interfaces
+  and unions, so all fragments referenced by one object can be merged without it.
 
 - graphql-codegen is configured with `namingConvention: 'keep'` and
   `omitOperationSuffix: true`, so the generated type for fragment
