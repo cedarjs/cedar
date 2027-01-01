@@ -10,8 +10,9 @@ const OVERLAY_DIR = path.join(
   '../database-overlays/pglite',
 )
 
-const LOCAL_URL = 'postgresql://postgres:postgres@localhost:5433/cedar'
+const LOCAL_URL = 'postgresql://postgres:postgres@localhost:5433/pglite_dev'
 const REMOTE_URL = 'postgresql://user:pass@db-pooler.example.com/app'
+const SAME_HOST_URL = 'postgresql://user:pass@localhost:5432/app'
 const DIRECT_URL = 'postgresql://user:pass@db.example.com/app'
 
 /** The databases PGlite was started for */
@@ -57,20 +58,16 @@ async function loadDatasource(command: string) {
 }
 
 describe('prisma.config.mts', () => {
-  it.each(['localhost', '127.0.0.1', '[::1]'])(
-    'starts PGlite when the database is on %s',
-    async (host) => {
-      const url = `postgresql://postgres:postgres@${host}:5433/cedar`
-      vi.stubEnv('DATABASE_URL', url)
+  it('starts PGlite for a database with a name that starts with pglite_', async () => {
+    vi.stubEnv('DATABASE_URL', LOCAL_URL)
 
-      const datasource = await loadDatasource('migrate deploy')
+    const datasource = await loadDatasource('migrate deploy')
 
-      expect(datasource?.url).toEqual(url)
-      expect(startedDatabases).toEqual([url])
-    },
-  )
+    expect(datasource?.url).toEqual(LOCAL_URL)
+    expect(startedDatabases).toEqual([LOCAL_URL])
+  })
 
-  it('starts a shadow database for local `migrate dev`', async () => {
+  it('starts a shadow database for `migrate dev` with PGlite', async () => {
     vi.stubEnv('DATABASE_URL', LOCAL_URL)
 
     const datasource = await loadDatasource('migrate dev')
@@ -79,18 +76,21 @@ describe('prisma.config.mts', () => {
     expect(startedDatabases).toHaveLength(2)
   })
 
-  it.each(['migrate deploy', 'migrate dev'])(
-    'connects `%s` directly to any other database',
-    async (command) => {
-      vi.stubEnv('DATABASE_URL', REMOTE_URL)
+  it.each([
+    { command: 'migrate deploy', url: REMOTE_URL },
+    { command: 'migrate dev', url: REMOTE_URL },
+    // PostgreSQL on the same server as the app
+    { command: 'migrate deploy', url: SAME_HOST_URL },
+    { command: 'migrate dev', url: SAME_HOST_URL },
+  ])('connects `$command` directly to $url', async ({ command, url }) => {
+    vi.stubEnv('DATABASE_URL', url)
 
-      const datasource = await loadDatasource(command)
+    const datasource = await loadDatasource(command)
 
-      expect(datasource?.url).toEqual(REMOTE_URL)
-      expect(datasource?.shadowDatabaseUrl).toBeUndefined()
-      expect(startedDatabases).toEqual([])
-    },
-  )
+    expect(datasource?.url).toEqual(url)
+    expect(datasource?.shadowDatabaseUrl).toBeUndefined()
+    expect(startedDatabases).toEqual([])
+  })
 
   it('uses DIRECT_DATABASE_URL when it is set', async () => {
     vi.stubEnv('DATABASE_URL', REMOTE_URL)
@@ -112,7 +112,7 @@ describe('prisma.config.mts', () => {
 
 // .env.defaults is part of a deployed app, so an address in it would make the
 // app use PGlite when DATABASE_URL is missing on the host
-it('only has the address of the local database in .env and .env.example', () => {
+it('only has the address of the development database in .env and .env.example', () => {
   const readEnv = (file: string) =>
     parseEnv(fs.readFileSync(path.join(OVERLAY_DIR, file), 'utf-8'))
 

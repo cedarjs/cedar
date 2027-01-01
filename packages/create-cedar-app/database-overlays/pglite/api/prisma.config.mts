@@ -3,16 +3,14 @@ import { Worker } from 'node:worker_threads'
 
 import { defineConfig } from 'prisma/config'
 
-// Hosts with connection pooling, like Neon, have a separate address for direct
-// connections, which migrations need. Commands like `prisma generate` also work
-// when neither variable is set. The ones that use the database stop with an error
+// Some hosting providers, like Neon and Supabase, have a separate address for
+// migrations. Commands like `prisma generate` also work when neither variable is
+// set. The ones that use the database stop with an error
 const databaseUrl = process.env.DIRECT_DATABASE_URL || process.env.DATABASE_URL
 
-// PGlite is the database on your own computer. Any other address is for a
-// PostgreSQL server, which Prisma connects to directly
-const usesPglite = ['localhost', '127.0.0.1', '[::1]'].includes(
-  URL.parse(databaseUrl ?? '')?.hostname ?? '',
-)
+// Databases with names that start with `pglite_` run in PGlite. Prisma connects
+// directly to all others
+const usesPglite = URL.parse(databaseUrl ?? '')?.pathname.startsWith('/pglite_')
 
 /** The Prisma command, without any options that come before it */
 function getPrismaCommand() {

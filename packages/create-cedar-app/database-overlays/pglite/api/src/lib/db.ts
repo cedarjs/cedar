@@ -17,11 +17,10 @@ if (!process.env.DATABASE_URL) {
 }
 
 const connectionString = process.env.DATABASE_URL
-const databaseHost = URL.parse(connectionString)?.hostname ?? ''
 
-// PGlite is the database on your own computer. Any other address is for a
-// PostgreSQL server, which Prisma connects to directly
-if (['localhost', '127.0.0.1', '[::1]'].includes(databaseHost)) {
+// Databases with names that start with `pglite_` run in PGlite. Prisma connects
+// directly to all others
+if (URL.parse(connectionString)?.pathname.startsWith('/pglite_')) {
   const workerPath = path.join(getPaths().api.base, 'db', 'pglite-server.mjs')
   const pgliteWorker = new Worker(workerPath, {
     workerData: { databaseUrl: connectionString },
