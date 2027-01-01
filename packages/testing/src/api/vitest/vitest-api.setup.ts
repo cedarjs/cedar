@@ -13,14 +13,16 @@ import {
 
 import type { CurrentUser } from '@cedarjs/auth'
 import { getPaths, getPrismaSchemas } from '@cedarjs/project-config'
-import { defineScenario } from '@cedarjs/testing/api'
-import type { DefineScenario } from '@cedarjs/testing/api'
 
 import { loadAppPermissions } from '../../permissions/loadAppPermissions.js'
 import {
   setMockPermissionDefinitions,
   withMockPermissions,
 } from '../../permissions/mockPermissions.js'
+// Every api test file loads this file, so it imports the module it needs
+// rather than `@cedarjs/testing/api`, which also loads the GraphQL server
+import { defineScenario } from '../scenario.js'
+import type { DefineScenario } from '../scenario.js'
 
 import { emptyTablesInWorkingOrder } from './teardown.js'
 import {
