@@ -109,8 +109,13 @@ describe('timeTag', () => {
     render(<div>{timeTag(isoString)}</div>)
 
     // The title has the exact time
-    expect(screen.getByTitle(isoString)).toHaveTextContent(/1970/)
-    expect(screen.getByTitle(isoString)).not.toHaveTextContent(/34/)
+    expect(screen.getByTitle(isoString)).toHaveTextContent(
+      new Date(isoString).toLocaleString(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }),
+      { normalizeWhitespace: false }
+    )
   })
 
   it('can take an empty input string', async () => {
@@ -124,7 +129,13 @@ describe('timeTagWithSeconds', () => {
 
     render(<div>{timeTagWithSeconds(isoString)}</div>)
 
-    expect(screen.getByTitle(isoString)).toHaveTextContent(/1970.*34/)
+    expect(screen.getByTitle(isoString)).toHaveTextContent(
+      new Date(isoString).toLocaleString(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'medium',
+      }),
+      { normalizeWhitespace: false }
+    )
   })
 })
 

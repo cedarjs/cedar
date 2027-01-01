@@ -78,4 +78,16 @@ describe('generated string ids in the list', () => {
     expect(pets).toContain('<td>{truncate(pet.breedSlug)}</td>')
     expect(breeds).toContain('<td>{truncate(petBreed.slug)}</td>')
   })
+
+  test('only imports the formatters that the list uses', async () => {
+    const collars = await listFor('PetCollar', 'PetCollars')
+    const owners = await listFor('PetOwner', 'PetOwners')
+    const visits = await listFor('PetVisit', 'PetVisits')
+
+    expect(collars).toContain(
+      "import { checkboxInputTag, timeTag } from 'src/lib/formatters.js'",
+    )
+    expect(owners).toContain("import { truncate } from 'src/lib/formatters.js'")
+    expect(visits).not.toContain('src/lib/formatters')
+  })
 })

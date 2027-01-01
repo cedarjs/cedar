@@ -6,8 +6,15 @@ import type { TypedDocumentNode } from '@cedarjs/web'
 import { toast } from '@cedarjs/web/toast'
 
 import { QUERY } from '${importComponentNamesCell}'
-import { ${listFormattersImports} } from 'src/lib/formatters.js'
+<%
+  const usedFormatters = columns
+    .filter((column) => !generatedIdColumns.includes(column.name))
+    .map((column) => column.listDisplayFunction)
+    .sort()
+    .filter((name, index, array) => array.indexOf(name) === index)
 
+  if (usedFormatters.length > 0) { %>import { ${usedFormatters.join(', ')} } from 'src/lib/formatters.js'
+<% } %>
 
 const DELETE_${singularConstantName}_MUTATION: TypedDocumentNode<Delete${singularPascalName}Mutation, Delete${singularPascalName}MutationVariables> = gql`
   mutation Delete${singularPascalName}Mutation($${idName}: ${idType}!) {

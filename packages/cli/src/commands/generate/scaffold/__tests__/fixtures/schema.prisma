@@ -117,9 +117,10 @@ model Account {
 }
 
 model PetOwner {
-  id   String @id @default(cuid())
-  name String
-  pets Pet[]
+  id     String     @id @default(cuid())
+  name   String
+  pets   Pet[]
+  visits PetVisit[]
 }
 
 model PetBreed {
@@ -135,4 +136,16 @@ model Pet {
   breedSlug  String
   breed      PetBreed @relation(fields: [breedSlug], references: [slug])
   externalId String?  @default(uuid())
+}
+
+model PetCollar {
+  id     String   @id @default(cuid())
+  sewnAt DateTime
+  washed Boolean
+}
+
+model PetVisit {
+  id      String   @id @default(cuid())
+  ownerId String
+  owner   PetOwner @relation(fields: [ownerId], references: [id])
 }

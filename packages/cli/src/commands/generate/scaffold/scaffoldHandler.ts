@@ -656,6 +656,9 @@ const modelRelatedVariables = (model: ScaffoldModel) => {
     .filter((name, index, array) => array.indexOf(name) === index)
     .join(', ')
 
+  // For customized list templates that format all columns with their
+  // `listDisplayFunction`. The default template doesn't do that for generated
+  // ids, so it makes its own list of imports
   const listFormattersImports = columns
     .map((column) => column.listDisplayFunction)
     .sort()
