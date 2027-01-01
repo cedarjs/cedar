@@ -57,15 +57,22 @@ interface NamedExports {
 export const getNamedExports = (ast: types.Node): NamedExports[] => {
   const namedExports: NamedExports[] = []
   traverse(ast, {
-    ExportNamedDeclaration(path: any) {
-      // Re-exports from other modules
-      // Eg: export { a, b } from './module'
-      const specifiers = path.node?.specifiers
-      if (specifiers.length) {
-        for (const s of specifiers) {
-          const id = s.exported as types.Identifier
+    ExportNamedDeclaration({ node }) {
+      if (node.exportKind === 'type') {
+        return
+      }
+
+      if (node.specifiers.length) {
+        for (const specifier of node.specifiers) {
+          if (
+            types.isExportSpecifier(specifier) &&
+            specifier.exportKind === 'type'
+          ) {
+            continue
+          }
+          const id = specifier.exported
           namedExports.push({
-            name: id.name,
+            name: types.isIdentifier(id) ? id.name : id.value,
             type: 're-export',
             location: {
               line: id.loc?.start.line ?? 1,
@@ -76,21 +83,25 @@ export const getNamedExports = (ast: types.Node): NamedExports[] => {
         return
       }
 
-      const declaration = path.node.declaration
+      const declaration = node.declaration
       if (!declaration) {
         return
       }
 
       if (declaration.type === 'VariableDeclaration') {
-        const id = declaration.declarations[0].id as types.Identifier
-        namedExports.push({
-          name: id.name,
-          type: 'variable',
-          location: {
-            line: id.loc?.start.line ?? 1,
-            column: id.loc?.start.column ?? 0,
-          },
-        })
+        for (const { id } of declaration.declarations) {
+          const bindings = types.getBindingIdentifiers(id)
+          for (const binding of Object.values(bindings)) {
+            namedExports.push({
+              name: binding.name,
+              type: 'variable',
+              location: {
+                line: binding.loc?.start.line ?? 1,
+                column: binding.loc?.start.column ?? 0,
+              },
+            })
+          }
+        }
       } else if (declaration.type === 'FunctionDeclaration') {
         namedExports.push({
           name: declaration?.id?.name as string,
@@ -166,31 +177,41 @@ export const getCellGqlQuery = (ast: types.Node) => {
 }
 
 export const getCellGqlFragment = (ast: types.Node) => {
-  let cellFragment: string | undefined = undefined
+  let cellFragment: string | undefined
   traverse(ast, {
-    ExportNamedDeclaration({ node }: any) {
-      if (
-        node.exportKind === 'value' &&
-        types.isVariableDeclaration(node.declaration)
-      ) {
-        const exportedFragmentNode = node.declaration.declarations.find(
-          (d: any) => {
-            return (
-              types.isIdentifier(d.id) &&
-              d.id.name === 'FRAGMENT' &&
-              types.isTaggedTemplateExpression(d.init)
-            )
-          },
+    ExportNamedDeclaration({ node, scope }) {
+      if (node.exportKind === 'type' || node.source) {
+        return
+      }
+
+      let fragment: types.VariableDeclarator | undefined
+      if (types.isVariableDeclaration(node.declaration)) {
+        fragment = node.declaration.declarations.find((declaration) =>
+          types.isIdentifier(declaration.id, { name: 'FRAGMENT' }),
         )
-
-        if (exportedFragmentNode) {
-          const templateExpression =
-            exportedFragmentNode.init as types.TaggedTemplateExpression
-
-          cellFragment = templateExpression.quasi.quasis[0].value.raw
+      } else {
+        for (const specifier of node.specifiers) {
+          if (
+            types.isExportSpecifier(specifier) &&
+            specifier.exportKind !== 'type' &&
+            (types.isIdentifier(specifier.exported, { name: 'FRAGMENT' }) ||
+              types.isStringLiteral(specifier.exported, { value: 'FRAGMENT' }))
+          ) {
+            // A local export can precede the declaration it names.
+            const binding = scope.getBinding(specifier.local.name)?.path.node
+            if (
+              types.isVariableDeclarator(binding) &&
+              types.isIdentifier(binding.id)
+            ) {
+              fragment = binding
+            }
+          }
         }
       }
-      return
+
+      if (types.isTaggedTemplateExpression(fragment?.init)) {
+        cellFragment = fragment.init.quasi.quasis[0].value.raw
+      }
     },
   })
 
