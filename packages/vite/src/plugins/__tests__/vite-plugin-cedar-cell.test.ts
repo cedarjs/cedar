@@ -150,6 +150,94 @@ describe('redwoodCellTransform', () => {
       )
     })
 
+    describe.each([false, true])(
+      'named exports (prerender: %s)',
+      (prerender) => {
+        const cellPlugin = cedarCellTransform({ prerender })
+        function wrap(input: string) {
+          return transform(input, cellPlugin)
+        }
+
+        it('uses a separately exported REFETCH with inline polling', () => {
+          const result = wrap(`${fragment}
+            const REFETCH = gql\`query ($id: ID!) { user(id: $id) { ...Card } }\`
+            export { REFETCH }
+            ${polling}
+          `)
+          expect(result.code).toContain(
+            'createCell({ FRAGMENT, REFETCH, pollWhile,',
+          )
+        })
+
+        it('passes a separately exported pollWhile to a query Cell', () => {
+          const result = wrap(`${query}
+            function pollWhile({ user }) { return user.pending }
+            export { pollWhile }
+          `)
+          expect(result.code).toContain('createCell({ QUERY, pollWhile,')
+        })
+
+        it('uses the local bindings for aliased exports', () => {
+          const result = wrap(`
+            import { refresh, pending, Result as UserCell } from './polling'
+            export { card as FRAGMENT, refresh as REFETCH, pending as pollWhile, UserCell as Success }
+            const card = gql\`fragment Card on User { id }\`
+          `)
+          expect(result.code).toContain(
+            'createCell({ FRAGMENT: card, REFETCH: refresh, pollWhile: pending, Success: UserCell,',
+          )
+        })
+
+        it('avoids duplicating local names used by the wrapper', () => {
+          const result = wrap(`
+            import { UserCell, createCell } from './user'
+            export { UserCell as QUERY, createCell as pollWhile }
+          `)
+          expect(result.code).toContain(
+            'createCell_({ QUERY: UserCell, pollWhile: createCell,',
+          )
+          if (!prerender) {
+            expect(result.code).toContain('const UserCell_ = createCell_(')
+          }
+        })
+
+        it('validates documents declared after their export', () => {
+          function wrapCell() {
+            return wrap(`
+              export { card as FRAGMENT, refresh as REFETCH }
+              const card = gql\`fragment Card on User { id }\`
+              const refresh = gql\`query ($id: ID!) { user(id: $id) { id } }\`
+            `)
+          }
+          expect(wrapCell).toThrow(/UserCell.*REFETCH.*\.\.\.Card/)
+        })
+
+        it('skips type-only exports and re-exports without local bindings', () => {
+          const result = wrap(`${query}
+            import type { Predicate } from './types'
+            import { type Duration } from './time'
+            type Interval = number
+            export { Predicate as pollWhile, type Interval as pollInterval, Duration as pollFor }
+            export type { Interval as REFETCH }
+            export { Loading } from './components'
+          `)
+          expect(result.code).toContain('createCell({ QUERY, displayName:')
+        })
+
+        it('leaves an explicit default and unrelated modules alone', () => {
+          const wrapped = `${query}
+            const Wrapped = () => null
+            export { Wrapped as default }
+          `
+          expect(wrap(wrapped)).toBeNull()
+          expect(
+            wrap(`${query}\nexport { default } from './Wrapped'`),
+          ).toBeNull()
+          expect(wrap('const REFETCH = 1; export { REFETCH }')).toBeNull()
+        })
+      },
+    )
+
     it('keeps polling options out of server Cells', () => {
       const result = transform(`export const data = () => ({}); ${polling}`)
       expect(result.code).toContain('createServerCell({ data, displayName:')

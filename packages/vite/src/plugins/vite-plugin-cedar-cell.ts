@@ -65,10 +65,96 @@ function staticDocument(node?: t.Expression | null) {
   return undefined
 }
 
-function validateRefetch(
-  cellExports: Map<string, t.Expression | null | undefined>,
-  id: string,
-) {
+type CellBinding = { local: string; init?: t.Expression | null }
+
+function collectCellExports(body: t.Statement[]) {
+  const bindings = new Map<string, CellBinding>()
+  const names = new Map<string, string>()
+  function addBinding(
+    local: string,
+    exported: boolean,
+    init?: t.Expression | null,
+  ) {
+    bindings.set(local, { local, init })
+    if (exported) {
+      names.set(local, local)
+    }
+  }
+
+  for (const statement of body) {
+    // A default export means the Cell is already wrapped.
+    if (t.isExportDefaultDeclaration(statement)) {
+      return null
+    }
+    if (t.isImportDeclaration(statement) && statement.importKind !== 'type') {
+      for (const specifier of statement.specifiers) {
+        if (
+          !t.isImportSpecifier(specifier) ||
+          specifier.importKind !== 'type'
+        ) {
+          addBinding(specifier.local.name, false)
+        }
+      }
+      continue
+    }
+
+    const exported = t.isExportNamedDeclaration(statement)
+    if (exported && statement.exportKind === 'type') {
+      continue
+    }
+    if (exported && !statement.declaration) {
+      for (const specifier of statement.specifiers) {
+        if (t.isExportSpecifier(specifier) && specifier.exportKind === 'type') {
+          continue
+        }
+        const key = specifier.exported
+        const name = t.isIdentifier(key) ? key.name : key.value
+        if (name === 'default') {
+          return null
+        }
+        if (!statement.source && t.isExportSpecifier(specifier)) {
+          names.set(name, specifier.local.name)
+        }
+      }
+      continue
+    }
+
+    const declaration = exported ? statement.declaration : statement
+    if (t.isVariableDeclaration(declaration) && !declaration.declare) {
+      for (const { id, init } of declaration.declarations) {
+        for (const local of Object.keys(t.getBindingIdentifiers(id))) {
+          addBinding(local, exported, t.isIdentifier(id) ? init : undefined)
+        }
+      }
+    } else if (
+      (t.isFunctionDeclaration(declaration) ||
+        t.isClassDeclaration(declaration)) &&
+      declaration.id &&
+      !declaration.declare
+    ) {
+      addBinding(declaration.id.name, exported)
+    }
+  }
+
+  // Export specifiers can precede the declarations they reference.
+  const cellExports = new Map<string, CellBinding>()
+  for (const [name, local] of names) {
+    const binding = bindings.get(local)
+    if (binding) {
+      cellExports.set(name, binding)
+    }
+  }
+  return { cellExports, bindings }
+}
+
+function availableName(name: string, bindings: Map<string, CellBinding>) {
+  while (bindings.has(name)) {
+    name += '_'
+  }
+  return t.identifier(name)
+}
+
+function validateRefetch(cellExports: Map<string, CellBinding>, id: string) {
   const fragmentCell =
     cellExports.has('FRAGMENT') &&
     !cellExports.has('QUERY') &&
@@ -88,7 +174,7 @@ function validateRefetch(
     )
   }
 
-  const document = staticDocument(cellExports.get('REFETCH'))
+  const document = staticDocument(cellExports.get('REFETCH')?.init)
   if (!document) {
     return
   }
@@ -103,7 +189,7 @@ function validateRefetch(
   }
 
   const fragment = staticDocument(
-    cellExports.get('FRAGMENT'),
+    cellExports.get('FRAGMENT')?.init,
   )?.definitions.find(
     (definition) => definition.kind === Kind.FRAGMENT_DEFINITION,
   )
@@ -190,27 +276,11 @@ export function cedarCellTransform({ prerender = false } = {}): Plugin {
         return null
       }
 
-      const cellExports = new Map<string, t.Expression | null | undefined>()
-      for (const statement of ast.program.body) {
-        // A default export means the Cell is already wrapped.
-        if (t.isExportDefaultDeclaration(statement)) {
-          return null
-        }
-        if (!t.isExportNamedDeclaration(statement)) {
-          continue
-        }
-
-        const declaration = statement.declaration
-        if (t.isVariableDeclaration(declaration)) {
-          for (const { id, init } of declaration.declarations) {
-            if (t.isIdentifier(id)) {
-              cellExports.set(id.name, init)
-            }
-          }
-        } else if (t.isFunctionDeclaration(declaration) && declaration.id) {
-          cellExports.set(declaration.id.name, undefined)
-        }
+      const collected = collectCellExports(ast.program.body)
+      if (!collected) {
+        return null
       }
+      const { cellExports, bindings } = collected
 
       const server = cellExports.has('data')
       if (
@@ -222,27 +292,32 @@ export function cedarCellTransform({ prerender = false } = {}): Plugin {
       }
 
       validateRefetch(cellExports, id)
-      const createCell = t.identifier(
-        server ? 'createServerCell' : 'createCell',
-      )
+      const factory = server ? 'createServerCell' : 'createCell'
+      const createCell = availableName(factory, bindings)
       const importFrom = server
         ? '@cedarjs/web/dist/components/cell/createServerCell'
         : '@cedarjs/web'
       ast.program.body.unshift(
         t.importDeclaration(
-          [t.importSpecifier(createCell, createCell)],
+          [t.importSpecifier(createCell, t.identifier(factory))],
           t.stringLiteral(importFrom),
         ),
       )
 
       const properties = []
-      for (const name of cellExports.keys()) {
+      for (const [name, { local }] of cellExports) {
         if (
           EXPECTED_EXPORTS_FROM_CELL.includes(name) ||
           (!server && CLIENT_EXPORTS.includes(name))
         ) {
-          const key = t.identifier(name)
-          properties.push(t.objectProperty(key, key, false, true))
+          properties.push(
+            t.objectProperty(
+              t.identifier(name),
+              t.identifier(local),
+              false,
+              name === local,
+            ),
+          )
         }
       }
       properties.push(
@@ -259,7 +334,7 @@ export function cedarCellTransform({ prerender = false } = {}): Plugin {
         ast.program.body.push(t.exportDefaultDeclaration(cell))
       } else {
         // React Fast Refresh needs a named binding for the Cell to be an HMR boundary.
-        const component = t.identifier(cellComponentName)
+        const component = availableName(cellComponentName, bindings)
         ast.program.body.push(
           t.variableDeclaration('const', [
             t.variableDeclarator(component, cell),
