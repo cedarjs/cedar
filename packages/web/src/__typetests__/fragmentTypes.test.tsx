@@ -45,6 +45,13 @@ type FindNode = {
 type JsonValue =
   string | number | null | JsonValue[] | { [key: string]: JsonValue }
 
+// The way Prisma's `JsonValue` is defined
+type PrismaJsonValue =
+  string | number | boolean | PrismaJsonObject | PrismaJsonArray | null
+type PrismaJsonObject = { [Key in string]?: PrismaJsonValue }
+// eslint-disable-next-line @typescript-eslint/no-empty-object-type -- see above
+interface PrismaJsonArray extends Array<PrismaJsonValue> {}
+
 declare class Decimal {
   private value: string
   toFixed(): string
@@ -168,6 +175,46 @@ describe('WithFragments', () => {
     expect<Full['json']>().type.toBeAssignableTo<JsonValue>()
     expect<Full['date']>().type.toBe<Date>()
     expect<Full['price']>().type.toBe<Decimal>()
+  })
+
+  it('handles recursive scalars next to the objects that have fragments', () => {
+    type Query = {
+      post: { meta: JsonValue; prismaMeta: PrismaJsonValue; author: Author }
+      settings: { json: JsonValue; prismaJson: PrismaJsonValue }
+    }
+    type Full = WithFragments<Query>
+
+    expect<Full['post']['author']['email']>().type.toBe<string>()
+    expect<Full['post']['meta']>().type.toBeAssignableTo<JsonValue>()
+    expect<Full['post']['meta']>().type.toBeAssignableFrom<JsonValue>()
+    expect<
+      Full['post']['prismaMeta']
+    >().type.toBeAssignableTo<PrismaJsonValue>()
+    expect<
+      Full['post']['prismaMeta']
+    >().type.toBeAssignableFrom<PrismaJsonValue>()
+    expect<Full['settings']>().type.toBe<Query['settings']>()
+    expect<Query>().type.toBeAssignableFrom<Full>()
+    expect<WithFragments<{ json: JsonValue }>>().type.toBe<{
+      json: JsonValue
+    }>()
+  })
+
+  it('finds fragments in an object that its optional parent field also matches', () => {
+    type Query = {
+      comment: { id: string; parent?: { id: string; author: Author } }
+    }
+    type Parent = NonNullable<WithFragments<Query>['comment']['parent']>
+
+    expect<Parent['author']['email']>().type.toBe<string>()
+  })
+
+  it('leaves scalars that are tuples as they are', () => {
+    type Query = { place: { point: [number, number]; author: Author } }
+
+    expect<WithFragments<Query>['place']['point']>().type.toBe<
+      [number, number]
+    >()
   })
 
   it('leaves types without fragments as they are', () => {

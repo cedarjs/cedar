@@ -36,22 +36,33 @@ type UnionToIntersection<U> = (
   ? I
   : never
 
+/** Only assignable to itself, also when `T` is assignable to another type */
+type Exactly<T> = (arg: T) => T
+
 /**
  * Whether there's a masking key anywhere in `T`. Types without one are left as
  * they are, which matters for scalars that are mapped to a class, like `Date`.
+ *
+ * `TSeen` has the types that are already being looked at. It makes this stop
+ * for types that refer to themselves, like the one for JSON.
  */
-type ContainsMasking<T> =
+type ContainsMasking<T, TSeen = never> =
   true extends IsAny<T>
     ? false
     : T extends (...args: never[]) => unknown
       ? false
-      : T extends readonly unknown[]
-        ? ContainsMasking<T[number]>
-        : T extends object
-          ? [MaskingKey & keyof T] extends [never]
-            ? ContainsMasking<T[keyof T]>
-            : true
-          : false
+      : T extends object
+        ? Exactly<T> extends TSeen
+          ? false
+          : T extends readonly unknown[]
+            ? ContainsMasking<T[number], TSeen | Exactly<T>>
+            : // An index signature matches all keys, and only scalars have one
+              string extends keyof T
+              ? false
+              : [MaskingKey & keyof T] extends [never]
+                ? ContainsMasking<T[keyof T], TSeen | Exactly<T>>
+                : true
+        : false
 
 type FragmentRefs<T> = T extends { ' $fragmentRefs'?: infer Refs }
   ? NonNullable<Refs>
@@ -101,7 +112,10 @@ export type WithFragments<T> =
   true extends IsAny<T>
     ? T
     : T extends readonly unknown[]
-      ? WithFragments<T[number]>[]
+      ? // A tuple can only be a scalar
+        number extends T['length']
+        ? WithFragments<T[number]>[]
+        : T
       : true extends ContainsMasking<T>
         ? WithFields<T & SpreadFields<T>> & MaskingInfo<T>
         : T
