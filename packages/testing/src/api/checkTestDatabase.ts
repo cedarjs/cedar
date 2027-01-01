@@ -207,8 +207,8 @@ function identitiesMatch(a: DatabaseIdentity, b: DatabaseIdentity): boolean {
 }
 
 /**
- * Guards `cedar test api`'s destructive database reset by *identity*, not
- * just provider: refuses to run when the resolved test database is the same
+ * Guards against `cedar test api` deleting the data in the app's own database,
+ * by *identity*, not just provider: refuses to run when the resolved test database is the same
  * database as `DATABASE_URL` — same host, port, and database name, or the
  * same sqlite file.
  *
@@ -247,7 +247,7 @@ export function checkTestDatabaseIdentity(
     throw new Error(
       `TEST_DATABASE_URL (${redactedTestUrl}) is set, but there's no ` +
         `${variable} to confirm it isn't the same database your app ` +
-        `actually uses. Refusing to run a destructive reset without that ` +
+        `actually uses. Refusing to run tests that delete data without that ` +
         `confirmation.\n\nSet ${variable} (even to a placeholder) so ` +
         `Cedar can verify TEST_DATABASE_URL points somewhere different.`,
     )
@@ -265,8 +265,8 @@ export function checkTestDatabaseIdentity(
     const redactedTestUrl = redactDatabaseUrl(testDatabaseUrl)
     throw new Error(
       `TEST_DATABASE_URL (${redactedTestUrl}) points at the same database ` +
-        `as ${variable}. Refusing to run a destructive reset against ` +
-        `your app's main database.\n\nSet TEST_DATABASE_URL to a ` +
+        `as ${variable}. Refusing to run tests that delete data in your ` +
+        `app's main database.\n\nSet TEST_DATABASE_URL to a ` +
         `dedicated test database.`,
     )
   }

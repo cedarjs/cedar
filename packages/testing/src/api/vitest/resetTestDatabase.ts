@@ -129,18 +129,35 @@ function getPrismaEnv(
 }
 
 /**
- * For a run that leaves the test database as it is (`--no-db-push`). The tests
- * still write to it, so when Cedar has come up with its address, it has to be
- * a database that Cedar has created.
+ * Throws if the test database is one that the app itself uses, according to
+ * `DATABASE_URL` or any of the variables in prisma.config (`urlVars`)
+ */
+function checkIsNotAppDatabase(urlVars: string[], env: NodeJS.ProcessEnv) {
+  const { url, usedFallback } = resolveTestDatabaseUrl(env)
+
+  checkTestDatabaseIdentity(url, getAppDatabaseUrl(env), usedFallback)
+
+  for (const name of urlVars) {
+    checkTestDatabaseIdentity(url, env[name], usedFallback, name)
+  }
+}
+
+/**
+ * For a run that doesn't reset the test database (`--no-db-push`). The tests
+ * still write to it, and empty its tables after each scenario, so it can't be
+ * the app's own database. When Cedar has come up with its address, it also has
+ * to be a database that Cedar has created.
  */
 export async function checkUnpreparedTestDatabase(env: NodeJS.ProcessEnv) {
   const { url, isAutomatic } = resolveTestDatabaseUrl(env)
+  const urlVars = getPrismaConfigUrlVars(getPaths().api.prismaConfig, env)
+
+  checkIsNotAppDatabase(urlVars, env)
 
   if (!isAutomatic) {
     return
   }
 
-  const urlVars = getPrismaConfigUrlVars(getPaths().api.prismaConfig, env)
   const state = await checkCreatedByCedar(url, getPrismaEnv(url, urlVars, env))
 
   if (state === 'missing') {
@@ -183,7 +200,6 @@ export async function prepareTestDatabase({
 }: PrepareTestDatabaseOptions = {}) {
   const cedarPaths = getPaths()
 
-  const appDatabaseUrl = getAppDatabaseUrl(env)
   const {
     url: testDatabaseUrl,
     usedFallback,
@@ -197,13 +213,9 @@ export async function prepareTestDatabase({
   )
 
   const testConfig = getConfig().test
-  checkTestDatabaseIdentity(testDatabaseUrl, appDatabaseUrl, usedFallback)
-
   const urlVars = getPrismaConfigUrlVars(cedarPaths.api.prismaConfig, env)
 
-  for (const name of urlVars) {
-    checkTestDatabaseIdentity(testDatabaseUrl, env[name], usedFallback, name)
-  }
+  checkIsNotAppDatabase(urlVars, env)
 
   const commandEnv = getPrismaEnv(testDatabaseUrl, urlVars, env)
 

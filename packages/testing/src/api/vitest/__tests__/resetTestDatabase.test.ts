@@ -451,6 +451,55 @@ describe('prepareTestDatabase', () => {
   })
 })
 
+describe('checkUnpreparedTestDatabase (--no-db-push)', () => {
+  const appUrl = 'postgres://host:5432/myapp'
+  const testUrl = 'postgres://host:5432/myapp_test'
+
+  async function check(env: NodeJS.ProcessEnv) {
+    const { checkUnpreparedTestDatabase } =
+      await import('../resetTestDatabase.js')
+
+    return checkUnpreparedTestDatabase(env)
+  }
+
+  it.each([
+    ['DATABASE_URL', { DATABASE_URL: testUrl }],
+    // `cedar test` has overwritten DATABASE_URL
+    [
+      'DATABASE_URL',
+      { DATABASE_URL: testUrl, CEDAR_APP_DATABASE_URL: testUrl },
+    ],
+    [
+      'DIRECT_DATABASE_URL',
+      { DATABASE_URL: appUrl, DIRECT_DATABASE_URL: testUrl },
+    ],
+  ])('refuses a test database that is the one in %s', async (name, env) => {
+    fs.writeFileSync(
+      path.join(generatedBase, 'prisma.config.cjs'),
+      "module.exports = { datasource: { url: env('DIRECT_DATABASE_URL') } }",
+    )
+
+    await expect(check({ ...env, TEST_DATABASE_URL: testUrl })).rejects.toThrow(
+      `points at the same database as ${name}`,
+    )
+  })
+
+  it('refuses a TEST_DATABASE_URL without a DATABASE_URL to compare it with', async () => {
+    await expect(check({ TEST_DATABASE_URL: testUrl })).rejects.toThrow(
+      "there's no DATABASE_URL to confirm",
+    )
+  })
+
+  it.each([
+    ['another database', { DATABASE_URL: appUrl, TEST_DATABASE_URL: testUrl }],
+    ['the sqlite fallback', {}],
+  ])('accepts %s without running Prisma', async (_, env) => {
+    await expect(check(env)).resolves.toBeUndefined()
+
+    expect(execa).not.toHaveBeenCalled()
+  })
+})
+
 describe('skipping the reset', () => {
   const POST_SCHEMA = {
     schemas: [['/app/api/db/schema.prisma', 'model Post { id Int @id }']],
@@ -853,7 +902,7 @@ describe('a local Postgres database without TEST_DATABASE_URL', () => {
     },
   )
 
-  it('does not check a TEST_DATABASE_URL that the developer has chosen', async () => {
+  it('does not check who created a TEST_DATABASE_URL that the developer has chosen', async () => {
     const { checkUnpreparedTestDatabase, prepareTestDatabase } =
       await import('../resetTestDatabase.js')
     const chosenEnv = { ...env, TEST_DATABASE_URL: testUrl }
