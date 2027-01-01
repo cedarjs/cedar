@@ -88,8 +88,9 @@ describe('fragment Cells with REFETCH', () => {
   })
 
   test('requires a query to poll a fragment', () => {
+    const pollWhile = () => true
     expect(() =>
-      createCell({ FRAGMENT, pollWhile: () => true, Success: Controls }),
+      createCell({ FRAGMENT, pollWhile, Success: Controls }),
     ).toThrow(/pollWhile.*requires a REFETCH query/)
   })
 
