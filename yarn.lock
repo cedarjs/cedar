@@ -3355,7 +3355,7 @@ __metadata:
     eslint: "catalog:"
     eslint-config-prettier: "npm:10.2.0"
     eslint-plugin-import-x: "npm:4.18.1"
-    eslint-plugin-jest-dom: "npm:5.12.4"
+    eslint-plugin-jest-dom: "npm:5.12.7"
     eslint-plugin-jsx-a11y: "npm:6.10.2"
     eslint-plugin-prettier: "npm:5.5.7"
     eslint-plugin-react: "catalog:"
@@ -17649,9 +17649,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eslint-plugin-jest-dom@npm:5.12.4":
-  version: 5.12.4
-  resolution: "eslint-plugin-jest-dom@npm:5.12.4"
+"eslint-plugin-jest-dom@npm:5.12.7":
+  version: 5.12.7
+  resolution: "eslint-plugin-jest-dom@npm:5.12.7"
   dependencies:
     requireindex: "npm:^1.2.0"
   peerDependencies:
@@ -17660,7 +17660,7 @@ __metadata:
   peerDependenciesMeta:
     "@testing-library/dom":
       optional: true
-  checksum: 10c0/4690db98520dcd20b4f6a92bd975f095068f307bc149b2ee0a18b395f381496236029a3e7526b1ccf73298a591a2bae86e30abfafc560f9cd51f490ac3d8f4b6
+  checksum: 10c0/095ac92fd3bd298bef4f732d3f88cc6cf3cae4bb5fe44c42dc63489ab65de1f08c5d612f7c6dee12c0cebf503f55a5ccb156127aa28e9587f3cdaa83ef13bfd7
   languageName: node
   linkType: hard
 
