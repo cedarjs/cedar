@@ -48,7 +48,10 @@ export function useCellPolling<
 }: PollingOptions<TVariables>) {
   const cell = useContext(CellQueryContext)
   const apollo = useContext(getApolloContext())
-  const client = query ? apollo.client : cell.client
+  // A query Cell can select a client in beforeQuery. Use that client for
+  // explicit queries too, unless a fragment or a nested ApolloProvider owns
+  // the cache the component reads.
+  const client = query && apollo !== cell.provider ? apollo.client : cell.client
   const observable = query ? undefined : cell.observable
   const documentNode: DocumentNode | undefined = query ?? cell.query
   const inputs = query ? variables : cell.variables

@@ -775,8 +775,12 @@ milliseconds (default 120,000) have elapsed. Only time with the tab visible
 counts. When you return to the tab, the hook checks right away. Re-rendering
 with the same query and variables keeps the time limit.
 
-`useCellPolling` updates the page through Apollo's cache. Query Cells with
-`fetchPolicy: 'no-cache'` don't read those updates. For these Cells, set
+`useCellPolling` updates the page through Apollo's cache. If `beforeQuery`
+sets a `client`, the query Cell polls with that client even when you pass a
+`query`. In a fragment Cell or under a nested `ApolloProvider`, an explicit
+query uses the nearest provider's client.
+
+Query Cells with `fetchPolicy: 'no-cache'` don't read cache updates. For these Cells, set
 Apollo's `pollInterval` in [`beforeQuery`](#beforequery) and leave out
 `useCellPolling` so only one polling schedule runs.
 

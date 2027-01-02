@@ -199,6 +199,85 @@ describe.each([
     ])
   })
 
+  test.each([true, null])(
+    'polls an explicit query on the Cell client with pending = %s',
+    async (pending) => {
+      const provider = makeClient()
+      const { client, fetch, requests } = makeClient()
+      const options = { query: QUERY, variables: { id: 1 } }
+      client.writeQuery({ ...options, data: { pending } })
+      provider.client.writeQuery({ ...options, data: { pending: true } })
+      const StatusCell = create({
+        QUERY,
+        beforeQuery: () => ({
+          client,
+          variables: { id: 1 },
+          context: { tenant: 'store' },
+          fetchPolicy: 'cache-first' as const,
+        }),
+        Empty: () => {
+          useCellPolling({ while: true, ...options })
+          return <>Waiting</>
+        },
+        Success: ({ pending }) => {
+          useCellPolling({ while: pending, ...options })
+          return <>{pending ? 'Pending' : 'Ready'}</>
+        },
+      })
+      render(
+        <ApolloProvider client={provider.client}>
+          <StatusCell />
+        </ApolloProvider>,
+      )
+      screen.getByText(pending ? 'Pending' : 'Waiting')
+      await advance(3000)
+      expect(provider.fetch).not.toHaveBeenCalled()
+      expect(fetch).toHaveBeenCalledTimes(1)
+      expect(fetch.mock.calls[0][0].getContext().tenant).toBeUndefined()
+      await act(async () => {
+        requests[0].next({ data: { pending: false } })
+        requests[0].complete()
+        await vi.advanceTimersByTimeAsync(1)
+      })
+      screen.getByText('Ready')
+      expect(provider.client.readQuery(options)).toEqual({ pending: true })
+    },
+  )
+
+  test('uses a nested ApolloProvider for an explicit query', async () => {
+    const outer = makeClient()
+    const cell = makeClient()
+    const nested = makeClient()
+    const variables = { id: 1 }
+    cell.client.writeQuery({ query: QUERY, variables, data: { pending: true } })
+    function Child() {
+      useCellPolling({ while: true, query: QUERY, variables })
+      return <>Pending</>
+    }
+    const StatusCell = create({
+      QUERY,
+      beforeQuery: () => ({
+        client: cell.client,
+        variables,
+        fetchPolicy: 'cache-first' as const,
+      }),
+      Success: () => (
+        <ApolloProvider client={nested.client}>
+          <Child />
+        </ApolloProvider>
+      ),
+    })
+    render(
+      <ApolloProvider client={outer.client}>
+        <StatusCell />
+      </ApolloProvider>,
+    )
+    await advance(3000)
+    expect(nested.fetch).toHaveBeenCalledTimes(1)
+    expect(cell.fetch).not.toHaveBeenCalled()
+    expect(outer.fetch).not.toHaveBeenCalled()
+  })
+
   test('polls from Empty until the first result arrives', async () => {
     const { client, fetch, requests } = makeClient()
     client.writeQuery({
@@ -241,8 +320,10 @@ describe.each([
 test.each([true, false])(
   'polls from a fragment with an explicit query: %s',
   async (explicit) => {
-    const { client, fetch, requests } = makeClient()
-    const parentClient = explicit ? makeClient().client : client
+    const provider = makeClient()
+    const parentCell = makeClient()
+    const { client, fetch, requests } = explicit ? provider : parentCell
+    const parentClient = parentCell.client
     const parent = parse(`
       query Orders($limit: Int!) {
         orders(limit: $limit) { ...PendingFilesFragment }
@@ -300,13 +381,14 @@ test.each([true, false])(
       })
     }
     render(
-      <ApolloProvider client={client}>
+      <ApolloProvider client={provider.client}>
         <ListCell />
       </ApolloProvider>,
     )
     screen.getByText('Pending')
     await advance(3000)
     expect(fetch).toHaveBeenCalledTimes(1)
+    expect(explicit ? parentCell.fetch : provider.fetch).not.toHaveBeenCalled()
     const [operation] = fetch.mock.calls[0]
     expect(operation.operationName).toBe(explicit ? 'CheckFiles' : 'Orders')
     expect(operation.variables).toEqual(
