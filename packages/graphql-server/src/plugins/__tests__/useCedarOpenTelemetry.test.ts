@@ -1,4 +1,3 @@
-import { createTestkit } from '@envelop/testing'
 import { makeExecutableSchema } from '@graphql-tools/schema'
 import { trace } from '@opentelemetry/api'
 import type { Attributes, SpanOptions } from '@opentelemetry/api'
@@ -6,6 +5,8 @@ import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 import type { CedarOpenTelemetryConfig } from '../../types.js'
 import { useCedarOpenTelemetry } from '../useCedarOpenTelemetry.js'
+
+import { createTestkit } from './__fixtures__/envelop-testing.js'
 
 const schema = makeExecutableSchema({
   typeDefs: /* GraphQL */ `
