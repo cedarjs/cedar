@@ -9,13 +9,15 @@ import { UserChangesContext } from '../../apollo/userCache.js'
 import { getOperationName } from '../../graphql.js'
 
 import { useCellCacheContext } from './CellCacheContext.js'
-import { CellOperationVariablesProvider } from './CellOperationVariablesContext.js'
+import {
+  CellOperationVariablesProvider,
+  CellQueryFallback,
+} from './CellOperationVariablesContext.js'
 import { CellRefetchProvider } from './CellRefetchContext.js'
 import type { CreateCellProps, DataObject } from './cellTypes.js'
 import { createFragmentCell } from './createFragmentCell.js'
 import { createSuspendingCell } from './createSuspendingCell.js'
 import { isDataEmpty } from './isCellEmpty.js'
-import { CellPolling } from './useCellPolling.js'
 
 export function createCell<
   CellProps extends Record<string, unknown>,
@@ -70,9 +72,6 @@ function createNonSuspendingCell<
   GQLResult = any,
 >({
   QUERY,
-  pollWhile,
-  pollInterval,
-  pollFor,
   beforeQuery = (props) => ({
     // By default, we assume that the props are the gql-variables.
     variables: props as unknown as CellVariables,
@@ -136,20 +135,14 @@ function createNonSuspendingCell<
       loading,
       data,
       ...queryResult
-    } = useQuery<DataObject>(
-      query,
-      // A Cell with a polling predicate owns the timer, including its deadline.
-      pollWhile && queryOptions
-        ? { ...queryOptions, pollInterval: 0 }
-        : options,
-    )
+    } = useQuery<DataObject>(query, options)
 
     // The variables the query ran with, including the operation's default
     // values and any variables passed to `refetch`. Fragment Cells rendered
     // below this Cell read their data from the cache with these. They're
     // captured here because the prerender branch below replaces
     // `queryResult`
-    const operationVariables = queryResult.variables
+    const { variables: operationVariables, observable, client } = queryResult
 
     if (globalThis.__REDWOOD__PRERENDERING) {
       // __REDWOOD__PRERENDERING will always either be set, or not set. So
@@ -250,7 +243,7 @@ function createNonSuspendingCell<
 
         return (
           <CellRefetchProvider refetch={queryResult.refetch}>
-            {element}
+            <CellQueryFallback>{element}</CellQueryFallback>
           </CellRefetchProvider>
         )
       } else {
@@ -274,7 +267,11 @@ function createNonSuspendingCell<
 
         return (
           <CellRefetchProvider refetch={queryResult.refetch}>
-            <CellOperationVariablesProvider variables={operationVariables}>
+            <CellOperationVariablesProvider
+              variables={operationVariables}
+              client={client}
+              observable={observable}
+            >
               {element}
             </CellOperationVariablesProvider>
           </CellRefetchProvider>
@@ -292,22 +289,11 @@ function createNonSuspendingCell<
 
         return (
           <CellRefetchProvider refetch={queryResult.refetch}>
-            <CellOperationVariablesProvider variables={operationVariables}>
-              {pollWhile &&
-                !globalThis.__REDWOOD__PRERENDERING &&
-                queryResult.observable.options.fetchPolicy !== 'cache-only' && (
-                  <CellPolling
-                    client={queryResult.client}
-                    observable={queryResult.observable}
-                    variables={operationVariables}
-                    refetch={queryResult.refetch}
-                    active={pollWhile(afterQueryData)}
-                    pollInterval={
-                      pollInterval ?? (queryOptions.pollInterval || undefined)
-                    }
-                    pollFor={pollFor}
-                  />
-                )}
+            <CellOperationVariablesProvider
+              variables={operationVariables}
+              client={client}
+              observable={observable}
+            >
               {element}
             </CellOperationVariablesProvider>
           </CellRefetchProvider>
@@ -321,7 +307,7 @@ function createNonSuspendingCell<
 
       return (
         <CellRefetchProvider refetch={queryResult.refetch}>
-          {element}
+          <CellQueryFallback>{element}</CellQueryFallback>
         </CellRefetchProvider>
       )
     } else {

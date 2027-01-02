@@ -17,10 +17,7 @@ type CreateServerCellProps<
   CellVariables extends OperationVariables = OperationVariables,
   GQLResult = any,
 > = Omit<
-  Extract<
-    CreateCellProps<CellProps, CellVariables, GQLResult>,
-    { REFETCH?: never }
-  >,
+  CreateCellProps<CellProps, CellVariables, GQLResult>,
   'QUERY' | 'Failure'
 > & {
   data: (variables?: AnyObj) => any

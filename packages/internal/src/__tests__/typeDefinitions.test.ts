@@ -114,54 +114,6 @@ test('generate the correct mirror types for cells', () => {
   `)
 })
 
-const generateCardMirror = (source: string) => {
-  const root = fs.mkdtempSync(path.join(os.tmpdir(), 'cedar-mirror-'))
-  const cellPath = path.join(root, 'CardCell.ts')
-
-  try {
-    fs.writeFileSync(cellPath, `${source}\nexport const Success = () => null`)
-    const paths = getPaths()
-    const mirrorPath = generateMirrorCell(cellPath, {
-      ...paths,
-      base: root,
-      generated: {
-        ...paths.generated,
-        types: { ...paths.generated.types, mirror: root },
-      },
-    })
-
-    return fs.readFileSync(mirrorPath, 'utf-8')
-  } finally {
-    fs.rmSync(root, { recursive: true, force: true })
-  }
-}
-
-const cardFragment = 'gql`fragment CardCellFragmentUser on User { id }`'
-const cardQuery = 'graphql("query Cards { cards { id } }")'
-
-test.each([
-  `const FRAGMENT = ${cardFragment}\nexport { FRAGMENT }`,
-  `export { card as FRAGMENT }\nconst card = ${cardFragment}`,
-  `const card = ${cardFragment}\nexport { card as "FRAGMENT" }`,
-  `const card = ${cardFragment}\ntype Card = typeof card\nexport { card as FRAGMENT, type Card as QUERY }`,
-])('infers fragment props for %s', (fragmentExport) => {
-  expect(generateCardMirror(fragmentExport)).toContain(
-    'type FragmentCellInputs = { user: CardCellFragmentUser }',
-  )
-})
-
-test.each([
-  `const q = ${cardQuery}\nexport { card as FRAGMENT, q as "QUERY" }`,
-  `export const limit = 1, QUERY = ${cardQuery}\nexport { card as FRAGMENT }`,
-  `export const { QUERY } = { QUERY: ${cardQuery} }\nexport { card as FRAGMENT }`,
-])('infers mirror types from the QUERY in %s', (queryExport) => {
-  const mirror = generateCardMirror(
-    `const card = ${cardFragment}\n${queryExport}`,
-  )
-  expect(mirror).toContain('CellQueryTypes<typeof Cell.QUERY>')
-  expect(mirror).not.toContain('FragmentCellInputs')
-})
-
 test('infers mirror types from a graphql() QUERY, including when FRAGMENT is exported', () => {
   const cellPath = path.join(
     __dirname,

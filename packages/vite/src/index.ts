@@ -100,6 +100,7 @@ export function cedar({ mode, babel }: PluginOptions = {}): PluginOption[] {
     // `$api/*` imports using the project's web/tsconfig.json `paths` mapping
     cedarApiImportGuardPlugin(),
     tsconfigPaths(),
+    gqlTagPlugin(),
     mode === 'test' && cedarJsRouterImportTransformPlugin(),
     mode === 'test' && createAuthImportTransformPlugin(),
     mode === 'test' && autoImportsPlugin(),
@@ -113,8 +114,6 @@ export function cedar({ mode, babel }: PluginOptions = {}): PluginOption[] {
     cedarSwapApolloProvider(),
     cedarParsedScalarsPlugin(),
     cedarCellTransform(),
-    // Cell validation needs to see explicitly imported gql tags before compilation.
-    gqlTagPlugin(),
     cedarRemoveFromBundle(),
     cedarRemoveDevFatalErrorPage(),
     // RSC handles route auto-loading differently in each build stage

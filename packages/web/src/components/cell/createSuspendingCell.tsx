@@ -14,7 +14,10 @@ import { UserChangesContext } from '../../apollo/userCache.js'
 
 import type { FallbackProps } from './CellErrorBoundary.js'
 import { CellErrorBoundary } from './CellErrorBoundary.js'
-import { CellOperationVariablesProvider } from './CellOperationVariablesContext.js'
+import {
+  CellOperationVariablesProvider,
+  CellQueryFallback,
+} from './CellOperationVariablesContext.js'
 import { CellRefetchProvider } from './CellRefetchContext.js'
 import type {
   CellBeforeQueryResult,
@@ -24,7 +27,6 @@ import type {
   SuspenseCellQueryResult,
 } from './cellTypes.js'
 import { isDataEmpty } from './isCellEmpty.js'
-import { CellPolling } from './useCellPolling.js'
 
 type AnyObj = Record<string, unknown>
 /**
@@ -41,9 +43,6 @@ export function createSuspendingCell<
 ): React.FC<CellProps> {
   const {
     QUERY,
-    pollWhile,
-    pollInterval,
-    pollFor,
     // Unlike in createCell this is destructured from a variable rather than
     // from an annotated parameter, so the default's return type has to be
     // spelled out. Without it the inferred object literal type widens the
@@ -120,7 +119,11 @@ export function createSuspendingCell<
       const emptyElement = <Empty {...(emptyProps as any)} />
 
       return (
-        <CellOperationVariablesProvider variables={operationVariables}>
+        <CellOperationVariablesProvider
+          variables={operationVariables}
+          client={suspenseQueryResult.client}
+          observable={observable}
+        >
           {emptyElement}
         </CellOperationVariablesProvider>
       )
@@ -135,18 +138,11 @@ export function createSuspendingCell<
     const successElement = <Success {...(successProps as any)} />
 
     return (
-      <CellOperationVariablesProvider variables={operationVariables}>
-        {pollWhile && (
-          <CellPolling
-            client={suspenseQueryResult.client}
-            observable={observable}
-            variables={operationVariables}
-            refetch={suspenseQueryResult.refetch}
-            active={pollWhile(afterQueryData)}
-            pollInterval={props.pollInterval}
-            pollFor={pollFor}
-          />
-        )}
+      <CellOperationVariablesProvider
+        variables={operationVariables}
+        client={suspenseQueryResult.client}
+        observable={observable}
+      >
         {successElement}
       </CellOperationVariablesProvider>
     )
@@ -181,9 +177,8 @@ export function createSuspendingCell<
     // `beforeQuery`'s options are typed against `useQuery`, which accepts a
     // slightly wider `fetchPolicy` than `useBackgroundQuery` does. Streaming
     // Cells that set one of the extra policies aren't supported
-    const backgroundQueryOptions = (
-      pollWhile && queryOptions ? { ...queryOptions, pollInterval: 0 } : options
-    ) as SkipToken | useBackgroundQuery.Options<OperationVariables>
+    const backgroundQueryOptions = options as
+      SkipToken | useBackgroundQuery.Options<OperationVariables>
 
     // The query document is untyped, so Apollo Client would infer `unknown` for
     // the data. Cells treat query results as `DataObject`s, same as `useQuery`
@@ -193,7 +188,7 @@ export function createSuspendingCell<
       backgroundQueryOptions,
     )
 
-    const client = useApolloClient()
+    const client = useApolloClient(queryOptions?.client)
     const userChanges = React.useContext(UserChangesContext)
 
     // Apollo Client disposes a query reference as soon as nothing retains it,
@@ -264,7 +259,7 @@ export function createSuspendingCell<
       // gets its own `refetch`
       return (
         <CellRefetchProvider refetch={queryResultWithErrorReset.refetch}>
-          {failureElement}
+          <CellQueryFallback>{failureElement}</CellQueryFallback>
         </CellRefetchProvider>
       )
     }
@@ -284,7 +279,13 @@ export function createSuspendingCell<
       const loadingProps = { ...props, queryResult: suspenseQueryResult }
 
       return (
-        <Suspense fallback={<LoadingComponent {...(loadingProps as any)} />}>
+        <Suspense
+          fallback={
+            <CellQueryFallback>
+              <LoadingComponent {...(loadingProps as any)} />
+            </CellQueryFallback>
+          }
+        >
           {suspendingSuccessElement}
         </Suspense>
       )
@@ -296,9 +297,6 @@ export function createSuspendingCell<
           {wrapInSuspenseIfLoadingPresent(
             <SuspendingSuccess
               userProps={props}
-              pollInterval={
-                pollInterval ?? (queryOptions.pollInterval || undefined)
-              }
               queryRef={queryRef}
               suspenseQueryResult={suspenseQueryResult}
             />,

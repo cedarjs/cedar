@@ -180,13 +180,6 @@ export type CellSuccessProps<
  */
 export type DataObject = { [key: string]: unknown }
 
-/** Controls passed to Success when a fragment Cell exports REFETCH. */
-export interface FragmentCellRefetchProps {
-  refetch(): Promise<unknown>
-  startPolling(interval: number): void
-  stopPolling(): void
-}
-
 /**
  * What `beforeQuery` returns is handed straight to the GraphQL client's query
  * hook, so any of that hook's options can be set here.
@@ -226,11 +219,11 @@ export type CellBeforeQueryResult<CellVariables> =
  * tests, or Cells built from a plain string) keep the pre-existing loose
  * behavior instead of erroring.
  */
-export type CreateCellProps<
+export interface CreateCellProps<
   CellProps,
   CellVariables extends OperationVariables = OperationVariables,
   GQLResult = any,
-> = {
+> {
   /**
    * The GraphQL syntax tree to execute or function to call that returns it.
    * If `QUERY` is a function, it's called with the result of `beforeQuery`.
@@ -243,7 +236,7 @@ export type CreateCellProps<
     | ((variables: Record<string, unknown>) => DocumentNode)
   /**
    * A GraphQL fragment that declares this Cell's data requirements. Fragment
-   * Cells get their initial data from a parent Cell, which spreads the
+   * Cells don't fire their own query. Instead a parent Cell spreads the
    * fragment in its `QUERY` and passes the fetched data object down via a
    * prop named after the fragment (`AuthorCellFragment on User` -> `user`). The
    * fragment is automatically registered with the GraphQL client's fragment
@@ -252,12 +245,6 @@ export type CreateCellProps<
    * Either `QUERY` or `FRAGMENT` must be provided.
    */
   FRAGMENT?: DocumentNode
-  /** Poll while this predicate holds for the data returned by afterQuery. */
-  pollWhile?(data: DataObject): boolean
-  /** Delay in milliseconds between polls. Defaults to 3000. */
-  pollInterval?: number
-  /** Time limit in milliseconds for a run of polling. Defaults to 120000. */
-  pollFor?: number
   /**
    * Parse `props` into query variables. Most of the time `props` are appropriate variables as is.
    *
@@ -311,28 +298,20 @@ export type CreateCellProps<
     CellSuccessProps<GQLResult, CellVariables> & Partial<CellProps>
   >
   /**
+   * If data was returned, render this.
+   */
+  Success: React.FC<
+    CellSuccessProps<GQLResult, CellVariables> & Partial<CellProps>
+  >
+  /**
    * What to call the Cell. Defaults to the filename.
    */
   displayName?: string
-} & CellSuccessComponent<
-  CellSuccessProps<GQLResult, CellVariables> & Partial<CellProps>
->
-
-// Only a fragment Cell with a REFETCH query supplies the controls. They are
-// injected by Cedar and never required of the component rendering the Cell.
-type CellSuccessComponent<Props> =
-  | { REFETCH?: never; Success: React.FC<Props> }
-  | {
-      QUERY?: never
-      FRAGMENT: DocumentNode
-      REFETCH: DocumentNode
-      Success: React.FC<Props & FragmentCellRefetchProps>
-    }
+}
 
 export type SuspendingSuccessProps = React.PropsWithChildren<
   Record<string, unknown>
 > & {
-  pollInterval?: number
   queryRef: QueryRef<DataObject> // from useBackgroundQuery
   suspenseQueryResult: SuspenseCellQueryResult<DataObject, any>
   userProps: Record<string, any> // we don't really care about the types here, we are just forwarding on

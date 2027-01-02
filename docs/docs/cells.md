@@ -680,93 +680,108 @@ then keeps the object as part of its parent. A fragment Cell for such a type
 doesn't get live updates of its own, so a regular component that takes the data
 as a prop often does the job just as well.
 
-### Refreshing one fragment Cell
+## Polling a Cell
 
-A page might load an order, its files and its delivery history in a single
-query. When a background job generates a thumbnail, only the files need
-refreshing. Export a `REFETCH` query that fetches the object by `$id` and
-spreads the Cell's fragment.
+If an order's files need time to generate previews, call `useCellPolling` in
+`Success`. It runs the nearest query Cell's `QUERY` with its current variables
+while any preview is pending. You can also call it in `Empty` to wait for the
+first result, or in a component below the Cell.
 
-```tsx title="web/src/components/OrderFilesCell/OrderFilesCell.tsx"
-import type { FragmentCellRefetchProps } from '@cedarjs/web'
-import type { OrderFilesCellFragment } from 'types/graphql'
+```jsx
+import { useCellPolling } from '@cedarjs/web'
 
-export const FRAGMENT = gql`
-  fragment OrderFilesCellFragment on Order {
-    id
-    files {
-      id
-      name
-      previewPending
-    }
-  }
-`
+import OrderFilesCell from 'src/components/OrderFilesCell'
 
-export const REFETCH = gql`
-  query RefreshOrderFiles($id: Int!) {
+export const QUERY = gql`
+  query FindOrder($id: Int!) {
     order(id: $id) {
+      id
+      files {
+        previewPending
+      }
       ...OrderFilesCellFragment
     }
   }
 `
 
-type Data = { order: OrderFilesCellFragment }
+export const Success = ({ order }) => {
+  useCellPolling({ while: order.files.some((file) => file.previewPending) })
 
-export const Success = ({
-  order,
-  refetch,
-}: Data & FragmentCellRefetchProps) => (
-  <>
-    <button onClick={() => refetch().catch(console.error)}>
-      Refresh files
-    </button>
-    {order.files.map((file) => (
-      <p key={file.id}>
-        {file.name} {file.previewPending && '(processing)'}
-      </p>
-    ))}
-  </>
-)
+  return <OrderFilesCell order={order} />
+}
 ```
 
-The first render still reads the parent's data. Clicking the button runs
-`RefreshOrderFiles` with the order's own `id`, even when the parent query has
-an `id` variable of its own. `REFETCH` reserves `$id` for the entity. If a
-fragment field needs the parent's ID as an argument, use a different variable
-name such as `$parentId` in the parent query, the fragment and `REFETCH`.
-Cedar takes other variables declared by `REFETCH` from the nearest query Cell.
-Declare any variables that the fragment uses, with matching types. Apollo
-writes the answer to its cache, so other components watching that order see
-the same update.
+For a list, poll once in the Cell that loads it. List the fields the condition
+reads in that Cell's own `QUERY`, even when a child Cell's fragment also selects
+them. TypeScript leaves fields selected only by a child's fragment out of the
+parent's data type.
 
-`Success` also receives `startPolling(milliseconds)` and `stopPolling()`.
-Use them for manual control. To refresh the entire parent query, use
-[`useCellRefetch`](#refetching-a-cell-from-a-component-below-it).
+Alternatively, move the call to `useCellPolling` from the parent's `Success`
+to `OrderFilesCell` to poll just one order. Pass a query and its variables.
+Here the query finds the order by its number. Include the cache key and spread
+the fragment so Apollo can update every component that reads the order.
 
-### Polling while work is pending
+```jsx
+import { useCellPolling } from '@cedarjs/web'
 
-A query Cell can repeat its `QUERY`. A fragment Cell needs a `REFETCH` query
-to poll. For example, add these exports to the file above to check for
-thumbnails until all the files are ready:
+export const FRAGMENT = gql`
+  fragment OrderFilesCellFragment on Order {
+    id
+    number
+    files {
+      id
+      previewPending
+    }
+  }
+`
 
-```ts
-export const pollWhile = ({ order }: Data) =>
-  order.files.some((file) => file.previewPending)
+const REFRESH = gql`
+  query RefreshOrderFiles($number: String!) {
+    orderByNumber(number: $number) {
+      ...OrderFilesCellFragment
+    }
+  }
+`
 
-export const pollInterval = 3000
-export const pollFor = 120_000
+export const Success = ({ order }) => {
+  const pending = order.files.some((file) => file.previewPending)
+  useCellPolling({
+    while: pending,
+    query: REFRESH,
+    variables: { number: order.number },
+    pollInterval: 1000,
+    pollFor: 60_000,
+  })
+
+  return <p>{pending ? 'Preparing previews' : 'Previews ready'}</p>
+}
 ```
 
-Cedar checks `pollWhile` on the data returned by `afterQuery` when rendering
-`Success`. Both durations are optional and measured in milliseconds. The
-defaults shown above wait three seconds between requests and limit each run
-to two minutes. A slow request finishes before the next wait starts. A
-hidden tab sends no polls, and time in the background counts towards the
-limit. Polling stops when the condition becomes false, a refetch fails or
-the Cell unmounts.
+When you pass a `query`, declare every variable the fragment uses in that
+query and pass it in `variables` with the same value as in the parent's query.
+For example, if the fragment selects `comments(first: $count)` and the parent
+requests five comments, declare `$count` in the polling query and pass
+`count: 5` too. If you omit an optional variable, the request can succeed but
+Apollo stores the result under a different cache key. The fragment Cell keeps
+showing the old data.
 
-Each instance has its own timer. For a list with many pending items, poll
-the query Cell that loads the list to refresh them in one request.
+Each call waits `pollInterval` milliseconds (default 3,000) before the first
+request and between requests. It waits for one request to finish before
+starting the next. A failed poll leaves the current data on screen and tries
+again at the next interval.
+
+Polling stops when `while` becomes false, the component unmounts, or `pollFor`
+milliseconds (default 120,000) have elapsed. Only time with the tab visible
+counts. When you return to the tab, the hook checks right away. Re-rendering
+with the same query and variables keeps the time limit.
+
+`useCellPolling` updates the page through Apollo's cache. Query Cells with
+`fetchPolicy: 'no-cache'` don't read those updates. For these Cells, set
+Apollo's `pollInterval` in [`beforeQuery`](#beforequery) and leave out
+`useCellPolling` so only one polling schedule runs.
+
+For a one-time refresh from a button, use Apollo's `useLazyQuery` with
+`fetchPolicy: 'network-only'` and pass the variables when you run the query.
 
 ## Refetching a Cell From a Component Below It
 
@@ -874,8 +889,8 @@ data, so the button can't be clicked again while the page shows old data.
 
 A few things to know about `useCellRefetch`:
 
-- It refetches the nearest Cell with a `QUERY` above the component. It skips
-  fragment Cells even when they export `REFETCH`. The hook works in the query
+- It refetches the nearest Cell with a `QUERY` above the component. Fragment
+  Cells don't have a query of their own, so they're passed over. It works in the
   Cell's own `Success`, `Empty`, `Failure` and `Loading` too, and in components
   that aren't Cells, like a dialog or a table row.
 - `refetch` runs the Cell's whole query, with the variables it already has. It
