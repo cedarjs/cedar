@@ -19,6 +19,7 @@ export type {
 
 export * from './components/cell/CellCacheContext.js'
 
+export { useCellPolling } from './components/cell/useCellPolling.js'
 export { useCellRefetch } from './components/cell/CellRefetchContext.js'
 export type { UseCellRefetchResult } from './components/cell/CellRefetchContext.js'
 

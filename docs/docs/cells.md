@@ -769,6 +769,113 @@ then keeps the object as part of its parent. A fragment Cell for such a type
 doesn't get live updates of its own, so a regular component that takes the data
 as a prop often does the job just as well.
 
+## Polling a Cell
+
+If an order's files need time to generate previews, call `useCellPolling` in
+`Success`. It runs the nearest query Cell's `QUERY` with its current variables
+while any preview is pending. You can also call it in `Empty` to wait for the
+first result, or in a component below the Cell.
+
+```jsx
+import { useCellPolling } from '@cedarjs/web'
+
+import OrderFilesCell from 'src/components/OrderFilesCell'
+
+export const QUERY = gql`
+  query FindOrder($id: Int!) {
+    order(id: $id) {
+      id
+      files {
+        previewPending
+      }
+      ...OrderFilesCellFragment
+    }
+  }
+`
+
+export const Success = ({ order }) => {
+  useCellPolling({ while: order.files.some((file) => file.previewPending) })
+
+  return <OrderFilesCell order={order} />
+}
+```
+
+For a list, poll once in the Cell that loads it. List the fields the condition
+reads in that Cell's own `QUERY`, even when a child Cell's fragment also selects
+them. TypeScript leaves fields selected only by a child's fragment out of the
+parent's data type.
+
+Alternatively, move the call to `useCellPolling` from the parent's `Success`
+to `OrderFilesCell` to poll just one order. Pass a query and its variables.
+Here the query finds the order by its number. Include the cache key and spread
+the fragment so Apollo can update every component that reads the order.
+
+```jsx
+import { useCellPolling } from '@cedarjs/web'
+
+export const FRAGMENT = gql`
+  fragment OrderFilesCellFragment on Order {
+    id
+    number
+    files {
+      id
+      previewPending
+    }
+  }
+`
+
+const REFRESH = gql`
+  query RefreshOrderFiles($number: String!) {
+    orderByNumber(number: $number) {
+      ...OrderFilesCellFragment
+    }
+  }
+`
+
+export const Success = ({ order }) => {
+  const pending = order.files.some((file) => file.previewPending)
+  useCellPolling({
+    while: pending,
+    query: REFRESH,
+    variables: { number: order.number },
+    pollInterval: 1000,
+    pollFor: 60_000,
+  })
+
+  return <p>{pending ? 'Preparing previews' : 'Previews ready'}</p>
+}
+```
+
+When you pass a `query`, declare every variable the fragment uses in that
+query and pass it in `variables` with the same value as in the parent's query.
+For example, if the fragment selects `comments(first: $count)` and the parent
+requests five comments, declare `$count` in the polling query and pass
+`count: 5` too. If you omit an optional variable, the request can succeed but
+Apollo stores the result under a different cache key. The fragment Cell keeps
+showing the old data.
+
+Each call waits `pollInterval` milliseconds (default 3,000) before the first
+request and between requests. It waits for one request to finish before
+starting the next. A failed poll leaves the current data on screen and tries
+again at the next interval.
+
+Polling stops when `while` becomes false, the component unmounts, or `pollFor`
+milliseconds (default 120,000) have elapsed. Only time with the tab visible
+counts. When you return to the tab, the hook checks right away. Re-rendering
+with the same query and variables keeps the time limit.
+
+`useCellPolling` updates the page through Apollo's cache. If `beforeQuery`
+sets a `client`, the query Cell polls with that client even when you pass a
+`query`. In a fragment Cell or under a nested `ApolloProvider`, an explicit
+query uses the nearest provider's client.
+
+Query Cells with `fetchPolicy: 'no-cache'` don't read cache updates. For these Cells, set
+Apollo's `pollInterval` in [`beforeQuery`](#beforequery) and leave out
+`useCellPolling` so only one polling schedule runs.
+
+For a one-time refresh from a button, use Apollo's `useLazyQuery` with
+`fetchPolicy: 'network-only'` and pass the variables when you run the query.
+
 ## Refetching a Cell From a Component Below It
 
 A mutation in one part of a page often changes what other parts of the page
