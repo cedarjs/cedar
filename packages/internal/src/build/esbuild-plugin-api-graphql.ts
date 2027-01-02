@@ -19,7 +19,7 @@ import {
   getApiSideBabelPluginsForVite,
   transformWithBabel,
 } from '@cedarjs/babel-config'
-import { getConfig, getPaths } from '@cedarjs/project-config'
+import { getPaths, shouldWrapApiWithOTel } from '@cedarjs/project-config'
 
 import {
   applyGqlormInject,
@@ -43,7 +43,6 @@ export const cedarApiGraphqlPlugin = {
     // separators. Accept both .ts and .js since JS projects scaffold
     // graphql.js.
     build.onLoad({ filter: /[/\\]graphql\.(ts|js)$/ }, async (args) => {
-      const cedarConfig = getConfig()
       let fileContents = await fs.promises.readFile(args.path, 'utf-8')
 
       // Rewrite `src/` bare specifiers to relative paths before Babel runs.
@@ -127,10 +126,7 @@ export const cedarApiGraphqlPlugin = {
 
       // Apply OTel wrapping and the handler ALS wrapping safeguard, replacing
       // the Babel plugins for these builds.
-      if (
-        cedarConfig.experimental?.opentelemetry?.enabled &&
-        cedarConfig.experimental?.opentelemetry?.wrapApi
-      ) {
+      if (shouldWrapApiWithOTel()) {
         code = applyOtelWrapping(code, args.path, getPaths().api.src) ?? code
       }
 

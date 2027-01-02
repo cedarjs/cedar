@@ -23,11 +23,11 @@ import {
   transformWithBabel,
 } from '@cedarjs/babel-config'
 import {
-  getConfig,
   getPaths,
   createPrismaClientFileMatcher,
   resolveDirectoryModule,
   resolveFile,
+  shouldWrapApiWithOTel,
 } from '@cedarjs/project-config'
 
 import { findApiFiles } from '../files.js'
@@ -78,10 +78,12 @@ const runCedarBabelTransformsPlugin = {
   name: 'cedar-esbuild-babel-transform',
   setup(build: PluginBuild) {
     let prismaClientFiles = createPrismaClientFileMatcher()
+    let wrapWithOTel = false
 
-    // Recreated on every (re)build so that a changed generator `output` in
-    // schema.prisma is picked up by `rebuildApi`
+    // Read on every (re)build so that a changed generator `output` in
+    // schema.prisma, or a changed cedar.toml, is picked up by `rebuildApi`
     build.onStart(async () => {
+      wrapWithOTel = shouldWrapApiWithOTel()
       prismaClientFiles = createPrismaClientFileMatcher()
       await prismaClientFiles.load()
     })
@@ -191,7 +193,10 @@ const runCedarBabelTransformsPlugin = {
         code = applyHandlerAlsWrapping(code) ?? code
       }
 
-      if (normalizedPath.startsWith(normalizePath(cedarPaths.api.src) + '/')) {
+      if (
+        wrapWithOTel &&
+        normalizedPath.startsWith(normalizePath(cedarPaths.api.src) + '/')
+      ) {
         code = applyOtelWrapping(code, args.path, cedarPaths.api.src) ?? code
       }
 
@@ -302,7 +307,7 @@ function createDirectoryNamedImportVitePlugin(): Plugin {
 }
 
 function createCedarViteApiPlugin(): Plugin {
-  const cedarConfig = getConfig()
+  const wrapWithOTel = shouldWrapApiWithOTel()
   const prismaClientFiles = createPrismaClientFileMatcher()
 
   return {
@@ -392,10 +397,7 @@ function createCedarViteApiPlugin(): Plugin {
       let outputCode = transformedCode?.code ?? sourceCode
 
       // Apply OTel wrapping to all API files.
-      if (
-        cedarConfig.experimental?.opentelemetry?.enabled &&
-        cedarConfig.experimental?.opentelemetry?.wrapApi
-      ) {
+      if (wrapWithOTel) {
         outputCode =
           applyOtelWrapping(outputCode, id, cedarPaths.api.src) ?? outputCode
       }

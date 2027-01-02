@@ -9,6 +9,7 @@ import {
   getOTelImportArgs,
   getOTelSetupFileUrl,
   quoteOTelImportArgs,
+  shouldWrapApiWithOTel,
 } from '../otel'
 import { getPaths } from '../paths'
 
@@ -65,6 +66,37 @@ const enableOTelInConfig = () => {
       ),
   )
 }
+
+describe('shouldWrapApiWithOTel', () => {
+  const setOTelConfig = (config: string) => {
+    fs.appendFileSync(
+      CONFIG_FILE,
+      `\n[experimental.opentelemetry]\n${config}\n`,
+    )
+  }
+
+  it('is false without any OpenTelemetry config', () => {
+    expect(shouldWrapApiWithOTel()).toBe(false)
+  })
+
+  it('is false when only wrapApi is set', () => {
+    setOTelConfig('wrapApi = true')
+
+    expect(shouldWrapApiWithOTel()).toBe(false)
+  })
+
+  it('is true when OpenTelemetry is enabled', () => {
+    setOTelConfig('enabled = true')
+
+    expect(shouldWrapApiWithOTel()).toBe(true)
+  })
+
+  it('is false when wrapApi is turned off', () => {
+    setOTelConfig('enabled = true\nwrapApi = false')
+
+    expect(shouldWrapApiWithOTel()).toBe(false)
+  })
+})
 
 describe('getOTelImportArgs', () => {
   it('returns nothing when opentelemetry is disabled', () => {
