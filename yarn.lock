@@ -4291,7 +4291,7 @@ __metadata:
     fast-glob: "catalog:"
     find-my-way: "npm:9.10.2"
     http-proxy-middleware: "npm:3.0.11"
-    isbot: "npm:5.2.6"
+    isbot: "npm:5.2.11"
     magic-string: "catalog:"
     memfs: "catalog:"
     oxc-parser: "catalog:"
@@ -20581,10 +20581,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"isbot@npm:5.2.6":
-  version: 5.2.6
-  resolution: "isbot@npm:5.2.6"
-  checksum: 10c0/69a3fc797328691f5e5477d110b9333a7fdc1da5e700282d50d12f20fce52ecd6c218e4679fbb36ad48c155d4df46ef541b1db1398f1c1dcffa7d5711446c5ee
+"isbot@npm:5.2.11":
+  version: 5.2.11
+  resolution: "isbot@npm:5.2.11"
+  checksum: 10c0/8b77aaece2d7fee7c2c8ff4ce2220668c53c7f712dca58a3109303562faad8da29c4586cf246c0e8d15fb14bdbae5f2abea82a9806dc5d9013aa0a734a8af892
   languageName: node
   linkType: hard
 
