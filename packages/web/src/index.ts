@@ -36,6 +36,11 @@ export type {
   DataObject,
 } from './components/cell/cellTypes.js'
 
+export type {
+  FragmentCellData,
+  WithFragments,
+} from './components/cell/fragmentTypes.js'
+
 export * from './graphql.js'
 
 export * from './components/CedarProvider.js'

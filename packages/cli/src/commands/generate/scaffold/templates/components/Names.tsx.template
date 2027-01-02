@@ -6,8 +6,15 @@ import type { TypedDocumentNode } from '@cedarjs/web'
 import { toast } from '@cedarjs/web/toast'
 
 import { QUERY } from '${importComponentNamesCell}'
-import { ${listFormattersImports} } from 'src/lib/formatters.js'
+<%
+  const usedFormatters = columns
+    .filter((column) => !generatedIdColumns.includes(column.name))
+    .map((column) => column.listDisplayFunction)
+    .sort()
+    .filter((name, index, array) => array.indexOf(name) === index)
 
+  if (usedFormatters.length > 0) { %>import { ${usedFormatters.join(', ')} } from 'src/lib/formatters.js'
+<% } %>
 
 const DELETE_${singularConstantName}_MUTATION: TypedDocumentNode<Delete${singularPascalName}Mutation, Delete${singularPascalName}MutationVariables> = gql`
   mutation Delete${singularPascalName}Mutation($${idName}: ${idType}!) {
@@ -49,8 +56,15 @@ const ${pluralPascalName}List = ({ ${pluralCamelName} }: Find${pluralPascalName}
         </thead>
         <tbody>
           {${pluralCamelName}.map((${singularCamelName}) => (
-            <tr key={${singularCamelName}.${idName}}><% columns.forEach(column => { %>
-              <td>{${column.listDisplayFunction}(${singularCamelName}.${column.name})}</td><% }) %>
+            <tr key={${singularCamelName}.${idName}}><% columns.forEach(column => {
+              const value = `${singularCamelName}.${column.name}`
+              if (!generatedIdColumns.includes(column.name)) { %>
+              <td>{${column.listDisplayFunction}(${value})}</td><%
+              } else if (column.isRequired) { %>
+              <td title={${value}}>{${value}.slice(-8)}</td><%
+              } else { %>
+              <td title={${value} ?? undefined}>{${value}?.slice(-8)}</td><%
+              } }) %>
               <td>
                 <nav className="rw-table-actions">
                   <Link

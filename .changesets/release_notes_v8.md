@@ -1841,6 +1841,56 @@ Scenarios without type arguments are checked against your Prisma models. If
 `yarn cedar type-check` finds errors in them, correct the data. A value from a
 variable can need `as const`, for example when the field is an enum.
 
+## A Cell's types only have the fields it lists itself
+
+When a Cell spreads the `FRAGMENT` of a child Cell, the generated types for the
+parent leave out the fields that only the child lists. You can change what a child
+Cell fetches without breaking its parents:
+
+```tsx
+export const QUERY = gql`
+  query FindPost($id: Int!) {
+    post(id: $id) {
+      id
+      author {
+        id
+        ...AuthorCellFragment
+      }
+    }
+  }
+`
+
+export const Success = ({ post }: CellSuccessProps<FindPost>) => (
+  <>
+    {/* Type error: `email` is only listed in AuthorCellFragment */}
+    <a href={`mailto:${post.author.email}`}>Write to the author</a>
+    <AuthorCell user={post.author} />
+  </>
+)
+```
+
+This only affects types, and only for the `FRAGMENT` of a fragment Cell in another
+file. Nothing changes at runtime. See the
+[Cells docs](https://cedarjs.com/docs/cells#each-cell-lists-the-fields-it-reads).
+
+### Upgrading
+
+Run `yarn cedar generate types` and then `yarn cedar type-check`. Apps without
+fragment Cells aren't affected. There are two kinds of errors to fix:
+
+- **A parent reads a field that only its child lists.** Add the field to the parent's
+  own `QUERY` or `FRAGMENT`. It's still only fetched once.
+- **Mocks and test data.** Data that you write yourself has the children's fields too.
+  Wrap its type in `WithFragments`:
+
+  ```ts
+  import type { WithFragments } from '@cedarjs/web'
+
+  export const standard = (): WithFragments<FindPost> => ({
+    post: { id: 1, author: { id: 2, email: 'kris@example.com' } },
+  })
+  ```
+
 ## `afterQuery` in Cells is deprecated
 
 The `afterQuery` export still works, but it will be removed in a future major

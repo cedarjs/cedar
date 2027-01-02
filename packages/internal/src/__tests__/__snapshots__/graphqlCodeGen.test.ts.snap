@@ -415,6 +415,6 @@ export type TodoListCell_CheckTodoVariables = Exact<{
 
 export type TodoListCell_CheckTodo = { updateTodoStatus: { __typename: 'Todo', id: number, status: string } | null };
 
-export type TodoStatusCell_todo = { id: number, status: string };
+export type TodoStatusCell_todo = { id: number, status: string } & { ' $fragmentName'?: 'TodoStatusCell_todo' };
 "
 `;

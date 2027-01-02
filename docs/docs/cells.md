@@ -497,6 +497,7 @@ All Cell-related types are exported from `@cedarjs/web` and share the `Cell` pre
 | `CellBeforeQueryResult<TVariables>`    | Return type of [`beforeQuery`](#beforequery): the query options, or `skipToken` to [skip the query](#skipping-the-query)                            |
 | `CellBeforeQueryOptions<TVariables>`   | The options object variant of `CellBeforeQueryResult`: `variables` plus any other option Apollo Client's `useQuery` hook accepts                    |
 | `TypedDocumentNode<TData, TVariables>` | The `QUERY` document. Annotating `QUERY` with it flows the query's data and variable types through to the rest of the Cell                          |
+| `WithFragments<TData>`                 | The query result including the fields of child Cells' fragments, for [mocks and test data](#mocks-and-test-data)                                    |
 | `CellProps<...>`                       | The complete prop interface of a Cell as seen by the components rendering it. Used by Cedar's generated types&mdash;you'll rarely write it yourself |
 
 For worked examples of `CellSuccessProps`, `CellFailureProps`, and `CellLoadingProps`, see the [Utility Types](typescript/utility-types.md#cells) doc. For `CellBeforeQueryResult`, see the [`beforeQuery`](#beforequery) section above.
@@ -653,10 +654,9 @@ A few things to know about fragment Cells:
   receive the data as that same prop.
 
 - In TypeScript projects, a type named exactly like the fragment
-  (`AuthorCellFragment` in the example above) is generated in `types/graphql`,
-  and the Cell's data prop is typed with it. So if the parent's `QUERY` is
-  missing the fragment spread (or the spread doesn't cover all the fields),
-  you'll get a TypeScript error right where the fragment Cell is rendered.
+  (`AuthorCellFragment` in the example above) is generated in `types/graphql`.
+  Use it for the data prop in the Cell's own components. The parent's types
+  [don't include the fragment's fields](#each-cell-lists-the-fields-it-reads).
 - There's no `Loading` or `Failure` state. The data is read synchronously from
   the parent's query result, so by the time a fragment Cell renders, the data is
   already there. `Empty` and `isEmpty` work like they do in regular Cells, and a
@@ -677,6 +677,64 @@ A few things to know about fragment Cells:
 - This works for lists too: a parent Cell that fetches
   `posts { author { ...AuthorCellFragment } }` can render one
   `<AuthorCell user={post.author} />` per post, still with a single request.
+
+### Each Cell lists the fields it reads
+
+In TypeScript projects, the parent's types leave out the fields that only a
+child Cell's `FRAGMENT` lists. That way you can change what a child Cell fetches
+without breaking its parents. Say that `BlogPostCell` from the example above
+wants to link to the author's email address:
+
+```tsx
+// Property 'email' does not exist on type ...
+<a href={`mailto:${post.author.email}`}>Write to the author</a>
+```
+
+The fix is to list the field in the parent's `QUERY` too. It's still only fetched
+once:
+
+```graphql
+author {
+  email
+  ...AuthorCellFragment
+}
+```
+
+If the parent needs many of the child's fields, the code that uses them might
+belong in the child.
+
+This only applies to the `FRAGMENT` of a fragment Cell in another file. You can
+read the fields of all other fragments, like one you use to share fields between
+a query and a mutation. And only the types are affected. At runtime the data has
+all the fields.
+
+If you get a type error that mentions `$fragmentRefs` where you render a fragment
+Cell, the object you pass to it comes from a query that doesn't spread the Cell's
+`FRAGMENT`.
+
+#### Mocks and test data
+
+Data that you write yourself, like in a mock, needs the child Cells' fields as
+well. Type it with `WithFragments`, which adds them to the generated type:
+
+```ts title="web/src/components/BlogPostCell/BlogPostCell.mock.ts"
+import type { FindBlogPostQuery } from 'types/graphql'
+
+import type { WithFragments } from '@cedarjs/web'
+
+export const standard = (): WithFragments<FindBlogPostQuery> => ({
+  post: {
+    id: 1,
+    title: 'Hello',
+    body: 'My first post',
+    author: { id: 2, email: 'kris@example.com', fullName: 'Kris Doe' },
+  },
+})
+```
+
+It works for a fragment too. `WithFragments<AuthorCellFragment>` is the type of
+the data you pass to `<AuthorCell>` when you render it by itself in a test or a
+story.
 
 ### Unique ids
 

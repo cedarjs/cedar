@@ -1,10 +1,11 @@
-import { render, waitFor, screen } from '@cedarjs/testing/web'
+import { render, screen } from '@cedarjs/testing/web'
 
 import {
   formatEnum,
   jsonTruncate,
   truncate,
   timeTag,
+  timeTagWithSeconds,
   jsonDisplay,
   checkboxInputTag,
 } from './formatters.js'
@@ -34,27 +35,44 @@ describe('formatEnum', () => {
 
 describe('truncate', () => {
   it('truncates really long strings', () => {
-    expect(truncate('na '.repeat(1000) + 'batman').length).toBeLessThan(1000)
-    expect(truncate('na '.repeat(1000) + 'batman')).not.toMatch(/batman/)
+    const longString = 'na '.repeat(1000) + 'batman'
+    render(<div>{truncate(longString)}</div>)
+
+    // The title has the full value
+    expect(screen.getByTitle(longString)).not.toHaveTextContent(/batman/)
   })
 
   it('does not modify short strings', () => {
-    expect(truncate('Short strinG')).toEqual('Short strinG')
+    render(<div>{truncate('Short strinG')}</div>)
+
+    expect(screen.getByTitle('Short strinG')).toHaveTextContent(
+      /^Short strinG$/
+    )
   })
 
   it('adds ... to the end of truncated strings', () => {
-    expect(truncate('repeat'.repeat(1000))).toMatch(/\w\.\.\.$/)
+    const longString = 'repeat'.repeat(1000)
+    render(<div>{truncate(longString)}</div>)
+
+    expect(screen.getByTitle(longString)).toHaveTextContent(/\w\.\.\.$/)
   })
 
   it('accepts numbers', () => {
-    expect(truncate(123)).toEqual('123')
-    expect(truncate(0)).toEqual('0')
-    expect(truncate(0o000)).toEqual('0')
+    render(
+      <>
+        {truncate(123)}
+        {truncate(0)}
+      </>
+    )
+
+    expect(screen.getByText('123')).toBeInTheDocument()
+    expect(screen.getByText('0')).toBeInTheDocument()
   })
 
   it('handles arguments of invalid type', () => {
     // @ts-expect-error - Testing JS scenario
-    expect(truncate(false)).toEqual('false')
+    render(<div>{truncate(false)}</div>)
+    expect(screen.getByText('false')).toBeInTheDocument()
 
     expect(truncate(undefined)).toEqual('')
     expect(truncate(null)).toEqual('')
@@ -63,33 +81,61 @@ describe('truncate', () => {
 
 describe('jsonTruncate', () => {
   it('truncates large json structures', () => {
-    expect(
-      jsonTruncate({
-        foo: 'foo',
-        bar: 'bar',
-        baz: 'baz',
-        kittens: 'kittens meow',
-        bazinga: 'Sheldon',
-        nested: {
-          foobar: 'I have no imagination',
-          two: 'Second nested item',
-        },
-        five: 5,
-        bool: false,
-      })
-    ).toMatch(/.+\n.+\w\.\.\.$/s)
+    const output = jsonTruncate({
+      foo: 'foo',
+      bar: 'bar',
+      baz: 'baz',
+      kittens: 'kittens meow',
+      bazinga: 'Sheldon',
+      nested: {
+        foobar: 'I have no imagination',
+        two: 'Second nested item',
+      },
+      five: 5,
+      bool: false,
+    })
+    const { container } = render(<div>{output}</div>)
+
+    expect(container).toHaveTextContent(/.+\n.+\w\.\.\.$/s, {
+      normalizeWhitespace: false,
+    })
   })
 })
 
 describe('timeTag', () => {
-  it('renders a date', async () => {
-    render(<div>{timeTag(new Date('1970-08-20').toUTCString())}</div>)
+  it('renders a date, without seconds', () => {
+    const isoString = '1970-08-20T12:00:34.000Z'
 
-    await waitFor(() => screen.getByText(/1970.*00:00:00/))
+    render(<div>{timeTag(isoString)}</div>)
+
+    // The title has the exact time
+    expect(screen.getByTitle(isoString)).toHaveTextContent(
+      new Date(isoString).toLocaleString(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'short',
+      }),
+      { normalizeWhitespace: false }
+    )
   })
 
   it('can take an empty input string', async () => {
     expect(timeTag('')).toEqual('')
+  })
+})
+
+describe('timeTagWithSeconds', () => {
+  it('renders a date, with seconds', () => {
+    const isoString = '1970-08-20T12:00:34.000Z'
+
+    render(<div>{timeTagWithSeconds(isoString)}</div>)
+
+    expect(screen.getByTitle(isoString)).toHaveTextContent(
+      new Date(isoString).toLocaleString(undefined, {
+        dateStyle: 'medium',
+        timeStyle: 'medium',
+      }),
+      { normalizeWhitespace: false }
+    )
   })
 })
 

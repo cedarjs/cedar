@@ -164,8 +164,9 @@ export type CellSuccessProps<
     NonSuspenseCellQueryResult<TVariables, TData> | SuspenseCellQueryResult
   updating?: boolean
 } & InputVarProps<TVariables> &
-  // pre-computing makes the types more readable on hover
-  A.Compute<CellSuccessData<TData>>
+  // pre-computing makes the types more readable on hover. It's 'flat' because a
+  // deep compute only keeps the fields that all types in a list of a union have
+  A.Compute<CellSuccessData<TData>, 'flat'>
 
 /**
  * A coarse type for the `data` prop returned by `useQuery`.

@@ -3355,7 +3355,7 @@ __metadata:
     eslint: "catalog:"
     eslint-config-prettier: "npm:10.2.0"
     eslint-plugin-import-x: "npm:4.18.1"
-    eslint-plugin-jest-dom: "npm:5.12.4"
+    eslint-plugin-jest-dom: "npm:5.12.7"
     eslint-plugin-jsx-a11y: "npm:6.10.2"
     eslint-plugin-prettier: "npm:5.5.7"
     eslint-plugin-react: "catalog:"
@@ -4279,7 +4279,7 @@ __metadata:
     "@universal-deploy/vite": "npm:0.2.3"
     "@vitejs/plugin-react": "npm:4.7.0"
     "@whatwg-node/fetch": "catalog:"
-    "@whatwg-node/server": "npm:0.13.3"
+    "@whatwg-node/server": "npm:0.13.4"
     acorn: "npm:8.19.2"
     acorn-loose: "npm:8.5.2"
     ansis: "catalog:"
@@ -5677,10 +5677,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@fastify/busboy@npm:^3.0.0, @fastify/busboy@npm:^3.1.1":
-  version: 3.2.0
-  resolution: "@fastify/busboy@npm:3.2.0"
-  checksum: 10c0/3e4fb00a27e3149d1c68de8ff14007d2bbcbbc171a9d050d0a8772e836727329d4d3f130995ebaa19cf537d5d2f5ce2a88000366e6192e751457bfcc2125f351
+"@fastify/busboy@npm:^3.0.0, @fastify/busboy@npm:^3.1.1, @fastify/busboy@npm:^3.2.3":
+  version: 3.2.7
+  resolution: "@fastify/busboy@npm:3.2.7"
+  checksum: 10c0/b45adb11c334dd8ba677e3bc86d237fb807aeb59d0cabe26371ed380711afa2fa0cc0a28d0946ea4cc0575a3a104f7ade8bcd5d73f396ec218316b3b369a6bf9
   languageName: node
   linkType: hard
 
@@ -7260,15 +7260,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@graphql-tools/merge@npm:10.0.10, @graphql-tools/merge@npm:^10.0.10, @graphql-tools/merge@npm:^10.0.2, @graphql-tools/merge@npm:^10.0.6":
-  version: 10.0.10
-  resolution: "@graphql-tools/merge@npm:10.0.10"
+"@graphql-tools/merge@npm:10.0.12, @graphql-tools/merge@npm:^10.0.12, @graphql-tools/merge@npm:^10.0.2, @graphql-tools/merge@npm:^10.0.6":
+  version: 10.0.12
+  resolution: "@graphql-tools/merge@npm:10.0.12"
   dependencies:
-    "@graphql-tools/utils": "npm:^13.2.3"
+    "@graphql-tools/utils": "npm:^13.2.4"
     tslib: "npm:^2.4.0"
   peerDependencies:
     graphql: ^16.0.0 || ^17.0.0
-  checksum: 10c0/6e4921d6b9e2e688ed6ac4cfc7ee568a45726458fd5e86e5b360c5c3c2b4c9da983b7bf7363554f809cf09f2cd4da527722a6f95368c6988d15ab5336a636970
+  checksum: 10c0/336bb8b12cd188951df5edf3256092257611c541940753a1dff9b988fc7268abec253b7f1ada1fcb161c461c7f827545d4063ebed4655667bf1fda1545efabaa
   languageName: node
   linkType: hard
 
@@ -7308,16 +7308,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@graphql-tools/schema@npm:11.0.10, @graphql-tools/schema@npm:^11.0.0, @graphql-tools/schema@npm:^11.0.2, @graphql-tools/schema@npm:^11.0.9":
-  version: 11.0.10
-  resolution: "@graphql-tools/schema@npm:11.0.10"
+"@graphql-tools/schema@npm:11.0.12, @graphql-tools/schema@npm:^11.0.0, @graphql-tools/schema@npm:^11.0.2, @graphql-tools/schema@npm:^11.0.9":
+  version: 11.0.12
+  resolution: "@graphql-tools/schema@npm:11.0.12"
   dependencies:
-    "@graphql-tools/merge": "npm:^10.0.10"
-    "@graphql-tools/utils": "npm:^13.2.3"
+    "@graphql-tools/merge": "npm:^10.0.12"
+    "@graphql-tools/utils": "npm:^13.2.4"
     tslib: "npm:^2.4.0"
   peerDependencies:
     graphql: ^16.0.0 || ^17.0.0
-  checksum: 10c0/6184a5f9ae964df7ee4dcabdfcf4504690761ebfeffa3c6aa7cf20980276e5323eb2b70f431184afd745345ee554cab33ddebc1b01ece697fed01a9712adf071
+  checksum: 10c0/6e3f1e86e13b2fce8220aeeddb25130713f517bb15f0b632613c70f55e0f20885faaf55081e6a117aef86f0fa83c556268825af2b1042831b688c908fa2a1e72
   languageName: node
   linkType: hard
 
@@ -7378,16 +7378,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@graphql-tools/utils@npm:13.2.3, @graphql-tools/utils@npm:^13.0.0, @graphql-tools/utils@npm:^13.0.2, @graphql-tools/utils@npm:^13.1.1, @graphql-tools/utils@npm:^13.1.3, @graphql-tools/utils@npm:^13.2.2, @graphql-tools/utils@npm:^13.2.3":
-  version: 13.2.3
-  resolution: "@graphql-tools/utils@npm:13.2.3"
+"@graphql-tools/utils@npm:13.2.4, @graphql-tools/utils@npm:^13.0.0, @graphql-tools/utils@npm:^13.0.2, @graphql-tools/utils@npm:^13.1.1, @graphql-tools/utils@npm:^13.1.3, @graphql-tools/utils@npm:^13.2.2, @graphql-tools/utils@npm:^13.2.4":
+  version: 13.2.4
+  resolution: "@graphql-tools/utils@npm:13.2.4"
   dependencies:
     "@graphql-typed-document-node/core": "npm:^3.2.0"
     "@whatwg-node/promise-helpers": "npm:^2.0.2"
     tslib: "npm:^2.4.0"
   peerDependencies:
     graphql: ^16.0.0 || ^17.0.0
-  checksum: 10c0/49245e09ca0de735daf017b3ac66abe420c86ea0d8686ddf660aa8901a93a0f989622b0a2d34a4a3cf256f6e5aa76ba7b0d064c89bf101af051b047b5d070d23
+  checksum: 10c0/6c01f2dc02f21c5fe9daf13612a1e6fed6c9d6f737b065daeb5cfa39fca33794fc43e594353506bb781516d5f9708b2c999389fbc05c68df1d0771a339f1eef1
   languageName: node
   linkType: hard
 
@@ -13649,13 +13649,13 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@whatwg-node/fetch@npm:0.12.1, @whatwg-node/fetch@npm:^0.12.0":
-  version: 0.12.1
-  resolution: "@whatwg-node/fetch@npm:0.12.1"
+"@whatwg-node/fetch@npm:0.12.2, @whatwg-node/fetch@npm:^0.12.0":
+  version: 0.12.2
+  resolution: "@whatwg-node/fetch@npm:0.12.2"
   dependencies:
-    "@whatwg-node/node-fetch": "npm:^0.9.1"
+    "@whatwg-node/node-fetch": "npm:^0.9.8"
     urlpattern-polyfill: "npm:^10.0.0"
-  checksum: 10c0/721bcbf992adcf5245aef3d1c6cca348d69abc115bbb04f3a3a9a8df9972d842693ef35278dc6ba88a36bcf7e6ed61823277154ae8be475723a0399a8afa4626
+  checksum: 10c0/b79547e7e41c21978d0cac33dc1171f405cf0c23fb26e4a047643cbb2b34ee5f60c5c20dd85373d52992a754377c1790bc0ae2344c70a22aae1c15ac7778c9f1
   languageName: node
   linkType: hard
 
@@ -13681,15 +13681,15 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@whatwg-node/node-fetch@npm:^0.9.1":
-  version: 0.9.1
-  resolution: "@whatwg-node/node-fetch@npm:0.9.1"
+"@whatwg-node/node-fetch@npm:^0.9.8":
+  version: 0.9.8
+  resolution: "@whatwg-node/node-fetch@npm:0.9.8"
   dependencies:
-    "@fastify/busboy": "npm:^3.1.1"
+    "@fastify/busboy": "npm:^3.2.3"
     "@whatwg-node/disposablestack": "npm:^0.1.0"
-    "@whatwg-node/promise-helpers": "npm:^2.0.0"
-    tslib: "npm:^2.6.3"
-  checksum: 10c0/a670513c0446d998f45d7249280f7b376e15f17d889fbbfc417d68a5774eb8c02fc88dcef5c97149255617e11968f8a95f0b6ad4aa278d26e00cf74da84413db
+    "@whatwg-node/promise-helpers": "npm:^2.0.2"
+    tslib: "npm:^2.9.1"
+  checksum: 10c0/827a8f74ffc2470d116386a74df63f7e7f86a76008fd4fed34f52d42854f3fa456ab480b823e7ae5b03cb4001825b90aa386898f7e90ae8aaf7de690494eaa8c
   languageName: node
   linkType: hard
 
@@ -13711,16 +13711,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@whatwg-node/server@npm:0.13.3, @whatwg-node/server@npm:^0.13.3":
-  version: 0.13.3
-  resolution: "@whatwg-node/server@npm:0.13.3"
+"@whatwg-node/server@npm:0.13.4, @whatwg-node/server@npm:^0.13.3":
+  version: 0.13.4
+  resolution: "@whatwg-node/server@npm:0.13.4"
   dependencies:
     "@envelop/instrumentation": "npm:^2.0.0"
     "@whatwg-node/disposablestack": "npm:^0.1.0"
     "@whatwg-node/fetch": "npm:^0.12.0"
     "@whatwg-node/promise-helpers": "npm:^2.0.2"
     tslib: "npm:^2.9.1"
-  checksum: 10c0/e13f0cce961e0a0a9d86bcabf35f77afa53f4b95335404ea844527cdfced788d007065025f6536b0b4b627b6bcf65aa0d249334f6c283c336eb857eec883df1b
+  checksum: 10c0/055e958c78fd6edb2b06534e4079ba7dbbba048c7cf88a8c9c1133978488dceab669b0974cd95179b40fdc1e7a43bb023b5cb21b4691fa5de94bbd4a0a99db97
   languageName: node
   linkType: hard
 
@@ -17637,9 +17637,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"eslint-plugin-jest-dom@npm:5.12.4":
-  version: 5.12.4
-  resolution: "eslint-plugin-jest-dom@npm:5.12.4"
+"eslint-plugin-jest-dom@npm:5.12.7":
+  version: 5.12.7
+  resolution: "eslint-plugin-jest-dom@npm:5.12.7"
   dependencies:
     requireindex: "npm:^1.2.0"
   peerDependencies:
@@ -17648,7 +17648,7 @@ __metadata:
   peerDependenciesMeta:
     "@testing-library/dom":
       optional: true
-  checksum: 10c0/4690db98520dcd20b4f6a92bd975f095068f307bc149b2ee0a18b395f381496236029a3e7526b1ccf73298a591a2bae86e30abfafc560f9cd51f490ac3d8f4b6
+  checksum: 10c0/095ac92fd3bd298bef4f732d3f88cc6cf3cae4bb5fe44c42dc63489ab65de1f08c5d612f7c6dee12c0cebf503f55a5ccb156127aa28e9587f3cdaa83ef13bfd7
   languageName: node
   linkType: hard
 

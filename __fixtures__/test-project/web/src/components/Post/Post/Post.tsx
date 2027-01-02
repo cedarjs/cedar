@@ -9,7 +9,7 @@ import { useMutation } from '@cedarjs/web'
 import type { TypedDocumentNode } from '@cedarjs/web'
 import { toast } from '@cedarjs/web/toast'
 
-import { timeTag } from 'src/lib/formatters.js'
+import { timeTagWithSeconds } from 'src/lib/formatters.js'
 
 const DELETE_POST_MUTATION: TypedDocumentNode<
   DeletePostMutation,
@@ -71,7 +71,7 @@ const Post = ({ post }: Props) => {
             </tr>
             <tr>
               <th>Created at</th>
-              <td>{timeTag(post.createdAt)}</td>
+              <td>{timeTagWithSeconds(post.createdAt)}</td>
             </tr>
           </tbody>
         </table>
