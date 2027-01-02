@@ -9732,10 +9732,10 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@oxc-project/types@npm:^0.163.0":
-  version: 0.163.0
-  resolution: "@oxc-project/types@npm:0.163.0"
-  checksum: 10c0/3854c040638cf228a38c73fad3bb8822277ad6d2003d614a649f3664d7c7bbb93887b7e5b8084bff27156b726f6491c88dc53aacfd6e6d9cca24588f244fb778
+"@oxc-project/types@npm:^0.165.0":
+  version: 0.165.1
+  resolution: "@oxc-project/types@npm:0.165.1"
+  checksum: 10c0/69ad8e827baa35bbcec6f7c941228f2764a12d5e8aec1101eb32728a22bc18ca2ad26a46178eb2990d9891c6977cfd3540a939ccb5efe28a2d40afc414082b8f
   languageName: node
   linkType: hard
 
