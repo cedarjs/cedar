@@ -823,9 +823,12 @@ A few things to know about `useCellPolling`:
   right away.
 - The time limit starts over when the Cell's variables change, or when `while`
   turns `true` again.
-- Each call has its own timer and sends its own requests. If several components
-  below a Cell wait for something, like the rows in a list, poll once from the
-  Cell.
+- Each call has its own timer. If the same query is already being polled with the
+  same variables, a call waits for that answer instead of sending a request of
+  its own. Copies of a Cell on the same page share requests this way too.
+- Calls that start at different times can still send their own requests. If
+  several components below a Cell wait for something, like the rows in a list,
+  poll once from the Cell.
 - To keep slow fields out of the polling, move them to a query Cell of their
   own. That also lets the rest of the page render without waiting for them.
 - It throws an error in Cells with `fetchPolicy: 'no-cache'`, because they don't

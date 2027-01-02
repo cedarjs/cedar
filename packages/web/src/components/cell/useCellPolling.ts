@@ -1,10 +1,15 @@
 import { useContext, useEffect, useRef } from 'react'
 
+import type { ApolloCache } from '@apollo/client'
 import { canonicalStringify, print } from '@apollo/client/utilities'
 
 import { UserChangesContext } from '../../apollo/userCache.js'
 
 import { CellQueryContext } from './CellOperationVariablesContext.js'
+
+// The polls in flight. Cells with the same cache, query and variables show the
+// same data, so one request is enough for all of them.
+const pollsByCache = new WeakMap<ApolloCache, Map<string, Promise<void>>>()
 
 interface PollingOptions {
   while: boolean
@@ -49,12 +54,6 @@ export function useCellPolling({
   const key = query && print(query) + canonicalStringify(variables)
   const cache = client?.cache
   const user = useContext(UserChangesContext)
-  // Toggling while can start a new run before the previous request settles.
-  // A different operation or a different user has its own requests.
-  const inFlight = useRef(new Set<string>())
-  useEffect(() => {
-    inFlight.current = new Set()
-  }, [cache, user])
 
   // Read current options without resetting the clock when the Cell re-renders.
   const operation = { client, query, variables, observable }
@@ -80,24 +79,18 @@ export function useCellPolling({
     let visibleSince = document.hidden ? undefined : Date.now()
     let timer: ReturnType<typeof setTimeout>
     let stopped = false
-    const pending = inFlight.current
-    const requestKey = key
+    const polls = pollsByCache.get(cache) ?? new Map<string, Promise<void>>()
+    pollsByCache.set(cache, polls)
+    // A new user must not get an answer that was requested for the previous one
+    const requestKey = `${user}:${key}`
     let polling = false
 
-    async function attempt() {
+    async function sendRequest() {
       const { client, query, variables, observable } = latest.current
-      if (
-        !query ||
-        !client ||
-        pending.has(requestKey) ||
-        observable?.options.fetchPolicy === 'cache-only' ||
-        observable?.getCurrentResult().loading ||
-        observable?.options.skipPollAttempt?.()
-      ) {
+      if (!query || !client) {
         return
       }
 
-      pending.add(requestKey)
       try {
         // A separate request keeps a failed poll out of the Cell's Failure state.
         await client.query({
@@ -114,9 +107,27 @@ export function useCellPolling({
         })
       } catch {
         // Leave the current data on screen and try again at the next interval.
-      } finally {
-        pending.delete(requestKey)
       }
+    }
+
+    async function attempt() {
+      const { observable } = latest.current
+      if (
+        observable?.options.fetchPolicy === 'cache-only' ||
+        observable?.getCurrentResult().loading ||
+        observable?.options.skipPollAttempt?.()
+      ) {
+        return
+      }
+
+      let request = polls.get(requestKey)
+      if (!request) {
+        request = sendRequest().finally(() => {
+          polls.delete(requestKey)
+        })
+        polls.set(requestKey, request)
+      }
+      await request
     }
 
     function schedule() {
