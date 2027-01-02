@@ -67,7 +67,8 @@ if (!sendToStudio) {
   process.once('beforeExit', shutdown)
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-    process.once(signal, async () => {
+    // Runs before other listeners, so that `once` listeners are still counted
+    process.prependOnceListener(signal, async () => {
       // Code with its own listener for the signal decides when the process exits
       if (process.listenerCount(signal) > 0) {
         return
