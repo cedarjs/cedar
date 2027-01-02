@@ -1,43 +1,85 @@
+import { FastifyOtelInstrumentation } from '@fastify/otel'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
-import { FastifyInstrumentation } from '@opentelemetry/instrumentation-fastify'
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http'
 import { startNodeSdk } from '@opentelemetry/sdk-node'
 import { SimpleSpanProcessor } from '@opentelemetry/sdk-trace'
-import {
-  ATTR_SERVICE_NAME,
-  ATTR_SERVICE_VERSION,
-} from '@opentelemetry/semantic-conventions'
+import { ATTR_SERVICE_NAME } from '@opentelemetry/semantic-conventions'
 import { PrismaInstrumentation } from '@prisma/instrumentation'
 
 import { getConfig } from '@cedarjs/project-config'
 
-const studioPort = getConfig().studio.basePort
-const apiUrl = getConfig().web.apiUrl.replace(/\/$/, '')
-const exporter = new OTLPTraceExporter({
-  // Update this URL to point to where your OTLP compatible collector is listening
-  // The redwood development studio (`yarn cedar exp studio`) can collect your
-  // telemetry at `http://127.0.0.1:<PORT>/v1/traces` (default PORT is 4318)
-  url: `http://127.0.0.1:${studioPort}${apiUrl}/otel-trace`,
-  concurrencyLimit: 64,
-})
+// Traces are sent to Cedar Studio (`yarn cedar studio`) in development, unless
+// one of these environment variables says where to send them
+const sendToStudio =
+  process.env.NODE_ENV === 'development' &&
+  !process.env.OTEL_TRACES_EXPORTER &&
+  !process.env.OTEL_EXPORTER_OTLP_ENDPOINT &&
+  !process.env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
 
-startNodeSdk({
-  // You may wish to set this to 'debug' when you need to debug opentelemetry itself
-  logLevel: 'info',
+function createStudioSpanProcessor() {
+  const studioPort = getConfig().studio.basePort
+  const apiUrl = getConfig().web.apiUrl.replace(/\/$/, '')
+
+  return new SimpleSpanProcessor({
+    exporter: new OTLPTraceExporter({
+      url: `http://127.0.0.1:${studioPort}${apiUrl}/otel-trace`,
+      concurrencyLimit: 64,
+    }),
+  })
+}
+
+// Configured with the standard `OTEL_*` environment variables. See
+// https://opentelemetry.io/docs/specs/otel/configuration/sdk-environment-variables
+const sdk = startNodeSdk({
   resourceAttributes: {
-    [ATTR_SERVICE_NAME]: 'redwood-app',
-    [ATTR_SERVICE_VERSION]: '0.0.0',
+    [ATTR_SERVICE_NAME]: process.env.OTEL_SERVICE_NAME || '__SERVICE_NAME__',
   },
-  // You may wish to switch to BatchSpanProcessor in production as it is the recommended choice for performance reasons
-  spanProcessors: [new SimpleSpanProcessor({ exporter })],
+  // When this is undefined the environment variables decide where spans are
+  // sent, and they are sent in batches
+  spanProcessors: sendToStudio ? [createStudioSpanProcessor()] : undefined,
   // Only traces are exported. Remove these two lines to also export metrics and
-  // logs, which are configured with the standard `OTEL_*` environment variables
+  // logs
   metricReaders: [],
   logRecordProcessors: [],
   // Optionally register instrumentation libraries here
   instrumentations: [
     new HttpInstrumentation(),
-    new FastifyInstrumentation(),
+    new FastifyOtelInstrumentation({ registerOnInitialization: true }),
     new PrismaInstrumentation(),
   ],
 })
+
+/**
+ * Sends the spans that are still waiting to be exported. Cedar's job workers
+ * call this before they exit
+ */
+export async function shutdown() {
+  try {
+    await sdk.shutdown()
+  } catch (error) {
+    console.error('Could not export the last OpenTelemetry spans', error)
+  }
+}
+
+// Spans for Studio are sent right away, so there are none waiting when the
+// process exits
+if (!sendToStudio) {
+  process.once('beforeExit', shutdown)
+
+  for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+    // Listeners that exist before the app is loaded belong to what started the
+    // process, e.g. the Cedar CLI. They get the signal again when the spans
+    // have been sent
+    const launcherListeners = process.listenerCount(signal)
+
+    process.once(signal, async () => {
+      // An app with its own listener decides when the process exits
+      if (process.listenerCount(signal) !== launcherListeners) {
+        return
+      }
+
+      await shutdown()
+      process.kill(process.pid, signal)
+    })
+  }
+}

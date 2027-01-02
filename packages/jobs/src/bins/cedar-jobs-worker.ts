@@ -4,6 +4,7 @@
 // Can be run independently with `yarn cedar-jobs-worker` but by default is forked
 // by `yarn cedar-jobs` and either monitored, or detached to run independently.
 import process from 'node:process'
+import { setTimeout } from 'node:timers/promises'
 
 import { hideBin } from 'yargs/helpers'
 import yargs from 'yargs/yargs'
@@ -76,7 +77,13 @@ export const lockName = ({
   return buildLockName(processName({ id, queues }))
 }
 
-const setupSignals = ({ worker }: { worker: Worker }) => {
+const setupSignals = ({
+  worker,
+  flushSpans,
+}: {
+  worker: Worker
+  flushSpans: () => Promise<void>
+}) => {
   // if the parent itself receives a ctrl-c it'll pass that to the workers.
   // workers will exit gracefully by setting `forever` to `false` which will tell
   // it not to pick up a new job when done with the current one
@@ -89,13 +96,15 @@ const setupSignals = ({ worker }: { worker: Worker }) => {
   })
 
   // if the parent itself receives a ctrl-c more than once it'll send SIGTERM
-  // instead in which case we exit immediately no matter what state the worker is
-  // in
-  process.on('SIGTERM', () => {
+  // instead in which case we exit no matter what state the worker is in. The
+  // exit only waits for OpenTelemetry spans to be sent, for at most a second
+  process.on('SIGTERM', async () => {
     worker.logger.warn(
       `[${process.title}] SIGTERM received at ${new Date().toISOString()}, ` +
         'exiting now!',
     )
+    worker.forever = false
+    await Promise.race([flushSpans(), setTimeout(1000)])
     process.exit(0)
   })
 }
@@ -152,20 +161,31 @@ const main = async () => {
   // started: forked by `cedar-jobs`, or run directly by a process manager
   const otelSetupFileUrl = getOTelSetupFileUrl()
 
+  let otelSetup: { shutdown?: unknown } = {}
+
   if (otelSetupFileUrl !== undefined) {
-    await import(otelSetupFileUrl)
+    otelSetup = await import(otelSetupFileUrl)
+  }
+
+  // Spans are exported in batches, and `process.exit()` drops the ones that are
+  // still waiting
+  const flushSpans = async () => {
+    if (typeof otelSetup.shutdown === 'function') {
+      await otelSetup.shutdown()
+    }
   }
 
   const worker = await getWorker({ index, id, clear, workoff })
 
   process.title = processName({ id, queues: worker.queues })
 
-  worker.run().then(() => {
+  worker.run().then(async () => {
     worker.logger.info(`[${process.title}] Worker finished, shutting down.`)
+    await flushSpans()
     process.exit(0)
   })
 
-  setupSignals({ worker })
+  setupSignals({ worker, flushSpans })
 }
 
 // Don't actaully run the worker if we're in a test environment

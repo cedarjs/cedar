@@ -6,12 +6,7 @@ import { Listr } from 'listr2'
 
 import { colors as c } from '@cedarjs/cli-helpers/colors'
 import { addApiPackages } from '@cedarjs/cli-helpers/installHelpers'
-import { runBin } from '@cedarjs/cli-helpers/packageManager/exec'
-import {
-  getConfigPath,
-  resolveFile,
-  getSchemaPath,
-} from '@cedarjs/project-config'
+import { getConfigPath, resolveFile } from '@cedarjs/project-config'
 import { errorTelemetry } from '@cedarjs/telemetry'
 
 import { getPaths, transformTSToJS, writeFile } from '../../lib/index.js'
@@ -24,17 +19,34 @@ import {
 } from './setupOpentelemetry.js'
 import { printTaskEpilogue } from './util.js'
 
-// TODO: Consider extracting these from the templates? Consider version pinning?
+// The setup file is written for these versions. OpenTelemetry's 0.x packages can
+// have breaking changes in every minor release, which `^0.x.y` leaves out
 export const opentelemetryPackages = [
-  '@opentelemetry/api',
-  '@opentelemetry/exporter-trace-otlp-http',
-  '@opentelemetry/sdk-node',
-  '@opentelemetry/sdk-trace',
-  '@opentelemetry/semantic-conventions',
-  '@opentelemetry/instrumentation-http',
-  '@opentelemetry/instrumentation-fastify',
-  '@prisma/instrumentation',
+  '@fastify/otel@^1.0.3',
+  // The SDK only supports a single minor version of the API
+  '@opentelemetry/api@~1.10.0',
+  '@opentelemetry/exporter-trace-otlp-http@^0.303.0',
+  '@opentelemetry/instrumentation-http@^0.303.0',
+  '@opentelemetry/sdk-node@^0.303.0',
+  '@opentelemetry/sdk-trace@^3.2.0',
+  '@opentelemetry/semantic-conventions@^1.45.0',
+  '@prisma/instrumentation@^7.10.1',
 ]
+
+/**
+ * The service name to use when `OTEL_SERVICE_NAME` isn't set: the name in the
+ * project's root package.json, or the name of the project's directory
+ */
+export function getDefaultServiceName(projectRoot: string) {
+  const packageJson: { name?: string } = JSON.parse(
+    fs.readFileSync(path.join(projectRoot, 'package.json'), 'utf-8'),
+  )
+
+  const name = packageJson.name || path.basename(projectRoot)
+
+  // The name ends up inside a string literal in the setup file
+  return name.replace(/[^\w@/.-]/g, '-')
+}
 
 export const handler = async ({
   force,
@@ -57,14 +69,16 @@ export const handler = async ({
     {
       title: `Adding OpenTelemetry setup files...`,
       task: async () => {
-        const setupTemplateContent = fs.readFileSync(
-          path.resolve(
-            import.meta.dirname,
-            'templates',
-            'opentelemetry.ts.template',
-          ),
-          'utf-8',
-        )
+        const setupTemplateContent = fs
+          .readFileSync(
+            path.resolve(
+              import.meta.dirname,
+              'templates',
+              'opentelemetry.ts.template',
+            ),
+            'utf-8',
+          )
+          .replace('__SERVICE_NAME__', getDefaultServiceName(getPaths().base))
         const setupScriptContent = ts
           ? setupTemplateContent
           : await transformTSToJS(opentelemetryScriptPath, setupTemplateContent)
@@ -112,11 +126,9 @@ export const handler = async ({
           "Please add the following to your 'createGraphQLHandler' function options to enable OTel for your graphql",
           'openTelemetryOptions: {',
           '  resolvers: true,',
-          '  result: true,',
-          '  variables: true,',
           '}',
           '',
-          `Which can found at ${c.info(
+          `Which can be found at ${c.info(
             path.join(getPaths().api.functions, 'graphql'),
           )}`,
         ].join('\n')
@@ -135,11 +147,9 @@ export const handler = async ({
           "Please add the following to your 'cedarFastifyGraphQLServer' plugin options to enable OTel for your graphql",
           'openTelemetryOptions: {',
           '  resolvers: true,',
-          '  result: true,',
-          '  variables: true,',
           '}',
           '',
-          `Which can found at ${c.info(
+          `Which can be found at ${c.info(
             path.join(getPaths().api.src, 'server'),
           )}`,
         ].join('\n')
@@ -147,6 +157,21 @@ export const handler = async ({
       rendererOptions: { persistentOutput: true },
     },
     addApiPackages(opentelemetryPackages),
+    {
+      title: 'Notice: where traces are sent...',
+      task: (_ctx: unknown, task: { output: string }) => {
+        task.output = [
+          'In development, traces are sent to Cedar Studio.',
+          'Everywhere else, set the standard OpenTelemetry environment variables:',
+          '',
+          c.info(
+            'OTEL_EXPORTER_OTLP_ENDPOINT=https://your-collector.example.com',
+          ),
+          c.info('OTEL_SERVICE_NAME=your-app'),
+        ].join('\n')
+      },
+      rendererOptions: { persistentOutput: true },
+    },
     {
       title: 'Notice: running under your own process manager...',
       task: (_ctx: unknown, task: { output: string }) => {
@@ -162,62 +187,6 @@ export const handler = async ({
         ].join('\n')
       },
       rendererOptions: { persistentOutput: true },
-    },
-  ]
-
-  const prismaTasks = [
-    {
-      title: 'Setup Prisma OpenTelemetry...',
-      task: async (_ctx: unknown, task: { skip: (msg: string) => void }) => {
-        const schemaPath = await getSchemaPath(getPaths().api.prismaConfig)
-        const schemaContent = fs.readFileSync(schemaPath, {
-          encoding: 'utf-8',
-          flag: 'r',
-        })
-
-        const clientConfig = schemaContent
-          .slice(
-            schemaContent.indexOf('generator client') +
-              'generator client'.length,
-            schemaContent.indexOf(
-              '}',
-              schemaContent.indexOf('generator client'),
-            ) + 1,
-          )
-          .trim()
-
-        const previewLineExists = clientConfig.includes('previewFeatures')
-        let newSchemaContents = schemaContent
-        if (previewLineExists) {
-          task.skip(
-            'Please add "tracing" to your previewFeatures in prisma.schema',
-          )
-        } else {
-          const newClientConfig = clientConfig.trim().split('\n')
-          newClientConfig.splice(
-            newClientConfig.length - 1,
-            0,
-            'previewFeatures = ["tracing"]',
-          )
-          newSchemaContents = newSchemaContents.replace(
-            clientConfig,
-            newClientConfig.join('\n'),
-          )
-        }
-
-        return writeFile(schemaPath, newSchemaContents, {
-          overwriteExisting: true, // We'll likely always already have this file in the project
-        })
-      },
-    },
-    {
-      title: 'Regenerate the Prisma client...',
-      task: (_ctx: unknown, _task: unknown) => {
-        return runBin('cedar', ['prisma', 'generate'], {
-          stdio: 'inherit',
-          cwd: getPaths().web.base,
-        })
-      },
     },
   ]
 
@@ -238,7 +207,6 @@ export const handler = async ({
         },
       },
       ...opentelemetryTasks,
-      ...prismaTasks,
       {
         task: () => {
           printTaskEpilogue(command, description, EXPERIMENTAL_TOPIC_ID)
