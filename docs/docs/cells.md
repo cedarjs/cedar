@@ -769,6 +769,69 @@ then keeps the object as part of its parent. A fragment Cell for such a type
 doesn't get live updates of its own, so a regular component that takes the data
 as a prop often does the job just as well.
 
+## Polling a Cell
+
+If an order's files need time to generate previews, call `useCellPolling` in
+`Success`. It runs the nearest query Cell's `QUERY` with its current variables
+while any preview is pending:
+
+```jsx
+import { useCellPolling } from '@cedarjs/web'
+
+import OrderFilesCell from 'src/components/OrderFilesCell'
+
+export const QUERY = gql`
+  query FindOrder($id: Int!) {
+    order(id: $id) {
+      id
+      files {
+        previewPending
+      }
+      ...OrderFilesCellFragment
+    }
+  }
+`
+
+export const Success = ({ order }) => {
+  useCellPolling({ while: order.files.some((file) => file.previewPending) })
+
+  return <OrderFilesCell order={order} />
+}
+```
+
+The parent lists `previewPending` in its own `QUERY`, because
+[its types](#each-cell-lists-the-fields-it-reads) don't include fields that only
+a child Cell's fragment lists.
+
+You can also call `useCellPolling` in `Empty`, to wait for the first result, in
+a fragment Cell like `OrderFilesCell`, or in any other component below the query
+Cell. It always runs the whole `QUERY` of the nearest query Cell.
+
+`useCellPolling` takes these options:
+
+| Option         | Default   | Description                                                                    |
+| :------------- | :-------- | :----------------------------------------------------------------------------- |
+| `while`        |           | Polls while this is `true`                                                     |
+| `pollInterval` | `3000`    | Milliseconds to wait before the first request, and between requests            |
+| `pollFor`      | `120_000` | The longest time to poll, in milliseconds. Only counts when the tab is visible |
+
+A few things to know about `useCellPolling`:
+
+- It waits for one request to finish before starting the next. A failed poll
+  leaves the current data on screen, and it tries again at the next interval.
+- It doesn't poll while the tab is hidden. When you return to the tab, it checks
+  right away.
+- The time limit starts over when the Cell's variables change, or when `while`
+  turns `true` again.
+- Each call has its own timer. If several components below a Cell wait for
+  something, like the rows in a list, poll once from the Cell.
+- To keep slow fields out of the polling, move them to a query Cell of their
+  own. That also lets the rest of the page render without waiting for them.
+- It throws an error in Cells with `fetchPolicy: 'no-cache'`, because they don't
+  read the cache that it updates. Set `pollInterval` in
+  [`beforeQuery`](#beforequery) for those Cells. Apollo then polls for as long
+  as the Cell is rendered, also while the tab is hidden.
+
 ## Refetching a Cell From a Component Below It
 
 A mutation in one part of a page often changes what other parts of the page

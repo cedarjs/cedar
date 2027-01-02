@@ -14,7 +14,10 @@ import { UserChangesContext } from '../../apollo/userCache.js'
 
 import type { FallbackProps } from './CellErrorBoundary.js'
 import { CellErrorBoundary } from './CellErrorBoundary.js'
-import { CellOperationVariablesProvider } from './CellOperationVariablesContext.js'
+import {
+  CellOperationVariablesProvider,
+  CellQueryFallback,
+} from './CellOperationVariablesContext.js'
 import { CellRefetchProvider } from './CellRefetchContext.js'
 import type {
   CellBeforeQueryResult,
@@ -92,7 +95,8 @@ export function createSuspendingCell<
     // Apollo Client exposes a query reference's variables only through its
     // internal API. `useReadQuery` above re-renders this component whenever
     // the query reference changes, so this always reads the current value
-    const operationVariables = unwrapQueryRef(queryRef)?.observable.variables
+    const observable = unwrapQueryRef(queryRef)?.observable
+    const operationVariables = observable?.variables
 
     const queryResultWithNetworkStatus: SuspenseCellQueryResult = {
       ...suspenseQueryResult,
@@ -115,7 +119,11 @@ export function createSuspendingCell<
       const emptyElement = <Empty {...(emptyProps as any)} />
 
       return (
-        <CellOperationVariablesProvider variables={operationVariables}>
+        <CellOperationVariablesProvider
+          variables={operationVariables}
+          client={suspenseQueryResult.client}
+          observable={observable}
+        >
           {emptyElement}
         </CellOperationVariablesProvider>
       )
@@ -130,7 +138,11 @@ export function createSuspendingCell<
     const successElement = <Success {...(successProps as any)} />
 
     return (
-      <CellOperationVariablesProvider variables={operationVariables}>
+      <CellOperationVariablesProvider
+        variables={operationVariables}
+        client={suspenseQueryResult.client}
+        observable={observable}
+      >
         {successElement}
       </CellOperationVariablesProvider>
     )
@@ -176,7 +188,7 @@ export function createSuspendingCell<
       backgroundQueryOptions,
     )
 
-    const client = useApolloClient()
+    const client = useApolloClient(queryOptions?.client)
     const userChanges = React.useContext(UserChangesContext)
 
     // Apollo Client disposes a query reference as soon as nothing retains it,
@@ -247,7 +259,7 @@ export function createSuspendingCell<
       // gets its own `refetch`
       return (
         <CellRefetchProvider refetch={queryResultWithErrorReset.refetch}>
-          {failureElement}
+          <CellQueryFallback>{failureElement}</CellQueryFallback>
         </CellRefetchProvider>
       )
     }
@@ -267,7 +279,13 @@ export function createSuspendingCell<
       const loadingProps = { ...props, queryResult: suspenseQueryResult }
 
       return (
-        <Suspense fallback={<LoadingComponent {...(loadingProps as any)} />}>
+        <Suspense
+          fallback={
+            <CellQueryFallback>
+              <LoadingComponent {...(loadingProps as any)} />
+            </CellQueryFallback>
+          }
+        >
           {suspendingSuccessElement}
         </Suspense>
       )

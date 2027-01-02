@@ -116,17 +116,29 @@ export interface CedarOpenTelemetryConfig {
   /**
    * @description Enables the creation of a span for each resolver execution.
    */
-  resolvers: boolean
+  resolvers?: boolean
 
   /**
-   * @description Includes the execution result in the span attributes.
+   * @description Includes the arguments of each resolver in the attributes of
+   * its span. Only has an effect together with `resolvers`. Arguments can
+   * contain personal data and credentials, which are then sent to your tracing
+   * backend.
    */
-  variables: boolean
+  resolverArgs?: boolean
 
   /**
-   * @description Includes the variables in the span attributes.
+   * @description Includes the operation's variables in the span attributes.
+   * Variables can contain personal data and credentials, which are then sent to
+   * your tracing backend.
    */
-  result: boolean
+  variables?: boolean
+
+  /**
+   * @description Includes the execution result in the span attributes. This
+   * sends the full response of every operation to your tracing backend,
+   * including any personal data in it.
+   */
+  result?: boolean
 }
 
 /** @deprecated Please use CedarOpenTelemetryConfig */
