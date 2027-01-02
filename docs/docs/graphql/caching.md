@@ -270,16 +270,28 @@ GraphQL responses often depend on who is logged in, so the GraphQL server sends 
 To let some responses be cached, set the header yourself in a plugin. The GraphQL server doesn't change a `Cache-Control` header that's already there. This example lets a CDN keep the answers to `GET` requests from visitors who aren't logged in for a minute:
 
 ```ts title="api/src/functions/graphql.ts"
+const cacheableRequests = new WeakSet<Request>()
+
 export const handler = createGraphQLHandler({
   // ...
   extraPlugins: [
     {
-      onResponse({ request, response }) {
+      onResultProcess({ request, result }) {
         const isLoggedOut =
           !request.headers.has('cookie') &&
           !request.headers.has('authorization')
 
-        if (request.method === 'GET' && isLoggedOut && response.ok) {
+        if (
+          request.method === 'GET' &&
+          isLoggedOut &&
+          'data' in result &&
+          !result.errors
+        ) {
+          cacheableRequests.add(request)
+        }
+      },
+      onResponse({ request, response }) {
+        if (cacheableRequests.has(request)) {
           response.headers.set('Cache-Control', 'public, max-age=60')
           response.headers.append('Vary', 'Cookie, Authorization')
         }
@@ -288,6 +300,8 @@ export const handler = createGraphQLHandler({
   ],
 })
 ```
+
+The example checks `result.errors`, because a response with errors from your services can also have the status 200.
 
 If your responses depend on anything else in the request, like a custom header, add it to `Vary` too. Check that your CDN supports `Vary`. One that doesn't can give a logged in user the response for a logged out visitor.
 
