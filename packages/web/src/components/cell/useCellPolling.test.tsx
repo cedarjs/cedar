@@ -13,6 +13,7 @@ import { Subject } from 'rxjs'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 import { fragmentRegistry } from '../../apollo/fragmentRegistry.js'
+import { UserChangesContext } from '../../apollo/userCache.js'
 
 import { CellCacheContextProvider } from './CellCacheContext.js'
 import { createCell } from './createCell.js'
@@ -171,6 +172,68 @@ describe.each([
     ).toEqual(['Status', 'AddFile', 'Status'])
     await advance(100)
     expect(fetch).toHaveBeenCalledTimes(4)
+  })
+
+  test('copies of a Cell share a poll, also when the one that sent it unmounts', async () => {
+    const { client, fetch, requests } = makeClient()
+    for (const id of [1, 2]) {
+      client.writeQuery({
+        query: QUERY,
+        variables: { id },
+        data: { pending: true },
+      })
+    }
+    const StatusCell = create<
+      { id: number; label: string },
+      { id: number },
+      { pending: boolean }
+    >({
+      QUERY,
+      beforeQuery: ({ id }) => ({
+        variables: { id },
+        fetchPolicy: 'cache-first' as const,
+      }),
+      Success: ({ pending, label }: { pending: boolean; label: string }) => {
+        useCellPolling({ while: pending, pollInterval: 100 })
+        return (
+          <p>
+            {label} {pending ? 'pending' : 'ready'}
+          </p>
+        )
+      },
+    })
+    const view = (showFirst: boolean) => (
+      <ApolloProvider client={client}>
+        {showFirst && <StatusCell key="first" id={1} label="First" />}
+        <StatusCell key="second" id={1} label="Second" />
+        <StatusCell key="other" id={2} label="Other" />
+      </ApolloProvider>
+    )
+    const { rerender } = render(view(true))
+    await advance(100)
+    expect(fetch.mock.calls.map(([operation]) => operation.variables)).toEqual([
+      { id: 1 },
+      { id: 2 },
+    ])
+
+    // The copies stay in step after a shared poll
+    await act(async () => {
+      requests[0].next({ data: { pending: true } })
+      requests[0].complete()
+    })
+    await advance(100)
+    expect(fetch).toHaveBeenCalledTimes(3)
+
+    rerender(view(false))
+    await act(async () => {
+      requests[2].next({ data: { pending: false } })
+      requests[2].complete()
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    screen.getByText('Second ready')
+    screen.getByText('Other pending')
+    await advance(500)
+    expect(fetch).toHaveBeenCalledTimes(3)
   })
 
   test('nested Loading and Failure keep fragment variables but cannot poll the parent', async () => {
@@ -495,12 +558,14 @@ function renderPoll(
       return <>Polling</>
     },
   })
-  const view = (props: PollProps) => (
-    <ApolloProvider client={client}>
-      <CellCacheContextProvider queryCache={queryCache}>
-        <PollCell {...props} />
-      </CellCacheContextProvider>
-    </ApolloProvider>
+  const view = (props: PollProps, userChanges = 0) => (
+    <UserChangesContext.Provider value={userChanges}>
+      <ApolloProvider client={client}>
+        <CellCacheContextProvider queryCache={queryCache}>
+          <PollCell {...props} />
+        </CellCacheContextProvider>
+      </ApolloProvider>
+    </UserChangesContext.Provider>
   )
   const { rerender, unmount } = render(view({ id: 1, active: true }))
   screen.getByText('Polling')
@@ -510,7 +575,8 @@ function renderPoll(
     fetch,
     requests,
     unmount,
-    rerender: (props: PollProps) => rerender(view(props)),
+    rerender: (props: PollProps, userChanges?: number) =>
+      rerender(view(props, userChanges)),
   }
 }
 
@@ -571,16 +637,66 @@ test('starts a new time limit when variables change during an outstanding reques
   ])
 })
 
-test('independent hooks keep their own intervals and stop independently', async () => {
-  const { fetch, rerender } = renderPoll(({ active }) => {
+test('hooks in one Cell keep their own intervals and stop independently', async () => {
+  const { fetch, requests, rerender } = renderPoll(({ active }) => {
     useCellPolling({ while: active, pollInterval: 100 })
-    useCellPolling({ while: true, pollInterval: 200 })
+    useCellPolling({ while: true, pollInterval: 250 })
   })
   await advance(100)
   expect(fetch).toHaveBeenCalledTimes(1)
-  rerender({ id: 1, active: false })
+  await act(async () => requests[0].error(new Error('offline')))
   await advance(100)
   expect(fetch).toHaveBeenCalledTimes(2)
+  rerender({ id: 1, active: false })
+  await act(async () => requests[1].error(new Error('offline')))
+  await advance(49)
+  expect(fetch).toHaveBeenCalledTimes(2)
+  await advance(1)
+  expect(fetch).toHaveBeenCalledTimes(3)
+})
+
+test('hooks in one Cell share a request that is already in flight', async () => {
+  const { fetch, requests } = renderPoll(({ active }) => {
+    useCellPolling({ while: active, pollInterval: 100 })
+    useCellPolling({ while: active, pollInterval: 150 })
+  })
+  await advance(200)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  await act(async () => requests[0].error(new Error('offline')))
+  await advance(100)
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+test('a Cell polls even if an earlier poll never gets an answer', async () => {
+  const { client, fetch, unmount } = renderPoll()
+  await advance(100)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  unmount()
+  const StatusCell = createCell({
+    QUERY,
+    beforeQuery: () => ({
+      variables: { id: 1 },
+      fetchPolicy: 'cache-first' as const,
+    }),
+    Success: () => {
+      useCellPolling({ while: true, pollInterval: 100 })
+      return <>Pending</>
+    },
+  })
+  render(
+    <ApolloProvider client={client}>
+      <StatusCell />
+    </ApolloProvider>,
+  )
+  await advance(100)
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
+test("doesn't share a poll that was sent for another user", async () => {
+  const { fetch, rerender } = renderPoll()
+  await advance(100)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  rerender({ id: 1, active: true }, 1)
   await advance(100)
   expect(fetch).toHaveBeenCalledTimes(2)
 })
