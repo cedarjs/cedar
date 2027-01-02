@@ -38,6 +38,7 @@ export const builder = createBuilder({
         default: false,
         description:
           'Include a typed `afterQuery` stub for sanitizing data returned from the query.',
+        deprecated: '`afterQuery` will be removed in a future major release',
         type: 'boolean',
       },
       isEmpty: {

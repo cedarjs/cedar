@@ -23,6 +23,16 @@ export function createCell<
 >(
   createCellProps: CreateCellProps<CellProps, CellVariables, GQLResult>,
 ): React.FC<CellProps> {
+  if (createCellProps.afterQuery && process.env.NODE_ENV === 'development') {
+    console.warn(
+      `The \`afterQuery\` export in ${createCellProps.displayName ?? 'a Cell'} ` +
+        'is deprecated and will be removed in a future major release. ' +
+        'Transform the data inside `Success`, and inside `Empty` if it uses ' +
+        'the data, instead. ' +
+        'See https://cedarjs.com/docs/cells#afterquery',
+    )
+  }
+
   // Cells that declare their data requirements with a FRAGMENT don't fire
   // queries of their own – they read their slice of a parent Cell's query
   // result via a prop named after the fragment. If a Cell exports both QUERY

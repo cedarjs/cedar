@@ -1890,3 +1890,39 @@ fragment Cells aren't affected. There are two kinds of errors to fix:
     post: { id: 1, author: { id: 2, email: 'kris@example.com' } },
   })
   ```
+
+## `afterQuery` in Cells is deprecated
+
+The `afterQuery` export still works, but it will be removed in a future major
+release. A Cell that exports it logs a warning in the browser console in
+development. The `--after-query` flag of `yarn cedar generate cell` is deprecated
+too.
+
+`afterQuery` transforms the data before `Success` and `Empty` get it, and both
+of them can do that themselves. TypeScript then also knows the type of the
+transformed data.
+
+### Upgrading
+
+Move the code in `afterQuery` to `Success`:
+
+```jsx
+// Before
+export const afterQuery = ({ event }) => ({
+  event: { ...event, startsAt: new Date(event.startsAt) },
+})
+
+export const Success = ({ event }) => (
+  <p>Starts {event.startsAt.toLocaleDateString()}</p>
+)
+
+// After
+export const Success = ({ event }) => {
+  const startsAt = new Date(event.startsAt)
+
+  return <p>Starts {startsAt.toLocaleDateString()}</p>
+}
+```
+
+If `Empty` uses the transformed data too, put the code in a function that both
+components call.

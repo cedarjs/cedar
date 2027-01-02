@@ -3,8 +3,17 @@ import React from 'react'
 import type * as ApolloClientReact from '@apollo/client/react'
 import { skipToken, useQuery } from '@apollo/client/react'
 import { render, screen } from '@testing-library/react'
+import { parse } from 'graphql'
 import type { Mock } from 'vitest'
-import { vi, describe, beforeAll, beforeEach, test, expect } from 'vitest'
+import {
+  afterEach,
+  beforeAll,
+  beforeEach,
+  describe,
+  expect,
+  test,
+  vi,
+} from 'vitest'
 
 import { createCell } from './createCell.js'
 
@@ -515,5 +524,84 @@ describe('createCell', () => {
     rerender(<TestCell name="Bob" />)
 
     screen.getByText(/^Hello Bob!$/)
+  })
+
+  describe('afterQuery', () => {
+    const QUERY = parse(`
+      query TestQuery {
+        answer
+      }
+    `)
+    const FRAGMENT = parse(`
+      fragment AfterQueryCellFragment on User {
+        id
+      }
+    `)
+
+    afterEach(() => {
+      vi.unstubAllEnvs()
+      vi.restoreAllMocks()
+    })
+
+    test('transforms the data that Success gets', () => {
+      const TestCell = createCell({
+        QUERY,
+        afterQuery: ({ answer }) => ({ answer: `${answer}!` }),
+        Success: ({ answer }) => <>{answer}</>,
+      })
+
+      mockUseQuery.mockImplementation(() => ({ data: { answer: '42' } }))
+
+      render(<TestCell />)
+      screen.getByText(/^42!$/)
+    })
+
+    test('warns once per Cell in development that it is deprecated', () => {
+      vi.stubEnv('NODE_ENV', 'development')
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+      const TestCell = createCell({
+        QUERY,
+        afterQuery: (data) => data,
+        Success: () => <>Great success!</>,
+        displayName: 'TestCell',
+      })
+      mockUseQuery.mockImplementation(() => ({ data: { answer: '42' } }))
+      const { rerender } = render(<TestCell />)
+      rerender(<TestCell />)
+
+      expect(warn).toHaveBeenCalledTimes(1)
+      expect(warn).toHaveBeenCalledWith(
+        expect.stringContaining(
+          '`afterQuery` export in TestCell is deprecated',
+        ),
+      )
+    })
+
+    test('warns for fragment Cells too', () => {
+      vi.stubEnv('NODE_ENV', 'development')
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+      createCell({
+        FRAGMENT,
+        afterQuery: (data) => data,
+        Success: () => <>Great success!</>,
+        displayName: 'AfterQueryCell',
+      })
+
+      expect(warn).toHaveBeenCalledTimes(1)
+    })
+
+    test('does not warn in production, or without the export', () => {
+      const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+
+      vi.stubEnv('NODE_ENV', 'production')
+      createCell({ QUERY, afterQuery: (data) => data, Success: () => null })
+
+      vi.stubEnv('NODE_ENV', 'development')
+      createCell({ QUERY, Success: () => null })
+
+      expect(warn).not.toHaveBeenCalled()
+    })
   })
 })

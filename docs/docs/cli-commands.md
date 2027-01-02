@@ -475,7 +475,7 @@ Cells are signature to Cedar. We think they provide a simpler and more declarati
 | `--query`            | Use this flag to specify a specific name for the GraphQL query. The query name must be unique                                                                    |
 | `--list`             | Use this flag to generate a list cell. This flag is needed when dealing with irregular words whose plural and singular is identical such as equipment or pokemon |
 | `--before-query`     | Include a typed `beforeQuery` stub for configuring the query (e.g. variables, fetch policy)                                                                      |
-| `--after-query`      | Include a typed `afterQuery` stub for sanitizing data returned from the query                                                                                    |
+| `--after-query`      | Deprecated, `afterQuery` will be removed in a future major release. Include a typed `afterQuery` stub                                                            |
 | `--is-empty`         | Include a typed `isEmpty` stub for overriding the default check for the Empty component                                                                          |
 | `--tests`            | Generate test files [default: true]                                                                                                                              |
 | `--stories`          | Generate Storybook files [default: true]                                                                                                                         |
