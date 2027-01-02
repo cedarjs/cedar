@@ -7,6 +7,7 @@ export {
 export { useCedarError } from './useCedarError.js'
 export { useCedarGlobalContextSetter } from './useCedarGlobalContextSetter.js'
 export { useCedarLogger } from './useCedarLogger.js'
+export { useCedarNoStore } from './useCedarNoStore.js'
 export { useCedarOriginCheck } from './useCedarOriginCheck.js'
 export { useCedarTrustedDocuments } from './useCedarTrustedDocuments.js'
 

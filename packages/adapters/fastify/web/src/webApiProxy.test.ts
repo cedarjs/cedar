@@ -47,6 +47,13 @@ beforeAll(async () => {
     reply.header('content-encoding', 'gzip')
     reply.send(zlib.gzipSync(largeJsonBody))
   })
+  apiFastify.route({
+    method: 'QUERY',
+    url: '/graphql',
+    handler: (req, reply) => {
+      reply.send({ method: req.method, body: req.body })
+    },
+  })
   await apiFastify.listen({ port: 0, host: '127.0.0.1' })
 
   const address = apiFastify.server.address()
@@ -152,6 +159,21 @@ describe('redwoodFastifyWeb compression of api proxy responses', () => {
     expect(
       decode(res.headers['content-encoding'], res.rawPayload).toString(),
     ).toBe(largeBody)
+  })
+})
+
+describe('redwoodFastifyWeb api proxy methods', () => {
+  it('passes on QUERY requests with their body', async () => {
+    const body = { query: '{ me }' }
+
+    const res = await webFastify.inject({
+      method: 'QUERY',
+      url: '/.api/functions/graphql',
+      payload: body,
+    })
+
+    expect(res.statusCode).toBe(200)
+    expect(res.json()).toEqual({ method: 'QUERY', body })
   })
 })
 

@@ -519,6 +519,20 @@ export const handler = createGraphQLHandler({
 
 For more in-depth discussion and configuration of CORS when it comes to using a cookie-based auth system (like [dbAuth](authentication.md#self-hosted-auth-installation-and-setup)), see the [CORS documentation](cors.md).
 
+## HTTP Methods
+
+The GraphQL server accepts these HTTP methods:
+
+| Method  | Operations            | Where the operation goes |
+| ------- | --------------------- | ------------------------ |
+| `POST`  | Queries and mutations | The request body         |
+| `GET`   | Queries               | The URL                  |
+| `QUERY` | Queries               | The request body         |
+
+Cedar's Apollo Client uses `POST`. [`QUERY`](https://www.rfc-editor.org/rfc/rfc10008.html) is a newer HTTP method for reading data. Like `GET`, it can't change anything on the server, and like `POST`, it has a body, so long queries don't run into limits on the length of a URL. Your hosting provider, and any proxy or CDN in front of the api side, has to support `QUERY` too.
+
+Responses aren't cached by browsers or CDNs unless you [allow it](graphql/caching.md#http-caching).
+
 ## Health Checks
 
 You can use health checks to determine if a server is available and ready to start serving traffic.

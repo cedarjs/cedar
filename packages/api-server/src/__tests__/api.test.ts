@@ -143,7 +143,7 @@ describe('cedarFastifyAPI', () => {
             {
               id: '/graphql',
               path: '/graphql',
-              methods: ['GET', 'POST', 'OPTIONS'],
+              methods: ['GET', 'POST', 'QUERY', 'OPTIONS'],
               type: 'graphql',
               entry: expect.stringContaining('/api/dist/functions/graphql.js'),
             },

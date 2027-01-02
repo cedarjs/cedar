@@ -2,7 +2,7 @@ import fs from 'node:fs'
 import path from 'path'
 
 import fastifyCompress from '@fastify/compress'
-import httpProxy from '@fastify/http-proxy'
+import httpProxy, { defaultHttpMethods } from '@fastify/http-proxy'
 import fastifyStatic from '@fastify/static'
 import fastifyUrlData from '@fastify/url-data'
 import fg from 'fast-glob'
@@ -81,6 +81,8 @@ export async function redwoodFastifyWeb(
       prefix: redwoodOptions.apiUrl,
       upstream: redwoodOptions.apiProxyTarget,
       disableCache: true,
+      // GraphQL queries can be sent with `QUERY`, which isn't in the defaults
+      httpMethods: [...defaultHttpMethods, 'QUERY'],
       replyOptions: {
         rewriteRequestHeaders: (req, headers) => ({
           ...headers,
