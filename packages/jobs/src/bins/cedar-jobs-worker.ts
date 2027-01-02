@@ -152,16 +152,25 @@ const main = async () => {
   // started: forked by `cedar-jobs`, or run directly by a process manager
   const otelSetupFileUrl = getOTelSetupFileUrl()
 
+  let otelSetup: { shutdown?: unknown } = {}
+
   if (otelSetupFileUrl !== undefined) {
-    await import(otelSetupFileUrl)
+    otelSetup = await import(otelSetupFileUrl)
   }
 
   const worker = await getWorker({ index, id, clear, workoff })
 
   process.title = processName({ id, queues: worker.queues })
 
-  worker.run().then(() => {
+  worker.run().then(async () => {
     worker.logger.info(`[${process.title}] Worker finished, shutting down.`)
+
+    // Spans are exported in batches, and `process.exit()` drops the ones that
+    // are still waiting
+    if (typeof otelSetup.shutdown === 'function') {
+      await otelSetup.shutdown()
+    }
+
     process.exit(0)
   })
 
