@@ -667,6 +667,31 @@ test('hooks in one Cell share a request that is already in flight', async () => 
   expect(fetch).toHaveBeenCalledTimes(2)
 })
 
+test('a Cell polls even if an earlier poll never gets an answer', async () => {
+  const { client, fetch, unmount } = renderPoll()
+  await advance(100)
+  expect(fetch).toHaveBeenCalledTimes(1)
+  unmount()
+  const StatusCell = createCell({
+    QUERY,
+    beforeQuery: () => ({
+      variables: { id: 1 },
+      fetchPolicy: 'cache-first' as const,
+    }),
+    Success: () => {
+      useCellPolling({ while: true, pollInterval: 100 })
+      return <>Pending</>
+    },
+  })
+  render(
+    <ApolloProvider client={client}>
+      <StatusCell />
+    </ApolloProvider>,
+  )
+  await advance(100)
+  expect(fetch).toHaveBeenCalledTimes(2)
+})
+
 test("doesn't share a poll that was sent for another user", async () => {
   const { fetch, rerender } = renderPoll()
   await advance(100)

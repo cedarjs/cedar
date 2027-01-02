@@ -9,7 +9,12 @@ import { CellQueryContext } from './CellOperationVariablesContext.js'
 
 // The polls in flight. Cells with the same cache, query and variables show the
 // same data, so one request is enough for all of them.
-const pollsByCache = new WeakMap<ApolloCache, Map<string, Promise<void>>>()
+const pollsByCache = new WeakMap<ApolloCache, Map<string, Poll>>()
+
+interface Poll {
+  request: Promise<void>
+  sentAt: number
+}
 
 interface PollingOptions {
   while: boolean
@@ -55,6 +60,10 @@ export function useCellPolling({
   const cache = client?.cache
   const user = useContext(UserChangesContext)
 
+  // The request this hook last waited for. Toggling `while` can start a new run
+  // before it settles.
+  const lastRequest = useRef<Promise<void>>(undefined)
+
   // Read current options without resetting the clock when the Cell re-renders.
   const operation = { client, query, variables, observable }
   const latest = useRef(operation)
@@ -79,7 +88,7 @@ export function useCellPolling({
     let visibleSince = document.hidden ? undefined : Date.now()
     let timer: ReturnType<typeof setTimeout>
     let stopped = false
-    const polls = pollsByCache.get(cache) ?? new Map<string, Promise<void>>()
+    const polls = pollsByCache.get(cache) ?? new Map<string, Poll>()
     pollsByCache.set(cache, polls)
     // A new user must not get an answer that was requested for the previous one
     const requestKey = `${user}:${key}`
@@ -120,13 +129,26 @@ export function useCellPolling({
         return
       }
 
-      let request = polls.get(requestKey)
-      if (!request) {
-        request = sendRequest().finally(() => {
-          polls.delete(requestKey)
-        })
-        polls.set(requestKey, request)
+      // Don't join an old request from another hook. If it never gets an answer,
+      // Cells that render later would never poll.
+      const shared = polls.get(requestKey)
+      if (
+        shared &&
+        (shared.request === lastRequest.current ||
+          Date.now() - shared.sentAt < pollInterval)
+      ) {
+        lastRequest.current = shared.request
+        await shared.request
+        return
       }
+
+      const request = sendRequest().finally(() => {
+        if (polls.get(requestKey)?.request === request) {
+          polls.delete(requestKey)
+        }
+      })
+      polls.set(requestKey, { request, sentAt: Date.now() })
+      lastRequest.current = request
       await request
     }
 
