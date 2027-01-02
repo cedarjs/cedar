@@ -1,16 +1,8 @@
-import { diag, DiagConsoleLogger, DiagLogLevel } from '@opentelemetry/api'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
-import { registerInstrumentations } from '@opentelemetry/instrumentation'
 import { FastifyInstrumentation } from '@opentelemetry/instrumentation-fastify'
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http'
-import {
-  defaultResource,
-  resourceFromAttributes,
-} from '@opentelemetry/resources'
-import {
-  NodeTracerProvider,
-  SimpleSpanProcessor,
-} from '@opentelemetry/sdk-trace-node'
+import { startNodeSdk } from '@opentelemetry/sdk-node'
+import { SimpleSpanProcessor } from '@opentelemetry/sdk-trace'
 import {
   ATTR_SERVICE_NAME,
   ATTR_SERVICE_VERSION,
@@ -18,16 +10,6 @@ import {
 import { PrismaInstrumentation } from '@prisma/instrumentation'
 
 import { getConfig } from '@cedarjs/project-config'
-
-// You may wish to set this to DiagLogLevel.DEBUG when you need to debug opentelemetry itself
-diag.setLogger(new DiagConsoleLogger(), DiagLogLevel.INFO)
-
-const resource = defaultResource().merge(
-  resourceFromAttributes({
-    [ATTR_SERVICE_NAME]: 'redwood-app',
-    [ATTR_SERVICE_VERSION]: '0.0.0',
-  })
-)
 
 const studioPort = getConfig().studio.basePort
 const apiUrl = getConfig().web.apiUrl.replace(/\/$/, '')
@@ -39,24 +21,23 @@ const exporter = new OTLPTraceExporter({
   concurrencyLimit: 64,
 })
 
-// You may wish to switch to BatchSpanProcessor in production as it is the recommended choice for performance reasons
-const processor = new SimpleSpanProcessor(exporter)
-
-const provider = new NodeTracerProvider({
-  resource: resource,
-  spanProcessors: [processor],
-})
-
-// Optionally register instrumentation libraries here
-registerInstrumentations({
-  tracerProvider: provider,
+startNodeSdk({
+  // You may wish to set this to 'debug' when you need to debug opentelemetry itself
+  logLevel: 'info',
+  resourceAttributes: {
+    [ATTR_SERVICE_NAME]: 'redwood-app',
+    [ATTR_SERVICE_VERSION]: '0.0.0',
+  },
+  // You may wish to switch to BatchSpanProcessor in production as it is the recommended choice for performance reasons
+  spanProcessors: [new SimpleSpanProcessor({ exporter })],
+  // Only traces are exported. Remove these two lines to also export metrics and
+  // logs, which are configured with the standard `OTEL_*` environment variables
+  metricReaders: [],
+  logRecordProcessors: [],
+  // Optionally register instrumentation libraries here
   instrumentations: [
     new HttpInstrumentation(),
     new FastifyInstrumentation(),
-    new PrismaInstrumentation({
-      middleware: true,
-    }),
+    new PrismaInstrumentation(),
   ],
 })
-
-provider.register()

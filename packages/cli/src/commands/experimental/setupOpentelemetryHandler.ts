@@ -24,6 +24,18 @@ import {
 } from './setupOpentelemetry.js'
 import { printTaskEpilogue } from './util.js'
 
+// TODO: Consider extracting these from the templates? Consider version pinning?
+export const opentelemetryPackages = [
+  '@opentelemetry/api',
+  '@opentelemetry/exporter-trace-otlp-http',
+  '@opentelemetry/sdk-node',
+  '@opentelemetry/sdk-trace',
+  '@opentelemetry/semantic-conventions',
+  '@opentelemetry/instrumentation-http',
+  '@opentelemetry/instrumentation-fastify',
+  '@prisma/instrumentation',
+]
+
 export const handler = async ({
   force,
   verbose,
@@ -40,19 +52,6 @@ export const handler = async ({
   const opentelemetryScriptPath = `${getPaths().api.src}/opentelemetry.${
     ts ? 'ts' : 'js'
   }`
-
-  // TODO: Consider extracting these from the templates? Consider version pinning?
-  const opentelemetryPackages = [
-    '@opentelemetry/api',
-    '@opentelemetry/instrumentation',
-    '@opentelemetry/exporter-trace-otlp-http',
-    '@opentelemetry/resources',
-    '@opentelemetry/sdk-node',
-    '@opentelemetry/semantic-conventions',
-    '@opentelemetry/instrumentation-http',
-    '@opentelemetry/instrumentation-fastify',
-    '@prisma/instrumentation',
-  ]
 
   const opentelemetryTasks = [
     {
