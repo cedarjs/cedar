@@ -1926,3 +1926,25 @@ export const Success = ({ event }) => {
 
 If `Empty` uses the transformed data too, put the code in a function that both
 components call.
+
+## Resolver arguments are not on OpenTelemetry spans by default
+
+With `openTelemetryOptions: { resolvers: true }`, each resolver gets its own
+span. The span has the name and type of the field, but not the arguments, since
+they can contain personal data and credentials that would then be sent to your
+tracing backend.
+
+All the options in `openTelemetryOptions` are now optional, so you only list the
+ones you want.
+
+### Upgrading
+
+To include the arguments, in the `graphql.resolver.args` attribute, add
+`resolverArgs: true`:
+
+```ts
+openTelemetryOptions: {
+  resolvers: true,
+  resolverArgs: true,
+},
+```
