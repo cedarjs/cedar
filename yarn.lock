@@ -7905,7 +7905,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@isaacs/nonrecursive-glob-match@npm:^1.1.15":
+"@isaacs/nonrecursive-glob-match@npm:^1.1.13, @isaacs/nonrecursive-glob-match@npm:^1.1.15":
   version: 1.1.15
   resolution: "@isaacs/nonrecursive-glob-match@npm:1.1.15"
   checksum: 10c0/b6f8d858ac06ab85504438b9e89f0c88491487719a2a83e0157bff9dc539a6958fa1b4e63c7c9b385263a7d839bb416bfed6f7154df632aaecdce64f8ae9d7c8
@@ -22430,15 +22430,6 @@ __metadata:
   languageName: node
   linkType: hard
 
-"minimatch@npm:3.1.5, minimatch@npm:^3.1.1":
-  version: 3.1.5
-  resolution: "minimatch@npm:3.1.5"
-  dependencies:
-    brace-expansion: "npm:^1.1.7"
-  checksum: 10c0/2ecbdc0d33f07bddb0315a8b5afbcb761307a8778b48f0b312418ccbced99f104a2d17d8aca7573433c70e8ccd1c56823a441897a45e384ea76ef401a26ace70
-  languageName: node
-  linkType: hard
-
 "minimatch@npm:^10.0.0, minimatch@npm:^10.0.3, minimatch@npm:^10.2.2, minimatch@npm:^10.2.4, minimatch@npm:^10.2.6, minimatch@npm:~10.2.4":
   version: 10.2.6
   resolution: "minimatch@npm:10.2.6"
@@ -22455,6 +22446,15 @@ __metadata:
     "@isaacs/nonrecursive-glob-match": "npm:^1.1.15"
     brace-expansion: "npm:^5.1.6"
   checksum: 10c0/ae1b4ae52bffefdcf7e991e20e9b72c902c076cecf749ddffd7e266b708404a172fe4a7b51d20fa16110b4518fa585daa12392b6d03acad2ea3c226d77f0cb77
+  languageName: node
+  linkType: hard
+
+"minimatch@npm:^3.1.1":
+  version: 3.1.5
+  resolution: "minimatch@npm:3.1.5"
+  dependencies:
+    brace-expansion: "npm:^1.1.7"
+  checksum: 10c0/2ecbdc0d33f07bddb0315a8b5afbcb761307a8778b48f0b312418ccbced99f104a2d17d8aca7573433c70e8ccd1c56823a441897a45e384ea76ef401a26ace70
   languageName: node
   linkType: hard
 
@@ -22482,6 +22482,16 @@ __metadata:
   dependencies:
     brace-expansion: "npm:^2.0.2"
   checksum: 10c0/0b6a58530dbb00361745aa6c8cffaba4c90f551afe7c734830bd95fd88ebf469dd7355a027824ea1d09e37181cfeb0a797fb17df60c15ac174303ac110eb7e86
+  languageName: node
+  linkType: hard
+
+"minimatch@npm:minimatch@11.0.25":
+  version: 11.0.25
+  resolution: "minimatch@npm:11.0.25"
+  dependencies:
+    "@isaacs/nonrecursive-glob-match": "npm:^1.1.13"
+    brace-expansion: "npm:^5.1.6"
+  checksum: 10c0/8e0627f89d172b1fda538a4eaa3d7b963b46397176dfbe17f441afc04d41996856ad7a7c92414d07c4c579ca2f3f194591e27cf01abc9514ba3773062989bcb9
   languageName: node
   linkType: hard
 
