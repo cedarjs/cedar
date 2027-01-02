@@ -67,10 +67,14 @@ if (!sendToStudio) {
   process.once('beforeExit', shutdown)
 
   for (const signal of ['SIGINT', 'SIGTERM'] as const) {
-    // Runs before other listeners, so that `once` listeners are still counted
-    process.prependOnceListener(signal, async () => {
-      // Code with its own listener for the signal decides when the process exits
-      if (process.listenerCount(signal) > 0) {
+    // Listeners that exist before the app is loaded belong to what started the
+    // process, e.g. the Cedar CLI. They get the signal again when the spans
+    // have been sent
+    const launcherListeners = process.listenerCount(signal)
+
+    process.once(signal, async () => {
+      // An app with its own listener decides when the process exits
+      if (process.listenerCount(signal) !== launcherListeners) {
         return
       }
 
