@@ -4279,7 +4279,7 @@ __metadata:
     "@universal-deploy/vite": "npm:0.2.3"
     "@vitejs/plugin-react": "npm:4.7.0"
     "@whatwg-node/fetch": "catalog:"
-    "@whatwg-node/server": "npm:0.13.4"
+    "@whatwg-node/server": "npm:0.13.5"
     acorn: "npm:8.19.2"
     acorn-loose: "npm:8.5.2"
     ansis: "catalog:"
@@ -13649,7 +13649,7 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@whatwg-node/fetch@npm:0.12.2, @whatwg-node/fetch@npm:^0.12.0":
+"@whatwg-node/fetch@npm:0.12.2, @whatwg-node/fetch@npm:^0.12.0, @whatwg-node/fetch@npm:^0.12.2":
   version: 0.12.2
   resolution: "@whatwg-node/fetch@npm:0.12.2"
   dependencies:
@@ -13711,16 +13711,16 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@whatwg-node/server@npm:0.13.4, @whatwg-node/server@npm:^0.13.3":
-  version: 0.13.4
-  resolution: "@whatwg-node/server@npm:0.13.4"
+"@whatwg-node/server@npm:0.13.5, @whatwg-node/server@npm:^0.13.3":
+  version: 0.13.5
+  resolution: "@whatwg-node/server@npm:0.13.5"
   dependencies:
     "@envelop/instrumentation": "npm:^2.0.0"
     "@whatwg-node/disposablestack": "npm:^0.1.0"
-    "@whatwg-node/fetch": "npm:^0.12.0"
+    "@whatwg-node/fetch": "npm:^0.12.2"
     "@whatwg-node/promise-helpers": "npm:^2.0.2"
     tslib: "npm:^2.9.1"
-  checksum: 10c0/055e958c78fd6edb2b06534e4079ba7dbbba048c7cf88a8c9c1133978488dceab669b0974cd95179b40fdc1e7a43bb023b5cb21b4691fa5de94bbd4a0a99db97
+  checksum: 10c0/d6c962d3353a2c7382cd2b6f9b508be57cfd0b181c490695f0ab739554fe1baa91c42ed66ac09319ec8933790f6bcdbc9dee370f1d0196db8bb93708c6039f41
   languageName: node
   linkType: hard
 
