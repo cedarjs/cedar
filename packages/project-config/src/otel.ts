@@ -3,8 +3,23 @@ import path from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 import { getConfig } from './config.js'
+import type { Config } from './config.js'
 import { getConfigPath } from './configPath.js'
 import { getPaths } from './paths.js'
+
+/**
+ * Whether the exported functions in `api/src` should be wrapped in
+ * OpenTelemetry spans. Every api build and dev pipeline has to check this
+ * before it applies the wrapping.
+ *
+ * @param config The project config. Defaults to the config of the current
+ *   project
+ */
+export function shouldWrapApiWithOTel(config: Config = getConfig()): boolean {
+  const { enabled, wrapApi } = config.experimental.opentelemetry
+
+  return enabled && wrapApi
+}
 
 /**
  * The file URL of the project's built OpenTelemetry SDK setup file, or

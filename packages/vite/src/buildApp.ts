@@ -32,6 +32,7 @@ import {
   getConfig,
   getPaths,
   resolveImportPath,
+  shouldWrapApiWithOTel,
 } from '@cedarjs/project-config'
 
 import { generateDiffSourceMap } from './lib/generateDiffSourceMap.js'
@@ -357,7 +358,11 @@ export async function buildCedarApp({
     plugins.push(cedarGqlormInjectPlugin())
     plugins.push(cedarImportDirPlugin())
     plugins.push(cedarDirectoryNamedImportPlugin())
-    plugins.push(cedarOtelWrappingPlugin())
+
+    if (shouldWrapApiWithOTel(cedarConfig)) {
+      plugins.push(cedarOtelWrappingPlugin())
+    }
+
     plugins.push(cedarjsJobPathInjectorPlugin())
     plugins.push(handlerAlsWrappingPlugin())
   }

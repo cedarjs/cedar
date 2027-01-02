@@ -42,6 +42,7 @@ import {
   getConfig,
   getPaths,
   resolveImportPath,
+  shouldWrapApiWithOTel,
 } from '@cedarjs/project-config'
 
 import { describeThrown } from './lib/describeThrown.js'
@@ -375,10 +376,7 @@ export async function createApiViteServer(): Promise<ViteDevServer> {
           }
 
           try {
-            if (
-              cedarConfig.experimental?.opentelemetry?.enabled &&
-              cedarConfig.experimental?.opentelemetry?.wrapApi
-            ) {
+            if (shouldWrapApiWithOTel(cedarConfig)) {
               const relativePath = normalizePath(id).slice(
                 normalizedBase.length + '/api/src/'.length,
               )
