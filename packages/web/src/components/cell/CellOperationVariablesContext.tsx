@@ -5,8 +5,6 @@ import type {
   ObservableQuery,
   OperationVariables,
 } from '@apollo/client'
-import type { ApolloContextValue } from '@apollo/client/react'
-import { getApolloContext } from '@apollo/client/react'
 import type { DocumentNode } from 'graphql'
 
 import type { DataObject } from './cellTypes.js'
@@ -28,14 +26,13 @@ interface CellQuery {
   client?: ApolloClient
   observable?: ObservableQuery<DataObject>
   query?: DocumentNode
-  provider?: ApolloContextValue
 }
 
 export const CellQueryContext = createContext<CellQuery>({
   variables: undefined,
 })
 
-interface ProviderProps extends Omit<CellQuery, 'query' | 'provider'> {
+interface ProviderProps extends Omit<CellQuery, 'query'> {
   children?: React.ReactNode
 }
 
@@ -48,28 +45,11 @@ export const CellOperationVariablesProvider = ({
   // Apollo transforms observable.query for each request. Start from the
   // source document so dynamic transforms run again on each poll.
   const query = observable?.options.query
-  const apollo = useContext(getApolloContext())
-  const provider = client ? apollo : undefined
   const operation = useMemo(
-    () => ({ client, observable, query, variables, provider }),
-    [client, observable, query, variables, provider],
+    () => ({ client, observable, query, variables }),
+    [client, observable, query, variables],
   )
 
-  return (
-    <CellQueryContext.Provider value={operation}>
-      {children}
-    </CellQueryContext.Provider>
-  )
-}
-
-// Fragments read the ApolloProvider's cache. Keep the parent operation for
-// implicit polls, but let explicit queries use the fragment's provider.
-export function FragmentCellProvider({ children }: React.PropsWithChildren) {
-  const parent = useContext(CellQueryContext)
-  const operation = useMemo(
-    () => ({ ...parent, provider: undefined }),
-    [parent],
-  )
   return (
     <CellQueryContext.Provider value={operation}>
       {children}

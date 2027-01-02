@@ -152,7 +152,10 @@ function createNonSuspendingCell<
     // below this Cell read their data from the cache with these. They're
     // captured here because the prerender branch below replaces
     // `queryResult`
-    const { variables: operationVariables, observable, client } = queryResult
+    const { observable, client } = queryResult
+    // `queryResult.variables` is outdated when the variables change and the
+    // data stays the same. `observable` is missing when a test mocks `useQuery`
+    const operationVariables = observable?.variables
 
     if (globalThis.__REDWOOD__PRERENDERING) {
       // __REDWOOD__PRERENDERING will always either be set, or not set. So

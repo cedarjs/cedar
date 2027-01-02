@@ -773,8 +773,7 @@ as a prop often does the job just as well.
 
 If an order's files need time to generate previews, call `useCellPolling` in
 `Success`. It runs the nearest query Cell's `QUERY` with its current variables
-while any preview is pending. You can also call it in `Empty` to wait for the
-first result, or in a component below the Cell.
+while any preview is pending:
 
 ```jsx
 import { useCellPolling } from '@cedarjs/web'
@@ -800,81 +799,38 @@ export const Success = ({ order }) => {
 }
 ```
 
-For a list, poll once in the Cell that loads it. List the fields the condition
-reads in that Cell's own `QUERY`, even when a child Cell's fragment also selects
-them. TypeScript leaves fields selected only by a child's fragment out of the
-parent's data type.
+The parent lists `previewPending` in its own `QUERY`, because
+[its types](#each-cell-lists-the-fields-it-reads) don't include fields that only
+a child Cell's fragment lists.
 
-Alternatively, move the call to `useCellPolling` from the parent's `Success`
-to `OrderFilesCell` to poll just one order. Pass a query and its variables.
-Here the query finds the order by its number. Include the cache key and spread
-the fragment so Apollo can update every component that reads the order.
+You can also call `useCellPolling` in `Empty`, to wait for the first result, in
+a fragment Cell like `OrderFilesCell`, or in any other component below the query
+Cell. It always runs the whole `QUERY` of the nearest query Cell.
 
-```jsx
-import { useCellPolling } from '@cedarjs/web'
+`useCellPolling` takes these options:
 
-export const FRAGMENT = gql`
-  fragment OrderFilesCellFragment on Order {
-    id
-    number
-    files {
-      id
-      previewPending
-    }
-  }
-`
+| Option         | Default   | Description                                                                    |
+| :------------- | :-------- | :----------------------------------------------------------------------------- |
+| `while`        |           | Polls while this is `true`                                                     |
+| `pollInterval` | `3000`    | Milliseconds to wait before the first request, and between requests            |
+| `pollFor`      | `120_000` | The longest time to poll, in milliseconds. Only counts when the tab is visible |
 
-const REFRESH = gql`
-  query RefreshOrderFiles($number: String!) {
-    orderByNumber(number: $number) {
-      ...OrderFilesCellFragment
-    }
-  }
-`
+A few things to know about `useCellPolling`:
 
-export const Success = ({ order }) => {
-  const pending = order.files.some((file) => file.previewPending)
-  useCellPolling({
-    while: pending,
-    query: REFRESH,
-    variables: { number: order.number },
-    pollInterval: 1000,
-    pollFor: 60_000,
-  })
-
-  return <p>{pending ? 'Preparing previews' : 'Previews ready'}</p>
-}
-```
-
-When you pass a `query`, declare every variable the fragment uses in that
-query and pass it in `variables` with the same value as in the parent's query.
-For example, if the fragment selects `comments(first: $count)` and the parent
-requests five comments, declare `$count` in the polling query and pass
-`count: 5` too. If you omit an optional variable, the request can succeed but
-Apollo stores the result under a different cache key. The fragment Cell keeps
-showing the old data.
-
-Each call waits `pollInterval` milliseconds (default 3,000) before the first
-request and between requests. It waits for one request to finish before
-starting the next. A failed poll leaves the current data on screen and tries
-again at the next interval.
-
-Polling stops when `while` becomes false, the component unmounts, or `pollFor`
-milliseconds (default 120,000) have elapsed. Only time with the tab visible
-counts. When you return to the tab, the hook checks right away. Re-rendering
-with the same query and variables keeps the time limit.
-
-`useCellPolling` updates the page through Apollo's cache. If `beforeQuery`
-sets a `client`, the query Cell polls with that client even when you pass a
-`query`. In a fragment Cell or under a nested `ApolloProvider`, an explicit
-query uses the nearest provider's client.
-
-Query Cells with `fetchPolicy: 'no-cache'` don't read cache updates. For these Cells, set
-Apollo's `pollInterval` in [`beforeQuery`](#beforequery) and leave out
-`useCellPolling` so only one polling schedule runs.
-
-For a one-time refresh from a button, use Apollo's `useLazyQuery` with
-`fetchPolicy: 'network-only'` and pass the variables when you run the query.
+- It waits for one request to finish before starting the next. A failed poll
+  leaves the current data on screen, and it tries again at the next interval.
+- It doesn't poll while the tab is hidden. When you return to the tab, it checks
+  right away.
+- The time limit starts over when the Cell's variables change, or when `while`
+  turns `true` again.
+- Each call has its own timer. If several components below a Cell wait for
+  something, like the rows in a list, poll once from the Cell.
+- To keep slow fields out of the polling, move them to a query Cell of their
+  own. That also lets the rest of the page render without waiting for them.
+- It throws an error in Cells with `fetchPolicy: 'no-cache'`, because they don't
+  read the cache that it updates. Set `pollInterval` in
+  [`beforeQuery`](#beforequery) for those Cells. Apollo then polls for as long
+  as the Cell is rendered, also while the tab is hidden.
 
 ## Refetching a Cell From a Component Below It
 
