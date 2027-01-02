@@ -103,7 +103,12 @@ export function useCellPolling({
         await client.query({
           query,
           variables,
-          context: observable?.options.context,
+          context: {
+            ...observable?.options.context,
+            // With deduplication, a refetch after a mutation would get this
+            // poll's answer, which can be from before the mutation.
+            queryDeduplication: false,
+          },
           fetchPolicy: 'network-only',
           errorPolicy: 'none',
         })

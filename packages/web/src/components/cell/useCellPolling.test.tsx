@@ -31,7 +31,6 @@ function makeClient(documentTransform?: DocumentTransform) {
   const client = new ApolloClient({
     cache: new InMemoryCache({ fragments: fragmentRegistry }),
     link: new ApolloLink(fetch),
-    queryDeduplication: false,
     documentTransform,
   })
   return { client, fetch, requests }
@@ -116,6 +115,62 @@ describe.each([
     expect(other.fetch).not.toHaveBeenCalled()
     await advance(500)
     expect(fetch).toHaveBeenCalledTimes(2)
+  })
+
+  test('a refetch during a poll gets its own request', async () => {
+    const { client, fetch, requests } = makeClient()
+    client.writeQuery({
+      query: QUERY,
+      variables: { id: 1 },
+      data: { pending: true },
+    })
+    const StatusCell = create({
+      QUERY,
+      beforeQuery: () => ({
+        variables: { id: 1 },
+        fetchPolicy: 'cache-first' as const,
+      }),
+      Success: ({ pending }) => {
+        useCellPolling({ while: pending, pollInterval: 100 })
+        return <>{pending ? 'Pending' : 'Ready'}</>
+      },
+    })
+    render(
+      <ApolloProvider client={client}>
+        <StatusCell />
+      </ApolloProvider>,
+    )
+    await advance(100)
+    const [poll] = requests
+
+    // The server reads the answer to the poll before it saves the new file
+    await act(async () => {
+      void client.mutate({
+        mutation: parse('mutation AddFile { addFile }'),
+        refetchQueries: ['Status'],
+      })
+      await vi.advanceTimersByTimeAsync(1)
+      requests[1].next({ data: { addFile: true } })
+      requests[1].complete()
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    await act(async () => {
+      poll.next({ data: { pending: false } })
+      poll.complete()
+      await vi.advanceTimersByTimeAsync(1)
+    })
+    await act(async () => {
+      requests.at(2)?.next({ data: { pending: true } })
+      requests.at(2)?.complete()
+      await vi.advanceTimersByTimeAsync(1)
+    })
+
+    screen.getByText('Pending')
+    expect(
+      fetch.mock.calls.map(([operation]) => operation.operationName),
+    ).toEqual(['Status', 'AddFile', 'Status'])
+    await advance(100)
+    expect(fetch).toHaveBeenCalledTimes(4)
   })
 
   test('nested Loading and Failure keep fragment variables but cannot poll the parent', async () => {
