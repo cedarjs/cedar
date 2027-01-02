@@ -44,7 +44,7 @@ export async function cedarFastifyGraphQLServer(
     (_req, body, done) => done(null, body),
   )
 
-  const method: HTTPMethods[] = ['GET', 'POST', 'OPTIONS']
+  const method: HTTPMethods[] = ['GET', 'POST', 'QUERY', 'OPTIONS']
 
   fastify.addHook('onRequest', (_req, _reply, done) => {
     getAsyncStoreInstance().run(new Map<string, GlobalContext>(), done)

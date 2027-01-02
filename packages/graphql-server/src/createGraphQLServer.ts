@@ -29,6 +29,7 @@ import {
   useCedarOpenTelemetry,
   useCedarOriginCheck,
   useCedarLogger,
+  useCedarNoStore,
   useCedarPopulateContext,
   useCedarTrustedDocuments,
 } from './plugins/index.js'
@@ -234,6 +235,9 @@ export const createGraphQLServer = async ({
     if (extraPlugins && extraPlugins.length > 0) {
       plugins.push(...extraPlugins)
     }
+
+    // After the app's own plugins, so that it sees the headers they set
+    plugins.push(useCedarNoStore())
 
     plugins.push(useCedarError(logger))
 

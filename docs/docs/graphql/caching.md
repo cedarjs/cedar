@@ -262,3 +262,47 @@ export const handler = createGraphQLHandler({
 By default, the response cache stores all the cached query results in memory. That means if you have deployed to a serverless hosting platform, the cache only lives per-request.
 
 In this case you would want to use an [External Cache](https://the-guild.dev/graphql/yoga-server/docs/features/response-caching#external-cache) like Redis.
+
+## HTTP Caching
+
+GraphQL responses often depend on who is logged in, so the GraphQL server sends them with `Cache-Control: no-store`. It tells browsers, CDNs and proxies not to keep a copy.
+
+To let some responses be cached, set the header yourself in a plugin. The GraphQL server doesn't change a `Cache-Control` header that's already there. This example lets a CDN keep the answers to `GET` requests from visitors who aren't logged in for a minute:
+
+```ts title="api/src/functions/graphql.ts"
+const cacheableRequests = new WeakSet<Request>()
+
+export const handler = createGraphQLHandler({
+  // ...
+  extraPlugins: [
+    {
+      onResultProcess({ request, result }) {
+        const isLoggedOut =
+          !request.headers.has('cookie') &&
+          !request.headers.has('authorization')
+
+        if (
+          request.method === 'GET' &&
+          isLoggedOut &&
+          'data' in result &&
+          !result.errors
+        ) {
+          cacheableRequests.add(request)
+        }
+      },
+      onResponse({ request, response }) {
+        if (cacheableRequests.has(request)) {
+          response.headers.set('Cache-Control', 'public, max-age=60')
+          response.headers.append('Vary', 'Cookie, Authorization')
+        }
+      },
+    },
+  ],
+})
+```
+
+The example checks `result.errors`, because a response with errors from your services can also have the status 200.
+
+If your responses depend on anything else in the request, like a custom header, add it to `Vary` too. Check that your CDN supports `Vary`. One that doesn't can give a logged in user the response for a logged out visitor.
+
+`useResponseCache` adds an `ETag` to its responses, which lets a browser ask whether the copy it has is still current. Browsers don't keep a copy of a `no-store` response. To use this with `GET` requests, set `Cache-Control` to `private, no-cache`.

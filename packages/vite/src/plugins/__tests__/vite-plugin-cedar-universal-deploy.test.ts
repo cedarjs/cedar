@@ -18,6 +18,18 @@ describe('cedarUniversalDeployPlugin', () => {
     return fullPath
   }
 
+  function runConfigHook(apiRootPath?: string) {
+    const { config } = cedarUniversalDeployPlugin({ apiRootPath })
+
+    if (!config || typeof config === 'function') {
+      throw new Error('Expected the config hook to be an object')
+    }
+
+    // The hook uses neither its context nor its arguments
+    const handler = config.handler as unknown as () => void
+    handler()
+  }
+
   beforeEach(() => {
     projectPath = fs.realpathSync(
       fs.mkdtempSync(path.join(os.tmpdir(), 'cedar-ud-plugin-')),
@@ -27,6 +39,7 @@ describe('cedarUniversalDeployPlugin', () => {
   })
 
   afterEach(() => {
+    vi.unstubAllGlobals()
     vi.unstubAllEnvs()
     fs.rmSync(projectPath, { recursive: true, force: true })
   })
@@ -75,6 +88,20 @@ describe('cedarUniversalDeployPlugin', () => {
     expect(await response.text()).toBe('/auth/signin')
   })
 
+  it('registers the GraphQL function for the methods GraphQL is sent with', () => {
+    writeProjectFile('cedar.toml', '')
+    writeProjectFile('api/src/functions/graphql.js', '')
+    vi.stubGlobal(Symbol.for('ud:store'), { entries: [] })
+
+    runConfigHook('/.api/functions')
+
+    expect(getAllEntries()).toContainEqual({
+      id: 'virtual:cedar-api:fn:/.api/functions/graphql',
+      route: ['/.api/functions/graphql', '/.api/functions/graphql/**'],
+      method: ['GET', 'POST', 'QUERY', 'OPTIONS'],
+    })
+  })
+
   describe('SPA fallback', () => {
     const FALLBACK_ID = 'virtual:cedar-web:spa-fallback'
 
@@ -99,28 +126,12 @@ describe('cedarUniversalDeployPlugin', () => {
         entry.fetch(new Request('http://localhost' + pathname, init))
     }
 
-    function runConfigHook(apiRootPath?: string) {
-      const { config } = cedarUniversalDeployPlugin({ apiRootPath })
-
-      if (!config || typeof config === 'function') {
-        throw new Error('Expected the config hook to be an object')
-      }
-
-      // The hook uses neither its context nor its arguments
-      const handler = config.handler as unknown as () => void
-      handler()
-    }
-
     beforeEach(() => {
       writeProjectFile('cedar.toml', '')
       // The store is shared by everything in this process
       vi.stubGlobal(Symbol.for('ud:store'), {
         entries: [],
       })
-    })
-
-    afterEach(() => {
-      vi.unstubAllGlobals()
     })
 
     it('is registered for all paths when there is an API prefix', () => {

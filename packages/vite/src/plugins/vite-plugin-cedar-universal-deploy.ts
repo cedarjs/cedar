@@ -44,7 +44,7 @@ const RESOLVED_CEDAR_FN_PREFIX = '\0virtual:cedar-api:fn:'
 export const VIRTUAL_CEDAR_SPA_FALLBACK_ID = 'virtual:cedar-web:spa-fallback'
 const RESOLVED_CEDAR_SPA_FALLBACK_ID = '\0' + VIRTUAL_CEDAR_SPA_FALLBACK_ID
 
-const GRAPHQL_METHODS = ['GET', 'POST', 'OPTIONS'] as const
+const GRAPHQL_METHODS = ['GET', 'POST', 'QUERY', 'OPTIONS'] as const
 
 /**
  * Normalise apiRootPath: strip leading/trailing slashes, then prepend
@@ -142,6 +142,8 @@ function toEntryMeta(route: CedarRouteRecord): EntryMeta {
     id: `${VIRTUAL_CEDAR_FN_PREFIX}${route.id}`,
     route: routePatterns,
     ...(route.methods.length > 0 && {
+      // UD's `HttpMethod` type doesn't have `QUERY`, but UD passes the values
+      // on to its router, which matches any string
       method: route.methods as EntryMeta['method'],
     }),
   }

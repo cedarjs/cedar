@@ -117,7 +117,8 @@ export const setLambdaFunctions = async (foundFunctions: string[]) => {
     cedarRouteManifest.push({
       id: routePath,
       path: routePath,
-      methods: routeName === 'graphql' ? ['GET', 'POST', 'OPTIONS'] : [],
+      methods:
+        routeName === 'graphql' ? ['GET', 'POST', 'QUERY', 'OPTIONS'] : [],
       type:
         routeName === 'graphql'
           ? 'graphql'
