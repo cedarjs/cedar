@@ -58,7 +58,13 @@ export const useCedarOpenTelemetry = (
                     [AttributeName.RESOLVER_FIELD_NAME]: fieldName,
                     [AttributeName.RESOLVER_TYPE_NAME]: parentType.toString(),
                     [AttributeName.RESOLVER_RESULT_TYPE]: returnType.toString(),
-                    [AttributeName.RESOLVER_ARGS]: JSON.stringify(args || {}),
+                    ...(options.resolverArgs
+                      ? {
+                          [AttributeName.RESOLVER_ARGS]: JSON.stringify(
+                            args || {},
+                          ),
+                        }
+                      : {}),
                   },
                 },
                 ctx,
