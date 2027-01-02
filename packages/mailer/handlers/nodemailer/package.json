@@ -21,7 +21,7 @@
   },
   "dependencies": {
     "@cedarjs/mailer-core": "workspace:*",
-    "nodemailer": "10.6.8"
+    "nodemailer": "10.6.11"
   },
   "devDependencies": {
     "@cedarjs/framework-tools": "workspace:*",
