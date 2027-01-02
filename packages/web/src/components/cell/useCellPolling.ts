@@ -1,31 +1,18 @@
 import { useContext, useEffect, useRef } from 'react'
 
-import type { OperationVariables, TypedDocumentNode } from '@apollo/client'
-import { getApolloContext } from '@apollo/client/react'
 import { canonicalStringify, print } from '@apollo/client/utilities'
-import type { DocumentNode } from 'graphql'
 
 import { UserChangesContext } from '../../apollo/userCache.js'
 
 import { CellQueryContext } from './CellOperationVariablesContext.js'
 
-type QueryVariables<TVariables extends OperationVariables> =
-  Record<string, never> extends TVariables
-    ? { variables?: NoInfer<TVariables> }
-    : { variables: NoInfer<TVariables> }
-
-type PollingOptions<TVariables extends OperationVariables> = {
+interface PollingOptions {
   while: boolean
   /** Milliseconds between requests. Defaults to 3 seconds. */
   pollInterval?: number
   /** Milliseconds of visible time to poll for. Defaults to 2 minutes. */
   pollFor?: number
-} & (
-  | { query?: never; variables?: never }
-  | ({
-      query: TypedDocumentNode<unknown, TVariables>
-    } & QueryVariables<TVariables>)
-)
+}
 
 function checkDuration(value: number, name: string) {
   if (!Number.isFinite(value) || value < 1 || value > 2_147_483_647) {
@@ -34,30 +21,32 @@ function checkDuration(value: number, name: string) {
 }
 
 /**
- * Poll the nearest query Cell, or supply a smaller query and its variables.
- * Successful requests update Cells through Apollo's cache.
+ * Runs the nearest query Cell's `QUERY` again, with its current variables,
+ * until `while` is `false`. Works in the Cell's own `Success` and `Empty`, in
+ * fragment Cells, and in any other component rendered below them. Without a
+ * query Cell above, like when a test renders `Success` by itself, it does
+ * nothing.
+ *
+ * A failed poll leaves the current data on screen. Successful ones update the
+ * Cell through Apollo's cache.
  */
-export function useCellPolling<
-  TVariables extends OperationVariables = OperationVariables,
->({
+export function useCellPolling({
   while: active,
-  query,
-  variables,
   pollInterval = 3000,
   pollFor = 120_000,
-}: PollingOptions<TVariables>) {
-  const cell = useContext(CellQueryContext)
-  const apollo = useContext(getApolloContext())
-  // A query Cell can select a client in beforeQuery. Use that client for
-  // explicit queries too, unless a fragment or a nested ApolloProvider owns
-  // the cache the component reads.
-  const client = query && apollo !== cell.provider ? apollo.client : cell.client
-  const observable = query ? undefined : cell.observable
-  const documentNode: DocumentNode | undefined = query ?? cell.query
-  const inputs = query ? variables : cell.variables
+}: PollingOptions) {
+  const { client, observable, query, variables } = useContext(CellQueryContext)
+
+  if (observable?.options.fetchPolicy === 'no-cache') {
+    throw new Error(
+      "useCellPolling can't update a Cell with `fetchPolicy: 'no-cache'`, " +
+        "because the Cell doesn't read from the cache. Set `pollInterval` in " +
+        "the Cell's `beforeQuery` instead.",
+    )
+  }
 
   // A new variables object on every render must not restart the time limit.
-  const key = documentNode && print(documentNode) + canonicalStringify(inputs)
+  const key = query && print(query) + canonicalStringify(variables)
   const cache = client?.cache
   const user = useContext(UserChangesContext)
   // Toggling while can start a new run before the previous request settles.
@@ -68,7 +57,7 @@ export function useCellPolling<
   }, [cache, user])
 
   // Read current options without resetting the clock when the Cell re-renders.
-  const operation = { client, documentNode, inputs, observable }
+  const operation = { client, query, variables, observable }
   const latest = useRef(operation)
   useEffect(() => {
     latest.current = operation
@@ -96,9 +85,9 @@ export function useCellPolling<
     let polling = false
 
     async function attempt() {
-      const { client, documentNode, inputs, observable } = latest.current
+      const { client, query, variables, observable } = latest.current
       if (
-        !documentNode ||
+        !query ||
         !client ||
         pending.has(requestKey) ||
         observable?.options.fetchPolicy === 'cache-only' ||
@@ -112,8 +101,8 @@ export function useCellPolling<
       try {
         // A separate request keeps a failed poll out of the Cell's Failure state.
         await client.query({
-          query: documentNode,
-          variables: inputs,
+          query,
+          variables,
           context: observable?.options.context,
           fetchPolicy: 'network-only',
           errorPolicy: 'none',

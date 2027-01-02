@@ -6,10 +6,7 @@ import { Kind } from 'graphql'
 
 import { fragmentRegistry, useFragment } from '../../apollo/fragmentRegistry.js'
 
-import {
-  FragmentCellProvider,
-  useCellOperationVariables,
-} from './CellOperationVariablesContext.js'
+import { useCellOperationVariables } from './CellOperationVariablesContext.js'
 import type { CreateCellProps } from './cellTypes.js'
 import { isDataEmpty } from './isCellEmpty.js'
 
@@ -201,10 +198,6 @@ export function createFragmentCell<
   NamedCell.displayName = displayName
 
   return (props: CellProps) => {
-    return (
-      <FragmentCellProvider>
-        <NamedCell {...props} />
-      </FragmentCellProvider>
-    )
+    return <NamedCell {...props} />
   }
 }
