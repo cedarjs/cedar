@@ -10182,9 +10182,9 @@ __metadata:
   languageName: node
   linkType: hard
 
-"@prisma/dev@npm:0.27.0":
-  version: 0.27.0
-  resolution: "@prisma/dev@npm:0.27.0"
+"@prisma/dev@npm:0.27.1":
+  version: 0.27.1
+  resolution: "@prisma/dev@npm:0.27.1"
   dependencies:
     "@electric-sql/pglite": "npm:0.6.1"
     "@electric-sql/pglite-pgvector": "npm:0.1.1"
@@ -10203,7 +10203,7 @@ __metadata:
   peerDependenciesMeta:
     vite:
       optional: true
-  checksum: 10c0/4224014d85cae09ac705cbd7d23d7c5be88fb59a0cc00ef4bee992996b7eecd06303761498dd7320566472f8d407e1a196e9fcdcb800842e1e205b55f237a5ae
+  checksum: 10c0/18c6ea162fb50933a8399e454aa34dba941ca1a20a4b47864b804c04cfd4c9f3d3a0fdc7c7cec7ef19cc404d636347363e4d611bcae81565f12de08f91040c81
   languageName: node
   linkType: hard
 
@@ -26757,7 +26757,7 @@ __metadata:
     "@babel/generator": "catalog:"
     "@npmcli/arborist": "npm:9.9.4"
     "@playwright/test": "catalog:"
-    "@prisma/dev": "npm:0.27.0"
+    "@prisma/dev": "npm:0.27.1"
     "@testing-library/dom": "catalog:"
     "@testing-library/jest-dom": "catalog:"
     "@testing-library/react": "catalog:"

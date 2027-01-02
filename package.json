@@ -80,7 +80,7 @@
     "@babel/generator": "catalog:",
     "@npmcli/arborist": "9.9.4",
     "@playwright/test": "catalog:",
-    "@prisma/dev": "0.27.0",
+    "@prisma/dev": "0.27.1",
     "@testing-library/dom": "catalog:",
     "@testing-library/jest-dom": "catalog:",
     "@testing-library/react": "catalog:",
